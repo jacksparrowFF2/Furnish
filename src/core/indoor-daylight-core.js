@@ -103,6 +103,21 @@ function closest(bvh,origin,direction,limit){
  }
  return triangle?{triangle,distance}:null;
 }
+function surfaceCache(bvh){
+ const cells=new Map();
+ return (key,point,normal,compute)=>{
+  const origin=add(point,normal,epsilon),entries=cells.get(key);
+  if(entries)for(const entry of entries){
+   const path=sub(entry.origin,origin),distance=Math.hypot(...path);
+   // Points in one spatial cell can lie across a partition or pane.
+   if(distance<1e-5||!closest(bvh,origin,path.map(value=>value/distance),distance))return entry.value;
+  }
+  const value=compute(origin),entry={origin,value};
+  if(entries)entries.push(entry);
+  else cells.set(key,[entry]);
+  return value;
+ };
+}
 function trace(bvh,origin,direction,limit=120){
  let transmission=1;
  for(let pane=0;pane<10;pane++){
@@ -126,7 +141,7 @@ function samples(n){
  }
  return result;
 }
-const bounceRays=samples(32);
+const bounceRays=samples(56);
 // Integrating unit radiance over any cardinal hemisphere yields pi. Correct
 // the finite directions so repeated diffuse transport cannot amplify it.
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
@@ -143,23 +158,13 @@ const receiverRays=axes.map(normal=>{
   });
  });
 });
-const receiverHitStride=3;
-const hitStride=5,probeHitStride=bounceRays.length*hitStride;
-function recordBounceHits(scene,point,hits,start){
- for(let i=0;i<bounceRays.length;i++){
-  const d=bounceRays[i],offset=start+i*hitStride,hit=trace(scene.bvh,point,d);
-  if(hit.triangle&&hit.transmission>0){
-   const sign=dot(hit.triangle.normal,d)>0?-1:1;
-   hits.set([sign*(hit.triangle.id+1),...hit.point,hit.transmission],offset);
-  }else hits[offset]=0;
- }
-}
-function recordReceiverHits(scene,point,rays,hits,start){
+const hitStride=3,probeHitStride=bounceRays.length*hitStride;
+function recordHits(scene,point,rays,hits,start){
  for(let i=0;i<rays.length;i++){
-  const d=rays[i],at=start+i*receiverHitStride,hit=trace(scene.bvh,point,d);
+  const d=rays[i],at=start+i*hitStride,hit=trace(scene.bvh,point,d);
   if(hit.triangle&&hit.transmission>0){
    const sign=dot(hit.triangle.normal,d)>0?-1:1;
-   // The start and direction are already known from the chart texel.
+   // A probe or chart texel already determines the ray origin and direction.
    hits[at]=sign*(hit.triangle.id+1);
    hits[at+1]=dot(sub(hit.point,point),d);
    hits[at+2]=hit.transmission;
@@ -380,25 +385,24 @@ function evaluator(scene,light,sources,windowPaths){
    }
   }
  }
- const surfaces=new Map();
+ const reuseSurface=surfaceCache(scene.bvh);
  function firstBounce(triangle,p,n){
   const key=[triangle.id,dot(n,triangle.normal)>0?1:0,...p.map(v=>Math.floor(v/.26))].join(',');
-  if(surfaces.has(key))return surfaces.get(key);
-  const energy=[...sunEnergy(p,n)];
-  windows(add(p,n,epsilon),n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w));
-  const radiance={day:mul(energy,triangle.color,1/pi),fixture:sources.length?
-   mul(fixtureEnergy(scene,sources,add(p,n,epsilon),n),triangle.color,1/pi):black};
-  surfaces.set(key,radiance);
-  return radiance;
+  return reuseSurface(key,p,n,origin=>{
+   const energy=[...sunEnergy(p,n)];
+   windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w));
+   return {day:mul(energy,triangle.color,1/pi),fixture:sources.length?
+    mul(fixtureEnergy(scene,sources,origin,n),triangle.color,1/pi):black};
+  });
  }
  function estimate(point,direct,reflected,fixture,offset,hits,hitStart,visibility,windowOffset){
   windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight),visibility,windowOffset);
   for(let i=0;i<bounceRays.length;i++){
    const base=hitStart+i*hitStride,signed=hits[base];
    if(!signed)continue;
-   const triangle=scene.byId[Math.abs(signed)-1],surface=[hits[base+1],hits[base+2],hits[base+3]];
+   const triangle=scene.byId[Math.abs(signed)-1],d=bounceRays[i],surface=add(point,d,hits[base+1]);
    const normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
-   const radiance=firstBounce(triangle,surface,normal),transmission=hits[base+4],d=bounceRays[i];
+   const radiance=firstBounce(triangle,surface,normal),transmission=hits[base+2];
    deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
    if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
   }
@@ -478,24 +482,27 @@ function surfaceProbes(scene,probes,point,normal){
  for(let i=1;i<links.length;i+=2)links[i]/=total;
  return links;
 }
-function* reflectionTransport(scene,probes,hits){
- const indices=new Map(),surfaces=[null],raySurfaces=new Uint32Array(hits.length/hitStride);
+function* reflectionTransport(scene,probes,hits,positions){
+ const reuseSurface=surfaceCache(scene.bvh),surfaces=[null],raySurfaces=new Uint32Array(hits.length/hitStride);
  let linkCount=0;
  for(let probe=0;probe<probes.length;probe++){
-  if(probes[probe])for(let i=0;i<bounceRays.length;i++){
-   const ray=probe*bounceRays.length+i,base=ray*hitStride,signed=hits[base];
-   if(!signed)continue;
-   const triangle=scene.byId[Math.abs(signed)-1],point=[hits[base+1],hits[base+2],hits[base+3]];
-   const normal=signed<0?triangle.normal.map(value=>-value):triangle.normal;
-   const key=[signed,...point.map(value=>Math.round(value/.12))].join(',');
-   let index=indices.get(key);
-   if(index===undefined){
-    const links=surfaceProbes(scene,probes,point,normal);
-    index=links?surfaces.length:0;
-    if(links){surfaces.push({links,color:triangle.color,normal});linkCount+=links.length/2;}
-    indices.set(key,index);
+  if(probes[probe]){
+   const origin=[positions[probe*3],positions[probe*3+1],positions[probe*3+2]];
+   for(let i=0;i<bounceRays.length;i++){
+    const ray=probe*bounceRays.length+i,base=ray*hitStride,signed=hits[base];
+    if(!signed)continue;
+    const triangle=scene.byId[Math.abs(signed)-1],point=add(origin,bounceRays[i],hits[base+1]);
+    const normal=signed<0?triangle.normal.map(value=>-value):triangle.normal;
+    const key=[signed,...point.map(value=>Math.round(value/.12))].join(',');
+    raySurfaces[ray]=reuseSurface(key,point,normal,()=>{
+     const links=surfaceProbes(scene,probes,point,normal);
+     if(!links)return 0;
+     const index=surfaces.length;
+     surfaces.push({links,color:triangle.color,normal});
+     linkCount+=links.length/2;
+     return index;
+    });
    }
-   raySurfaces[ray]=index;
   }
   if(probe%12===11)yield;
  }
@@ -533,7 +540,7 @@ function* addReflection({probes,hits,raySurfaces,offsets,linkProbes,linkWeights,
  for(let probe=0;probe<probes.length;probe++){
   if(probes[probe])for(let i=0;i<bounceRays.length;i++){
    const ray=probe*bounceRays.length+i,surface=raySurfaces[ray];
-   if(surface)deposit(reflected,probe*18,radiance,bounceRays[i],hits[ray*hitStride+4],bounceWeights,surface*3);
+   if(surface)deposit(reflected,probe*18,radiance,bounceRays[i],hits[ray*hitStride+2],bounceWeights,surface*3);
   }
   if(probe%48===47)yield;
  }
@@ -606,26 +613,24 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
  const correction=gather?new Float32Array(exact.length):null;
  const primary=new Float32Array(exact.length);
  const {sunEnergy,firstBounce}=evaluator(scene,light,[],windowPathCache(null,false));
- const radiances=new Map(),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*receiverHitStride;
+ const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
  function outgoing(signed,point){
   const triangle=scene.byId[Math.abs(signed)-1],normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
   const grid=probeGrid(scene,add(point,normal,.045));
   const key=[signed,grid?.offset,...point.map(v=>Math.floor(v/.12))].join(',');
-  let color=radiances.get(key);
-  if(!color){
+  return reuseSurface(key,point,normal,()=>{
    const incoming=probeIrradiance(scene,point,normal,grid,probes,total);
-   if(incoming){const solar=sunEnergy(point,normal);color=mul(incoming.map((v,c)=>v+solar[c]),triangle.color);}
-   else color=firstBounce(triangle,point,normal).day.map(v=>v*pi);
-   radiances.set(key,color);
-  }
-  return color;
+   if(!incoming)return firstBounce(triangle,point,normal).day.map(v=>v*pi);
+   const solar=sunEnergy(point,normal);
+   return mul(incoming.map((v,c)=>v+solar[c]),triangle.color);
+  });
  }
  for(const {face,axis,uAxis,vAxis,plane,rug,u,v,step,x,y,cols,rows} of scene.receivers.charts){
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
   const absolute=axis!==1||face===3;
-  const count=phases[0].length*receiverHitStride;
+  const count=phases[0].length*hitStride;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width);
@@ -644,10 +649,10 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
      const rays=phases[(c+3*r)%receiverPhaseCount];
      const flux=[0,0,0],origin=add(p,normal,epsilon);
      const keep=cursor+count<=cache.hits.length,buffer=keep?cache.hits:scratch,start=keep?cursor:0;
-     if(!cache.reuse||!keep)recordReceiverHits(scene,origin,rays,buffer,start);
+     if(!cache.reuse||!keep)recordHits(scene,origin,rays,buffer,start);
      cursor+=count;
      for(let k=0;k<rays.length;k++){
-      const index=start+k*receiverHitStride,signed=buffer[index];
+      const index=start+k*hitStride,signed=buffer[index];
       if(signed)emit(flux,outgoing(signed,add(origin,rays[k],buffer[index+1])),buffer[index+2]/rays.length);
      }
      for(let i=0;i<3;i++)correction[at+i]=flux[i]-(sum[i]-window[i]);
@@ -724,12 +729,17 @@ function* bake(scene,light,{bounces}={}){
  const windowVolume=visibility?new Uint8Array(windowWidth*nz*height*4):null;
  const fixture=sources.length?new Float32Array(reflected.length):null;
  const hits=cached?.hits??new Float32Array((maxOrders>1?samples:1)*probeHitStride);
+ const positions=maxOrders>1&&!cached?new Float64Array(samples*3):null;
  for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
   for(let i=0;i<points.length;i++){
    const point=points[i],p=[point.px,probeY(room,point,origin,step,level),point.pz],probe=offset+level*points.length+i;
    if(cached?!!probes[probe]:!enclosed(p,scene.solids)){
     const hitStart=maxOrders>1?probe*probeHitStride:0;
-    if(!cached){probes[probe]=1;recordBounceHits(scene,p,hits,hitStart);}
+    if(!cached){
+     probes[probe]=1;
+     positions?.set(p,probe*3);
+     recordHits(scene,p,bounceRays,hits,hitStart);
+    }
     estimate(p,direct,reflected,fixture,probe*18,hits,hitStart,visibility,probe*windowStride);
    }
    if(probe%12===11)yield;
@@ -739,14 +749,14 @@ function* bake(scene,light,{bounces}={}){
  // at the first bounce since raster lights already supply direct illumination.
  const receiver=yield* receiverWindows(scene,probes,direct,windowIrradiance);
  const legacy=receiver?direct.slice():null;
- const transport=maxOrders>1?(cached??(yield* reflectionTransport(scene,probes,hits))):null;
+ const transport=maxOrders>1?(cached??(yield* reflectionTransport(scene,probes,hits,positions))):null;
  const retained=windowPaths.snapshot(maxCachedTransportBytes-(transport?.bytes??0));
  const dayOrders=yield* accumulateReflections(transport,reflected,direct,minOrders,maxOrders);
  const fixtureTotal=fixture?new Float32Array(fixture.length):null;
  const fixtureOrders=fixture?yield* accumulateReflections(transport,fixture,fixtureTotal,minOrders,maxOrders):0;
  const transportBytes=(transport?.bytes??0)+(retained?.bytes??0),gather=!!(receiver&&transport);
  const available=Math.max(0,maxCachedTransportBytes-transportBytes);
- const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*receiverHitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
+ const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*hitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
  const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,light,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
  if(transport&&!cached&&transportBytes<=maxCachedTransportBytes){
   scene.reflectionTransport={...transport,paths:retained,receiverHits,bytes:transportBytes+(receiverHits?.byteLength??0)};

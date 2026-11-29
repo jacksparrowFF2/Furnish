@@ -219,6 +219,9 @@ const partiallyVisible=offsets.subarray(0,-1).some((start,i)=>{
  return weight>.01&&weight<.99;
 });
 assert(partiallyVisible,'transmissive probe links retain optical attenuation after normalization');
+const opaqueFirst=bake({insidePane:0},1);
+assert(sample(opaqueFirst,0,[-.40,.90,.19],towardLeft)<.001,
+ 'the first-bounce surface cache does not reuse light across an opaque divider');
 assert(sample(glazed,0,[-.40,.90,.19],towardLeft)>.015&&sample(partitioned,0,[-.40,.90,.19],towardLeft)<.001,
  'glass transmits diffuse light into the same room and an opaque pane blocks it');
 const absorption=bake({floor:0,open:false,windowOpen:false},1,{...lamp,fixtures:{spots:[{position:[-1.2,2.6,0],
