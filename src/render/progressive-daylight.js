@@ -1,3 +1,7 @@
+import * as lighting from '../core/lighting-core.js';
+
+const {skyGain,exteriorGroundColor}=globalThis.FurnishLighting||lighting.default;
+
 // Preview radiance in linear RGB. The directional light supplies the solar disk.
 export function skyTexture(T, world, daylight, sunDirection) {
  const width = 64, height = 32;
@@ -9,8 +13,7 @@ export function skyTexture(T, world, daylight, sunDirection) {
   for (let column = 0; column < width; column++) {
    const azimuth = 2 * Math.PI * ((column + .5) / width - .5);
    const towardSun = horizontal * (Math.cos(azimuth) * sunDirection.x + Math.sin(azimuth) * sunDirection.z) + up * sunDirection.y;
-   const sky = up > 0 ? 1.95 - .70 * Math.sqrt(up) + .30 * Math.max(0, towardSun) ** 4 : 0;
-   const gain = 1 + daylight * (sky - 1);
+   const gain = skyGain(up,towardSun,daylight);
    const at = 4 * (row * width + column);
    for (let channel = 0; channel < 3; channel++) pixels[at + channel] = T.DataUtils.toHalfFloat(world[channel] * gain);
    pixels[at + 3] = T.DataUtils.toHalfFloat(1);
@@ -32,7 +35,7 @@ export function exteriorGround(T, { bounds, elevation, sky }) {
  shape.holes.push(new T.Path(rectangle(left, front, right, back)));
  const geometry = new T.ShapeGeometry(shape).rotateX(-Math.PI / 2);
  // Light concrete is a preview assumption; this surface receives light normally.
- const material = new T.MeshStandardMaterial({ color: new T.Color(.40, .38, .35), roughness: 1, opacity: sky, transparent: sky < 1 });
+ const material = new T.MeshStandardMaterial({ color: new T.Color().fromArray(exteriorGroundColor), roughness: 1, opacity: sky, transparent: sky < 1 });
  const ground = new T.Mesh(geometry, material);
  ground.name = 'Exterior daylight ground';
  ground.position.y = elevation;

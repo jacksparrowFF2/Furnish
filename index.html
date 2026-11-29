@@ -613,7 +613,9 @@
 <script src="src/data/wood-veneers.js"></script>
 <script src="src/core/product-rules.js"></script>
 <script src="src/core/lighting-core.js"></script>
+<script src="src/core/indoor-daylight-core.js"></script>
 <script src="src/render/interior-daylight.js"></script>
+<script src="src/render/indoor-daylight.js"></script>
 <script src="src/render/viewport-gtao.js"></script>
 <script src="src/render/viewport-bloom.js"></script>
 <script src="vendor/three-r160/smaa.offline.js"></script>
@@ -824,6 +826,7 @@ window.View3D = {
   highQualitySignature:() => impl?.highQualitySignature(),
   progressiveState:() => impl?.progressiveState(),
   progressiveScene:() => load().then(() => impl.progressiveScene()),
+  indoorDaylightStatus:() => impl?.indoorDaylightStatus(),
   automationCamera:options => impl?.automationCamera(options),
   resetPreviewObservation:() => impl?.resetPreviewObservation(),
   automationReady:() => impl?.automationReady(),
@@ -882,6 +885,7 @@ const GRAPHICS_IDLE_MS=20000;
 let graphicsIdleTimer=0,graphicsParked=false,graphicsExtension=null,parkedPose=null;
 let renderer, labelRenderer, scene, camera, orbit, walkCtl, hemi, sun, ground, glassMat, wallMat, capMat, frameMat;
 let interiorDaylight,viewportAO,continuousCove=false;
+let indoorDaylight,daylightGeometryRevision=0,daylightMotion=false;
 let solarEnvelope,solarEnvelopeMaterial,requestSunShadow,nativeSunMapSize,spareSunMap=null,sunMapPreview=false;
 const solarVertices=[];
 const sunPreviewDetails=[];
@@ -902,7 +906,7 @@ const VIEWPORT_RESOLUTION_SETTLE_MS=180;
 try{gtaoEnabled=localStorage.getItem('furnish-viewport-gtao-v1')==='1';}catch{}
 try{bloomEnabled=localStorage.getItem('furnish-viewport-bloom-v1')==='1';}catch{}
 try{smaaEnabled=localStorage.getItem('furnish-viewport-smaa-v1')==='1';}catch{}
-const viewportEffectScope=()=>PLAN.id==='custom_mv37igji'&&globalThis.FurnishProgressiveView?.mode()==='smooth';
+const viewportEffectScope=()=>PLAN.id==='custom_mv37igji'&&['smooth','raster-daylight'].includes(globalThis.FurnishProgressiveView?.mode());
 function settleMaterialLook(){
   if(!materialLook)return;
   materialLookSettling=true;
@@ -1003,6 +1007,7 @@ function init(){
 
   scene = new THREE.Scene();
   interiorDaylight=FurnishInteriorDaylight.create(THREE,scene,{wx,wz,inside:FurnishGeometry.inPoly});
+  indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight});
   camera = new THREE.PerspectiveCamera(45, SW()/SH(), .05, 300);
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
@@ -1347,12 +1352,15 @@ const slidingModels = FurnishSlidingOpeningModel.create(THREE,{primitives});
 // Architectural openings retain their existing metre-based call signature.
 function buildSlidingDoor(...args){return slidingModels.buildOpening(...args);}
 function animateCurtains(dt){
+  let moved=false;
   for(const curtain of furnG.children.map(g=>g.userData.curtain).filter(Boolean)){
     const target=curtain.target??(curtain.open?1:0);if(curtain.cur===target)continue;
     curtain.cur=Math.abs(target-curtain.cur)<1e-3?target:curtain.cur+(target-curtain.cur)*Math.min(1,dt*6);
+    moved=true;
     for(const panel of curtain.panels){panel.node.position.x=panel.closed+(panel.opened-panel.closed)*curtain.cur;panel.node.scale.x=1+(panel.packScale-1)*curtain.cur;}
     invalidate(true);
   }
+  return moved;
 }
 function buildFurniture(f,context={}){const g=buildFurnitureNative(FurnishProducts.elevationSource(f),context);g.position.y+=M(FurnishProducts.elevationDelta(f));if(f.pose3D){const R=FurnishProductPose,info=R.frame(f),q=info.q,p=info.nativeCenter,at=new THREE.Vector3(wx(p[0]),M(p[2]),wz(p[1])),matrix=new THREE.Matrix4().makeTranslation(at.x,at.y+M(info.shift),at.z).multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(-q[0],-q[2],-q[1],q[3]))).multiply(new THREE.Matrix4().makeTranslation(-at.x,-at.y,-at.z));g.applyMatrix4(matrix);}return g;}
 function buildFurnitureNative(f,context={}){
@@ -2205,6 +2213,7 @@ function sync(force){
   if (force || f !== sigFurn){ sigFurn = f; buildFurn(furnitureWork); invalidate(true); }
   if(geometryChanged){
     bloomRevision++;
+    daylightGeometryRevision++;
     interiorDaylight?.begin(opt.cut===2.8?floorScenePlan:null,archFloor,archUp,furnG,furnitureWork.furniture);
   }
   if (force || l !== sigLabels){ sigLabels = l; buildLabels(); }
@@ -2217,6 +2226,7 @@ function sync(force){
   }
   syncReplacementFootprint(furnitureWork);
   applyObservationLayers();
+  updateIndoorDaylight();
   if(materialMode&&(geometryChanged||displayChanged))globalThis.FurnishMaterialUI.refreshCurrent();
   syncElectrical();
   invalidate();
@@ -2247,6 +2257,23 @@ function sceneSun({hour=opt.hour,night:nightMode=opt.night}=materialLighting||{}
 }
 let lightSwitches;
 function viewAmbient({night,environment}){return environment.ambient*(materialLook&&!night?.76:1);}
+function wantsIndoorDaylight(){return active&&opt.cut===2.8&&globalThis.FurnishProgressiveView?.mode()==='raster-daylight';}
+function updateIndoorDaylight(){
+ if(!indoorDaylight)return;
+ if(!wantsIndoorDaylight()||sceneSun().night){
+  indoorDaylight.reset();
+  return;
+ }
+ if(opt.sunPreview||!floorScenePlan||daylightMotion||productionMotionPending())return;
+ const {position,warm,environment,sky=1}=sceneSun();
+ const geometryKey=daylightGeometryRevision+':'+Boolean(furnG.visible);
+ const light={direction:position,world:environment.world,sky,sun:environment.sun,sunColor:new THREE.Color().setHSL(.09,.5+warm*.4,.92-warm*.12).toArray()};
+ const key=JSON.stringify([geometryKey,light]);
+ indoorDaylight.request({key,geometryKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>FurnishIndoorDaylight.snapshot(THREE,{
+  plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible
+ })});
+}
+function indoorDaylightStatus(){return indoorDaylight?.status();}
 function applyLight(){
   const light=sceneSun(),{position,altitude,night,environment:lighting,warm,sky=night?0:1}=light;
   ceilingWashIndicator();
@@ -2280,11 +2307,13 @@ function applyLight(){
   scene.background = new THREE.Color(0x1c2130).lerp(new THREE.Color(DK()?0x121110:materialDay?0xdce1e7:0xf5f2ea),sky);
   ground.material.color.set(0x2a2e38).lerp(new THREE.Color(DK()?0x26231e:materialDay?0xc5cbd2:0xf2eee7),sky);
   renderer.toneMappingExposure = lighting.exposure;
-  floorSky.value.set(1,.91-.10*warm,.82-.22*warm,sky*Math.min(1.2,.40*1.05/lighting.exposure+.24*lighting.sun));
+  const physicalDaylight=!night&&wantsIndoorDaylight()&&indoorDaylight?.active();
+  floorSky.value.set(1,.91-.10*warm,.82-.22*warm,physicalDaylight?0:sky*Math.min(1.2,.40*1.05/lighting.exposure+.24*lighting.sun));
   if(envK!==lighting.reflection){
     envK = lighting.reflection; matCache.forEach(m => { if (m.envMap) m.envMapIntensity = m.userData.env*envK; });
   }
-  interiorDaylight?.setLight(night?0:Math.min(1.25,lighting.sun*.41),{position,warm});
+  interiorDaylight?.setTransport(physicalDaylight);
+  interiorDaylight?.setLight(night||physicalDaylight?0:Math.min(1.25,lighting.sun*.41),{position,warm});
   interiorDaylight?.setNight(night&&opt.lamps,night?lighting.ambient:0);
   const range=$('#sun'),mode=$('#sunMode'),readout=$('#sunAltitude');
   const hour=materialLighting?.hour??opt.hour;
@@ -2535,6 +2564,8 @@ async function enter(showLoading){
 }
 async function exit(){
   pauseCeilingWash();
+  indoorDaylight?.reset();
+  daylightMotion=false;
   cancelPanelDrag();
   ui.sceneMove=false;
   cancelOrbitMouseDrag();
@@ -3241,18 +3272,25 @@ function loop(){
   else if (opt.mode === 'orbit') orbit.update();                 // 镜头有变化时会触发 change → invalidate
   else if (walkCtl.isLocked || touchWalk){ stepWalk(dt); dirty = true; }
   if(refreshElectricalRoom()){syncElectrical();invalidate();}
+  let movingOpening=false;
   doors.forEach(d => {
     const tg = swingTarget(d); if (d.cur === tg) return;
+    movingOpening=true;
     d.cur = Math.abs(tg - d.cur) < 1e-3 ? tg : d.cur + (tg - d.cur) * Math.min(1, dt*6);
     d.pivot.rotation.y = d.cur; invalidate(true);
   });
   for(const d of [...slidingDoors,...furnG.children.map(g=>g.userData.slidingDoor).filter(Boolean)]){
     const target=d.open?1:0;if(d.cur===target)continue;
+    movingOpening=true;
     d.cur=Math.abs(target-d.cur)<1e-3?target:d.cur+(target-d.cur)*Math.min(1,dt*6);
     for(const leaf of d.leaves)leaf.node.position.x=leaf.closed+(leaf.opened-leaf.closed)*d.cur;
     invalidate(true);
   }
-  animateCurtains(dt);
+  movingOpening=animateCurtains(dt)||movingOpening;
+  if(wantsIndoorDaylight()&&daylightMotion!==movingOpening){
+   daylightMotion=movingOpening;
+   if(!daylightMotion){daylightGeometryRevision++;updateIndoorDaylight();}
+  }
   updateSel();
   const onlySun=opt.sunPreview?.pending&&!dirty&&!renderer.shadowMap.needsUpdate;
   if(opt.sunPreview?.pending)applyPendingSun();
@@ -3408,6 +3446,8 @@ function image(){
 function relang(){ syncWalkTexts(); if (inited&&!graphicsParked){updateProjection();buildLabels();buildHeaterClearances();} }
 // 户型切换后：重算中心、清空缓存签名，进入时强制重建
 function replan(){
+  indoorDaylight?.reset();
+  daylightMotion=false;
   cancelPanelDrag();
   ui.sceneMove=false;
   clearObservation();
@@ -3432,7 +3472,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {automationCamera,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {automationCamera,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>

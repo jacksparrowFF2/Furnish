@@ -81,6 +81,7 @@ function create(T,scene,{wx,wz,inside}){
   furnishDaylightSources:{value:Array.from({length:maxApertures},()=>new T.Vector4(0,0,0,0))},
   furnishWindowShapes:{value:Array.from({length:maxApertures},()=>new T.Vector4(0,0,0,0))},
   furnishDaylightStrength:{value:0},
+  furnishDaylightTransportActive:{value:0},
   furnishSkyTint:{value:new T.Vector3(.80,.91,1)},
   furnishInteriorSun:{value:new T.Vector4(0,1,0,0)},
   furnishFinishField:{value:null},furnishFinishBounds:{value:new T.Vector4()},
@@ -363,6 +364,7 @@ function create(T,scene,{wx,wz,inside}){
     uniform float furnishDaylightStrength;
     uniform vec3 furnishSkyTint;
     uniform vec4 furnishInteriorSun;
+    uniform float furnishDaylightTransportActive;
     ${replacePaintColor?'uniform vec3 furnishPaintColor;':''}
     ${ceiling?'uniform float furnishCeilingAmbient;':''}
     ${nightReceiver||finishResponse||upperReceiver||kitchenReceiver?`
@@ -528,7 +530,7 @@ function create(T,scene,{wx,wz,inside}){
       ivec2 ids=ivec2(opening.ba*255.0+0.5);
       ${apertureReceiver?`
       if(interior>0.0&&furnishDaylightSources[ids.x].w>0.0)
-       furnishSunThroughWindow=mix(1.0,max(furnishApertureSun(ids.x),furnishApertureSun(ids.y)),interior);
+       furnishSunThroughWindow=mix(1.0,max(furnishApertureSun(ids.x),furnishApertureSun(ids.y)),interior*(1.0-furnishDaylightTransportActive));
       `:''}
       if(interior>0.0){
        vec2 sky=texture2D(furnishDaylightMap,apertureUV).rg;
@@ -1431,7 +1433,8 @@ function create(T,scene,{wx,wz,inside}){
   const room=nightRooms.find(room=>room.id===kitchenRoom);
   if(room&&inside(position.x,position.z,room.poly))return room.id;
  }
- return {begin,contacts,setLight,setNight,reset,overlay,panelRoom,prepareGlass};
+ const setTransport=active=>{uniforms.furnishDaylightTransportActive.value=active?1:0;};
+ return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass};
 }
 function linkedFloorWindows(plan,roomId){
  if(plan.id!==planId)return [];

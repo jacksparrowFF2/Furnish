@@ -1,0 +1,291 @@
+/* Build a bounded light-transport scene and read its irradiance in WebGL. */
+(function(root){
+'use strict';
+const core=root.FurnishIndoorDaylightCore;
+const workerUrl='src/render/indoor-daylight-worker.js';
+function aperture(rect,bottom,top,wx,wz){
+ const [x,z,X,Z]=rect;
+ const alongX=X-x>=Z-z;
+ const [near,far,start,end]=alongX?[wz(z),wz(Z),wx(x),wx(X)]:[wx(x),wx(X),wz(z),wz(Z)];
+ return {axis:alongX?2:0,plane:(near+far)/2,near,far,start,end,bottom,top};
+}
+function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown}){
+ const values=[],solids=[],color=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
+ const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
+ const cube=new T.BoxGeometry(1,1,1);
+ function add(geometry,transform,material){
+  const positions=geometry.getAttribute('position'),indices=geometry.index;
+  if(!positions||!material?.color)return;
+  const reflection=material.userData.floorReflectance??material.userData.tileFinish?.color??material.color;
+  color.set(reflection).multiplyScalar(1-(material.metalness??0));
+  // Treat the front face and the rear face of a thin transmissive proxy together.
+  const attenuation=material.transmission|| (material.transparent?1-material.opacity:0);
+  const perFace=Math.sqrt(Math.max(0,Math.min(.98,attenuation)));
+  const count=indices?.count??positions.count;
+  for(let i=0;i+2<count;i+=3){
+   for(let j=i;j<i+3;j++){
+    v.fromBufferAttribute(positions,indices?indices.getX(j):j).applyMatrix4(transform);
+    values.push(v.x,v.y,v.z);
+   }
+   values.push(color.r,color.g,color.b,perFace);
+  }
+ }
+ function recordSolid(transform,material){
+  if(material.transparent||material.transmission>0)return;
+  const inverse=new T.Matrix4().copy(transform).invert().elements;
+  const aabb=new T.Box3(new T.Vector3(-.5,-.5,-.5),new T.Vector3(.5,.5,.5)).applyMatrix4(transform);
+  solids.push({lo:aabb.min.toArray(),hi:aabb.max.toArray(),inverse});
+ }
+ function mesh(o,proxy){
+  const g=o.geometry;
+  if(!g?.attributes.position||o.userData.modelError)return;
+  const materials=[o.material].flat(),candidate=materials.find(m=>m?.color);
+  if(!candidate||candidate.opacity===0)return;
+  if(proxy){
+   if(!g.boundingBox)g.computeBoundingBox();
+   g.boundingBox.getSize(size);
+   const extent=[size.x,size.y,size.z].sort((a,b)=>b-a);
+   if(extent[0]<.18||extent[1]<.13)return;
+   if(g.attributes.position.count>64||o.isInstancedMesh){
+    g.boundingBox.getCenter(center);
+    size.max(v.setScalar(.009));
+    adjustment.makeScale(size.x,size.y,size.z).setPosition(center);
+    if(o.isInstancedMesh){
+     for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,instance);
+      matrix.multiplyMatrices(o.matrixWorld,instance).multiply(adjustment);
+      add(cube,matrix,candidate);recordSolid(matrix,candidate);
+     }
+    }else{
+     matrix.multiplyMatrices(o.matrixWorld,adjustment);
+     add(cube,matrix,candidate);recordSolid(matrix,candidate);
+    }
+    return;
+   }
+   if(g.type==='BoxGeometry'&&materials.length===1&&extent[2]>.008){
+    g.boundingBox.getCenter(center);
+    adjustment.makeScale(size.x,size.y,size.z).setPosition(center);
+    recordSolid(matrix.multiplyMatrices(o.matrixWorld,adjustment),candidate);
+   }
+  }
+  if(materials.length===1||!g.groups.length){add(g,o.matrixWorld,candidate);return;}
+  // Actual wall box groups carry the paint of each individual side.
+  const positions=g.attributes.position;
+  for(const {start,count,materialIndex} of g.groups){
+   const m=materials[materialIndex]||candidate;
+   color.set(m.userData.floorReflectance??m.color).multiplyScalar(1-(m.metalness??0));
+   const transmit=Math.sqrt(Math.max(0,Math.min(.98,m.transmission||(m.transparent?1-m.opacity:0))));
+   const end=Math.min(g.index?.count??positions.count,start+count);
+   for(let i=start;i+2<end;i+=3){
+    for(let j=i;j<i+3;j++){
+     v.fromBufferAttribute(positions,g.index?g.index.getX(j):j).applyMatrix4(o.matrixWorld);
+     values.push(v.x,v.y,v.z);
+    }
+    values.push(color.r,color.g,color.b,transmit);
+   }
+  }
+ }
+ for(const group of [floor,walls,furniture])group.updateWorldMatrix(true,true);
+ floor.traverse(o=>{if(o.isMesh&&(o.userData.floor||o.userData.doorway))mesh(o,false);});
+ walls.traverse(o=>{
+  if(!o.isMesh||o.userData.walkOnly)return;
+  const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:');
+  if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||d.ceiling?.part==='flat'||d.ceiling?.part==='panel'||o.castShadow||o.material?.transparent)mesh(o,o.isInstancedMesh||o.geometry.attributes.position.count>320);
+ });
+ if(shown)furniture.traverseVisible(o=>{if(o.isMesh)mesh(o,true);});
+ cube.dispose();
+ const point=([x,z])=>[wx(x),wz(z)];
+ const rooms=plan.rooms.filter(r=>r.poly?.length>=3).map(r=>{
+  const area=plan.floorFinish?.areas?.[r.id];
+  return {poly:r.poly.map(point),...(r.polys?{polys:r.polys.map(p=>p.map(point))}:{}),
+   bottom:r.counted===false?(r.height??.45):(area?.finishedZ??area?.rawZ??0)/1000,top:r.ceilingHeight/1000||plan.ceilingHeight/1000||2.8};
+ });
+ const openings=[
+  ...plan.wins.map(w=>aperture(w.rect,w.sill,w.head??2.4,wx,wz)),
+  ...plan.doors.map(d=>aperture(d.rect,0,doorHeight,wx,wz)),
+  ...plan.slides.map(s=>aperture(s.rect,0,s.v?2.4:2.1,wx,wz))
+ ].filter(o=>o.top>o.bottom&&o.end>o.start);
+ const xy=rooms.flatMap(r=>r.poly);
+ for(const [x,z,X,Z] of [...plan.walls,...plan.wins.map(w=>w.rect)])xy.push([wx(x),wz(z)],[wx(X),wz(Z)]);
+ if(!xy.length)return null;
+ const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+ return {rooms,openings,geometry:new Float32Array(values),solids,bounds,ground,maxTextureSize};
+}
+const vertexCode=`
+ #include <project_vertex>
+ vec4 furnishIrradianceVertex=vec4(transformed,1.0);
+ #ifdef USE_INSTANCING
+  furnishIrradianceVertex=instanceMatrix*furnishIrradianceVertex;
+ #endif
+ furnishIrradiancePosition=(modelMatrix*furnishIrradianceVertex).xyz;
+`;
+const fragmentCode=`
+ varying vec3 furnishIrradiancePosition;
+ uniform highp sampler3D furnishIrradiance;
+ uniform sampler2D furnishIrradianceRooms;
+ uniform vec4 furnishIrradianceBounds;
+ uniform vec3 furnishIrradianceOrigin, furnishIrradianceStep, furnishIrradianceGrid, furnishIrradianceSize;
+ uniform float furnishIrradianceActive;
+ vec3 furnishIrradianceFace(vec3 p,float face,float room){
+  vec3 at=vec3(p.x+face*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
+  vec4 packedValue=texture(furnishIrradiance,(at+0.5)/furnishIrradianceSize);
+  vec3 value=packedValue.rgb/max(packedValue.a,0.08);
+  return value*value*${core.energyScale.toFixed(1)};
+ }
+`;
+const indirectCode=`
+ if(furnishIrradianceActive>0.0){
+  vec3 worldNormal=normalize((vec4(geometryNormal,0.0)*viewMatrix).xyz);
+  vec3 receiver=furnishIrradiancePosition+worldNormal*0.045;
+  vec2 uv=(receiver.xz-furnishIrradianceBounds.xy)*furnishIrradianceBounds.zw;
+  if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
+   float room=floor(texture2D(furnishIrradianceRooms,uv).r*255.0+0.5)-1.0;
+   if(room>=0.0){
+    vec3 p=clamp((receiver+worldNormal*0.10-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
+    vec3 n=normalize((vec4(normal,0.0)*viewMatrix).xyz);
+    vec3 weight=n*n;
+    vec3 e=furnishIrradianceFace(p,n.x>=0.0?0.0:1.0,room)*weight.x
+          +furnishIrradianceFace(p,n.y>=0.0?2.0:3.0,room)*weight.y
+          +furnishIrradianceFace(p,n.z>=0.0?4.0:5.0,room)*weight.z;
+    reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);
+   }
+  }
+ }
+ #include <aomap_fragment>
+`;
+function create(T,renderer,{invalidate,onChange}){
+ const patched=new WeakSet();
+ const uniform={
+  furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
+  furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
+  furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
+ };
+ const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
+ let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0;
+ let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms;
+ function applyMaterials(groups){
+  for(const group of groups)group.traverse(o=>{
+   if(!o.isMesh)return;
+   for(const material of [o.material].flat()){
+    if(!material?.isMeshStandardMaterial||material.transparent||patched.has(material))continue;
+    const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v1';
+    material.onBeforeCompile=function(shader,activeRenderer){
+     compile.call(this,shader,activeRenderer);
+     if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
+     Object.assign(shader.uniforms,uniform);
+     shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
+     shader.fragmentShader=fragmentCode+shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode);
+    };
+    patched.add(material);
+    material.needsUpdate=true;
+   }
+  });
+ }
+ function clearTextures(){
+  uniform.furnishIrradianceActive.value=0;
+  texture?.dispose();rooms?.dispose();texture=rooms=null;
+  uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
+ }
+ function install(field,job,ms){
+  clearTextures();
+  texture=new T.Data3DTexture(field.volume,field.width,field.depth,field.height);
+  texture.format=T.RGBAFormat;
+  texture.minFilter=texture.magFilter=T.LinearFilter;
+  texture.needsUpdate=true;
+  rooms=new T.DataTexture(field.mask,field.mw,field.mh);
+  rooms.needsUpdate=true;
+  uniform.furnishIrradiance.value=texture;
+  uniform.furnishIrradianceRooms.value=rooms;
+  const [x,z,X,Z]=field.bounds;
+  uniform.furnishIrradianceBounds.value.set(x,z,1/(X-x),1/(Z-z));
+  uniform.furnishIrradianceOrigin.value.fromArray(field.origin);
+  uniform.furnishIrradianceStep.value.fromArray(field.step);
+  uniform.furnishIrradianceGrid.value.set(field.nx,field.ny,field.nz);
+  uniform.furnishIrradianceSize.value.set(field.width,field.depth,field.height);
+  applyMaterials(job.groups);
+  uniform.furnishIrradianceActive.value=1;
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local};
+  onChange();invalidate();
+ }
+ function receive({id,field,ms,error}){
+  const job=flight;
+  if(!job||job.id!==id)return;
+  flight=null;
+  if(next?.id===id){
+   if(field)install(field,job,ms);
+   else{
+    clearTextures();status={state:'unavailable',...(error?{error}:{})};
+    onChange();invalidate();
+   }
+  }else if(next)enqueue();
+ }
+ function runLocal(data){
+  const started=performance.now();
+  try{
+   if(data.geometry)localScene=core.prepare(data.geometry);
+   const bake=core.bake(localScene,data.light);
+   function batch(){
+    if(flight?.id!==data.id)return;
+    try{
+     const until=performance.now()+5;
+     let result=bake.next();
+     while(!result.done&&performance.now()<until)result=bake.next();
+     if(result.done)receive({id:data.id,field:result.value,ms:performance.now()-started});
+     else setTimeout(batch,0);
+    }catch(error){receive({id:data.id,error:error.message});}
+   }
+   batch();
+  }catch(error){receive({id:data.id,error:error.message});}
+ }
+ function useWorker(){
+  if(local||worker)return;
+  if(location.protocol==='file:'||typeof Worker!=='function'){local=true;return;}
+  try{
+   worker=new Worker(workerUrl);
+   worker.onmessage=e=>receive(e.data);
+   worker.onerror=()=>{
+    const failed=flight;worker.terminate();worker=null;local=true;geometryKey=null;flight=null;
+    if(failed&&next)enqueue();
+   };
+  }catch{local=true;}
+ }
+ function enqueue(){
+  clearTimeout(timer);
+  if(!next||flight)return;
+  timer=setTimeout(()=>{
+   if(!next||flight)return;
+   const job=next;
+   try{
+    const geometry=geometryKey!==job.geometryKey?job.readGeometry(maxTextureSize):undefined;
+    if(geometry===null){status={state:'unavailable'};return;}
+    if(geometry){geometryKey=job.geometryKey;job.triangles=geometry.geometry.length/core.stride;}
+    useWorker();
+    const data={id:job.id,geometry,light:job.light};
+    flight=job;
+    if(local)runLocal(data);
+    else worker.postMessage(data,geometry?[geometry.geometry.buffer]:[]);
+   }catch(error){
+    flight=job;receive({id:job.id,error:error.message});
+   }
+  },90);
+ }
+ function request(job){
+  if(!maxTextureSize||next?.key===job.key)return;
+  next={...job,id:++sequence,started:performance.now()};
+  status={state:'preparing'};
+  if(texture)applyMaterials(job.groups);
+  enqueue();
+ }
+ function reset(){
+  if(!next&&!texture&&!flight)return;
+  const wasActive=!!texture;
+  clearTimeout(timer);next=flight=null;geometryKey=localScene=null;
+  worker?.terminate();worker=null;
+  clearTextures();status={state:maxTextureSize?'off':'unsupported'};
+  if(wasActive)onChange();
+ }
+ return {request,reset,active:()=>uniform.furnishIrradianceActive.value>0,status:()=>status};
+}
+root.FurnishIndoorDaylight={create,snapshot};
+})(globalThis);

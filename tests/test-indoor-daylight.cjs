@@ -1,0 +1,65 @@
+'use strict';
+const assert=require('node:assert/strict');
+const C=require('../src/core/indoor-daylight-core.js');
+
+const room=(x,X)=>({poly:[[x,-1],[X,-1],[X,1],[x,1]],bottom:0,top:2.7});
+const rooms=[room(-2,0),room(.10,2.1)];
+const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
+const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
+const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet}={}){
+ const values=[];
+ function box(x,y,z,X,Y,Z,color=.55,transmit=0){
+  const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
+  for(const quad of [[0,1,2,3],[7,6,5,4],[0,3,7,4],[1,5,6,2],[0,4,5,1],[3,2,6,7]]){
+   for(const [a,b,c] of [[0,1,2],[0,2,3]])values.push(...corners[quad[a]],...corners[quad[b]],...corners[quad[c]],color,color,color,transmit);
+  }
+ }
+ box(-2.1,-.05,-1.1,2.2,0,1.1,floor);
+ box(-2.1,2.7,-1.1,2.2,2.75);
+ box(-2.1,0,-1.1,2.2,2.7,-1);
+ box(-2.1,0,1,2.2,2.7,1.1);
+ box(2.1,0,-1,2.2,2.7,1);
+ if(windowOpen){
+  box(-2.1,0,-1,-2,.45,1);
+  box(-2.1,1.97,-1,-2,2.7,1);
+  box(-2.1,.45,-1,-2,1.97,-.64);
+  box(-2.1,.45,.64,-2,1.97,1);
+  box(-2.066,.45,-.64,-2.048,1.97,.64,0,.88);
+  if(curtain)box(-1.88,.17,-.8,-1.84,2.28,.8,.18);
+ }else box(-2.1,0,-1,-2,2.7,1);
+ if(cabinet==='at-window')box(-1.83,0,-.73,-1.56,2.33,.73,.25);
+ if(cabinet==='away')box(-.83,0,.64,-.56,2.33,1,.25);
+ if(open){
+  box(0,0,-1,.1,2.1,-.48);
+  box(0,0,.48,.1,2.1,1);
+  box(0,2.1,-1,.1,2.7,1);
+ }else box(0,0,-1,.1,2.7,1);
+ return new Float32Array(values);
+}
+function bake(settings){
+ const scene=C.prepare({rooms,openings:[outside,indoors],geometry:geometry(settings),bounds,ground:-.055});
+ const run=C.bake(scene,light);
+ let result=run.next();
+ while(!result.done)result=run.next();
+ return result.value;
+}
+function sample(field,roomIndex,p,direction){
+ const [x,y,z]=p.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
+ const at=4*(x+direction*field.nx+field.width*(z+field.depth*(y+roomIndex*field.ny)));
+ return (field.volume[at]/255)**2*C.energyScale;
+}
+assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
+const open=bake(),walled=bake({open:false}),sealed=bake({windowOpen:false}),dark=bake({floor:.04}),closedCurtain=bake({curtain:true});
+const cabinetAtWindow=bake({cabinet:'at-window'}),cabinetAway=bake({cabinet:'away'});
+const at=[-1.25,.9,.19],next=[.63,.9,.19];
+const towardLeft=1,down=3;
+assert(sample(open,0,at,towardLeft)>.1,'the daylight reaches the first room');
+assert(sample(open,1,next,towardLeft)>.025,'light follows the open interior passage');
+assert.equal(sample(walled,1,next,towardLeft),0,'closed wall blocks the adjacent room');
+assert.equal(sample(sealed,0,at,towardLeft),0,'solid enclosure blocks sky and first bounce');
+assert(sample(open,0,at,down)>sample(dark,0,at,down)+.025,'light floor gives a stronger first bounce');
+assert(sample(closedCurtain,0,at,towardLeft)<sample(open,0,at,towardLeft)*.5,'the covered aperture gives less light');
+assert(sample(cabinetAtWindow,0,at,towardLeft)<sample(cabinetAway,0,at,towardLeft)*.5,'moving a high cabinet into the light path blocks the aperture');
+assert(open.volume.byteLength<1e6&&open.samples>50);
+console.log('PASS generic apertures, sealed windows, open interior passage, opaque partition, curtain, cabinet shadow and floor reflectance');
