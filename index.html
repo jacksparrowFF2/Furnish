@@ -2274,8 +2274,8 @@ function updateIndoorDaylight(){
   daylightFixtureKey=fixtureKey;
   daylightFixtures=fixtureKey?FurnishLighting.collect(THREE,[archFloor,archUp,furnG,lampG]):undefined;
  }
- const light={direction:position,world:environment.world,sky,...FurnishLighting.softDaylight(environment.sun,position,sky),
-  sunColor:new THREE.Color().setHSL(.09,.5+warm*.4,.92-warm*.12).toArray()};
+ const light=FurnishLighting.calibratedDaylight(environment,position,sky,
+  new THREE.Color().setHSL(.09,.5+warm*.4,.92-warm*.12).toArray());
  const key=JSON.stringify([geometryKey,fixtureKey,light]);
  light.fixtures=daylightFixtures;
  indoorDaylight.request({key,geometryKey,fixtureKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>{
@@ -2312,13 +2312,15 @@ function applyLight(){
   if(sun.position.x!==position[0]||sun.position.y!==position[1]||sun.position.z!==position[2]||!sun.visible)requestSunShadow();
   sun.position.set(...position);
   sun.color.setHSL(.09, .5 + warm*.4, .92 - warm*.12);
-  sun.intensity = physicalDaylight?FurnishLighting.softDaylight(lighting.sun,position,sky).sun:lighting.sun;
+  const daylight=physicalDaylight?FurnishLighting.calibratedDaylight(lighting,position,sky,sun.color.toArray()):null;
+  sun.intensity = daylight?.sun??lighting.sun;
   sun.visible = sun.intensity>0;
   hemi.intensity = ambient;
   hemi.color.setHex(materialDay?0xfffcf8:0xfff8ee);
   hemi.groundColor.setHex(materialDay?0xbab2aa:0xb9a88f);
   scene.background = new THREE.Color(0x1c2130).lerp(new THREE.Color(DK()?0x121110:materialDay?0xdce1e7:0xf5f2ea),sky);
   ground.material.color.set(0x2a2e38).lerp(new THREE.Color(DK()?0x26231e:materialDay?0xc5cbd2:0xf2eee7),sky);
+  indoorDaylight?.exteriorGround(ground.material,daylight);
   renderer.toneMappingExposure = lighting.exposure;
   sun.shadow.radius=physicalDaylight&&renderer.capabilities.isWebGL2?FurnishRasterShadows.solarRadius(sun.shadow.camera):1;
   floorSky.value.set(1,.91-.10*warm,.82-.22*warm,physicalDaylight?0:sky*Math.min(1.2,.40*1.05/lighting.exposure+.24*lighting.sun));

@@ -4,6 +4,12 @@
 const PHOTOMETRIC=683,VERSION=1;
 const radiometric=cd=>cd/PHOTOMETRIC,photometric=value=>value*PHOTOMETRIC;
 const exteriorGroundColor=Object.freeze([.40,.38,.35]);
+const referenceDaylightLux=10000;
+const skyDirections=Array.from({length:24},(_,i)=>{
+ const y=1-2*(i+.5)/48,angle=Math.PI*(3-Math.sqrt(5))*i,r=Math.sqrt(1-y*y);
+ return [r*Math.cos(angle),y,r*Math.sin(angle)];
+});
+const unitSun=direction=>{const length=Math.hypot(...direction);return length?direction.map(v=>v/length):[0,0,0];};
 function skyGain(up,towardSun,daylight){
  const sky=up>0?1.95-.70*Math.sqrt(up)+.30*Math.max(0,towardSun)**4:0;
  return 1+daylight*(sky-1);
@@ -32,11 +38,30 @@ function solarEnvironment(altitude,forcedNight=false){
  }};
 }
 function softDaylight(sun,direction,sky){
- const length=Math.hypot(...direction),up=length?Math.max(0,direction[1]/length):0;
+ const up=Math.max(0,unitSun(direction)[1]);
  // Redistribute part of the existing horizontal beam budget over an
  // isotropic upper hemisphere. Its cosine-weighted integral is pi.
  const scattered=up>0?.70*sky*sun:0;
  return {sun:sun-scattered,diffuseSky:scattered*up/Math.PI};
+}
+function horizontalSkyIrradiance({direction,world,sky,sunColor,diffuseSky=0}){
+ const [x,y,z]=unitSun(direction);
+ let gain=0;
+ for(const [u,v,w] of skyDirections)gain+=skyGain(v,u*x+v*y+w*z,sky)*v;
+ gain*=4*Math.PI/48;
+ return world.map((color,i)=>color*gain+sunColor[i]*diffuseSky*Math.PI);
+}
+function calibratedDaylight(environment,direction,sky,sunColor){
+ const source={direction,world:environment.world,sky,...softDaylight(environment.sun,direction,sky),sunColor};
+ const incident=horizontalSkyIrradiance(source),up=Math.max(0,unitSun(direction)[1]);
+ const horizontalLux=photometric([.2126,.7152,.0722].reduce((sum,weight,i)=>
+  sum+weight*(incident[i]+source.sun*up*sunColor[i]),0));
+ // Retain the dawn and dusk transition. The full daylight calibration is
+ // reached at a solar altitude of 45 degrees.
+ const t=Math.min(1,up/Math.SQRT1_2),amount=t*t*(3-2*t)*sky;
+ const scale=horizontalLux>0?1+(referenceDaylightLux/horizontalLux-1)*amount:1;
+ return {...source,world:source.world.map(color=>color*scale),sun:source.sun*scale,
+  diffuseSky:source.diffuseSky*scale,skyIrradiance:incident.map(color=>color*scale)};
 }
 const isPreviewLight=o=>!!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight);
 const contourColors=new WeakMap();
@@ -83,6 +108,6 @@ function collect(T,groups){
  });}
  return {version:VERSION,unit:'RGB radiometric equivalent; photometric / 683',rects,spots};
 }
-const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,skyGain,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
+const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishLighting=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -14,6 +14,17 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  }
  assert.deepEqual(L.softDaylight(3,[1,0,0],1),{sun:3,diffuseSky:0});
  assert.deepEqual(L.softDaylight(3,[1,1,0],0),{sun:3,diffuseSky:0});
+ const solarTint=[.96,.92,.88],midday=L.environment(false);
+ for(const direction of [[0,1,0],[6,8,0],[0,16,12]]){
+  const field=L.calibratedDaylight(midday,direction,1,solarTint),up=direction[1]/Math.hypot(...direction);
+  const irradiance=L.horizontalSkyIrradiance(field);
+  irradiance.forEach((value,i)=>near(value,field.skyIrradiance[i]));
+  const lux=L.photometric([.2126,.7152,.0722].reduce((sum,weight,i)=>sum+weight*(irradiance[i]+field.sun*up*solarTint[i]),0));
+  near(lux,10000);
+ }
+ const horizon=L.calibratedDaylight(midday,[1,0,0],.5,solarTint);
+ assert.deepEqual(horizon.world,midday.world);
+ near(horizon.sun,midday.sun);
  let lastAmbient=solarEnvironment(-6).environment.ambient*10,lastSun=0;
  for(let altitude=-6;altitude<=6;altitude+=.25){
   const {environment:e}=solarEnvironment(altitude),ambient=e.ambient*e.exposure,sun=e.sun*e.exposure;

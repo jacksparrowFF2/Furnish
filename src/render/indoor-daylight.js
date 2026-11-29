@@ -2,6 +2,7 @@
 (function(root){
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
+const {exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 function aperture(rect,bottom,top,wx,wz){
@@ -165,6 +166,8 @@ const indirectCode=`
 `;
 function create(T,renderer,{invalidate,onChange}){
  const patched=new WeakSet();
+ const groundMaterials=new WeakSet();
+ const groundSky={value:new T.Vector3()},groundActive={value:0};
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
@@ -174,6 +177,28 @@ function create(T,renderer,{invalidate,onChange}){
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0;
  let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,fixtureKey;
+ function exteriorGround(material,light){
+  groundActive.value=light?1:0;
+  if(!light)return;
+  groundSky.value.fromArray(light.skyIrradiance);
+  material.color.fromArray(exteriorGroundColor);
+  if(groundMaterials.has(material))return;
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'|daylight-ground';
+  material.onBeforeCompile=function(shader,activeRenderer){
+   compile.call(this,shader,activeRenderer);
+   if(activeRenderer!==renderer)return;
+   shader.uniforms.furnishGroundSky=groundSky;
+   shader.uniforms.furnishGroundActive=groundActive;
+   shader.fragmentShader='uniform vec3 furnishGroundSky;\nuniform float furnishGroundActive;\n'+
+    shader.fragmentShader.replace('#include <aomap_fragment>',`
+     if(furnishGroundActive>0.0)reflectedLight.indirectDiffuse=furnishGroundSky*BRDF_Lambert(material.diffuseColor);
+     #include <aomap_fragment>
+    `);
+  };
+  groundMaterials.add(material);
+  material.needsUpdate=true;
+ }
  function applyMaterials(groups){
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
@@ -312,7 +337,7 @@ function create(T,renderer,{invalidate,onChange}){
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,active:()=>uniform.furnishIrradianceActive.value>0,
+ return {request,reset,exteriorGround,active:()=>uniform.furnishIrradianceActive.value>0,
   fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,status:()=>status};
 }
 root.FurnishIndoorDaylight={create,snapshot};

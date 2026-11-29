@@ -1,7 +1,7 @@
 /* Camera-independent diffuse illumination for the interactive WebGL view. */
 (function(root){
 'use strict';
-const {skyGain,exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
+const {skyGain,horizontalSkyIrradiance,exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const relativeReflectionLimit=.02,absoluteReflectionLimit=.001;
@@ -123,7 +123,7 @@ function samples(n){
  }
  return result;
 }
-const bounceRays=samples(32), skyRays=samples(48);
+const bounceRays=samples(32);
 // Integrating unit radiance over any cardinal hemisphere yields pi. Correct
 // the finite directions so repeated diffuse transport cannot amplify it.
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
@@ -243,14 +243,13 @@ function evaluator(scene,light,sources){
   const gain=skyGain(d[1],dot(d,sun),amount),diffuse=d[1]>0?(light.diffuseSky??0):0;
   return rgb.map((v,i)=>v*gain+light.sunColor[i]*diffuse);
  };
- const skyAtGround=[0,0,0];
+ const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
  const sunEnergy=(p,n)=>{
   const incidence=Math.max(0,dot(n,sun));
   if(!incidence||!light.sun||sun[1]<=0)return black;
   const hit=trace(scene.bvh,add(p,n,epsilon),sun);
   return hit.triangle?black:light.sunColor.map(c=>c*light.sun*incidence*hit.transmission);
  };
- for(const d of skyRays)if(d[1]>0)emit(skyAtGround,sky(d),d[1]*4*pi/skyRays.length);
  function environment(p,d,toOpening){
   if(d[1]>=0)return sky(d);
   const t=(scene.ground-p[1])/d[1];
