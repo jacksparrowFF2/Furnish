@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
-const {exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
+const {exteriorGroundColor,horizontalSkyIrradiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 function aperture(rect,bottom,top,wx,wz){
@@ -144,7 +144,53 @@ const fragmentCode=`
   return packedValue.rgb/max(packedValue.a,0.08);
  }
 `;
-const indirectCode=`
+const windowFragmentCode=`
+ uniform highp sampler3D furnishWindowVisibility;
+ uniform vec3 furnishWindowVisibilitySize;
+ uniform int furnishGlossyWindowCount;
+ uniform vec4 furnishGlossyWindows[${core.maxGlossyWindows}];
+ uniform vec2 furnishGlossyWindowHalfSize[${core.maxGlossyWindows}];
+ uniform vec4 furnishWindowSky;
+ uniform vec3 furnishWindowSun, furnishWindowDiffuse, furnishWindowGround;
+ // GGX has a closed-form one-dimensional slope CDF. Integrate its
+ // separable approximation across both halves of the projected window.
+ vec2 furnishWindowHalfIntegral(float position,float extent,float spread){
+  vec3 edge=vec3(-extent,0.0,extent)-position;
+  vec3 cdf=edge*inversesqrt(edge*edge+spread*spread);
+  return 0.5*(cdf.yz-cdf.xy);
+ }
+ vec3 furnishGlossyWindowLight(vec3 p,float room,vec3 ray,float roughness){
+  if(roughness>=0.86||furnishGlossyWindowCount==0)return vec3(0.0);
+  float response=0.0;
+  for(int i=0;i<${core.maxGlossyWindows};i++){
+   if(i>=furnishGlossyWindowCount)break;
+   vec4 opening=furnishGlossyWindows[i];
+   bool acrossX=opening.w>0.5;
+   float along=acrossX?ray.x:ray.z;
+   float incidence=abs(along);
+   if(incidence<0.025)continue;
+   vec3 delta=furnishIrradiancePosition-opening.xyz;
+   float travel=-(acrossX?delta.x:delta.z)/along;
+   if(travel<=0.03)continue;
+   vec3 at=delta+travel*ray;
+   vec2 hit=vec2(acrossX?at.z:at.x,at.y),halfSize=furnishGlossyWindowHalfSize[i];
+   float spread=max(0.022,roughness*roughness*travel*(1.0+0.35*(1.0-incidence)));
+   vec2 edge=max(vec2(0.0),abs(hit)-halfSize)/spread;
+   if(any(greaterThan(edge,vec2(5.0))))continue;
+   vec3 coord=vec3(p.x+float(i)*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
+   vec4 visibility=texture(furnishWindowVisibility,(coord+0.5)/furnishWindowVisibilitySize);
+   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,spread),y=furnishWindowHalfIntegral(hit.y,halfSize.y,spread);
+   response+=dot(visibility,vec4(x*y.x,x*y.y))*(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
+  }
+  float sunward=max(0.0,dot(ray,furnishWindowSun)),sunward2=sunward*sunward;
+  float skyGain=mix(1.0,1.95-0.70*sqrt(max(0.0,ray.y))+0.30*sunward2*sunward2,furnishWindowSky.a);
+  float horizonSpread=max(0.015,roughness*roughness);
+  vec3 source=mix(furnishWindowGround,furnishWindowSky.rgb*skyGain+furnishWindowDiffuse,
+   smoothstep(-horizonSpread,horizonSpread,ray.y));
+  return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
+ }
+`;
+const indirectCode=glossy=>`
  if(furnishIrradianceActive>0.0){
   vec3 worldNormal=normalize((vec4(geometryNormal,0.0)*viewMatrix).xyz);
   vec3 receiver=furnishIrradiancePosition+worldNormal*0.045;
@@ -159,6 +205,18 @@ const indirectCode=`
           +furnishIrradianceFace(p,n.y>=0.0?2.0:3.0,room)*weight.y
           +furnishIrradianceFace(p,n.z>=0.0?4.0:5.0,room)*weight.z;
     reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);
+    ${glossy?`
+    vec3 reflectedRay=normalize((vec4(reflect(-geometryViewDir,normal),0.0)*viewMatrix).xyz);
+    reflectedLight.indirectSpecular+=furnishGlossyWindowLight(p,room,reflectedRay,material.roughness)
+      *max(vec3(0.0),EnvironmentBRDF(normal,geometryViewDir,material.specularColor,material.specularF90,material.roughness));
+    #ifdef USE_CLEARCOAT
+     if(material.clearcoat>0.0){
+      vec3 coatRay=normalize((vec4(reflect(-geometryViewDir,clearcoatNormal),0.0)*viewMatrix).xyz);
+      clearcoatSpecularIndirect+=furnishGlossyWindowLight(p,room,coatRay,material.clearcoatRoughness)
+       *max(vec3(0.0),EnvironmentBRDF(clearcoatNormal,geometryViewDir,material.clearcoatF0,material.clearcoatF90,material.clearcoatRoughness));
+     }
+    #endif
+    `:''}
    }
   }
  }
@@ -171,12 +229,18 @@ function create(T,renderer,{invalidate,onChange}){
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
+  furnishWindowVisibility:{value:null},furnishWindowVisibilitySize:{value:new T.Vector3()},
+  furnishGlossyWindowCount:{value:0},
+  furnishGlossyWindows:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector4())},
+  furnishGlossyWindowHalfSize:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector2())},
+  furnishWindowSky:{value:new T.Vector4()},furnishWindowSun:{value:new T.Vector3()},
+  furnishWindowDiffuse:{value:new T.Vector3()},furnishWindowGround:{value:new T.Vector3()},
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0;
- let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,fixtureKey;
+ let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,windowTexture,fixtureKey;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
   if(!light)return;
@@ -204,14 +268,15 @@ function create(T,renderer,{invalidate,onChange}){
    if(!o.isMesh)return;
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial||material.transparent||patched.has(material))continue;
+    const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v3';
+    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v4|'+glossy;
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
      Object.assign(shader.uniforms,uniform);
      shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
-     shader.fragmentShader=fragmentCode+shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode);
+     shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode:'')+shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy));
     };
     patched.add(material);
     material.needsUpdate=true;
@@ -221,10 +286,12 @@ function create(T,renderer,{invalidate,onChange}){
  function clearTextures(){
   uniform.furnishIrradianceActive.value=0;
   uniform.furnishFixtureIrradianceActive.value=0;
-  texture?.dispose();rooms?.dispose();fixtureTexture?.dispose();texture=rooms=fixtureTexture=null;
+  texture?.dispose();rooms?.dispose();fixtureTexture?.dispose();windowTexture?.dispose();texture=rooms=fixtureTexture=windowTexture=null;
   fixtureKey=null;
   uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
+  uniform.furnishWindowVisibility.value=null;
+  uniform.furnishGlossyWindowCount.value=0;
  }
  function volumeTexture(data,field){
   const map=new T.Data3DTexture(data,field.width,field.depth,field.height);
@@ -233,6 +300,27 @@ function create(T,renderer,{invalidate,onChange}){
   map.minFilter=map.magFilter=T.LinearFilter;
   map.needsUpdate=true;
   return map;
+ }
+ function installWindowField(field,light){
+  if(!field.windowVolume)return;
+  windowTexture=new T.Data3DTexture(field.windowVolume,field.windowWidth,field.depth,field.height);
+  windowTexture.format=T.RGBAFormat;
+  windowTexture.minFilter=windowTexture.magFilter=T.LinearFilter;
+  windowTexture.needsUpdate=true;
+  uniform.furnishWindowVisibility.value=windowTexture;
+  uniform.furnishWindowVisibilitySize.value.set(field.windowWidth,field.depth,field.height);
+  uniform.furnishGlossyWindowCount.value=field.windows.length;
+  for(const [i,{axis,plane,u,U,v,V}] of field.windows.entries()){
+   const side=(u+U)/2,y=(v+V)/2;
+   uniform.furnishGlossyWindows.value[i].set(axis===0?plane:side,y,axis===0?side:plane,axis===0?1:0);
+   uniform.furnishGlossyWindowHalfSize.value[i].set((U-u)/2,(V-v)/2);
+  }
+  const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
+  uniform.furnishWindowSun.value.copy(sun);
+  uniform.furnishWindowSky.value.set(...light.world,light.sky);
+  uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar(light.diffuseSky??0);
+  uniform.furnishWindowGround.value.fromArray(exteriorGroundColor).multiply(new T.Vector3().fromArray(sky)
+   .addScaledVector(new T.Vector3().fromArray(light.sunColor),Math.max(0,sun.y)*light.sun)).divideScalar(Math.PI);
  }
  function install(field,job,ms){
   clearTextures();
@@ -253,10 +341,11 @@ function create(T,renderer,{invalidate,onChange}){
   uniform.furnishIrradianceStep.value.fromArray(field.step);
   uniform.furnishIrradianceGrid.value.set(field.nx,field.ny,field.nz);
   uniform.furnishIrradianceSize.value.set(field.width,field.depth,field.height);
+  installWindowField(field,job.light);
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
-  const fixtureBytes=field.fixtureVolume?.byteLength??0;
-  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes,fixtureBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
+  const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0;
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes,fixtureBytes,windowBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
   onChange();invalidate();
  }
  function receive({id,field,ms,error}){

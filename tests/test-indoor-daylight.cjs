@@ -61,6 +61,17 @@ const halfCurtain=bake({curtain:'half'});
 const cabinetAtWindow=bake({cabinet:'at-window'}),cabinetAway=bake({cabinet:'away'});
 const at=[-1.25,.9,.19],next=[.63,.9,.19];
 const towardLeft=1,down=3;
+const windowSections=field=>{
+ const [x,y,z]=at.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
+ const start=4*(x+field.windowWidth*(z+field.depth*y));
+ return [...field.windowVolume.slice(start,start+4)];
+};
+assert.equal(open.windows.length,1,'the reflection field excludes internal doors');
+assert(windowSections(open).every(value=>Math.abs(value/255-.88**2)<.01),'glazing transmission is retained in every open quadrant');
+const [coveredLow,openLow,coveredHigh,openHigh]=windowSections(halfCurtain);
+assert(openLow>100&&openHigh>100&&openLow>coveredLow+90&&openHigh>coveredHigh+90,
+ 'a half-drawn curtain attenuates the corresponding side of the reflection');
+assert.deepEqual(windowSections(sealed),[0,0,0,0],'the reflection field is dark behind a sealed window');
 assert(sample(open,0,at,towardLeft)>.1,'the daylight reaches the first room');
 assert(sample(open,1,next,towardLeft)>.025,'light follows the open interior passage');
 assert.equal(sample(walled,1,next,towardLeft),0,'closed wall blocks the adjacent room');

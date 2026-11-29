@@ -4,6 +4,7 @@
 const {skyGain,horizontalSkyIrradiance,exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const minReflectionOrders=4,maxReflectionOrders=16;
+const maxGlossyWindows=8;
 const relativeReflectionLimit=.02,absoluteReflectionLimit=.001;
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -198,8 +199,11 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,ma
   const hit=closest(roof,[point.px,base,point.pz],axes[2],room.top-base+.001);
   if(hit)point.ceiling=base+hit.distance;
  }
- return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
-  portals:exteriorOpenings(rooms,openings).map(portal)};
+ const portals=exteriorOpenings(rooms,openings).map(portal);
+ const area=o=>(o.U-o.u)*(o.V-o.v);
+ const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
+ glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
+ return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,portals,glossyWindows};
 }
 function fixtureSamples({rects=[],spots=[]}={}){
  const cells=span=>span<.05?1:clamp(Math.ceil(span/.30),2,16);
@@ -259,32 +263,42 @@ function evaluator(scene,light,sources){
   const solar=t>120?light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])):sunEnergy(add(p,d,t),axes[2]);
   return exteriorGroundColor.map((color,i)=>color*(skyAtGround[i]+solar[i])/pi);
  }
- function windowCell(sample,p,n,deposit){
+ function windowCell(sample,p,n,deposit,tally,section){
   const d=unit(sub(sample.point,p));
   if(n&&dot(n,d)<=0)return;
   const weight=solidAngle(sample,p);
   if(weight<.00004)return;
+  if(tally)tally[section]+=weight;
   const hit=trace(scene.bvh,p,d);
   if(!hit.triangle&&hit.transmission>0){
+   if(tally)tally[4+section]+=weight*hit.transmission;
    const distance=(sample.plane-p[sample.axis])/d[sample.axis];
    deposit(environment(p,d,distance),d,weight*hit.transmission);
   }
  }
- function windows(p,n,deposit){
+ function windows(p,n,deposit,visibility,offset){
   for(const opening of scene.portals){
    const area=solidAngle(opening,p);
    if(area<.00004)continue;
    const samples=area>.28?opening.fine:opening.coarse;
+   const tally=visibility&&opening.glossIndex!==undefined?new Float64Array(8):null;
+   const middleX=(opening.u+opening.U)/2,middleY=(opening.v+opening.V)/2;
    for(const sample of samples){
-    const horizon=p[1];
-    if(horizon<=sample.v||horizon>=sample.V){windowCell(sample,p,n,deposit);continue;}
+    const horizon=p[1],side=tally&&sample.point[opening.other]>=middleX?1:0;
+    if(horizon<=sample.v||horizon>=sample.V){
+     windowCell(sample,p,n,deposit,tally,side+(sample.point[1]>=middleY?2:0));continue;
+    }
     // A quadrature cell can see different light sources above and below the
     // horizon. Use each segment's solid angle rather than its shared center.
     const point=sample.point.slice();
     point[1]=(sample.v+horizon)/2;
-    windowCell({...sample,V:horizon,point},p,n,deposit);
+    windowCell({...sample,V:horizon,point},p,n,deposit,tally,side+(point[1]>=middleY?2:0));
     point[1]=(horizon+sample.V)/2;
-    windowCell({...sample,v:horizon,point},p,n,deposit);
+    windowCell({...sample,v:horizon,point},p,n,deposit,tally,side+(point[1]>=middleY?2:0));
+   }
+   if(tally){
+    const index=offset+4*opening.glossIndex;
+    for(let i=0;i<4;i++)visibility[index+i]=tally[i]>0?Math.round(255*tally[i+4]/tally[i]):0;
    }
   }
  }
@@ -299,8 +313,8 @@ function evaluator(scene,light,sources){
   surfaces.set(key,radiance);
   return radiance;
  }
- return (point,direct,reflected,fixture,offset,contacts)=>{
-  windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight));
+ return (point,direct,reflected,fixture,offset,contacts,visibility,windowOffset)=>{
+  windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight),visibility,windowOffset);
   for(let i=0;i<bounceRays.length;i++){
    const d=bounceRays[i];
    const hit=trace(scene.bvh,point,d);
@@ -435,7 +449,7 @@ function* accumulateReflections(probes,contacts,surfaces,incident,total,minOrder
 function* bake(scene,light,{bounces}={}){
  if(!scene)return null;
  const minOrders=bounces??minReflectionOrders,maxOrders=bounces??maxReflectionOrders;
- const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds}=scene;
+ const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,glossyWindows}=scene;
  const height=ny*grids.length,width=nx*6,volume=new Uint16Array(width*nz*height*4);
  const sources=fixtureSamples(light.fixtures),estimate=evaluator(scene,light,sources);
  let samples=0;
@@ -444,6 +458,10 @@ function* bake(scene,light,{bounces}={}){
   samples+=ny*grid.points.length;
  }
  const probes=new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
+ const windowStride=4*glossyWindows.length;
+ const visibility=windowStride?new Uint8Array(samples*windowStride):null;
+ const windowWidth=nx*glossyWindows.length;
+ const windowVolume=visibility?new Uint8Array(windowWidth*nz*height*4):null;
  const fixture=sources.length?new Float32Array(reflected.length):null;
  // Keep each diffuse ray's first hit for the higher reflection orders.
  const contacts=maxOrders>1?new Float32Array(samples*bounceRays.length*5):null;
@@ -452,7 +470,7 @@ function* bake(scene,light,{bounces}={}){
    const point=points[i],p=[point.px,probeY(room,point,origin,step,level),point.pz],probe=offset+level*points.length+i;
    if(!enclosed(p,scene.solids)){
     probes[probe]=1;
-    estimate(p,direct,reflected,fixture,probe*18,contacts);
+    estimate(p,direct,reflected,fixture,probe*18,contacts,visibility,probe*windowStride);
    }
    if(probe%12===11)yield;
   }
@@ -475,6 +493,10 @@ function* bake(scene,light,{bounces}={}){
    for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
     const probe=offset+level*points.length+nearest[x+z*nx];
     if(!probes[probe])continue;
+    for(let i=0;i<glossyWindows.length;i++){
+     const at=4*(x+i*nx+windowWidth*(z+nz*(level+r*ny))),index=probe*windowStride+4*i;
+     for(let channel=0;channel<4;channel++)windowVolume[at+channel]=visibility[index+channel];
+    }
     for(let face=0;face<6;face++){
      const at=4*(x+face*nx+width*(z+nz*(level+r*ny)));
      const index=probe*18+face*3;
@@ -485,8 +507,9 @@ function* bake(scene,light,{bounces}={}){
    }
   }
  }
- return {volume,fixtureVolume,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders};
+ const windows=glossyWindows.map(({axis,plane,u,U,v,V})=>({axis,plane,u,U,v,V}));
+ return {volume,fixtureVolume,windowVolume,windowWidth,windows,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders};
 }
-const api={stride,prepare,bake,exteriorOpenings};
+const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
 })(globalThis);
