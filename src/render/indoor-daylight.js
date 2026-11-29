@@ -318,6 +318,96 @@ function tabletopReceiver(mesh){
  if(foldingTablePart?.endsWith('-ivory-top')&&!mesh.parent?.userData.folded)return mesh.parent?.parent;
  return null;
 }
+const maxTabletopContacts=24,tabletopReach=.045;
+function tabletopContacts(T){
+ const boxes={value:Array.from({length:maxTabletopContacts},()=>new T.Vector4())};
+ const shapes={value:Array.from({length:maxTabletopContacts},()=>new T.Vector4())},count={value:0};
+ const caster=new T.Raycaster(),bounds=new T.Box3(),localBounds=new T.Box3(),foot=new T.Box3();
+ const matrix=new T.Matrix4(),inverse=new T.Matrix4(),center=new T.Vector3(),size=new T.Vector3();
+ let entries=[],receivers=new WeakSet();
+ const shown=(mesh,group)=>{
+  for(let o=mesh;o;o=o.parent){
+   if(!o.visible)return false;
+   if(o===group)return true;
+  }
+  return false;
+ };
+ function scan(group){
+  entries=[];receivers=new WeakSet();count.value=0;
+  if(!group?.visible||group.scale.y<.99)return;
+  group.updateWorldMatrix(true,true);
+  const tables=[];
+  group.traverseVisible(mesh=>{
+   if(!mesh.isMesh||!tabletopReceiver(mesh))return;
+   if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+   const box=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+   if(box.max.y-box.min.y>.028)return;
+   tables.push({mesh,box});
+   // The stone profile already shades the tray against its top.
+   if(mesh.userData.cherryCoffeePart!=='white-stone')receivers.add(mesh);
+  });
+  if(!tables.length)return;
+  caster.ray.direction.set(0,-1,0);caster.far=tabletopReach+.004;
+  for(const model of group.children){
+   if(!model.visible||!model.userData.fid||entries.length>=maxTabletopContacts)continue;
+   bounds.setFromObject(model).getSize(size);
+   if(size.y>.45||Math.min(size.x,size.z)<.012||Math.max(size.x,size.z)>.68)continue;
+   bounds.getCenter(center);
+   caster.ray.origin.set(center.x,bounds.min.y+.004,center.z);
+   const top=tables.find(({mesh,box})=>bounds.min.y>=box.max.y-.002&&bounds.min.y<box.max.y+tabletopReach&&
+    center.x>=box.min.x&&center.x<=box.max.x&&center.z>=box.min.z&&center.z<=box.max.z&&caster.intersectObject(mesh,false).length);
+   if(!top)continue;
+   const baseY=bounds.min.y,height=size.y,parts=[];
+   const axes=model.matrixWorld.elements,sx=Math.hypot(axes[0],axes[2]),sz=Math.hypot(axes[8],axes[10]);
+   const upright=sx>0&&sz>0&&axes[5]>0&&Math.abs(axes[1])+Math.abs(axes[9])<.001;
+   inverse.copy(model.matrixWorld).invert();localBounds.makeEmpty();foot.makeEmpty();
+   model.traverseVisible(mesh=>{
+    if(!mesh.isMesh||mesh.isInstancedMesh||!mesh.castShadow||![mesh.material].flat().some(m=>m?.color&&!m.transparent&&!m.transmission))return;
+    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+    const box=mesh.geometry.boundingBox;
+    if(!box)return;
+    matrix.multiplyMatrices(inverse,mesh.matrixWorld);
+    localBounds.union(box.clone().applyMatrix4(matrix));
+    parts.push({mesh,transform:matrix.clone()});
+    if(height<.028)receivers.add(mesh);
+   });
+   if(!parts.length||localBounds.isEmpty())continue;
+   const cos=upright?axes[0]/sx:1,sin=upright?-axes[2]/sx:0;
+   const modelPose=model.matrixWorld.clone(),topPose=top.mesh.matrixWorld.clone();
+   // Thin irregular surfaces have exposed fibers at their own lowest height.
+   // Put the footprint just below them so they cannot shade themselves.
+   const contactY=baseY-(height<.010?.0003:0);
+   const addShape=(extent,blur)=>{
+    if(entries.length>=maxTabletopContacts||extent.isEmpty())return;
+    if(upright){extent.getCenter(center).applyMatrix4(model.matrixWorld);extent.getSize(size);size.x*=sx;size.z*=sz;}
+    else{bounds.copy(extent).applyMatrix4(model.matrixWorld).getCenter(center);bounds.getSize(size);}
+    if(size.x<.008||size.z<.008)return;
+    entries.push({model,top:top.mesh,modelPose,topPose,box:[center.x,center.z,size.x*.5,size.z*.5],shape:[contactY,blur,cos,sin]});
+   };
+   if(upright&&height>.018){
+    const cutoff=localBounds.min.y+.009/axes[5];
+    for(const {mesh,transform} of parts){
+     const bottom=mesh.geometry.boundingBox.clone().applyMatrix4(transform).min.y;
+     if(bottom<cutoff)foot.union(supportFootprint(T,mesh,transform,cutoff-bottom));
+    }
+    addShape(foot,.008);
+   }
+   addShape(localBounds,Math.min(.033,.004+height*.46));
+  }
+ }
+ function update(group){
+  let usable=0;
+  if(group.visible&&group.scale.y>=.99)for(const entry of entries){
+   const {model,top,modelPose,topPose,box,shape}=entry;
+   if(!shown(model,group)||!shown(top,group))continue;
+   model.updateWorldMatrix(true,false);top.updateWorldMatrix(true,false);
+   if(!model.matrixWorld.equals(modelPose)||!top.matrixWorld.equals(topPose))continue;
+   boxes.value[usable].fromArray(box);shapes.value[usable].fromArray(shape);usable++;
+  }
+  count.value=usable;
+ }
+ return {scan,update,receives:mesh=>receivers.has(mesh),uniforms:{furnishTableContactBoxes:boxes,furnishTableContactShapes:shapes,furnishTableContactCount:count}};
+}
 function prepareReceiverGeometry(T,groups){
  for(const group of groups)group.traverse(mesh=>{
   const d=mesh.userData,geometry=mesh.geometry;
@@ -833,6 +923,31 @@ const anchoredReceiverCorrection=`
       e=max(vec3(0.0),e+localDay.rgb*(coverage/max(0.001,localDay.a)));
      }
 `;
+const tabletopContactShader=`
+ uniform vec4 furnishTableContactBoxes[${maxTabletopContacts}];
+ uniform vec4 furnishTableContactShapes[${maxTabletopContacts}];
+ uniform int furnishTableContactCount;
+ float furnishTableContact(vec3 point){
+  float occluded=0.0;
+  for(int i=0;i<${maxTabletopContacts};i++){
+   if(i>=furnishTableContactCount)break;
+   vec4 box=furnishTableContactBoxes[i],shape=furnishTableContactShapes[i];
+   float gap=shape.x-point.y;
+   if(gap< -0.00014||gap>=${tabletopReach})continue;
+   vec2 offset=point.xz-box.xy;
+   vec2 at=vec2(dot(offset,vec2(shape.z,-shape.w)),dot(offset,shape.wz));
+   vec2 edge=abs(at)-box.zw;
+   float reach=max(edge.x,edge.y);
+   if(reach>=0.072)continue;
+   float blur=shape.y+max(0.0,gap);
+   vec2 low=-box.zw-at,high=box.zw-at;
+   vec2 coverage=0.5*(high*inversesqrt(high*high+blur*blur)-low*inversesqrt(low*low+blur*blur));
+   float nearFade=smoothstep(-0.00014,-0.00004,gap)*(1.0-smoothstep(0.025,0.072,reach))*(1.0-smoothstep(0.012,${tabletopReach},gap));
+   occluded=max(occluded,coverage.x*coverage.y*nearFade);
+  }
+  return occluded;
+ }
+`;
 const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  ${grainAxis?`
  vec3 furnishGrain=vec3(0.0);
@@ -916,6 +1031,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdropActive={value:0};
  const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
+ const tabletop=tabletopContacts(T);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
  let floorReflectionPixels;
@@ -928,6 +1044,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   return hasHorizon?null:sceneSky;
  }
  const uniform={
+  ...tabletop.uniforms,
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
   furnishFloorContact:{value:null},
@@ -1027,6 +1144,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const wall=receiver&&wallReceiver(o.userData);
    const ceiling=receiver&&ceilingReceiver(o.userData);
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
+   const tabletopContact=tabletop.receives(o);
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
@@ -1036,14 +1154,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     const floor=floorWindowProjection(o.userData,material);
     const previous=patched.get(material);
     if(previous){
-     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||
+     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
         wall&&!previous.wall||ceiling&&!previous.ceiling||anchored&&!previous.anchored){
       previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;
-      previous.wall||=wall;previous.ceiling||=ceiling;previous.anchored||=anchored;material.needsUpdate=true;
+      previous.wall||=wall;previous.ceiling||=ceiling;previous.anchored||=anchored;previous.tabletopContact||=tabletopContact;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver,floor,wall,ceiling,anchored};
+    const state={contact,receiver,floor,wall,ceiling,anchored,tabletopContact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -1059,6 +1177,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      return key+'|indoor-irradiance-v6|'+state.contact+'|'+glossy+
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
+     (state.tabletopContact?'|daylight-tabletop-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     };
@@ -1094,6 +1213,19 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.vertexShader='attribute vec3 furnishReceiverAnchor;\n'+bakedPosition+shader.vertexShader.replace(
        'furnishReceiverAtlasUv=furnishReceiverUv;','furnishReceiverAtlasUv=furnishReceiverUv;\nfurnishReceiverBakedPosition=furnishReceiverAnchor;');
       shader.fragmentShader=bakedPosition+shader.fragmentShader.replace(receiverCorrection,anchoredReceiverCorrection);
+     }
+     if(state.tabletopContact&&!shader.fragmentShader.includes('float furnishTableContact(')){
+      shader.fragmentShader=tabletopContactShader+shader.fragmentShader.replace('#include <aomap_fragment>',`
+       if(furnishIrradianceActive>0.0&&dot(geometryNormal,viewMatrix[1].xyz)>0.82){
+        float occlusion=furnishTableContact(furnishIrradiancePosition);
+        reflectedLight.indirectDiffuse*=1.0-0.48*occlusion;
+        reflectedLight.indirectSpecular*=1.0-0.36*occlusion;
+        #ifdef USE_CLEARCOAT
+         clearcoatSpecularIndirect*=1.0-0.36*occlusion;
+        #endif
+       }
+       #include <aomap_fragment>
+      `);
      }
     };
     if(compile.furnishRoomDaylight)material.onBeforeCompile.furnishRoomDaylight=true;
@@ -1383,7 +1515,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  function request(job){
   if(!maxTextureSize||next?.key===job.key)return;
   clearTimeout(shaderTimer);
-  if(job.geometryKey!==next?.geometryKey)prepareReceiverGeometry(T,job.groups);
+  if(job.geometryKey!==next?.geometryKey){
+   prepareReceiverGeometry(T,job.groups);
+   tabletop.scan(job.groups.at(-1));
+  }
   uniform.furnishFixtureIrradianceActive.value=fixtureTexture&&fixtureKey===job.fixtureKey?1:0;
   uniform.furnishReceiverAtlasActive.value=receiverAtlas&&receiverKey===job.geometryKey?1:0;
   next={...job,id:++sequence,started:performance.now()};
@@ -1400,10 +1535,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   worker?.terminate();worker=null;
   horizonBackdrop.dispose();
   floorReflectionPixels=null;
+  tabletop.scan(null);
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,background,exteriorGround,updateContacts:group=>floorContact?.update(group),active:()=>uniform.furnishIrradianceActive.value>0,
+ return {request,reset,background,exteriorGround,updateContacts:group=>{
+  floorContact?.update(group);
+  if(texture)tabletop.update(group);
+ },active:()=>uniform.furnishIrradianceActive.value>0,
   fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,status:()=>status};
 }
 root.FurnishIndoorDaylight={create,snapshot};
