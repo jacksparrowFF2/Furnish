@@ -130,13 +130,17 @@ const bounceRays=samples(32);
 // Integrating unit radiance over any cardinal hemisphere yields pi. Correct
 // the finite directions so repeated diffuse transport cannot amplify it.
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
+const receiverPhaseCount=8,receiverPhaseTurn=.7548776662466927;
 const receiverRays=axes.map(normal=>{
  const tangent=unit(cross(normal,Math.abs(normal[1])>.5?axes[0]:axes[2])),bitangent=cross(normal,tangent);
  const count=normal[1]?48:32;
- return Array.from({length:count},(_,i)=>{
-  const u=(i+.5)/count,angle=pi*(3-Math.sqrt(5))*i+.333;
-  const rise=Math.sqrt(1-u),radius=Math.sqrt(u);
-  return normal.map((n,j)=>n*rise+radius*(tangent[j]*Math.cos(angle)+bitangent[j]*Math.sin(angle)));
+ return Array.from({length:receiverPhaseCount},(_,phase)=>{
+  const radialOffset=(phase+.5)/receiverPhaseCount,rotation=2*pi*receiverPhaseTurn*phase;
+  return Array.from({length:count},(_,i)=>{
+   const u=(i+radialOffset)/count,angle=pi*(3-Math.sqrt(5))*i+.333+rotation;
+   const rise=Math.sqrt(1-u),radius=Math.sqrt(u);
+   return normal.map((n,j)=>n*rise+radius*(tangent[j]*Math.cos(angle)+bitangent[j]*Math.sin(angle)));
+  });
  });
 });
 const receiverHitStride=3;
@@ -591,7 +595,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w));
     const i=4*(x+c+(y+r)*width);
     exact.set([...flux,(grid.offset+1)*(gathered?1:-1)],i);
-    if(gathered)rayCount+=receiverRays[face].length;
+    if(gathered)rayCount+=receiverRays[face][0].length;
    }
    yield;
   }
@@ -603,7 +607,7 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
  const correction=gather?new Float32Array(exact.length):null;
  const primary=new Float32Array(exact.length);
  const {sunEnergy,firstBounce}=evaluator(scene,light,[],windowPathCache(null,false));
- const radiances=new Map(),stride=Math.max(...receiverRays.map(directions=>directions.length))*receiverHitStride;
+ const radiances=new Map(),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*receiverHitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
  function outgoing(signed,point){
@@ -620,7 +624,8 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
   return color;
  }
  for(const {face,axis,uAxis,vAxis,plane,u,v,step,x,y,cols,rows} of scene.receivers.charts){
-  const normal=axes[face],p=[0,0,0],rays=receiverRays[face],count=rays.length*receiverHitStride;p[axis]=plane;
+  const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
+  const count=phases[0].length*receiverHitStride;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width);
@@ -631,6 +636,9 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
     const sum=gather&&exact[at+3]>0?probeIrradiance(scene,p,normal,grid,probes,total):null;
     for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i];
     if(sum){
+     // Neighboring texels sample different parts of the hemisphere before
+     // the same-plane filter, without increasing the rays per texel.
+     const rays=phases[(c+3*r)%receiverPhaseCount];
      const flux=[0,0,0],origin=add(p,normal,epsilon);
      const keep=cursor+count<=cache.hits.length,buffer=keep?cache.hits:scratch,start=keep?cursor:0;
      if(!cache.reuse||!keep)recordReceiverHits(scene,origin,rays,buffer,start);

@@ -144,6 +144,11 @@ assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x3c00],'surface samplin
 const shiftedReceiver=finish(C.bake(withReceivers,shifted)),freshReceiver=finish(C.bake(prepare({},receivers),shifted));
 assert(shiftedReceiver.reusedTransport);
 assert.deepEqual(shiftedReceiver.receiverField,freshReceiver.receiverField,'cached wall and ceiling visibility agrees with a fresh solve');
+const receiverTransport=withReceivers.reflectionTransport;
+const receiverHits=receiverTransport.receiverHits.slice(0,Math.floor(receiverTransport.receiverHits.length/2));
+withReceivers.reflectionTransport={...receiverTransport,receiverHits};
+const overflowReceiver=finish(C.bake(withReceivers,shifted));
+assert.deepEqual(overflowReceiver.receiverField,freshReceiver.receiverField,'receiver directions agree for rays traced outside the cache');
 const floorReceivers={width:14,height:11,charts:[
  {face:2,axis:1,uAxis:0,vAxis:2,plane:0,floorRoom:0,u:-1.88,v:-.84,step:.24,x:1,y:1,cols:11,rows:8}
 ]};
