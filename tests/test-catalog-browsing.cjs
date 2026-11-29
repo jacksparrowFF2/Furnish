@@ -1,10 +1,23 @@
 'use strict';
 const assert=require('node:assert/strict'),C=require('../src/data/catalog.js');
 const original=JSON.stringify(C.library),browse=C.browseLibrary(),items=C.library.flatMap(g=>g.items);
-assert.equal(browse.flatMap(g=>g.items).length,items.length);
-assert.equal(new Set(browse.flatMap(g=>g.items)).size,items.length);
+const visible=browse.flatMap(g=>g.items);
+assert.equal(visible.length,items.length);
+assert.equal(new Set(visible).size,visible.length);
+const curtains=visible.filter(it=>C.matches(it,{query:'窗帘'}));
+assert.deepEqual(curtains.map(it=>[it[1],it[2]]),[['布帘',1000],['纱帘',1000]]);
+const single=C.findItem('curtain','单开窗帘 2.4m');
+assert.equal(single[8],'single');
+assert.equal(C.findItem('curtain','不透光布帘 3m')[2],3000);
+assert.equal(C.findItem('curtain_sheer','半透光纱帘 · 双开')[3],120);
+assert.equal(C.restoreFavoriteKey(C.itemKey(single)),C.itemKey(curtains[0]));
+assert.equal(C.restoreFavoriteKey(JSON.stringify(['curtain_sheer','半透光纱帘 · 双开'])),C.itemKey(curtains[1]));
+assert.deepEqual(C.restoreRecentEntry('不透光布帘 3m'),{type:'curtain',name:'布帘'});
+assert.deepEqual(C.restoreRecentEntry({type:'curtain',name:'双开窗帘 2.4m'}),{type:'curtain',name:'布帘'});
+assert.deepEqual(C.restoreRecentEntry({type:'curtain_mijia_3_pro_sheer',name:'米家智能窗帘 3 Pro · 纱帘'}),{type:'curtain_sheer',name:'纱帘'});
+assert.equal(C.restoreFavoriteKey('legacy-invalid-key'),'legacy-invalid-key');
 for(const it of items){assert(browse.some(g=>g.items.includes(it)));assert.equal(C.findItem(it[0],it[1]),it);}
-assert.deepEqual(browse.find(g=>g.cat==='宠物').items.map(it=>it[0]).sort(),items.filter(it=>C.itemUses(it).includes('pet')).map(it=>it[0]).sort());
+assert.deepEqual(C.navigation(browse).flatMap(g=>g.children).find(c=>c.id==='other/pets').items.map(it=>it[0]).sort(),items.filter(it=>C.itemUses(it).includes('pet')).map(it=>it[0]).sort());
 assert(browse.find(g=>g.cat==='洗衣 · 家政').items.some(it=>it[0]==='dryingrack'));
 assert.deepEqual(browse.find(g=>g.cat==='柜体').items,C.library.find(g=>g.cat==='柜体').items); // Follow the live catalog as new products are registered.
 for(const type of ['curtain_sheer','blind_venetian','blind_honeycomb','blind_zebra','blind_bamboo','blind_roller'])assert(browse.find(g=>g.cat==='布艺').items.some(it=>it[0]===type));

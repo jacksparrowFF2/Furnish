@@ -195,13 +195,8 @@ const LIB = [
   {cat:'布艺', items:[
     ["baycushion","飘窗垫",520,1800,"#e7dccd",600],
     ["rug","地毯",2400,1700,"#d9cbb8",900],
-    ["curtain","不透光布帘 2.4m",2400,180,"#c9d3da",null],
-    ["curtain","不透光布帘 3m",3000,180,"#b9c4cc",null],
-    ["curtain","单开窗帘 2.4m",2400,180,"#c9d3da",null,2400,null,"single"],
-    ["curtain","双开窗帘 2.4m",2400,180,"#c9d3da",null,2400,null,"double"],
-    ["curtain_mijia_3_pro","米家智能窗帘 3 Pro",2400,100,"#d6b99a",null,2400],
-    ["curtain_mijia_3_pro_sheer","米家智能窗帘 3 Pro · 纱帘",2400,100,"#efe6d8",null,2400],
-    ["curtain_sheer","半透光纱帘 · 双开",2400,120,"#f4f1e8",null,2400],
+    ["curtain","布帘",1000,180,"#c9d3da",null,2400],
+    ["curtain_sheer","纱帘",1000,120,"#f4f1e8",null,2400],
     ["blind_venetian","百叶帘 · 可调叶片",1500,65,"#ded6c7",null,1800],
     ["blind_honeycomb","蜂巢帘 · 折叠升降",1500,60,"#ece3d5",null,1800],
     ["blind_zebra","日夜柔纱帘 · 斑马帘",1500,75,"#d5c5ab",null,1800],
@@ -280,8 +275,18 @@ const LIB = [
 const TYPE_PRICE = {};
 LIB.forEach(c=>c.items.forEach(i=>TYPE_PRICE[i[0]]??=i[5]));
 
+const retiredCurtains=[
+    ["curtain","不透光布帘 2.4m",2400,180,"#c9d3da",null],
+    ["curtain","不透光布帘 3m",3000,180,"#b9c4cc",null],
+    ["curtain","单开窗帘 2.4m",2400,180,"#c9d3da",null,2400,null,"single"],
+    ["curtain","双开窗帘 2.4m",2400,180,"#c9d3da",null,2400,null,"double"],
+    ["curtain_mijia_3_pro","米家智能窗帘 3 Pro",2400,100,"#d6b99a",null,2400],
+    ["curtain_mijia_3_pro_sheer","米家智能窗帘 3 Pro · 纱帘",2400,100,"#efe6d8",null,2400],
+    ["curtain_sheer","半透光纱帘 · 双开",2400,120,"#f4f1e8",null,2400],
+];
 // Hidden historical specifications still serve placed items' price and size reset.
 const retiredItems=[
+ ...retiredCurtains,
  ["washer_littleswan_tg10k60w","小天鹅 TG10K60W · 10kg",595,560,"#f1f0ed",undefined,850],
  // Historical names keep their exact specifications and side when old projects look them up.
     ['counter','完整阳台洗衣区 · 左洗衣机',1340,630,'#f3f1ec',undefined,undefined,null,null,null,'laundry-area-left'],
@@ -308,18 +313,31 @@ function assemblyMembers(it){
 // Browsing is a derived view: historical specifications and price precedence stay unchanged.
 const categoryNames={'阳台柜':'洗衣 · 家政','厨房':'厨房橱柜','门 · 隔断':'门窗 · 隔断','生活用品':'宠物'};
 const petTypes=new Set(['pet_feeding_insert','pet_bowl_petstar_180','cat_litter_yanxuan_25kg','aquarium_mijia_2pro','cat_tower_jd_10141711472484','cat_tree','pet_feeder_mijia_2','litter_box']);
-const motor=products.mijiaCurtainMotor;
-const motorAccessory=['accessory_curtain_mijia_3_pro','米家智能窗帘 3 Pro 电机',motor.size[0],motor.size[2],'#f1f0ed',null,motor.size[1],null,null,null,null,{brand:motor.brand,model:motor.model,sourceUrl:motor.sourceUrl}];
-const isAccessory=it=>it?.[0]===motorAccessory[0];
+function curtainCatalogAlias(type,name){
+ const old=retiredCurtains.find(it=>it[1]===name&&(type===undefined||it[0]===type));
+ if(!old)return null;
+ const templateType=old[0]==='curtain_mijia_3_pro'?'curtain':old[0]==='curtain_mijia_3_pro_sheer'?'curtain_sheer':old[0];
+ return LIB.find(group=>group.cat==='布艺').items.find(it=>it[0]===templateType);
+}
+function restoreFavoriteKey(key){
+ let entry;
+ try{entry=JSON.parse(key);}catch{return key;}
+ const replacement=Array.isArray(entry)&&entry.length===2?curtainCatalogAlias(...entry):null;
+ return replacement?itemKey(replacement):key;
+}
+function restoreRecentEntry(entry){
+ if(!entry||entry.catalogId)return entry;
+ const replacement=typeof entry==='string'?curtainCatalogAlias(undefined,entry):curtainCatalogAlias(entry.type,entry.name);
+ return replacement?{type:replacement[0],name:replacement[1]}:entry;
+}
 const itemFabricEstimate=it=>products.curtainFabricEstimate({type:it[0],w:it[2]});
-const itemPrice=it=>isAccessory(it)?((root.FurnishProject||require('../core/project-core.js')).curtainMotorOffer()?.priceFen??NaN)/100:itemFabricEstimate(it)?.amount??it[5];
+const itemPrice=it=>itemFabricEstimate(it)?.amount??it[5];
 function browseLibrary(){
  const groups=new Map();
  for(const c of LIB)for(const it of c.items){
   const cat=petTypes.has(it[0])?'宠物':it[0]==='dryingrack'?'洗衣 · 家政':categoryNames[c.cat]||c.cat;
-  if(it[0]==='curtain_mijia_3_pro_sheer')continue;
   if(!groups.has(cat))groups.set(cat,[]);
-  groups.get(cat).push(it[0]==='curtain_mijia_3_pro'?motorAccessory:it);
+  groups.get(cat).push(it);
  }
  // Keep the familiar category order, even when an early item moved to Pets.
  return [...LIB.map(c=>categoryNames[c.cat]||c.cat)].filter((c,i,a)=>a.indexOf(c)===i&&groups.has(c)).map(cat=>({cat,items:groups.get(cat)}));
@@ -362,7 +380,7 @@ function navigation(library=browseLibrary()){
 const uses=[['living','客厅','Living'],['bedroom','卧室','Bedroom'],['dining','餐厅','Dining'],['study','书房','Study'],['kitchen','厨房','Kitchen'],['laundry','洗衣家政','Laundry'],['bathroom','卫浴','Bathroom'],['entry','玄关','Entry'],['pet','宠物','Pets']];
 const useTypes={
  living:['art_glass_partition','quartz_sill','window_surround','sofa_bed_yeswood_y107h03','armchair_yeswood_berlin','armchair_yeswood_y09hs','sofa','sofa_yeswood_cherry','cornersofa','armchair','beanbag','coffeetable','coffeetable_yeswood_cherry','roundtable','sidetable','sidetable_tmall_635382906309','tea_table_800','tea_bar_mijia_pro','tv','tvstand','aircon','aircon_midea_ultra_2hp','acwall','acwall_midea_mxc3p','purifier','plant','rug','floorlamp'],
- bedroom:['quartz_sill','window_surround','bed_yeswood_y83b33','bed_yeswood_y17b02','bed_mattress_y83b33','bed_mattress_y17b02','bed_pillow_atour_pro4','bed_pillow_y83b33','bed_duvet_y83b33','bed_duvet_y17b02','bed','crib','nightstand','wardrobe','chest','dresser','curtain','accessory_curtain_mijia_3_pro','curtain_sheer','blind_venetian','blind_honeycomb','blind_zebra','blind_bamboo','blind_roller','mirror','acwall','acwall_midea_mxc3p'],
+ bedroom:['quartz_sill','window_surround','bed_yeswood_y83b33','bed_yeswood_y17b02','bed_mattress_y83b33','bed_mattress_y17b02','bed_pillow_atour_pro4','bed_pillow_y83b33','bed_duvet_y83b33','bed_duvet_y17b02','bed','crib','nightstand','wardrobe','chest','dresser','curtain','curtain_sheer','blind_venetian','blind_honeycomb','blind_zebra','blind_bamboo','blind_roller','mirror','acwall','acwall_midea_mxc3p'],
  dining:['chair_ikea_vihals','table','table_folding_1100','table_folding_1200','table_folding_1300','roundtable','chair','barstool','island','cabinet','pendant'],
  study:['chair_ikea_vihals','quartz_sill','window_surround','chair_yeswood_s05118','stool_citylong_370','desk','chair','officechair','bookshelf','bookshelf_yeswood_y52y09','bookshelf_yeswood_y00y06','bookshelf_yeswood_y00y06058','armchair','floorlamp'],
  kitchen:[...countertopItems.filter(([,rule])=>!rule.countertop.category).map(([type])=>type),'panel_light_300x600','stove','stove_fotile_th36b','rangehood_fotile_jcd10ta','fridge','fridge_french_drawer','dishwasher','dishwasher_mijia_countertop','water_purifier_mijia_1200g','ksink','sink_arrow_680','sink_arrow_750','ovencol','kitchenwall','island'],
@@ -386,10 +404,10 @@ function itemHeight(it){
 const itemIdentity=it=>it[11]??products.definition(it[0])?.identity;
 function matches(it,{query='',maxWidth=0,maxDepth=0,use='all'}={},extra={}){
  const identity=itemIdentity(it)||{},itemUse=itemUses(it);
- const fields=[products.kind(it[0]),it[1],products.curtainDrive({type:it[0]})?'窗帘 帘体 curtain':null,...itemUse.map(id=>uses.find(u=>u[0]===id).slice(1).join(' ')),identity.brand,identity.model,extra.name,extra.brand,extra.model];
+ const fields=[products.kind(it[0]),it[1],products.curtainDrive({type:it[0]})?'窗帘 帘体 单开窗帘 双开窗帘 curtain':null,...itemUse.map(id=>uses.find(u=>u[0]===id).slice(1).join(' ')),identity.brand,identity.model,extra.name,extra.brand,extra.model];
  return products.matchesSearch(fields,query)&&(!maxWidth||it[2]<=maxWidth)&&(!maxDepth||it[3]<=maxDepth)&&(use==='all'||itemUse.includes(use));
 }
-const api={isAccessory,itemFabricEstimate,itemPrice,materials:MATS,library:LIB,typePrices:TYPE_PRICE,findItem,browseLibrary,navigation,uses,itemUses,itemKey,itemHeight,itemIdentity,matches,isAssemblyItem,assemblyMembers};
+const api={restoreFavoriteKey,restoreRecentEntry,itemFabricEstimate,itemPrice,materials:MATS,library:LIB,typePrices:TYPE_PRICE,findItem,browseLibrary,navigation,uses,itemUses,itemKey,itemHeight,itemIdentity,matches,isAssemblyItem,assemblyMembers};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishCatalogData=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

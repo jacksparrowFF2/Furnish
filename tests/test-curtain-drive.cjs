@@ -6,14 +6,9 @@ const Repo=require('../src/core/repository-core.js'),Cache=require('../src/io/wo
 const SVG=require('../src/render/furniture-svg.js');
 
 const items=C.browseLibrary().flatMap(group=>group.items);
-const [motor,...duplicates]=items.filter(C.isAccessory);
-assert(motor);
-assert.equal(duplicates.length,0);
-assert.equal(P.kind(motor[0]),'窗帘电机');
-assert.equal(C.itemPrice(motor),832.5);
+assert.deepEqual(items.filter(it=>C.matches(it,{query:'窗帘'})).map(it=>it[0]),['curtain','curtain_sheer']);
+assert.equal(J.curtainMotorOffer().priceFen,83250);
 assert(!items.some(it=>it[0].startsWith('curtain_mijia')));
-assert(items.some(it=>it[0]==='curtain_sheer'&&C.matches(it,{query:'窗帘'})));
-
 const drive={mode:'electric',motor:P.mijiaCurtainMotor.id};
 const base={id:'curtain',name:'窗帘',w:2400,d:100,h:2400,cx:500,cy:400,rot:32,flip:true,color:'#e0d4c0',mountHeight:25,curtainOpen:.5,curtainStyle:'double'};
 for(const type of ['curtain','curtain_sheer']){
@@ -61,4 +56,4 @@ assert.equal(J.archivedFurniturePrice(legacy).priceFen,83250);
 P.editCurtainDrive(legacy,{mode:'manual'});
 assert.equal(J.archivedFurniturePrice(legacy),null);
 assert.equal(P.coveringLayout(legacy).motor,undefined);
-console.log('PASS curtain catalog accessory, drive modes, solid hardware, old defaults, copying and v116 project/workspace/cache recovery');
+console.log('PASS curtain templates, drive modes, solid hardware, old defaults, copying and v116 project/workspace/cache recovery');

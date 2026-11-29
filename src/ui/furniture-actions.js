@@ -250,7 +250,6 @@ function createCatalogFurniture(it,x,y){
   return [FurnishKitchen.isLaundry(f)?FurnishCabinetAssembly.editableKitchen(f):f];
 }
 function addItem(it, x, y){
-  if(FurnishCatalogData.isAccessory(it))return FurnishCatalog.details(it);
   if(globalThis.FurnishElectricalUI?.active()&&!FurnishElectrical.panel({type:it[0]}))return toast('插座布置视图只能新增面板');
   if(it[9]==='builder'){window.FurnishCabinetBuilderUI.open(null,{position:{x,y}});return;}
   if(it[7]&&store.custom?.find(c=>c.id===it[7])?.cabinet?.reusable){window.FurnishCabinetBuilderUI.open();toast('请先放入柜箱，再从组件库拖入已保存组件');return;}

@@ -25,8 +25,9 @@ assert.equal(P.curtainPurchaseParts({...manual,price:0})[0].basis,'confirmed');
 assert.equal(P.curtainPurchaseParts({...manual,price:0})[0].fabricEstimate,undefined);
 assert.equal(P.procurement(plan,{furniture:[manual]}).total,264);
 const catalog=Catalog.browseLibrary().flatMap(group=>group.items);
-assert.equal(Catalog.itemPrice(catalog.find(row=>row[0]==='curtain'&&row[2]===3000)),330);
-assert.equal(Catalog.itemPrice(catalog.find(row=>row[0]==='curtain_sheer')),144);
+assert.equal(Catalog.itemPrice(catalog.find(row=>row[0]==='curtain')),110);
+assert.equal(Catalog.itemPrice(Catalog.findItem('curtain','不透光布帘 3m')),330);
+assert.equal(Catalog.itemPrice(catalog.find(row=>row[0]==='curtain_sheer')),60);
 assert.deepEqual(rows(other),[['fabric',144,'reference'],['motor',0,'missing']]);
 assert.deepEqual(rows({...legacy,curtainDrive:{mode:'manual'}}),[['fabric',144,'reference'],['track',0,'missing']]);
 

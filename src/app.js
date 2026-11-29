@@ -748,17 +748,17 @@ function catalogDisplayName(name,model){
   const title=nm(name),suffix=model?' · '+model:'';
   return suffix&&title.endsWith(suffix)?title.slice(0,-suffix.length):title;
 }
-const itemCard = (it, ci, ii) => { const [t,n,w,d,,,,cid] = it, price=FurnishCatalogData.itemPrice(it),accessory=FurnishCatalogData.isAccessory(it), pad = Math.max(w,d)*.08, source=cid?store.custom.find(c=>c.id===cid):null;
+const itemCard = (it, ci, ii) => { const [t,n,w,d,,,,cid] = it, price=FurnishCatalogData.itemPrice(it), pad = Math.max(w,d)*.08, source=cid?store.custom.find(c=>c.id===cid):null;
   const fabric=FurnishCatalogData.itemFabricEstimate(it),h=FurnishCatalogData.itemHeight(it),favorite=catalogFavorites.has(FurnishCatalogData.itemKey(it)),knownPrice=Number.isFinite(price)&&(!!cid||price>0);
   const identity=source??FurnishCatalogData.itemIdentity(it);
   const title=catalogDisplayName(n,cid?null:identity?.model);
-  return `<div class="item ${cid ? 'custom' : ''}${window.FurnishCatalog?.isCandidate(it)?' replacement-picked':''}" data-key="${ci}:${ii}" title="${esc(nm(n))} · ${accessory?tr('查看电机规格','View motor specifications'):tr('点击添加，或拖到平面图中的指定位置', 'Click to add, or drag onto the plan')}">
+  return `<div class="item ${cid ? 'custom' : ''}${window.FurnishCatalog?.isCandidate(it)?' replacement-picked':''}" data-key="${ci}:${ii}" title="${esc(nm(n))} · ${tr('点击添加，或拖到平面图中的指定位置', 'Click to add, or drag onto the plan')}">
     <div class="catalog-card-tools"><button class="catalog-favorite" data-favorite aria-pressed="${favorite}" aria-label="${esc(tr(favorite?'取消收藏':'收藏到本机',favorite?'Remove favorite':'Save favorite on this device'))}">${ico('heart')}</button>${cid?`<button class="del" data-cdel="${cid}" title="${tr('从「我的家具」删除','Remove from My Items')}">${ico('x')}</button>`:''}</div>
     <div class="catalog-item-thumb"><svg aria-hidden="true" viewBox="${-w/2-pad} ${-d/2-pad} ${w+2*pad} ${d+2*pad}">${catalogPlanSVG(it)}</svg></div><b class="catalog-item-name">${esc(title)}</b>
     ${furnitureIdentification(t,identity)}
     ${FurnishProducts.supports({type:t},'curtainDrive')?'<small>'+tr('默认手动 · 可选电机','Manual by default · optional motor')+'</small>':''}
     <div class="catalog-item-spec"><small>${w}×${d} <span>mm</span></small><small>${tr('高','H')} ${Number.isFinite(h)?h+' mm':tr('待核对','Unknown')}</small></div>
-    <div class="catalog-item-price"><span>${tr('参考','Ref.')}</span><strong>${knownPrice?(fabric?FurnishProject.purchaseMoney(fabric.rate)+'/m':accessory?'¥'+price.toFixed(2):FurnishProject.purchaseMoney(price)):tr('未录入','Unknown')}</strong></div><button class="catalog-details" data-catalog-details>${tr('查看规格','Details')} <span aria-hidden="true">↗</span></button></div>`; };
+    <div class="catalog-item-price"><span>${tr('参考','Ref.')}</span><strong>${knownPrice?(fabric?FurnishProject.purchaseMoney(fabric.rate)+'/m':FurnishProject.purchaseMoney(price)):tr('未录入','Unknown')}</strong></div><button class="catalog-details" data-catalog-details>${tr('查看规格','Details')} <span aria-hidden="true">↗</span></button></div>`; };
 function syncCatalogControls(){
   const placed=libUI.mode==='placed';
   $('#catalog-placed-tab').disabled=!!window.FurnishCatalog?.active();
@@ -795,13 +795,10 @@ function buildLib(){
     window.FurnishCatalog?.active()?'点击家具预览替换；确认前不会修改方案，可切换分类或搜索其他产品。':`家具按真实尺寸（mm）绘制。${COARSE ? '点一下放到画面中央，或按住向右拖到平面图 / 3D 地面上的指定位置（上下滑动为滚动列表）。' : '点击添加到画面中央，或直接拖到平面图 / 3D 地面上。'}添加后可在右侧修改宽深与颜色。`,
     `Furniture is drawn at real size (mm). ${COARSE ? 'Tap to place at the center, or hold and drag right onto the plan / 3D floor (swipe up/down to scroll).' : 'Click to add at the center, or drag onto the plan / 3D floor.'} Edit size and color in the right panel afterwards.`)}</div>`;
   document.querySelectorAll('#lib .item').forEach(el => el.addEventListener('pointerdown', e => {
-    if (e.button || e.target.closest('button')||FurnishCatalogData.isAccessory(itemOf(el))) return;
+    if (e.button || e.target.closest('button')) return;
     libDrag = {el, id:e.pointerId, sx:e.clientX, sy:e.clientY, it:itemOf(el), ghost:null};
   }));
-  document.querySelectorAll('#lib .item').forEach(el=>{
-    if(FurnishCatalogData.isAccessory(itemOf(el)))el.onclick=e=>{if(!e.target.closest('button'))FurnishCatalog.details(itemOf(el));};
-  });
-  if(window.FurnishCatalog?.active())document.querySelectorAll('#lib .item').forEach(el=>{if(FurnishCatalogData.isAccessory(itemOf(el)))return;el.tabIndex=0;el.setAttribute('role','button');el.title='选择此家具预览替换';el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();window.FurnishCatalog.choose(itemOf(el));}};});
+  if(window.FurnishCatalog?.active())document.querySelectorAll('#lib .item').forEach(el=>{el.tabIndex=0;el.setAttribute('role','button');el.title='选择此家具预览替换';el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();window.FurnishCatalog.choose(itemOf(el));}};});
   document.querySelectorAll('#lib [data-favorite]').forEach(b=>b.onclick=()=>toggleCatalogFavorite(itemOf(b.closest('.item'))));
   document.querySelectorAll('#lib [data-catalog-details]').forEach(b=>b.onclick=()=>window.FurnishCatalog?.details(itemOf(b.closest('.item'))));
   $('#lib [data-catalog-reset]')?.addEventListener('click',()=>{resetCatalogFilters();buildCats();buildLib();});
@@ -989,7 +986,7 @@ $('#printPlan').onclick = () => window.print();
 /* ======================= 家具库：搜索 / 分类 / 最近使用 ======================= */
 const libUI = {q:'',cat:'all',use:'all',mode:'add',collection:'all'};
 const CATALOG_FAVORITES_KEY='huxing-catalog-favorites';
-let catalogFavorites=(()=>{try{const rows=JSON.parse(localStorage.getItem(CATALOG_FAVORITES_KEY));return new Set(Array.isArray(rows)?rows.filter(v=>typeof v==='string').slice(0,1000):[]);}catch{return new Set();}})();
+let catalogFavorites=(()=>{try{const rows=JSON.parse(localStorage.getItem(CATALOG_FAVORITES_KEY));return new Set(Array.isArray(rows)?rows.filter(v=>typeof v==='string').slice(0,1000).map(FurnishCatalogData.restoreFavoriteKey):[]);}catch{return new Set();}})();
 function toggleCatalogFavorite(it){
  const key=FurnishCatalogData.itemKey(it),next=new Set(catalogFavorites);if(next.has(key))next.delete(key);else next.add(key);
  try{localStorage.setItem(CATALOG_FAVORITES_KEY,JSON.stringify([...next]));}catch{toast(tr('收藏保存失败，请检查浏览器存储空间。','Could not save favorites. Check browser storage.'));return;}
@@ -1004,7 +1001,21 @@ function resetCatalogFilters({keepSearch=false}={}){
 const RECENT_KEY = 'huxing-recent';
 const recentKey = n => typeof n==='string'?'legacy:'+n:n.catalogId?'catalog:'+n.catalogId:n.type+':'+n.name;
 const findItem = n => { const matches=[];libAll().forEach((c,ci)=>c.items.forEach((it,ii)=>{if(typeof n==='string'?it[1]===n:n.catalogId?it[7]===n.catalogId:it[0]===n.type&&it[1]===n.name)matches.push([ci,ii]);}));return matches.length===1?matches[0]:null; };
-let recents = (() => { try { const r=JSON.parse(localStorage.getItem(RECENT_KEY));return Array.isArray(r)?r.filter(n=>n&&(typeof n==='string'||typeof n==='object')&&findItem(n)).slice(0,8):[]; }catch(e){return [];} })();
+let recents = (() => {
+ try{
+  const rows=JSON.parse(localStorage.getItem(RECENT_KEY));
+  if(!Array.isArray(rows))return [];
+  const result=[],seen=new Set();
+  for(const row of rows){
+   if(!row||typeof row!=='string'&&typeof row!=='object')continue;
+   const entry=FurnishCatalogData.restoreRecentEntry(row),key=recentKey(entry);
+   if(seen.has(key)||!findItem(entry))continue;
+   seen.add(key);result.push(entry);
+   if(result.length===8)break;
+  }
+  return result;
+ }catch{return [];}
+})();
 function recentsHTML(){
   const L=libAll(),cards=recents.map(findItem).filter(Boolean).map(([ci,ii])=>itemCard(L[ci].items[ii],ci,ii)).join('');
   return cards?'<div id="recentSec"><h4>'+tr('最近使用','Recent')+'</h4><div class="lib-grid">'+cards+'</div></div>':'';
