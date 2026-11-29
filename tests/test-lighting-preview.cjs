@@ -45,9 +45,20 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  require('../src/data/daylight-window-landscape.js');
  const measured=L.calibratedDaylight(midday,overhead,1,solarTint);
  assert(measured.skyAzimuth,'loading the HDR asset supplies the measured profile');
- assert.deepEqual(measured.skyIrradiance,analytic.skyIrradiance,'total diffuse illumination stays calibrated');
+ near(lux(measured.skyIrradiance),lux(analytic.skyIrradiance));
+ const skyColor=globalThis.FurnishWindowLandscape.skyColor;
+ const diffuse=analytic.skyIrradiance.map(value=>value/16000);
+ const soft=L.softDaylight(midday.sun,overhead,1).diffuseSky*Math.PI;
+ const incident=L.horizontalSkyIrradiance({direction:overhead,world:midday.world,sky:1,sunColor:solarTint,diffuseSky:soft/Math.PI});
+ const ambient=(lux(incident)-lux(solarTint)*soft)/lux(skyColor);
+ for(let i=0;i<3;i++){
+  near(measured.skyIrradiance[i]/16000,(skyColor[i]*ambient+solarTint[i]*soft)/lux(incident));
+  assert.notEqual(measured.skyIrradiance[i]/16000,diffuse[i]);
+ }
  near(measured.sun,analytic.sun);
- assert.equal(L.calibratedDaylight(midday,[1,0,0],.5,solarTint).skyAzimuth,undefined,'the measured profile fades out into dusk');
+ const measuredHorizon=L.calibratedDaylight(midday,[1,0,0],.5,solarTint);
+ assert.equal(measuredHorizon.skyAzimuth,undefined,'the measured profile fades out into dusk');
+ assert.deepEqual(measuredHorizon.skyIrradiance,horizon.skyIrradiance);
  const tintShift=field=>[1,-1].map(sign=>lux(L.directionalSkyRadiance(field,0,.3,sign*Math.sqrt(.91),.3)));
  const [far,nearWindow]=tintShift(measured),[former]=tintShift(analytic);
  assert(nearWindow>former*1.04&&far<former,'the measured sky redistributes light between opposing apertures');
@@ -60,8 +71,11 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
   }
   return sum;
  };
- const calibrated=integrated(measured),original=integrated(analytic);
- calibrated.forEach((value,i)=>assert(Math.abs(value-original[i])/original[i]<.00025,'independent integration preserves each channel within 0.025%'));
+ const calibrated=integrated(measured),unprofiled=integrated({...measured,skyAzimuth:undefined});
+ calibrated.forEach((value,i)=>{
+  assert(Math.abs(value-measured.skyIrradiance[i])/measured.skyIrradiance[i]<.002,'the angular field integrates to the measured irradiance');
+  assert(Math.abs(value-unprofiled[i])/unprofiled[i]<.00025,'the azimuth profile preserves the irradiance of each channel');
+ });
  const profile=measured.skyAzimuth;
  near(L.skyReflectionFactor(profile,0,-.3,Math.sqrt(.91))*profile.glossyScale,1);
  for(let step=0;step<32;step++){

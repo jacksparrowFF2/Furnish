@@ -10,7 +10,8 @@ const referenceDaylightLux=10000;
 const cloudSkyModel=Object.freeze({gradation:-.55,scattering:-1.5,circumsolar:2,backscatter:.15});
 const referenceCloudLux=16000;
 const photopic=[.2126,.7152,.0722];
-const illuminance=rgb=>photometric(photopic.reduce((sum,weight,i)=>sum+weight*rgb[i],0));
+const luminance=rgb=>photopic.reduce((sum,weight,i)=>sum+weight*rgb[i],0);
+const illuminance=rgb=>photometric(luminance(rgb));
 const skyDirections=Array.from({length:24},(_,i)=>{
  const y=1-2*(i+.5)/48,angle=Math.PI*(3-Math.sqrt(5))*i,r=Math.sqrt(1-y*y);
  return [r*Math.cos(angle),y,r*Math.sin(angle)];
@@ -142,13 +143,20 @@ function calibratedDaylight(environment,direction,sky,sunColor){
  // Keep the independent beam curve and fade continuously at low sun.
  const t=Math.min(1,up/Math.SQRT1_2),amount=t*t*(3-2*t)*sky;
  const scale=horizontalLux>0?1+(referenceDaylightLux/horizontalLux-1)*amount:1;
- const legacy=scale*(1-amount),skyLux=illuminance(incident);
- const cloudLevel=skyLux>0&&amount>0?amount*referenceCloudLux/skyLux:0;
- const cloudScale=cloudLevel?cloudLevel/horizontalCloudGain(direction):0;
- const cloudWorld=cloudScale?incident.map(value=>value*cloudScale):undefined;
+ const legacy=scale*(1-amount),landscape=root.FurnishWindowLandscape,skyLux=illuminance(incident);
+ const measuredSky=landscape?.skyColor,measuredLux=measuredSky?illuminance(measuredSky):0;
+ // The HDR supplies the color of the open sky. The softened solar beam
+ // retains its own color and its share of the original diffuse illuminance.
+ const beamScatter=source.diffuseSky*Math.PI;
+ const measuredScale=measuredLux>0?(skyLux-beamScatter*illuminance(sunColor))/measuredLux:0;
+ const cloudColor=measuredLux>0?measuredSky.map((value,i)=>value*measuredScale+sunColor[i]*beamScatter):incident;
+ const cloudLevel=skyLux>0?amount*referenceCloudLux/skyLux:0;
+ const cloudIrradiance=cloudColor.map(value=>value*cloudLevel);
+ const cloudGain=cloudLevel?horizontalCloudGain(direction):0;
+ const cloudWorld=cloudGain?cloudIrradiance.map(value=>value/cloudGain):undefined;
  const light={...source,world:source.world.map(color=>color*legacy),sun:source.sun*scale,
-  diffuseSky:source.diffuseSky*legacy,cloudWorld,skyIrradiance:incident.map(color=>color*(legacy+cloudLevel))};
- const azimuth=root.FurnishWindowLandscape?.skyAzimuth;
+  diffuseSky:source.diffuseSky*legacy,cloudWorld,skyIrradiance:incident.map((color,i)=>color*legacy+cloudIrradiance[i])};
+ const azimuth=landscape?.skyAzimuth;
  if(azimuth&&amount>0)light.skyAzimuth=calibratedSkyAzimuth(light,azimuth,amount);
  return light;
 }
@@ -197,6 +205,6 @@ function collect(T,groups){
  });}
  return {version:VERSION,unit:'RGB radiometric equivalent; photometric / 683',rects,spots};
 }
-const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,skyRadiance,directionalSkyRadiance,skyReflectionFactor,cloudSkyModel,groundRadiance,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
+const api={VERSION,PHOTOMETRIC,radiometric,photometric,luminance,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,skyRadiance,directionalSkyRadiance,skyReflectionFactor,cloudSkyModel,groundRadiance,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishLighting=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

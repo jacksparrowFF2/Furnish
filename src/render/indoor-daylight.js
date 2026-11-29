@@ -2,11 +2,12 @@
 (function(root){
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
-const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
+const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudSkyModel,groundRadiance,luminance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const daylightDefine='FURNISH_BAKED_DAYLIGHT';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32;
+const hdrRadianceGain=ground=>1.65*luminance(ground);
 // Three.js flips X when sampling a data cubemap as scene background. These
 // directions follow WebGL's face and row order, with that flip reversed.
 const skyFaceDirections=[(u,v)=>[-1,-v,-u],(u,v)=>[1,-v,u],(u,v)=>[-u,1,v],
@@ -51,7 +52,7 @@ function exteriorSky(T){
 const horizonShader=`
  uniform samplerCube furnishOutdoorSky;
  uniform sampler2D furnishOutdoorPhoto;
- uniform vec3 furnishOutdoorPhotoGain;
+ uniform float furnishOutdoorPhotoGain;
  uniform float furnishOutdoorPhotoOffset;
  uniform float furnishOutdoorHorizon;
  vec3 furnishOutdoorRadiance(vec3 ray){
@@ -71,7 +72,7 @@ const horizonShader=`
 `;
 function exteriorHorizon(T,scene,notify){
  const uniforms={furnishOutdoorSky:{value:null},furnishOutdoorPhoto:{value:null},
-  furnishOutdoorPhotoGain:{value:new T.Vector3()},furnishOutdoorPhotoOffset:{value:0},furnishOutdoorHorizon:{value:0}};
+  furnishOutdoorPhotoGain:{value:0},furnishOutdoorPhotoOffset:{value:0},furnishOutdoorHorizon:{value:0}};
  let image,mesh,radianceLimit;
  function prepare(){
   const asset=root.FurnishWindowLandscape;
@@ -98,7 +99,7 @@ function exteriorHorizon(T,scene,notify){
   const visible=!!(light&&uniforms.furnishOutdoorPhoto.value);
   if(!visible){if(mesh)mesh.visible=false;return false;}
   uniforms.furnishOutdoorSky.value=sky;
-  uniforms.furnishOutdoorPhotoGain.value.fromArray(sky.userData.ground).multiplyScalar(1.65*radianceLimit);
+  uniforms.furnishOutdoorPhotoGain.value=hdrRadianceGain(sky.userData.ground)*radianceLimit;
   uniforms.furnishOutdoorHorizon.value=light.sky;
   if(!mesh){
    const material=new T.ShaderMaterial({uniforms,side:T.BackSide,depthTest:false,depthWrite:false,
@@ -546,7 +547,8 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   float horizontal=max(0.000001,length(ray.xz));
   float gain=ray.y<0.0?1.0:dot(a,vec4(1.0,horizontal,ray.xz))+
    dot(b.xy,vec2(ray.x*ray.z,ray.x*ray.x-ray.z*ray.z))/horizontal;
-  return mix(source,photo*furnishWindowGround*(1.65/max(0.1,gain)),weight);
+  // The photo already contains directional color. Apply a scalar gain.
+  return mix(source,photo*(b.w/max(0.1,gain)),weight);
  }
  vec2 furnishWindowOpenIntegral(float position,vec2 bounds,float spread){
   vec3 edge=vec3(bounds.x,clamp(0.0,bounds.x,bounds.y),bounds.y)-position;
@@ -1092,12 +1094,15 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    }
   }
   const frameWidth=reflection?.width??field.windows.length,frameHeight=3+(reflection?.height??0);
+  const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
+  const ground=groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)));
+  const reflectionScale=light.skyAzimuth?.glossyScale??1;
   // The first rows contain the opening, mullions and sky calibration. The
   // lower rows carry HDR radiance without consuming another texture unit.
   const frames=new Float32Array(frameWidth*frameHeight*4);
   if(reflection){
    const gain=light.skyAzimuth?.glossy??[1,0,0,0,0,0];
-   frames.set([gain[0],gain[1],gain[2],gain[3],gain[4],gain[5],landscape.horizonOffset,0],4*(frameWidth-2));
+   frames.set([gain[0],gain[1],gain[2],gain[3],gain[4],gain[5],landscape.horizonOffset,hdrRadianceGain(ground)*reflectionScale],4*(frameWidth-2));
    frames.set(floorReflectionPixels,frameWidth*3*4);
   }
   for(const [i,{axis,plane,u,U,v,V,frame}] of field.windows.entries()){
@@ -1115,13 +1120,11 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   const frameTexture=new T.DataTexture(frames,frameWidth,frameHeight,T.RGBAFormat,T.FloatType);
   frameTexture.needsUpdate=true;
   uniform.furnishFloorWindowFrames.value=frameTexture;
-  const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   uniform.furnishWindowSun.value.copy(sun);
-  const reflectionScale=light.skyAzimuth?.glossyScale??1;
   uniform.furnishWindowSky.value.set(...light.world.map(value=>value*reflectionScale),light.sky);
   uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar((light.diffuseSky??0)*reflectionScale);
   uniform.furnishWindowCloud.value.fromArray(light.cloudWorld??[0,0,0]).multiplyScalar(reflectionScale);
-  uniform.furnishWindowGround.value.fromArray(groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)))).multiplyScalar(reflectionScale);
+  uniform.furnishWindowGround.value.fromArray(ground).multiplyScalar(reflectionScale);
  }
  function install(field,job,ms){
   clearTextures();
