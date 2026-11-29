@@ -2093,8 +2093,9 @@ function syncElectrical(){
   clearAnnotations(electricalG);
   electricalMarkers.clear();
   if(!overlay)return;
-  for(const {id,label,kind,x,y,z} of overlay.markers){
+  for(const {id,label,kind,x,y,z,panelCorners,panelHeight} of overlay.markers){
     const marker=annotationLabel(electricalG,label,wx(x),M(z),wz(y),'electrical-scene-marker');
+    if(panelCorners)placeElectricalPanelLabel(marker,panelCorners,panelHeight);
     marker.visible=id!==movingPanel;
     if(kind)marker.element.dataset.wireKind=kind;
     electricalMarkers.set(id,{label,position:marker.position});
@@ -2828,6 +2829,28 @@ function updateSel(){
 
 function clearAnnotations(group){if(!group)return;group.traverse(o=>{if(o.isCSS2DObject)o.element.remove();if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose();});group.clear();}
 function annotationLabel(group,text,x,y,z,cls){const el=document.createElement('div');el.className=cls;el.textContent=text;const label=new CSS2DObject(el);label.position.set(x,y,z);group.add(label);return label;}
+function placeElectricalPanelLabel(marker,corners,height){
+  const halfHeight=M(height)/2;
+  const bounds=corners.map(([x,z])=>[wx(x),wz(z)]);
+  const projected=new THREE.Vector3();
+  marker.center.y=0;
+  marker.onBeforeRender=(_renderer,_scene,viewCamera)=>{
+    const anchorY=projected.copy(marker.position).project(viewCamera).y;
+    const scale=Math.max(furnGrow,.001);
+    const levels=[(marker.position.y-halfHeight)*scale,(marker.position.y+halfHeight)*scale];
+    let bottomY=anchorY;
+    for(const [x,z] of bounds)for(const y of levels){
+      projected.set(x,y,z).project(viewCamera);
+      if(Math.abs(projected.z)>1){
+        marker.element.style.visibility='hidden';
+        return;
+      }
+      bottomY=Math.min(bottomY,projected.y);
+    }
+    marker.element.style.visibility='';
+    marker.element.style.marginTop=`${Math.ceil((anchorY-bottomY)*SH()/2)+4}px`;
+  };
+}
 function annotationLine(group,points,color){const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.85}));line.renderOrder=30;group.add(line);}
 function fitSceneAnnotationLabels(){
  const bounds=stage.getBoundingClientRect(),occupied=[];for(const group of [clearanceG,elevationG,issueG])group.traverse(o=>{if(!o.isCSS2DObject||!o.visible)return;const el=o.element;el.style.marginLeft=el.style.marginTop='0px';const rect=el.getBoundingClientRect(),shift=Math.max(bounds.left+8-rect.left,Math.min(0,bounds.right-8-rect.right));let dy=0;

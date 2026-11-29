@@ -47,7 +47,9 @@ globalThis.FurnishWiringUI=(()=>{
    const box=E.boxKind(f),label=locations.get(f.id)?.number||(box==='power'?'强':box==='network'?'弱':null);
    if(!label||!FurnishElectricalUI.visibleAt(f.cx,f.cy)||!FurnishLayers.visible(state,'furniture:'+f.id))continue;
    const p=E.endpoint(f,plan,furniture);
-   if(Number.isFinite(p.z))markers.push({...p,id:f.id,label,kind:E.endpointKind(f)});
+   if(Number.isFinite(p.z))markers.push({...p,id:f.id,label,kind:E.endpointKind(f),...(E.panel(f)?{
+    panelCorners:FurnishGeometry.corners(f),panelHeight:FurnishProducts.height(f)
+   }:{})});
   }
   return {paths,markers,conduitView};
  }
