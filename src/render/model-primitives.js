@@ -37,21 +37,83 @@ function createMaterial(THREE,color,options={}){
  if(Array.isArray(props.attenuationColor)){const c=new THREE.Color();props.attenuationColor=c.setRGB?c.setRGB(...props.attenuationColor):c;}
  return new (Physical?THREE.MeshPhysicalMaterial:THREE.MeshStandardMaterial)(props);
 }
-function objGeometry(THREE,obj){
- const geometry=new THREE.BufferGeometry();
- let positions=obj.positions;
- if(obj.smooth===true){
-  const vertices=new Map(),indices=[],indexed=[];
-  for(let i=0;i<positions.length;i+=3){
-   const x=positions[i],y=positions[i+1],z=positions[i+2],key=x+','+y+','+z;
-   let index=vertices.get(key);
-   if(index===undefined){
-    index=indexed.length/3;vertices.set(key,index);indexed.push(x,y,z);
-   }
-   indices.push(index);
+// These older cloth imports predate the OBJ smoothing field. Match both the
+// article and its mesh so a replacement OBJ retains its own shading.
+const legacyClothMeshes=new Map([
+ ['706.359.89',[37440,0x7c3730db]],
+ ['002.811.37',[37440,0xf0fd14e7]],
+ ['103.522.71',[171072,0x45efc3de]]
+]);
+function legacyCloth(obj,article){
+ const known=legacyClothMeshes.get(article);
+ if(obj.smooth!==undefined||!known||obj.positions.length!==known[0])return false;
+ let hash=2166136261;
+ for(const coordinate of obj.positions)hash=Math.imul(hash^Math.round(coordinate*1e6),16777619);
+ return (hash>>>0)===known[1];
+}
+function indexObj(positions){
+ const vertices=new Map(),indices=[],indexed=[];
+ for(let i=0;i<positions.length;i+=3){
+  const x=positions[i],y=positions[i+1],z=positions[i+2],key=x+','+y+','+z;
+  let index=vertices.get(key);
+  if(index===undefined){
+   index=indexed.length/3;vertices.set(key,index);indexed.push(x,y,z);
   }
-  positions=indexed;
-  geometry.setIndex(indices);
+  indices.push(index);
+ }
+ return {positions:indexed,indices};
+}
+function splitClothCreases(T,{positions,indices}){
+ const n=indices.length,pointCount=positions.length/3,edgeFaces=new Map();
+ const parents=Int32Array.from({length:n},(_,i)=>i),faceNormals=new Float32Array(n);
+ const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+ const next=i=>i%3===2?i-2:i+1;
+ const root=i=>{
+  while(parents[i]!==i){parents[i]=parents[parents[i]];i=parents[i];}
+  return i;
+ };
+ for(let i=0;i<n;i+=3){
+  a.fromArray(positions,3*indices[i]);
+  b.fromArray(positions,3*indices[i+1]).sub(a);
+  c.fromArray(positions,3*indices[i+2]).sub(a);
+  b.cross(c).normalize().toArray(faceNormals,i);
+  for(let j=i;j<i+3;j++){
+   const x=indices[j],y=indices[next(j)],key=Math.min(x,y)*pointCount+Math.max(x,y);
+   const edge=edgeFaces.get(key);
+   if(!edge)edgeFaces.set(key,[j]);
+   else edge.push(j);
+  }
+ }
+ const crease=Math.cos(70*Math.PI/180);
+ for(const edge of edgeFaces.values()){
+  if(edge.length!==2)continue;
+  const [u,v]=edge,followingU=next(u),followingV=next(v);
+  if(indices[u]!==indices[followingV]||indices[v]!==indices[followingU])continue;
+  a.fromArray(faceNormals,u-u%3);b.fromArray(faceNormals,v-v%3);
+  if(a.dot(b)<crease)continue;
+  parents[root(u)]=root(followingV);
+  parents[root(v)]=root(followingU);
+ }
+ // A point can belong to several fans at a seam or folded edge. Each fan
+ // gets its own vertex, while the original triangle order and positions stay.
+ const fanIndices=new Int32Array(n).fill(-1),split=[];
+ const corners=indices.map((point,i)=>{
+  const fan=root(i);
+  if(fanIndices[fan]<0){
+   fanIndices[fan]=split.length/3;
+   split.push(positions[3*point],positions[3*point+1],positions[3*point+2]);
+  }
+  return fanIndices[fan];
+ });
+ return {positions:split,indices:corners};
+}
+function objGeometry(THREE,obj,article){
+ const geometry=new THREE.BufferGeometry(),cloth=legacyCloth(obj,article);
+ let {positions}=obj;
+ if(cloth||obj.smooth===true){
+  const indexed=indexObj(positions),mesh=cloth?splitClothCreases(THREE,indexed):indexed;
+  positions=mesh.positions;
+  geometry.setIndex(mesh.indices);
  }
  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  geometry.computeVertexNormals();
