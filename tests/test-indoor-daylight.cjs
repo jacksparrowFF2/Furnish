@@ -8,7 +8,7 @@ const rooms=[room(-2,0),room(.10,2.1)];
 const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
 const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
 const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
-function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false}={}){
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false,mullion=0}={}){
  const values=[];
  function box(x,y,z,X,Y,Z,color=.55,transmit=0){
   const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
@@ -27,6 +27,7 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
   box(-2.1,.45,-1,-2,1.97,-.64);
   box(-2.1,.45,.64,-2,1.97,1);
   box(-2.066,.45,-.64,-2.048,1.97,.64,0,.88);
+  if(mullion)box(-2.08,.45,-mullion,-2.02,1.97,mullion);
   if(curtain==='leftPane'||curtain==='rightPane'){
    const side=curtain==='leftPane'?-.68:0;
    box(-1.98,.40,side,-1.95,2.03,side+.68);
@@ -44,10 +45,10 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
  if(dropped)box(-2.10,2.35,-1.10,0,2.4,1.10);
  return new Float32Array(values);
 }
-function prepare(settings,receivers){
+function prepare(settings,receivers,window=outside){
  const triangles=geometry(settings),count=triangles.length/C.stride;
  const ceilings=settings?.dropped==='marked'?[[count-12,count]]:[];
- return C.prepare({rooms,openings:[outside,indoors],geometry:triangles,ceilings,bounds,ground:-.055,receivers});
+ return C.prepare({rooms,openings:[window,indoors],geometry:triangles,ceilings,bounds,ground:-.055,receivers});
 }
 function finish(run){
  let result=run.next();
@@ -259,6 +260,14 @@ const floorDirect=finish(C.bake(prepare({},floorReceivers),light,{bounces:1}));
 const floorBehindWall=finish(C.bake(prepare({windowOpen:false},floorReceivers),light));
 const floorUnderFurniture=finish(C.bake(prepare({cabinet:'at-window'},floorReceivers),light));
 const floorTexel=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*floorReceivers.width),4*(x+y*floorReceivers.width)+4)];
+const mullion=.045,frame={edges:[-.64,.64,-.76,.76],mullions:[[-mullion,mullion]]};
+const mullionControl=finish(C.bake(prepare({mullion},floorReceivers),light,{bounces:1}));
+const mullionScene=prepare({mullion},floorReceivers,{...outside,frame});
+const framedFloor=finish(C.bake(mullionScene,light,{bounces:1}));
+assert.deepEqual(mullionControl.volume,framedFloor.volume,'frame partition applies only to receiver daylight');
+const floorAtMullion=field=>halfValue(floorTexel(field,4,5)[0]);
+assert(floorAtMullion(mullionControl)-floorAtMullion(framedFloor)>.007,
+ 'a thin mullion between the full aperture midpoints reduces the direct daylight on the floor');
 assert.deepEqual(floorWindow.volume,open.volume,'floor corrections share the original probe field');
 assert.equal(floorDirect.receiverField.gathered,0,'a single order samples the actual window penumbra');
 assert(floorWindow.receiverField.gathered>0&&floorScene.reflectionTransport.receiverHits.length>0,

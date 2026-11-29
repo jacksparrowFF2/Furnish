@@ -233,11 +233,11 @@ function recordHits(scene,point,rays,hits,start){
 function portal({axis,plane,start,end,bottom,top,frame}){
  const other=axis===0?2:0;
  const wide=end-start>=top-bottom;
- function cells(columns,rows){
+ function cells(columns,rows,left=start,right=end,lower=bottom,upper=top){
   const result=[];
   for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
-   const u=start+(end-start)*i/columns,U=start+(end-start)*(i+1)/columns;
-   const v=bottom+(top-bottom)*j/rows,V=bottom+(top-bottom)*(j+1)/rows;
+   const u=left+(right-left)*i/columns,U=left+(right-left)*(i+1)/columns;
+   const v=lower+(upper-lower)*j/rows,V=lower+(upper-lower)*(j+1)/rows;
    const point=[0,(v+V)/2,0];point[axis]=plane;point[other]=(u+U)/2;
    const section=Number(i>=columns/2)+2*Number(j>=rows/2);
    const split=wide?start+(end-start)*(i<columns/2?.25:.75):bottom+(top-bottom)*(j<rows/2?.25:.75);
@@ -248,7 +248,31 @@ function portal({axis,plane,start,end,bottom,top,frame}){
  // The diffuse integral and the glossy visibility atlas share these samples.
  // An even grid keeps each cell within one quadrant while the longer edge
  // gets more samples, using eight rays at distance and 24 near the opening.
- return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse:wide?cells(4,2):cells(2,4),fine:wide?cells(6,4):cells(4,6)};
+ const [cols,rows,nearCols,nearRows]=wide?[4,2,6,4]:[2,4,4,6];
+ const coarse=cells(cols,rows),fine=cells(nearCols,nearRows);
+ let receiverCoarse=coarse,receiverFine=fine;
+ if(frame){
+  // Integrate the clear panes at surface receivers. A thin fixed mullion
+  // can fall between all of the full aperture's midpoint rays.
+  const center=(start+end)/2,midHeight=(bottom+top)/2;
+  const right=Math.min(end,center+frame.edges[1]);
+  const lower=Math.max(bottom,midHeight+frame.edges[2]),upper=Math.min(top,midHeight+frame.edges[3]);
+  let left=Math.max(start,center+frame.edges[0]);
+  const panes=[];
+  for(const [lo,hi] of [...frame.mullions].sort((a,b)=>a[0]-b[0])){
+   const edge=Math.min(right,center+lo);
+   if(edge>left)panes.push([left,edge]);
+   left=Math.max(left,center+hi);
+  }
+  if(right>left)panes.push([left,right]);
+  if(upper>lower&&panes.length){
+   const glazing=(columns,rows)=>panes.flatMap(([a,b])=>
+    cells(Math.max(1,Math.round(columns*(b-a)/(end-start))),rows,a,b,lower,upper));
+   receiverCoarse=glazing(cols,rows);
+   receiverFine=glazing(nearCols,nearRows);
+  }
+ }
+ return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse,fine,receiverCoarse,receiverFine};
 }
 function rectangleSolidAngle(d,x,X,y,Y){
  const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
@@ -503,7 +527,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    deposit(environment(p,d,distance),d,weight*transmission);
   }
  }
- function windows(p,n,deposit,visibility,offset){
+ function windows(p,n,deposit,visibility,offset,receiver=false){
   for(const opening of scene.portals){
    if(n){
     const {axis,other,plane,u,U,v,V}=opening;
@@ -512,7 +536,8 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    }
    const area=solidAngle(opening,p);
    if(area<.00004)continue;
-   const samples=area>.28?opening.fine:opening.coarse;
+   const near=area>.28;
+   const samples=receiver?(near?opening.receiverFine:opening.receiverCoarse):(near?opening.fine:opening.coarse);
    const tally=visibility&&opening.glossIndex!==undefined?new Float64Array(windowDetailOffset?16:8):null;
    for(const sample of samples){
     const horizon=p[1];
@@ -801,7 +826,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     const gathered=axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
      probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
     const start=add(p,normal,epsilon),flux=[0,0,0];
-    windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w));
+    windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,true);
     const i=4*(x+c+(y+r)*width);
     exact.set([...flux,grid.roomCode*(gathered?1:-1)],i);
     if(gathered)rayCount+=receiverRays[face][0].length;
