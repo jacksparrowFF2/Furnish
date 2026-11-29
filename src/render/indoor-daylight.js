@@ -201,6 +201,34 @@ function contactTexture(T,field,footprints){
  }
  return {texture,update};
 }
+function supportFootprint(T,mesh,transform,depth){
+ const position=mesh.geometry.attributes.position,index=mesh.geometry.index;
+ const points=new Float32Array(position.count*3),point=new T.Vector3(),outline=new T.Box3();
+ let bottom=Infinity;
+ for(let i=0;i<position.count;i++){
+  point.fromBufferAttribute(position,i).applyMatrix4(transform).toArray(points,3*i);
+  bottom=Math.min(bottom,points[3*i+1]);
+ }
+ // Clip triangles to the lowest part of the support. A sloping leg or
+ // pedestal must not project its wider upper section onto the floor.
+ const cut=bottom+depth;
+ for(let i=0;i<points.length;i+=3){
+  if(points[i+1]<=cut)outline.expandByPoint(point.fromArray(points,i));
+ }
+ const count=index?.count??position.count;
+ for(let i=0;i+2<count;i+=3){
+  for(let edge=0;edge<3;edge++){
+   const u=i+edge,v=i+(edge+1)%3;
+   const a=3*(index?index.getX(u):u),b=3*(index?index.getX(v):v);
+   const y=points[a+1],Y=points[b+1];
+   if((y<cut)===(Y<cut))continue;
+   const t=(cut-y)/(Y-y);
+   point.set(points[a]+t*(points[b]-points[a]),cut,points[a+2]+t*(points[b+2]-points[a+2]));
+   outline.expandByPoint(point);
+  }
+ }
+ return outline;
+}
 function contactFootprints(T){
  const cached=new WeakMap(),inverse=new T.Matrix4(),matrix=new T.Matrix4(),bounds=new T.Box3(),center=new T.Vector3(),size=new T.Vector3();
  return model=>{
@@ -217,22 +245,34 @@ function contactFootprints(T){
     if(detail.door||detail.cabinetDoorSize||detail.cabinetFoldDoor||detail.cabinetPart||detail.cabinetDrawerBoard==='front')return;
     mesh.geometry.boundingBox??mesh.geometry.computeBoundingBox();
     if(!mesh.geometry.boundingBox)return;
-    bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.multiplyMatrices(inverse,mesh.matrixWorld));
+    matrix.multiplyMatrices(inverse,mesh.matrixWorld);
+    bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
     if(bounds.isEmpty())return;
     bounds.getSize(size);
     if(size.x<.012||size.z<.012||size.y<.004)return;
-    parts.push(bounds.clone());
+    parts.push({mesh,local:bounds.clone(),transform:matrix.clone()});
    });
    cached.set(model,parts);
   }
   const m=model.matrixWorld.elements,axis=Math.hypot(m[0],m[2]),across=Math.hypot(m[8],m[10]);
-  const upright=axis>0&&across>0&&Math.abs(m[1])+Math.abs(m[9])<.001;
+  const upright=axis>0&&across>0&&m[5]>0&&Math.abs(m[1])+Math.abs(m[9])<.001;
   const cos=upright?m[0]/axis:1,sin=upright?-m[2]/axis:0;
   const floor=model.userData.floorBase.z/1000;
   return parts.flatMap(part=>{
-   bounds.copy(part).applyMatrix4(model.matrixWorld);
+   let footprint=part.local;
+   bounds.copy(footprint).applyMatrix4(model.matrixWorld);
+   if(bounds.max.y<floor-.025||bounds.min.y>floor+contactRange)return [];
+   if(upright&&footprint.max.y-footprint.min.y>.035/m[5]){
+    const depth=.035/m[5];
+    if(depth!==part.depth){
+     part.support=supportFootprint(T,part.mesh,part.transform,depth);
+     part.depth=depth;
+    }
+    footprint=part.support;
+    bounds.copy(footprint).applyMatrix4(model.matrixWorld);
+   }
    if(bounds.min.y<floor-.025||bounds.min.y>floor+contactRange)return [];
-   if(upright){part.getCenter(center).applyMatrix4(model.matrixWorld);part.getSize(size);size.x*=axis;size.z*=across;}
+   if(upright){footprint.getCenter(center).applyMatrix4(model.matrixWorld);footprint.getSize(size);size.x*=axis;size.z*=across;}
    else{bounds.getCenter(center);bounds.getSize(size);}
    return [{x:center.x,z:center.z,y:bounds.min.y,width:size.x*.5,depth:size.z*.5,cos,sin}];
   });

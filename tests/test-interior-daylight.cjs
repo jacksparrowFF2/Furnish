@@ -226,6 +226,31 @@ require('../src/render/indoor-daylight.js');
   assert.equal(radiance.length,6*floorReflection.width*floorReflection.height);
   assert.deepEqual(Array.from(frameData.slice(12*frameWidth,12*frameWidth+3)),
    [0,2,4].map(i=>T.DataUtils.fromHalfFloat(radiance.readUInt16LE(i))));
+  const supportGroup=new T.Group(),support=new T.Group(),legGeometry=new T.BoxGeometry(.045,.5,.045).translate(0,.25,0);
+  const position=legGeometry.attributes.position;
+  for(let i=0;i<position.count;i++)position.setX(i,position.getX(i)-position.getY(i)*.8);
+  const leg=new T.Mesh(legGeometry,material);
+  leg.castShadow=true;
+  support.userData={fid:'splayed-support',floorBase:{known:true,z:0}};
+  support.position.set(1.1,0,2.5);
+  support.add(leg);supportGroup.add(support);
+  materialDaylight.updateContacts(supportGroup);
+  const contact=shaderFor(original).uniforms.furnishFloorContact.value.image;
+  const [minX,minZ,maxX,maxZ]=withFrame.bounds;
+  function floorContactAt(x,z){
+   const u=Math.floor(contact.width*(x-minX)/(maxX-minX)),v=Math.floor(contact.height*(z-minZ)/(maxZ-minZ));
+   return contact.data[u+v*contact.width];
+  }
+  assert.ok(floorContactAt(1.1,2.5)>70,'the floor shadow attaches to the real foot');
+  assert.equal(floorContactAt(.84,2.5),0,'the raised part of the leg no longer projects a contact onto the floor');
+  support.position.x+=.6;
+  support.scale.x=-1;
+  materialDaylight.updateContacts(supportGroup);
+  assert.equal(floorContactAt(1.1,2.5),0,'moving the model clears the previous cast');
+  assert.ok(floorContactAt(1.7,2.5)>70,'the mirrored foot casts at its new position');
+  support.position.y+=.25;
+  materialDaylight.updateContacts(supportGroup);
+  assert.equal(floorContactAt(1.7,2.5),0,'a raised support no longer contributes floor contact');
   assert.notEqual(original.customProgramCacheKey(),defaultKey);
   const cutaway=require('../src/render/scene-observation.js').create(T);
   cutaway.update(new T.PerspectiveCamera(),new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1)),activeGroups[2]);
