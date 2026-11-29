@@ -1,6 +1,9 @@
 /* Tiergarten by Greg Zaal, CC0, https://polyhaven.com/a/tiergarten.
    Linear RGBE horizon strip derived from the 1K Radiance panorama. */
 globalThis.FurnishWindowLandscape=Object.freeze({width:512,height:128,skyReference:0.105885488,
+ // Open sky fit. Each term is relative to its elevation's RGB mean.
+ skyAzimuth:[[.005718,.004918,.002728],[.028989,.026383,.018573],[-.052458,-.045598,-.025370],
+  [.030131,.033021,.033510],[-.035204,-.032901,-.027304]],
  rgbe:`
 inhjf5+GcH/kmSF9hFAgfqJ/Un69eB598oUnfIxxVX3PnQt9tI4WfaRvFX2MZRF94ZsifPavKXyEWRB9oJBoff7UVnydfSB9k20NfYZRC33hqUp8
 imMefKFyK3y1j2J95qIYfJJxDH2jahR9k1kYfYxyPH31y3l9x7qqfujW837JiDd7yr7PfpCDg37h2Oh+++TqfYVzZ36reDd96J0sfPqULXvmq2R7

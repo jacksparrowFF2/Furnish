@@ -41,6 +41,34 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  assert.deepEqual(horizon.world,midday.world);
  assert.equal(horizon.cloudWorld,undefined);
  near(horizon.sun,midday.sun);
+ const overhead=[0,1,0],analytic=L.calibratedDaylight(midday,overhead,1,solarTint);
+ require('../src/data/daylight-window-landscape.js');
+ const measured=L.calibratedDaylight(midday,overhead,1,solarTint);
+ assert(measured.skyAzimuth,'loading the HDR asset supplies the measured profile');
+ assert.deepEqual(measured.skyIrradiance,analytic.skyIrradiance,'total diffuse illumination stays calibrated');
+ near(measured.sun,analytic.sun);
+ assert.equal(L.calibratedDaylight(midday,[1,0,0],.5,solarTint).skyAzimuth,undefined,'the measured profile fades out into dusk');
+ const tintShift=field=>[1,-1].map(sign=>lux(L.directionalSkyRadiance(field,0,.3,sign*Math.sqrt(.91),.3)));
+ const [far,nearWindow]=tintShift(measured),[former]=tintShift(analytic);
+ assert(nearWindow>former*1.04&&far<former,'the measured sky redistributes light between opposing apertures');
+ const integrated=field=>{
+  const sum=[0,0,0],rows=48,columns=96;
+  for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
+   const y=(r+.5)/rows,radius=Math.sqrt(1-y*y),angle=(c+.5)*2*Math.PI/columns;
+   L.directionalSkyRadiance(field,radius*Math.cos(angle),y,radius*Math.sin(angle),y)
+    .forEach((v,i)=>sum[i]+=v*y*2*Math.PI/(rows*columns));
+  }
+  return sum;
+ };
+ const calibrated=integrated(measured),original=integrated(analytic);
+ calibrated.forEach((value,i)=>assert(Math.abs(value-original[i])<.001,'independent integration preserves each channel'));
+ const profile=measured.skyAzimuth;
+ near(L.skyReflectionFactor(profile,0,-.3,Math.sqrt(.91))*profile.glossyScale,1);
+ for(let step=0;step<32;step++){
+  const phi=step*Math.PI/16,factor=L.skyReflectionFactor(profile,Math.cos(phi),0,Math.sin(phi));
+  assert(factor>0&&factor<=1,'encoded window throughput fits in the existing texture range');
+ }
+ assert(L.skyReflectionFactor(profile,0,0,-1)>L.skyReflectionFactor(profile,0,0,1));
  let lastAmbient=solarEnvironment(-6).environment.ambient*10,lastSun=0;
  for(let altitude=-6;altitude<=6;altitude+=.25){
   const {environment:e}=solarEnvironment(altitude),ambient=e.ambient*e.exposure,sun=e.sun*e.exposure;

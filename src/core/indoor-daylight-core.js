@@ -1,7 +1,7 @@
 /* Camera-independent diffuse illumination for the interactive WebGL view. */
 (function(root){
 'use strict';
-const {skyRadiance,horizontalSkyIrradiance,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
+const {directionalSkyRadiance,skyReflectionFactor,horizontalSkyIrradiance,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
@@ -313,7 +313,7 @@ function windowPathCache(cached,keep){
 }
 function evaluator(scene,light,sources,windowPaths){
  const sun=unit(light.direction);
- const sky=d=>skyRadiance(light,d[1],dot(d,sun));
+ const sky=d=>directionalSkyRadiance(light,d[0],d[1],d[2],dot(d,sun));
  const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
  const sunEnergy=(p,n)=>{
   const incidence=Math.max(0,dot(n,sun));
@@ -338,7 +338,10 @@ function evaluator(scene,light,sources,windowPaths){
   if(tally)tally[sample.section]+=weight;
   const transmission=windowPaths.transmission(scene.bvh,p,d);
   if(transmission>0){
-   if(tally)tally[4+sample.section]+=weight*transmission;
+   if(tally){
+    const luminance=light.skyAzimuth?skyReflectionFactor(light.skyAzimuth,d[0],d[1],d[2]):1;
+    tally[4+sample.section]+=weight*transmission*luminance;
+   }
    const distance=(sample.plane-p[sample.axis])/d[sample.axis];
    deposit(environment(p,d,distance),d,weight*transmission);
   }

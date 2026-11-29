@@ -31,6 +31,55 @@ function skyRadiance({world,sky,sunColor,diffuseSky=0,cloudWorld},up,towardSun){
  const cloud=cloudWorld&&up>=0?cloudSkyGain(up,towardSun):0;
  return world.map((value,i)=>value*gain+sunColor[i]*scatter+(cloudWorld?.[i]??0)*cloud);
 }
+function skyAzimuthBasis(x,z){
+ const radial=Math.sqrt(x*x+z*z),inverse=1/Math.max(1e-6,radial);
+ // The relative azimuth terms fade continuously toward the zenith.
+ return [radial,x,z,x*z*inverse,(x*x-z*z)*inverse];
+}
+function skyAzimuthWeight(coefficients,basis,channel){
+ let factor=1;
+ for(let i=0;i<basis.length;i++)factor+=coefficients[i][channel]*basis[i];
+ return factor;
+}
+function directionalSkyRadiance(light,x,up,z,towardSun){
+ const color=skyRadiance(light,up,towardSun),profile=light.skyAzimuth;
+ if(!profile||up<0)return color;
+ const basis=skyAzimuthBasis(x,z);
+ return color.map((value,i)=>value*profile.balance[i]*skyAzimuthWeight(profile.coefficients,basis,i));
+}
+function skyReflectionFactor(profile,x,up,z){
+ if(up<0)return 1/profile.glossyScale;
+ const basis=skyAzimuthBasis(x,z),{glossy,glossyScale}=profile;
+ let factor=glossy[0];
+ for(let i=0;i<basis.length;i++)factor+=basis[i]*glossy[i+1];
+ return factor/glossyScale;
+}
+let azimuthQuadrature;
+function calibratedSkyAzimuth(light,coefficients,amount){
+ azimuthQuadrature??=Array.from({length:24*48},(_,i)=>{
+  const y=(Math.floor(i/48)+.5)/24,r=Math.sqrt(1-y*y),angle=(i%48+.5)*Math.PI/24;
+  const x=r*Math.cos(angle),z=r*Math.sin(angle);
+  return {x,y,z,basis:skyAzimuthBasis(x,z)};
+ });
+ const scaled=coefficients.map(rgb=>rgb.map(value=>amount*value));
+ const reference=[0,0,0],adjusted=[0,0,0],sun=unitSun(light.direction);
+ for(const {x,y,z,basis} of azimuthQuadrature){
+  const incoming=skyRadiance(light,y,x*sun[0]+y*sun[1]+z*sun[2]);
+  for(let i=0;i<3;i++){
+   const energy=incoming[i]*y;
+   reference[i]+=energy;
+   adjusted[i]+=energy*skyAzimuthWeight(scaled,basis,i);
+  }
+ }
+ const balance=reference.map((value,i)=>adjusted[i]>0?value/adjusted[i]:1);
+ // The existing window texture stores one byte of throughput per quadrant.
+ // Reserve enough headroom for any brighter direction before quantization.
+ const photometricWeights=photopic.map((value,i)=>value*balance[i]);
+ const luma=rgb=>rgb.reduce((value,c,i)=>value+c*photometricWeights[i],0);
+ const terms=scaled.map(luma),base=luma([1,1,1]);
+ const glossyScale=Math.max(1,terms.reduce((bound,value)=>bound+Math.abs(value),base));
+ return {coefficients:scaled,balance,glossy:[base,...terms],glossyScale};
+}
 function groundRadiance(skyIrradiance,sunIrradiance){
  return exteriorGroundColor.map((value,i)=>value*(skyIrradiance[i]+sunIrradiance[i])/Math.PI);
 }
@@ -97,8 +146,11 @@ function calibratedDaylight(environment,direction,sky,sunColor){
  const cloudLevel=skyLux>0&&amount>0?amount*referenceCloudLux/skyLux:0;
  const cloudScale=cloudLevel?cloudLevel/horizontalCloudGain(direction):0;
  const cloudWorld=cloudScale?incident.map(value=>value*cloudScale):undefined;
- return {...source,world:source.world.map(color=>color*legacy),sun:source.sun*scale,
+ const light={...source,world:source.world.map(color=>color*legacy),sun:source.sun*scale,
   diffuseSky:source.diffuseSky*legacy,cloudWorld,skyIrradiance:incident.map(color=>color*(legacy+cloudLevel))};
+ const azimuth=root.FurnishWindowLandscape?.skyAzimuth;
+ if(azimuth&&amount>0)light.skyAzimuth=calibratedSkyAzimuth(light,azimuth,amount);
+ return light;
 }
 const isPreviewLight=o=>!!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight);
 const contourColors=new WeakMap();
@@ -145,6 +197,6 @@ function collect(T,groups){
  });}
  return {version:VERSION,unit:'RGB radiometric equivalent; photometric / 683',rects,spots};
 }
-const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,skyRadiance,cloudSkyModel,groundRadiance,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
+const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,skyRadiance,directionalSkyRadiance,skyReflectionFactor,cloudSkyModel,groundRadiance,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishLighting=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

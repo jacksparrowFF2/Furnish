@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
-const {exteriorGroundColor,horizontalSkyIrradiance,skyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
+const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32,landscapeFaceSize=128;
@@ -30,7 +30,7 @@ function exteriorSky(T){
    landscape={width,height,bytes:atob(rgbe),scales};
   }
   const size=landscape?landscapeFaceSize:skyFaceSize;
-  const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.cloudWorld,light.skyIrradiance]);
+  const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.cloudWorld,light.skyIrradiance,light.skyAzimuth]);
   if(next===key)return texture;
   if(!texture){
    const faces=skyFaceDirections.map(()=>new T.DataTexture(new Uint16Array(size**2*4),size,size,T.RGBAFormat,T.HalfFloatType));
@@ -48,10 +48,10 @@ function exteriorSky(T){
    const data=texture.image[face].image.data;
    for(let row=0;row<size;row++)for(let col=0;col<size;col++){
     const [x,y,z]=direction(2*(col+.5)/size-1,2*(row+.5)/size-1),length=Math.hypot(x,y,z),up=y/length;
-    const upper=skyRadiance(light,Math.max(.001,up),(x*sun.x+y*sun.y+z*sun.z)/length);
     const mix=smoothUnit((up+.028)/.056),elevation=landscape?Math.asin(up):0;
     const cover=landscape?light.sky*(1-smoothUnit((Math.abs(elevation)-.20)/.18)):0;
     const photo=cover>0?landscapeColor(landscape,x,z,elevation):null,at=4*(col+row*size);
+    const upper=mix>0&&cover<1?directionalSkyRadiance(light,x/length,Math.max(.001,up),z/length,(x*sun.x+y*sun.y+z*sun.z)/length):ground;
     for(let channel=0;channel<3;channel++){
      const daylight=ground[channel]+mix*(upper[channel]-ground[channel]);
      data[at+channel]=T.DataUtils.toHalfFloat(photo?daylight+cover*(landscapeLight[channel]*photo[channel]-daylight):daylight);
@@ -752,10 +752,11 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   }
   const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   uniform.furnishWindowSun.value.copy(sun);
-  uniform.furnishWindowSky.value.set(...light.world,light.sky);
-  uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar(light.diffuseSky??0);
-  uniform.furnishWindowCloud.value.fromArray(light.cloudWorld??[0,0,0]);
-  uniform.furnishWindowGround.value.fromArray(groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y))));
+  const reflectionScale=light.skyAzimuth?.glossyScale??1;
+  uniform.furnishWindowSky.value.set(...light.world.map(value=>value*reflectionScale),light.sky);
+  uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar((light.diffuseSky??0)*reflectionScale);
+  uniform.furnishWindowCloud.value.fromArray(light.cloudWorld??[0,0,0]).multiplyScalar(reflectionScale);
+  uniform.furnishWindowGround.value.fromArray(groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)))).multiplyScalar(reflectionScale);
  }
  function install(field,job,ms){
   clearTextures();
