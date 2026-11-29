@@ -1008,8 +1008,8 @@ function init(){
 
   scene = new THREE.Scene();
   interiorDaylight=FurnishInteriorDaylight.create(THREE,scene,{wx,wz,inside:FurnishGeometry.inPoly});
-  indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight});
   camera = new THREE.PerspectiveCamera(45, SW()/SH(), .05, 300);
+  indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight,compileScene:scene,compileCamera:camera});
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
   FurnishNavigation.bindOrbit(renderer.domElement,()=>orbit);
@@ -1338,6 +1338,7 @@ function floorMat(kind,color,{refined=false,sheen}={}){
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const m=FurnishFloorFinishModel.legacyCoat(THREE,t,sheen,refined?.38:s.rough);
   m.userData.floorReflectance=s.base;
+  if(wood)m.userData.floorGrainAxis='u';
   if(refined&&!sheen)m.userData.satinTile=true;
   if(s.grout)m.userData.tileFinish={legacy:true,color:s.base,groutPixels:3};if(color||sheen){m.userData.styleSurfaceOwned=true;return m;}return floorMats[cacheKey]=m;
 }

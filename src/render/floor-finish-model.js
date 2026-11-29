@@ -85,8 +85,8 @@ function copyTileReflection(THREE,from,to,{alreadyWrapped=false}={}){
 }
 // Presentation parameters for the supplied texture scans.
 const floorCoats=Object.freeze({
- oak_wood_planks:{tint:'#f4f8ff',reflectance:'#a5754c',normal:.38,roughness:.94,coat:.19,coatRoughness:.36,windowSheen:.75},
- plank_flooring_04:{tint:'#f8f9ff',reflectance:'#563c2d',normal:.46,roughness:.95,coat:.18,coatRoughness:.40,windowSheen:.65},
+ oak_wood_planks:{tint:'#f4f8ff',reflectance:'#a5754c',normal:.38,roughness:.94,coat:.19,coatRoughness:.36,windowSheen:.75,grainAxis:'u'},
+ plank_flooring_04:{tint:'#f8f9ff',reflectance:'#563c2d',normal:.46,roughness:.95,coat:.18,coatRoughness:.40,windowSheen:.65,grainAxis:'v'},
  herringbone_parquet:{tint:'#f0f6ff',reflectance:'#a78553',normal:.37,roughness:.9,coat:.28,coatRoughness:.31,windowSheen:1},
  interior_tiles:{tint:'#f6faff',reflectance:'#b8a48a',normal:.54,roughness:.96,coat:.32,coatRoughness:.32,windowSheen:1.15}
 });
@@ -167,6 +167,7 @@ function sampleMaterial(THREE,work,roomId){
  const material=new THREE.MeshPhysicalMaterial({...entry.maps,color:finish.tint,roughness:coat?.roughness??finish.roughness,
   normalScale:new THREE.Vector2(finish.normal,finish.normal),clearcoat:coat?.clearcoat??finish.coat,clearcoatRoughness:coat?.clearcoatRoughness??finish.coatRoughness});
  material.userData.floorSample=id;material.userData.floorReflectance=finish.reflectance;
+ if(finish.grainAxis)material.userData.floorGrainAxis=finish.grainAxis;
  if(coat){material.roughnessMap=null;material.userData.floorTileSheen=sheen;}else material.userData.floorWindowSheen=finish.windowSheen;
  return material;
 }

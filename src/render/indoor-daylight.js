@@ -283,7 +283,7 @@ const fragmentCode=`
   return packedValue.rgb/max(packedValue.a,0.08);
  }
 `;
-const windowFragmentCode=`
+const windowFragmentCode=grainAxis=>`
  uniform highp sampler3D furnishWindowVisibility;
  uniform vec3 furnishWindowVisibilitySize;
  uniform int furnishGlossyWindowCount;
@@ -298,8 +298,21 @@ const windowFragmentCode=`
   vec3 cdf=edge*inversesqrt(edge*edge+spread*spread);
   return 0.5*(cdf.yz-cdf.xy);
  }
- vec3 furnishGlossyWindowLight(vec3 p,float room,vec3 ray,float roughness){
+ ${grainAxis?`
+ vec2 furnishWindowGrainWidth(vec2 axis){
+  float length2=dot(axis,axis);
+  vec2 alongGrain=axis*axis/max(length2,0.00001);
+  return mix(vec2(1.0),sqrt(mix(vec2(1.69),vec2(0.592),alongGrain)),smoothstep(0.00001,0.001,length2));
+ }
+ `:''}
+ vec3 furnishGlossyWindowLight(vec3 p,float room,vec3 ray,float roughness${grainAxis?',vec3 grain':''}){
   if(roughness>=0.86||furnishGlossyWindowCount==0)return vec3(0.0);
+  ${grainAxis?`
+  // The projection depends on the wall axis, which is shared by all its windows.
+  // Per-axis variances approximate wider scattering across wood fibers.
+  vec2 widthX=furnishWindowGrainWidth(grain.zy*ray.x-ray.zy*grain.x);
+  vec2 widthZ=furnishWindowGrainWidth(grain.xy*ray.z-ray.xy*grain.z);
+  `:''}
   float response=0.0;
   for(int i=0;i<${core.maxGlossyWindows};i++){
    if(i>=furnishGlossyWindowCount)break;
@@ -314,11 +327,12 @@ const windowFragmentCode=`
    vec3 at=delta+travel*ray;
    vec2 hit=vec2(acrossX?at.z:at.x,at.y),halfSize=furnishGlossyWindowHalfSize[i];
    float spread=max(0.022,roughness*roughness*travel*(1.0+0.35*(1.0-incidence)));
-   vec2 edge=max(vec2(0.0),abs(hit)-halfSize)/spread;
+   ${grainAxis?'vec2 widths=spread*(acrossX?widthX:widthZ);':''}
+   vec2 edge=max(vec2(0.0),abs(hit)-halfSize)/${grainAxis?'widths':'spread'};
    if(any(greaterThan(edge,vec2(5.0))))continue;
    vec3 coord=vec3(p.x+float(i)*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
    vec4 visibility=texture(furnishWindowVisibility,(coord+0.5)/furnishWindowVisibilitySize);
-   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,spread),y=furnishWindowHalfIntegral(hit.y,halfSize.y,spread);
+   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${grainAxis?'widths.x':'spread'}),y=furnishWindowHalfIntegral(hit.y,halfSize.y,${grainAxis?'widths.y':'spread'});
    response+=dot(visibility,vec4(x*y.x,x*y.y))*(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
   }
   float sunward=max(0.0,dot(ray,furnishWindowSun)),sunward2=sunward*sunward;
@@ -329,7 +343,19 @@ const windowFragmentCode=`
   return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
  }
 `;
-const indirectCode=(glossy,contact)=>`
+const indirectCode=(glossy,contact,grainAxis,woodCoat)=>`
+ ${grainAxis?`
+ vec3 furnishGrain=vec3(0.0);
+ #ifdef USE_MAP
+  {
+   vec2 uvDx=dFdx(vMapUv),uvDy=dFdy(vMapUv);
+   vec3 grainDirection=${grainAxis==='u'?
+    'dFdx(furnishIrradiancePosition)*uvDy.y-dFdy(furnishIrradiancePosition)*uvDx.y':
+    'dFdy(furnishIrradiancePosition)*uvDx.x-dFdx(furnishIrradiancePosition)*uvDy.x'};
+   furnishGrain=grainDirection*inversesqrt(max(1e-20,dot(grainDirection,grainDirection)));
+  }
+ #endif
+ `:''}
  if(furnishIrradianceActive>0.0){
   vec3 worldNormal=normalize((vec4(geometryNormal,0.0)*viewMatrix).xyz);
   vec3 receiver=furnishIrradiancePosition+worldNormal*0.045;
@@ -347,13 +373,17 @@ const indirectCode=(glossy,contact)=>`
     reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);
     ${glossy?`
     vec3 reflectedRay=normalize((vec4(reflect(-geometryViewDir,normal),0.0)*viewMatrix).xyz);
-    reflectedLight.indirectSpecular+=furnishGlossyWindowLight(p,room,reflectedRay,material.roughness)
+    reflectedLight.indirectSpecular+=furnishGlossyWindowLight(p,room,reflectedRay,material.roughness${grainAxis?',furnishGrain':''})
       *max(vec3(0.0),EnvironmentBRDF(normal,geometryViewDir,material.specularColor,material.specularF90,material.roughness));
     #ifdef USE_CLEARCOAT
      if(material.clearcoat>0.0){
-      vec3 coatRay=normalize((vec4(reflect(-geometryViewDir,clearcoatNormal),0.0)*viewMatrix).xyz);
-      clearcoatSpecularIndirect+=furnishGlossyWindowLight(p,room,coatRay,material.clearcoatRoughness)
-       *max(vec3(0.0),EnvironmentBRDF(clearcoatNormal,geometryViewDir,material.clearcoatF0,material.clearcoatF90,material.clearcoatRoughness));
+      ${woodCoat?`
+      vec3 coatNormal=normalize(mix(clearcoatNormal,normal,0.28));
+      float coatRoughness=clamp(material.clearcoatRoughness+0.12*(roughnessFactor-0.5),0.09,0.86);
+      `:''}
+      vec3 coatRay=normalize((vec4(reflect(-geometryViewDir,${woodCoat?'coatNormal':'clearcoatNormal'}),0.0)*viewMatrix).xyz);
+      clearcoatSpecularIndirect+=furnishGlossyWindowLight(p,room,coatRay,${woodCoat?'coatRoughness':'material.clearcoatRoughness'}${grainAxis?',vec3(0.0)':''})
+       *max(vec3(0.0),EnvironmentBRDF(${woodCoat?'coatNormal':'clearcoatNormal'},geometryViewDir,material.clearcoatF0,material.clearcoatF90,${woodCoat?'coatRoughness':'material.clearcoatRoughness'}));
      }
     #endif
     `:''}
@@ -374,7 +404,7 @@ const indirectCode=(glossy,contact)=>`
  }
  #include <aomap_fragment>
 `;
-function create(T,renderer,{invalidate,onChange}){
+function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
  const groundSky={value:new T.Vector3()},groundActive={value:0};
@@ -394,7 +424,7 @@ function create(T,renderer,{invalidate,onChange}){
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
- let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0;
+ let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0,warmup;
  let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,windowTexture,fixtureKey,floorContact;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
@@ -418,6 +448,13 @@ function create(T,renderer,{invalidate,onChange}){
   groundMaterials.add(material);
   material.needsUpdate=true;
  }
+ function woodGrain(material){
+  if(!material.map)return;
+  const {cabinetSurface,floorGrainAxis}=material.userData;
+  if(floorGrainAxis)return floorGrainAxis;
+  if(cabinetSurface==='walnut')return 'v';
+  return root.FurnishProducts?.cabinetAppearance.veneer(cabinetSurface)?.grainAxis;
+ }
  function applyMaterials(groups){
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
@@ -433,20 +470,45 @@ function create(T,renderer,{invalidate,onChange}){
     }
     const state={contact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
+    const grainAxis=glossy?woodGrain(material):undefined;
+    const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy;
+    material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
+     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'');
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
      Object.assign(shader.uniforms,uniform);
      shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
-     shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode:'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
-      shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact));
+     shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis):'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
+      shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat));
     };
     patched.set(material,state);
     material.needsUpdate=true;
    }
   });
+ }
+ function warmWoodShaders(groups){
+  if(warmup||texture||!compileScene||!compileCamera||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
+  const staging=new T.Group(),copies=new Map();
+  for(const group of groups)group.traverseVisible(o=>{
+   const m=o.material;
+   if(!o.isMesh||o.isInstancedMesh||!m?.isMeshStandardMaterial||m.transparent||patched.has(m)||copies.has(m)||!woodGrain(m))return;
+   const copy=m.clone(),mesh=new T.Mesh(o.geometry,copy);
+   copy.onBeforeCompile=m.onBeforeCompile;
+   copy.customProgramCacheKey=m.customProgramCacheKey;
+   mesh.userData=o.userData;
+   copies.set(m,copy);staging.add(mesh);
+  });
+  if(!copies.size)return;
+  applyMaterials([staging]);
+  // Warm the programs without changing the currently drawn materials. Keep
+  // the program references until this daylight mode is left.
+  const dispose=()=>{for(const material of copies.values())material.dispose();};
+  try{
+   const finished=renderer.compileAsync(staging,compileCamera,compileScene);
+   warmup=()=>{void finished.then(dispose,dispose);};
+  }catch{dispose();}
  }
  function clearTextures(){
   uniform.furnishIrradianceActive.value=0;
@@ -572,6 +634,7 @@ function create(T,renderer,{invalidate,onChange}){
     flight=job;
     if(local)runLocal(data);
     else worker.postMessage(data,geometry?[geometry.geometry.buffer]:[]);
+    warmWoodShaders(job.groups);
    }catch(error){
     flight=job;receive({id:job.id,error:error.message});
    }
@@ -589,6 +652,7 @@ function create(T,renderer,{invalidate,onChange}){
   if(!next&&!texture&&!flight)return;
   const wasActive=!!texture;
   clearTimeout(timer);next=flight=null;geometryKey=localScene=null;
+  warmup?.();warmup=null;
   worker?.terminate();worker=null;
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
