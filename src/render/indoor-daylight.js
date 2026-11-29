@@ -5,20 +5,37 @@ const core=root.FurnishIndoorDaylightCore;
 const {exteriorGroundColor,horizontalSkyIrradiance,skyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
-const skyFaceSize=32;
+const skyFaceSize=32,landscapeFaceSize=128;
 // Three.js flips X when sampling a data cubemap as scene background. These
 // directions follow WebGL's face and row order, with that flip reversed.
 const skyFaceDirections=[(u,v)=>[-1,-v,-u],(u,v)=>[1,-v,u],(u,v)=>[-u,1,v],
  (u,v)=>[-u,-1,-v],(u,v)=>[-u,-v,1],(u,v)=>[u,-v,-1]];
+const smoothUnit=value=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t);};
+const landscapeYawTurns=.61;
+function landscapeColor(landscape,x,z,elevation){
+ const {width,height,bytes,scales}=landscape;
+ // The image covers the central quarter of the equirectangular elevation.
+ const u=.5+landscapeYawTurns+Math.atan2(z,x)/(2*Math.PI),v=.5-elevation/(Math.PI/4);
+ const col=Math.floor((u-Math.floor(u))*width),row=Math.min(height-1,Math.max(0,Math.floor(v*height)));
+ const i=4*(col+row*width),scale=scales[bytes.charCodeAt(i+3)];
+ return [bytes.charCodeAt(i)*scale,bytes.charCodeAt(i+1)*scale,bytes.charCodeAt(i+2)*scale];
+}
 function exteriorSky(T){
- let texture,key;
+ let texture,key,landscape;
  return light=>{
-  if(!light){texture?.dispose();texture=key=null;return null;}
+  if(!light){texture?.dispose();texture=key=landscape=null;return null;}
+  if(!texture&&root.FurnishWindowLandscape){
+   const {width,height,skyReference,rgbe}=root.FurnishWindowLandscape;
+   const scales=Array.from({length:256},(_,exponent)=>exponent?2**(exponent-136)/skyReference:0);
+   landscape={width,height,bytes:atob(rgbe),scales};
+  }
+  const size=landscape?landscapeFaceSize:skyFaceSize;
   const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.cloudWorld,light.skyIrradiance]);
   if(next===key)return texture;
   if(!texture){
-   const faces=skyFaceDirections.map(()=>new T.DataTexture(new Uint16Array(skyFaceSize**2*4),skyFaceSize,skyFaceSize,T.RGBAFormat,T.HalfFloatType));
+   const faces=skyFaceDirections.map(()=>new T.DataTexture(new Uint16Array(size**2*4),size,size,T.RGBAFormat,T.HalfFloatType));
    texture=new T.CubeTexture(faces);
+   texture.userData.windowLandscape=!!landscape;
    texture.type=T.HalfFloatType;
    texture.minFilter=texture.magFilter=T.LinearFilter;
    texture.generateMipmaps=false;
@@ -26,14 +43,19 @@ function exteriorSky(T){
   const sun=new T.Vector3().fromArray(light.direction).normalize();
   const sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   const ground=groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)));
+  const landscapeLight=ground.map(value=>value*1.65);
   for(const [face,direction] of skyFaceDirections.entries()){
    const data=texture.image[face].image.data;
-   for(let row=0;row<skyFaceSize;row++)for(let col=0;col<skyFaceSize;col++){
-    const [x,y,z]=direction(2*(col+.5)/skyFaceSize-1,2*(row+.5)/skyFaceSize-1),length=Math.hypot(x,y,z);
-    const upper=skyRadiance(light,Math.max(.001,y/length),(x*sun.x+y*sun.y+z*sun.z)/length);
-    const t=Math.max(0,Math.min(1,(y/length+.028)/.056)),mix=t*t*(3-2*t);
-    const at=4*(col+row*skyFaceSize);
-    for(let channel=0;channel<3;channel++)data[at+channel]=T.DataUtils.toHalfFloat(ground[channel]+mix*(upper[channel]-ground[channel]));
+   for(let row=0;row<size;row++)for(let col=0;col<size;col++){
+    const [x,y,z]=direction(2*(col+.5)/size-1,2*(row+.5)/size-1),length=Math.hypot(x,y,z),up=y/length;
+    const upper=skyRadiance(light,Math.max(.001,up),(x*sun.x+y*sun.y+z*sun.z)/length);
+    const mix=smoothUnit((up+.028)/.056),elevation=landscape?Math.asin(up):0;
+    const cover=landscape?light.sky*(1-smoothUnit((Math.abs(elevation)-.20)/.18)):0;
+    const photo=cover>0?landscapeColor(landscape,x,z,elevation):null,at=4*(col+row*size);
+    for(let channel=0;channel<3;channel++){
+     const daylight=ground[channel]+mix*(upper[channel]-ground[channel]);
+     data[at+channel]=T.DataUtils.toHalfFloat(photo?daylight+cover*(landscapeLight[channel]*photo[channel]-daylight):daylight);
+    }
     data[at+3]=0x3c00;
    }
   }
@@ -533,9 +555,16 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
 function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
- const groundSky={value:new T.Vector3()},groundActive={value:0};
+ const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdrop={value:null},groundBackdropActive={value:0};
+ const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
- const background=exteriorSky(T);
+ const skyBackdrop=exteriorSky(T);
+ function background(light){
+  const sceneSky=skyBackdrop(light);
+  groundBackdrop.value=sceneSky;
+  groundBackdropActive.value=sceneSky?.userData.windowLandscape?1:0;
+  return sceneSky;
+ }
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
@@ -560,16 +589,39 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   material.color.fromArray(exteriorGroundColor);
   if(groundMaterials.has(material))return;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+'|daylight-ground';
+  material.customProgramCacheKey=()=>key+'|daylight-ground-landscape';
   material.onBeforeCompile=function(shader,activeRenderer){
    compile.call(this,shader,activeRenderer);
    if(activeRenderer!==renderer)return;
    shader.uniforms.furnishGroundSky=groundSky;
    shader.uniforms.furnishGroundActive=groundActive;
-   shader.fragmentShader='uniform vec3 furnishGroundSky;\nuniform float furnishGroundActive;\n'+
-    shader.fragmentShader.replace('#include <aomap_fragment>',`
+   shader.uniforms.furnishGroundBackdrop=groundBackdrop;
+   shader.uniforms.furnishGroundBackdropActive=groundBackdropActive;
+   shader.uniforms.furnishGroundBounds=groundBounds;
+   const varying='varying vec3 furnishGroundPosition;\n';
+   shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    furnishGroundPosition=(modelMatrix*vec4(transformed,1.0)).xyz;
+   `);
+   shader.fragmentShader=varying+`
+    uniform vec3 furnishGroundSky;
+    uniform float furnishGroundActive, furnishGroundBackdropActive;
+    uniform samplerCube furnishGroundBackdrop;
+    uniform vec4 furnishGroundBounds;
+   `+shader.fragmentShader.replace('#include <aomap_fragment>',`
      if(furnishGroundActive>0.0)reflectedLight.indirectDiffuse=furnishGroundSky*BRDF_Lambert(material.diffuseColor);
      #include <aomap_fragment>
+    `).replace('#include <opaque_fragment>',`
+     if(furnishGroundBackdropActive>0.0){
+      vec2 point=furnishGroundPosition.xz;
+      vec2 outside=max(vec2(0.0),max(furnishGroundBounds.xy-point,point-furnishGroundBounds.zw));
+      float blend=smoothstep(4.0,13.0,length(outside));
+      if(blend>0.0){
+       vec3 ray=normalize(furnishGroundPosition-cameraPosition);
+       outgoingLight=mix(outgoingLight,textureCube(furnishGroundBackdrop,vec3(-ray.x,ray.yz)).rgb,blend);
+      }
+     }
+     #include <opaque_fragment>
     `);
   };
   groundMaterials.add(material);
@@ -721,6 +773,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   uniform.furnishIrradiance.value=texture;
   uniform.furnishIrradianceRooms.value=rooms;
   const [x,z,X,Z]=field.bounds;
+  groundBounds.value.set(x,z,X,Z);
   uniform.furnishIrradianceBounds.value.set(x,z,1/(X-x),1/(Z-z));
   uniform.furnishIrradianceOrigin.value.fromArray(field.origin);
   uniform.furnishIrradianceStep.value.fromArray(field.step);
