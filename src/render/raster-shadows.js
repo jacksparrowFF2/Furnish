@@ -2,6 +2,16 @@
 (function(root){
 'use strict';
 const installed=new WeakSet();
+const solarRadiusTag=16,solarAngularRadius=.27*Math.PI/180;
+function solarRadius(camera){
+ // PCF uses a separate negative range for indoor area fixtures. Encode the solar
+ // disc scale in orthographic shadow coordinates without another light uniform.
+ return -solarRadiusTag-Math.tan(solarAngularRadius)*(camera.far-camera.near)/(camera.right-camera.left);
+}
+const solarDisk=Array.from({length:12},(_,i)=>{
+ const angle=i*2.399963229728653,radius=Math.sqrt((i+.5)/12);
+ return `vec2(${(radius*Math.cos(angle)).toFixed(5)},${(radius*Math.sin(angle)).toFixed(5)})`;
+}).join(',');
 function install(T){
  const chunks=T.ShaderChunk;
  if(!chunks)return false;
@@ -21,6 +31,13 @@ function install(T){
   .replace(/texture2DCompare\( shadowMap, (.*?), shadowCoord.z \)/g,
    'furnishPlaneCompare( shadowMap, $1, shadowMapSize, shadowCoord.xyz, receiverSlope )')
   .replace('vec2 texelSize = vec2( 1.0 ) / shadowMapSize;',`
+   #if __VERSION__ >= 300
+   if(shadowRadius < -${solarRadiusTag}.0){
+    float penumbra=furnishSolarPenumbra(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,-shadowRadius-${solarRadiusTag}.0);
+    if(penumbra<0.0)return penumbra<-1.5?0.0:1.0;
+    if(penumbra>1.5)return furnishFilterSun(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,penumbra);
+   }else
+   #endif
    if(shadowRadius < -1.0){
     return furnishWideShadow(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,-shadowRadius);
    }
@@ -47,6 +64,30 @@ function install(T){
   float furnishPlaneCompare(sampler2D depths,vec2 uv,vec2 size,vec3 receiver,vec2 slope){
    return furnishTexelCompare(depths,floor(uv*size),size,receiver,slope);
   }
+  #if __VERSION__ >= 300
+  // Blocker search and distance-dependent filter for an orthographic solar disc.
+  float furnishSolarPenumbra(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float disc){
+   float scale=disc*size.x;
+   float search=clamp(scale*min(receiver.z,0.14),2.0,8.0);
+   vec2 at=receiver.xy*size;
+   float blockers=0.0,gapSum=0.0;
+   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+    vec2 texel=clamp(floor(at+vec2(float(x),float(y))*(0.7071*search)),vec2(0.0),size-1.0);
+    vec2 uv=(texel+0.5)/size;
+    float gap=receiver.z+dot(slope,uv-receiver.xy)-unpackRGBAToDepth(texture2D(depths,uv));
+    if(gap>0.0){blockers+=1.0;gapSum+=gap;}
+   }
+   if(blockers==0.0)return -1.0;
+   if(blockers==9.0)return -2.0;
+   return min(search,scale*gapSum/blockers);
+  }
+  float furnishFilterSun(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float radius){
+   const vec2 disk[12]=vec2[12](${solarDisk});
+   float visible=0.0;
+   for(int i=0;i<12;i++)visible+=furnishPlaneCompare(depths,receiver.xy+disk[i]*radius/size,size,receiver,slope);
+   return visible/12.0;
+  }
+  #endif
   float furnishWideShadow(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float spread){
    // Standard soft PCF covers a three-texel box. Grow that box and blend
    // each overlapping texel by coverage so a shift across the grid is continuous.
@@ -125,7 +166,7 @@ function solarPass(shadows,sun,envelope,{preview,detail}={}){
  };
  return ()=>{sunDirty=true;};
 }
-const api={install,solarPass};
+const api={install,solarPass,solarRadius};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishRasterShadows=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

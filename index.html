@@ -2308,6 +2308,7 @@ function applyLight(){
   ground.material.color.set(0x2a2e38).lerp(new THREE.Color(DK()?0x26231e:materialDay?0xc5cbd2:0xf2eee7),sky);
   renderer.toneMappingExposure = lighting.exposure;
   const physicalDaylight=!night&&wantsIndoorDaylight()&&indoorDaylight?.active();
+  sun.shadow.radius=physicalDaylight&&renderer.capabilities.isWebGL2?FurnishRasterShadows.solarRadius(sun.shadow.camera):1;
   floorSky.value.set(1,.91-.10*warm,.82-.22*warm,physicalDaylight?0:sky*Math.min(1.2,.40*1.05/lighting.exposure+.24*lighting.sun));
   if(envK!==lighting.reflection){
     envK = lighting.reflection; matCache.forEach(m => { if (m.envMap) m.envMapIntensity = m.userData.env*envK; });

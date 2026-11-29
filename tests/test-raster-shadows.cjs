@@ -22,6 +22,10 @@ async function checkComposition(){
  assert.match(lights,/furnishCeilingArea\(/);
  assert.match(lights,/furnishCoveLight\(/);
  assert.match(source,/return furnishWideShadow\(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,-shadowRadius\)/);
+ assert.match(source,/if\(shadowRadius < -16.0\)/,'solar PCSS uses a separate range from fixture filters');
+ const camera={near:1,far:60,left:-11,right:11};
+ const scale=-Shadows.solarRadius(camera)-16;
+ assert(Math.abs(scale*22/59-Math.tan(.27*Math.PI/180))<1e-10,'solar softness represents the solar disc in shadow-camera units');
  assert.match(source,/float dx = texelSize.x;/,'Standard soft shadows retain the original taps');
  assert.equal(Shadows.install(T),true);
  assert.equal(T.ShaderChunk.shadowmap_pars_fragment,source);
@@ -160,7 +164,7 @@ async function checkWebGL(){
     let reverse=0,transition=0;
     for(let x=48;x<208;x++){
      const value=y=>pixels[(y*size+x)*4],bright=value(35),dark=value(220);
-     if(bright-dark<20)throw Error('Independent caster shadow missing');
+     if(bright-dark<20)throw Error(`Independent caster shadow missing at ${program}, caster ${edge.position.z}, column ${x}, ${bright}/${dark}`);
      for(let y=36;y<=220;y++){
       if(value(y)>value(y-1)+2)reverse++;
       if(value(y)<bright-3&&value(y)>dark+3)transition++;
@@ -170,6 +174,16 @@ async function checkWebGL(){
    };
    const edges={sparse:sampleEdge(sparse,-2.9,'sparse'),standard:sampleEdge(fixed,1,'standard'),
     wide:sampleEdge(fixed,-2.9,'wide')};
+   if(!renderer.capabilities.isWebGL2)throw Error('The sunlight penumbra fixture requires WebGL 2');
+   edgeCamera.position.z=7;
+   key.position.set(0,0,8);
+   key.shadow.map.dispose();key.shadow.map=null;key.shadow.mapSize.setScalar(1024);
+   key.shadow.camera.far=16;key.shadow.camera.updateProjectionMatrix();
+   const radius=FurnishRasterShadows.solarRadius(key.shadow.camera);
+   edge.position.z=.06;
+   const solarNear=sampleEdge(fixed,radius,'solar');
+   edge.position.z=3;
+   const solarFar=sampleEdge(fixed,radius,'solar');
    const room=new T.Scene(),overhead=new T.OrthographicCamera(-2,2,2,-2,.01,10);
    overhead.position.set(0,5,0);overhead.up.set(0,0,-1);overhead.lookAt(0,0,0);
    const floor=new T.Mesh(new T.PlaneGeometry(4,4),new T.MeshStandardMaterial({color:0xaaaaaa}));
@@ -202,7 +216,7 @@ async function checkWebGL(){
    const daylightSamples={low,overheadOnly};
    renderer.dispose();
    target.dispose();
-   return {results,edges,daylightSamples};
+   return {results,edges,daylightSamples,solarNear,solarFar};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -214,6 +228,8 @@ async function checkWebGL(){
   assert(sparse.reverse>100,'The stretched taps must reproduce edge shimmer: '+JSON.stringify(results.edges));
   assert.equal(wide.reverse,0,'The wide penumbra darkens smoothly across texel boundaries');
   assert(wide.transition>standard.transition*1.2,'The corrected wide filter still softens the edge');
+  assert(results.solarFar.transition>results.solarNear.transition*1.2,
+   'A farther solar blocker makes a wider penumbra while preserving lit and shaded cores: '+JSON.stringify(results));
   const {low,overheadOnly}=results.daylightSamples;
   assert(low[0]>low[1]+25&&low[0]>low[2]+25,'A low sun lights the floor through the glazing only');
   assert(overheadOnly.every(value=>Math.abs(value-low[1])<=2),'Overhead sun is blocked while the roof stays out of the color pass');

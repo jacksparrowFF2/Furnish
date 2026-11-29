@@ -26,7 +26,7 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet}={}
   box(-2.1,.45,-1,-2,1.97,-.64);
   box(-2.1,.45,.64,-2,1.97,1);
   box(-2.066,.45,-.64,-2.048,1.97,.64,0,.88);
-  if(curtain)box(-1.88,.17,-.8,-1.84,2.28,.8,.18);
+  if(curtain)box(-1.88,.17,-.8,-1.84,2.28,curtain==='half'?0:.8,.18);
  }else box(-2.1,0,-1,-2,2.7,1);
  if(cabinet==='at-window')box(-1.83,0,-.73,-1.56,2.33,.73,.25);
  if(cabinet==='away')box(-.83,0,.64,-.56,2.33,1,.25);
@@ -37,9 +37,9 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet}={}
  }else box(0,0,-1,.1,2.7,1);
  return new Float32Array(values);
 }
-function bake(settings,secondBounce=true){
+function bake(settings,bounces){
  const scene=C.prepare({rooms,openings:[outside,indoors],geometry:geometry(settings),bounds,ground:-.055});
- const run=C.bake(scene,light,{secondBounce});
+ const run=C.bake(scene,light,{bounces});
  let result=run.next();
  while(!result.done)result=run.next();
  return result.value;
@@ -52,7 +52,8 @@ function sample(field,roomIndex,p,direction){
 }
 assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
 const open=bake(),walled=bake({open:false}),sealed=bake({windowOpen:false}),dark=bake({floor:.04}),closedCurtain=bake({curtain:true});
-const first=bake({},false),firstDark=bake({floor:.04},false);
+const first=bake({},1),firstDark=bake({floor:.04},1),second=bake({},2);
+const halfCurtain=bake({curtain:'half'});
 const cabinetAtWindow=bake({cabinet:'at-window'}),cabinetAway=bake({cabinet:'away'});
 const at=[-1.25,.9,.19],next=[.63,.9,.19];
 const towardLeft=1,down=3;
@@ -62,10 +63,13 @@ assert.equal(sample(walled,1,next,towardLeft),0,'closed wall blocks the adjacent
 assert.equal(sample(sealed,0,at,towardLeft),0,'solid enclosure blocks sky and reflections');
 assert.equal(sample(sealed,0,at,down),0,'secondary light cannot appear in a sealed enclosure');
 assert(sample(first,0,at,down)>sample(firstDark,0,at,down)+.025,'light floor gives a stronger first bounce');
-assert(sample(open,0,at,down)>sample(first,0,at,down)+.01,'surfaces reflect light already reflected indoors');
+assert(sample(second,0,at,down)>sample(first,0,at,down)+.01,'surfaces reflect light already reflected indoors');
+assert(sample(open,1,next,towardLeft)>sample(second,1,next,towardLeft)+.005,'later reflections contribute without adding window light again');
 assert(sample(open,0,at,down)-sample(first,0,at,down)>sample(dark,0,at,down)-sample(firstDark,0,at,down),'extra reflection responds to floor reflectance');
 assert(sample(open,1,next,towardLeft)>sample(first,1,next,towardLeft)+.01,'secondary light follows the open passage');
 assert(sample(closedCurtain,0,at,towardLeft)<sample(open,0,at,towardLeft)*.5,'the covered aperture gives less light');
+assert(sample(halfCurtain,0,at,towardLeft)>sample(closedCurtain,0,at,towardLeft)+.05&&
+ sample(halfCurtain,0,at,towardLeft)<sample(open,0,at,towardLeft)-.05,'a partly covered aperture integrates the remaining window light');
 assert(sample(cabinetAtWindow,0,at,towardLeft)<sample(cabinetAway,0,at,towardLeft)*.5,'moving a high cabinet into the light path blocks the aperture');
 assert(open.volume instanceof Uint16Array&&open.volume.byteLength<1e6&&open.samples>50);
-console.log('PASS window and passage visibility, sealed enclosure, curtain and cabinet shadows, floor reflectance and secondary bounce');
+console.log('PASS partial aperture visibility, sealed rooms, curtain and cabinet shadows, floor reflectance and higher-order diffuse bounce');

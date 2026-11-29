@@ -122,17 +122,19 @@ function samples(n){
  return result;
 }
 const bounceRays=samples(32), skyRays=samples(48);
-function portalSamples(openings){
- return openings.flatMap(({axis,plane,start,end,bottom,top})=>{
-  const result=[],other=axis===0?2:0;
-  for(let i=0;i<3;i++)for(let j=0;j<3;j++){
-   const u=start+(end-start)*i/3,U=start+(end-start)*(i+1)/3;
-   const v=bottom+(top-bottom)*j/3,V=bottom+(top-bottom)*(j+1)/3;
+function portal({axis,plane,start,end,bottom,top}){
+ const other=axis===0?2:0;
+ function cells(count){
+  const result=[];
+  for(let i=0;i<count;i++)for(let j=0;j<count;j++){
+   const u=start+(end-start)*i/count,U=start+(end-start)*(i+1)/count;
+   const v=bottom+(top-bottom)*j/count,V=bottom+(top-bottom)*(j+1)/count;
    const point=[0,(v+V)/2,0];point[axis]=plane;point[other]=(u+U)/2;
    result.push({axis,other,plane,u,U,v,V,point});
   }
   return result;
- });
+ }
+ return {axis,other,plane,u:start,U:end,v:bottom,V:top,coarse:cells(3),fine:cells(5)};
 }
 function solidAngle(sample,point){
  const {axis,other,plane,u,U,v,V}=sample,d=Math.abs(plane-point[axis]);
@@ -183,7 +185,7 @@ function prepare({rooms,openings,geometry,solids=[],bounds,ground,maxTextureSize
  const byId=[];
  for(const surface of surfaces)byId[surface.id]=surface;
  return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
-  portals:portalSamples(exteriorOpenings(rooms,openings))};
+  portals:exteriorOpenings(rooms,openings).map(portal)};
 }
 function evaluator(scene,light){
  const sun=unit(light.direction),rgb=light.world,amount=light.sky;
@@ -206,13 +208,18 @@ function evaluator(scene,light){
   return exteriorGroundColor.map((color,i)=>color*(skyAtGround[i]+solar[i])/pi);
  }
  function windows(p,n,deposit){
-  for(const sample of scene.portals){
-   const d=unit(sub(sample.point,p));
-   if(n&&dot(n,d)<=0)continue;
-   const weight=solidAngle(sample,p);
-   if(weight<.00004)continue;
-   const hit=trace(scene.bvh,p,d);
-   if(!hit.triangle&&hit.transmission>0)deposit(environment(p,d),d,weight*hit.transmission);
+  for(const opening of scene.portals){
+   const area=solidAngle(opening,p);
+   if(area<.00004)continue;
+   const samples=area>.28?opening.fine:opening.coarse;
+   for(const sample of samples){
+    const d=unit(sub(sample.point,p));
+    if(n&&dot(n,d)<=0)continue;
+    const weight=solidAngle(sample,p);
+    if(weight<.00004)continue;
+    const hit=trace(scene.bvh,p,d);
+    if(!hit.triangle&&hit.transmission>0)deposit(environment(p,d),d,weight*hit.transmission);
+   }
   }
  }
  const surfaces=new Map();
@@ -250,20 +257,18 @@ function deposit(to,offset,color,direction,weight){
 function probeY(room,origin,step,level){
  return clamp(origin[1]+level*step[1],room.bottom+.07,room.top-.07);
 }
-function reflectedAtSurface(scene,probes,field,point,normal){
+function surfaceProbes(scene,probes,point,normal){
  const {origin,step,bounds,grids,nx,ny,nz,mw,mh,mask}=scene;
  const [minX,minZ,maxX,maxZ]=bounds;
  const indoor=add(point,normal,.055);
  const mx=Math.floor((indoor[0]-minX)/(maxX-minX)*mw),mz=Math.floor((indoor[2]-minZ)/(maxZ-minZ)*mh);
  const grid=mx>=0&&mx<mw&&mz>=0&&mz<mh?grids[mask[4*(mx+mz*mw)]-1]:null;
- if(!grid)return black;
+ if(!grid)return null;
  const {room,points,nearest,offset}=grid;
- if(indoor[1]<room.bottom-.02||indoor[1]>room.top+.02||!points.length)return black;
+ if(indoor[1]<room.bottom-.02||indoor[1]>room.top+.02||!points.length)return null;
  const fractional=indoor.map((value,axis)=>clamp((value-origin[axis])/step[axis],0,[nx,ny,nz][axis]-1));
  const base=fractional.map((value,axis)=>Math.min(Math.floor(value),[nx,ny,nz][axis]-2));
- const delta=sub(fractional,base),energy=[0,0,0],limit=Math.hypot(...step)*1.25;
- const faces=normal.map((value,axis)=>3*(2*axis+(value<0?1:0)));
- const weights=normal.map(value=>value*value);
+ const delta=sub(fractional,base),links=[],limit=Math.hypot(...step)*1.25;
  let total=0;
  for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
   const level=base[1]+y,index=nearest[base[0]+x+(base[2]+z)*nx];
@@ -277,14 +282,14 @@ function reflectedAtSurface(scene,probes,field,point,normal){
   const direction=path.map(value=>value/distance);
   if(closest(scene.bvh,add(point,direction,epsilon),direction,distance-epsilon))continue;
   total+=w;
-  for(let channel=0;channel<3;channel++)for(let axis=0;axis<3;axis++){
-   energy[channel]+=field[probe*18+faces[axis]+channel]*weights[axis]*w;
-  }
+  links.push(probe*18,w);
  }
- return total>1e-6?energy.map(value=>value/total):black;
+ if(total<=1e-6)return null;
+ for(let i=1;i<links.length;i+=2)links[i]/=total;
+ return links;
 }
-function* addReflection(scene,probes,contacts,reflected,direct){
- const radiance=new Map();
+function* reflectionSurfaces(scene,probes,contacts){
+ const indices=new Map(),surfaces=[null];
  for(let probe=0;probe<probes.length;probe++){
   if(probes[probe])for(let i=0;i<bounceRays.length;i++){
    const base=(probe*bounceRays.length+i)*5,signed=contacts[base];
@@ -292,14 +297,39 @@ function* addReflection(scene,probes,contacts,reflected,direct){
    const triangle=scene.byId[Math.abs(signed)-1],point=[contacts[base+1],contacts[base+2],contacts[base+3]];
    const normal=signed<0?triangle.normal.map(value=>-value):triangle.normal;
    const key=[signed,...point.map(value=>Math.round(value/.12))].join(',');
-   let color=radiance.get(key);
-   if(!color){
-    color=mul(reflectedAtSurface(scene,probes,reflected,point,normal),triangle.color,1/pi);
-    radiance.set(key,color);
+   let index=indices.get(key);
+   if(index===undefined){
+    const links=surfaceProbes(scene,probes,point,normal);
+    index=links?surfaces.length:0;
+    if(links)surfaces.push({links,color:triangle.color,faces:normal.map((value,axis)=>3*(2*axis+(value<0?1:0))),
+     weight:normal.map(value=>value*value/pi),radiance:[0,0,0]});
+    indices.set(key,index);
    }
-   deposit(direct,probe*18,color,bounceRays[i],4*pi/bounceRays.length*contacts[base+4]);
+   contacts[base]=index;
   }
   if(probe%12===11)yield;
+ }
+ return surfaces;
+}
+function* addReflection(probes,contacts,surfaces,incident,reflected){
+ for(let i=1;i<surfaces.length;i++){
+  const {links,color,faces,weight,radiance}=surfaces[i];
+  radiance.fill(0);
+  for(let k=0;k<links.length;k+=2){
+   const offset=links[k],coverage=links[k+1];
+   for(let axis=0;axis<3;axis++)for(let channel=0;channel<3;channel++){
+    radiance[channel]+=incident[offset+faces[axis]+channel]*weight[axis]*coverage;
+   }
+  }
+  for(let channel=0;channel<3;channel++)radiance[channel]*=color[channel];
+  if(i%128===0)yield;
+ }
+ for(let probe=0;probe<probes.length;probe++){
+  if(probes[probe])for(let i=0;i<bounceRays.length;i++){
+   const base=(probe*bounceRays.length+i)*5,surface=surfaces[contacts[base]];
+   if(surface)deposit(reflected,probe*18,surface.radiance,bounceRays[i],4*pi/bounceRays.length*contacts[base+4]);
+  }
+  if(probe%48===47)yield;
  }
 }
 function enclosed(p,solids){
@@ -316,7 +346,7 @@ function halfIrradiance(value){
  const exponent=Math.max(-14,Math.floor(Math.log2(value)));
  return ((exponent+14)<<10)+Math.round(value*2**(10-exponent));
 }
-function* bake(scene,light,{secondBounce=true}={}){
+function* bake(scene,light,{bounces=4}={}){
  if(!scene)return null;
  const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds}=scene;
  const height=ny*grids.length,width=nx*6,volume=new Uint16Array(width*nz*height*4);
@@ -327,8 +357,8 @@ function* bake(scene,light,{secondBounce=true}={}){
   samples+=ny*grid.points.length;
  }
  const probes=new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
- // Reuse the first hit of each diffuse ray. Only the first reflected field is sampled by the next bounce.
- const contacts=secondBounce?new Float32Array(samples*bounceRays.length*5):null;
+ // Keep each diffuse ray's first hit for the higher reflection orders.
+ const contacts=bounces>1?new Float32Array(samples*bounceRays.length*5):null;
  for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
   const y=probeY(room,origin,step,level);
   for(let i=0;i<points.length;i++){
@@ -340,10 +370,22 @@ function* bake(scene,light,{secondBounce=true}={}){
    if(probe%12===11)yield;
   }
  }
- if(contacts)yield* addReflection(scene,probes,contacts,reflected,direct);
+ if(contacts){
+  // Rays and visibility are fixed for this bake. Propagate each bounce once
+  // through the same links so the next order never adds direct window light again.
+  const surfaces=yield* reflectionSurfaces(scene,probes,contacts);
+  let incident=reflected,next=new Float32Array(reflected.length);
+  for(let bounce=1;bounce<bounces;bounce++){
+   next.fill(0);
+   yield* addReflection(probes,contacts,surfaces,incident,next);
+   for(let i=0;i<direct.length;i++)direct[i]+=incident[i];
+   [incident,next]=[next,incident];
+  }
+  for(let i=0;i<direct.length;i++)direct[i]+=incident[i];
+ }else for(let i=0;i<direct.length;i++)direct[i]+=reflected[i];
  // Store linear values so WebGL blends irradiance before dividing by probe coverage.
  const encoded=new Uint16Array(direct.length);
- for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]+reflected[i]);
+ for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]);
  for(let r=0;r<grids.length;r++){
   const {points,nearest,offset}=grids[r];
   if(!points.length)continue;
@@ -360,7 +402,7 @@ function* bake(scene,light,{secondBounce=true}={}){
    }
   }
  }
- return {volume,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length/9};
+ return {volume,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length};
 }
 const api={stride,prepare,bake,exteriorOpenings};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
