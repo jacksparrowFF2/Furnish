@@ -12,8 +12,9 @@ function snapshot(T,{groups,camera,sun,sunIntensity=sun?.intensity,material=o=>o
  // shear baking below still clones arrays before applying its residual matrix.
  // The sampled hash only selects candidates. Every byte is compared before
  // sharing, so hash collisions cannot merge different geometry or lose precision.
+ const exportedAttributes=source=>Object.entries(source.attributes).filter(([key])=>key!=='furnishReceiverUv');
  function geometryRecord(source){
-  const entries=Object.entries(source.attributes).sort(([a],[b])=>a.localeCompare(b)),attrs=[source.index,...entries.map(([,a])=>a)];
+  const entries=exportedAttributes(source).sort(([a],[b])=>a.localeCompare(b)),attrs=[source.index,...entries.map(([,a])=>a)];
   if(attrs.some(a=>a&&(a.isInterleavedBufferAttribute||!ArrayBuffer.isView(a.array))))return null;
   const descriptor=a=>a?[a.array.constructor.name,a.itemSize,a.normalized,a.count,a.isInstancedBufferAttribute||false,a.meshPerAttribute||0]:null;
   const meta=JSON.stringify([source.type,source.name,source.groups,source.drawRange,source.morphTargetsRelative,source.userData,source.boundingBox,source.boundingSphere,descriptor(source.index),entries.map(([k,a])=>[k,descriptor(a)])]);
@@ -23,10 +24,12 @@ function snapshot(T,{groups,camera,sun,sunIntensity=sun?.intensity,material=o=>o
  }
  function sameGeometry(a,b){if(a.length!==b.length)return false;for(let i=0;i<a.length;i++){if(a[i].length!==b[i].length)return false;for(let j=0;j<a[i].length;j++)if(a[i][j]!==b[i][j])return false;}return true;}
  function copyGeometry(source){
-  if(!borrowGeometry||Object.values(source.morphAttributes).some(attrs=>attrs.length))return source.clone();
+  if(!borrowGeometry||Object.values(source.morphAttributes).some(attrs=>attrs.length)){
+   const copy=source.clone();copy.deleteAttribute('furnishReceiverUv');return copy;
+  }
   const record=geometryRecord(source),bucket=record?(geometryBuckets.get(record.key)||[]):[];
   if(record)for(const candidate of bucket)if(sameGeometry(record.arrays,candidate.arrays))return candidate.copy;
-  const copy=new T.BufferGeometry();copy.name=source.name;copy.index=source.index;copy.attributes={...source.attributes};copy.morphAttributes=Object.fromEntries(Object.entries(source.morphAttributes).map(([key,attrs])=>[key,attrs.slice()]));copy.morphTargetsRelative=source.morphTargetsRelative;copy.groups=source.groups.map(group=>({...group}));copy.drawRange={...source.drawRange};copy.boundingBox=source.boundingBox?.clone()||null;copy.boundingSphere=source.boundingSphere?.clone()||null;copy.userData=JSON.parse(JSON.stringify(source.userData));
+  const copy=new T.BufferGeometry();copy.name=source.name;copy.index=source.index;copy.attributes=Object.fromEntries(exportedAttributes(source));copy.morphAttributes=Object.fromEntries(Object.entries(source.morphAttributes).map(([key,attrs])=>[key,attrs.slice()]));copy.morphTargetsRelative=source.morphTargetsRelative;copy.groups=source.groups.map(group=>({...group}));copy.drawRange={...source.drawRange};copy.boundingBox=source.boundingBox?.clone()||null;copy.boundingSphere=source.boundingSphere?.clone()||null;copy.userData=JSON.parse(JSON.stringify(source.userData));
   if(record){bucket.push({copy,arrays:record.arrays});geometryBuckets.set(record.key,bucket);}return copy;
  }
  function clean(m){if(materials.has(m))return materials.get(m);const c=m.clone();c.userData={};c.clippingPlanes=null;c.envMap=null;c.onBeforeCompile=()=>{};materials.set(m,c);return c;}

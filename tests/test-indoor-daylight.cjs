@@ -43,10 +43,10 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
  if(dropped)box(-2.10,2.35,-1.10,0,2.4,1.10);
  return new Float32Array(values);
 }
-function prepare(settings){
+function prepare(settings,receivers){
  const triangles=geometry(settings),count=triangles.length/C.stride;
  const ceilings=settings?.dropped==='marked'?[[count-12,count]]:[];
- return C.prepare({rooms,openings:[outside,indoors],geometry:triangles,ceilings,bounds,ground:-.055});
+ return C.prepare({rooms,openings:[outside,indoors],geometry:triangles,ceilings,bounds,ground:-.055,receivers});
 }
 function finish(run){
  let result=run.next();
@@ -125,6 +125,19 @@ assert.deepEqual(cached.fixtureVolume,fresh.fixtureVolume);
 assert.deepEqual(cached.windowVolume,fresh.windowVolume);
 assert.deepEqual(finish(C.bake(sharedScene,light)).volume,cold.volume,'restoring the original light is deterministic');
 assert.equal(walled.reusedTransport,false,'changed geometry builds its own set of paths');
+const receivers={width:17,height:10,charts:[
+ {face:3,axis:1,uAxis:0,vAxis:2,plane:2.7,u:-1.9,v:-.8,step:.24,x:1,y:1,cols:8,rows:8},
+ {face:3,axis:1,uAxis:0,vAxis:2,plane:2.7,u:.2,v:-.8,step:.24,x:9,y:1,cols:7,rows:8}
+]};
+const withReceivers=prepare({},receivers),corrected=finish(C.bake(withReceivers,light));
+const receiverAt=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*receivers.width),4*(x+y*receivers.width)+4)];
+assert.deepEqual(corrected.volume,open.volume,'surface window correction keeps the probe field for other receivers');
+assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0]>0&&rgb[0]!==0x8000),'the ceiling samples actual window light');
+const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
+assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x3c00],'surface sampling does not send daylight through a closed partition');
+const shiftedReceiver=finish(C.bake(withReceivers,shifted)),freshReceiver=finish(C.bake(prepare({},receivers),shifted));
+assert(shiftedReceiver.reusedTransport);
+assert.deepEqual(shiftedReceiver.receiverField,freshReceiver.receiverField,'cached wall and ceiling visibility agrees with a fresh solve');
 const glassScene=prepare({insidePane:.74}),glazed=finish(C.bake(glassScene,light)),partitioned=bake({insidePane:0});
 const {offsets,linkWeights}=glassScene.reflectionTransport;
 const partiallyVisible=offsets.subarray(0,-1).some((start,i)=>{
