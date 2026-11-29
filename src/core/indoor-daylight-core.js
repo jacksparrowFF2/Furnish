@@ -264,6 +264,40 @@ function decodeGroundProfile(profile){
  const data=Uint8Array.from(atob(rgb8),c=>c.charCodeAt(0));
  return data.length===3*width*height?{width,height,offset,range,data}:null;
 }
+function connectOpenRoomProbes(scene){
+ const {grids,owners,nx,ny,nz,origin,step,bvh}=scene,cells=nx*nz;
+ for(const [room,grid] of grids.entries()){
+  if(!grid.points.length)continue;
+  for(let cell=0;cell<cells;cell++){
+   const other=owners[cell],neighbor=grids[other];
+   if(other===room||!neighbor?.points.length||Math.abs(neighbor.room.bottom-grid.room.bottom)>.035)continue;
+   const home=grid.points[grid.nearest[cell]],guest=neighbor.points[neighbor.nearest[cell]];
+   if(Math.abs(home.x-guest.x)>1||Math.abs(home.z-guest.z)>1)continue;
+   const dx=guest.px-home.px,dz=guest.pz-home.pz,hops=Math.ceil(Math.hypot(dx,dz)/.02);
+   // A shared layout line has no wall-width gap in the room mask. Do not
+   // interpret a narrow doorway cut into separate wall faces as that line.
+   let contiguous=true;
+   for(let i=1;i<hops;i++){
+    const t=i/hops,at=probeGrid(scene,[home.px+dx*t,0,home.pz+dz*t]);
+    if(at!==grid&&at!==neighbor){contiguous=false;break;}
+   }
+   if(!contiguous)continue;
+   for(let level=0;level<ny;level++){
+    const y=probeY(grid.room,home,origin,step,level),Y=probeY(neighbor.room,guest,origin,step,level);
+    if(Math.abs(Y-y)>.075)continue;
+    const distance=Math.hypot(dx,Y-y,dz);
+    if(distance<=epsilon)continue;
+    const d=[dx/distance,(Y-y)/distance,dz/distance];
+    // Include surfaces that coincide with either probe instead of treating
+    // the open ends of the segment as gaps in a thin pane.
+    const visibility=trace(bvh,add([home.px,y,home.pz],d,-.002),d,distance+.004);
+    if(visibility.triangle||visibility.transmission<.999)continue;
+    grid.sharedProbes??=new Int32Array(ny*cells).fill(-1);
+    grid.sharedProbes[cell+level*cells]=neighbor.offset+level*neighbor.points.length+neighbor.nearest[cell];
+   }
+  }
+ }
+}
 function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
  const [minX,minZ,maxX,maxZ]=bounds;
  const minY=Math.min(...rooms.map(r=>r.bottom)),maxY=Math.max(...rooms.map(r=>r.top));
@@ -291,6 +325,7 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
  }
  const owners=new Int16Array(nx*nz);
  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)owners[x+z*nx]=roomAt(origin[0]+x*sx,origin[2]+z*sz);
+ let samples=0;
  const grids=rooms.map((room,r)=>{
   const points=[];
   for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
@@ -305,7 +340,9 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
     if(distance<min){min=distance;nearest[x+z*nx]=i;}
    }
   }
-  return {room,points,nearest,roomCode:r+1};
+  const offset=samples;
+  samples+=ny*points.length;
+  return {room,points,nearest,roomCode:r+1,offset,sharedProbes:null};
  });
  const mesh=triangles(geometry);
  const meshById=[],byId=[];
@@ -326,8 +363,8 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
  const area=o=>(o.U-o.u)*(o.V-o.v);
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
- return {bvh:tree(mesh),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
-  groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail};
+ return {bvh:tree(mesh),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+  groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail,samples,sharedRoomProbesReady:false};
 }
 function fixtureSamples({rects=[],spots=[]}={}){
  const cells=span=>span<.05?1:clamp(Math.ceil(span/.30),2,16);
@@ -557,18 +594,23 @@ function probeGrid(scene,point){
  const x=Math.floor((point[0]-minX)/(maxX-minX)*mw),z=Math.floor((point[2]-minZ)/(maxZ-minZ)*mh);
  return x>=0&&x<mw&&z>=0&&z<mh?grids[mask[4*(x+z*mw)]-1]:null;
 }
+function gridProbe(grid,cell,layer,probes){
+ const shared=grid.sharedProbes?.[cell+layer*grid.nearest.length]??-1;
+ return shared>=0&&probes[shared]?shared:grid.offset+layer*grid.points.length+grid.nearest[cell];
+}
 function surfaceProbes(scene,probes,point,normal){
  const {origin,step,nx,ny,nz}=scene;
  const indoor=add(point,normal,.055);
  const grid=probeGrid(scene,indoor);
  if(!grid)return null;
- const {room,points,nearest,offset}=grid;
+ const {room,points,nearest}=grid;
  if(indoor[1]<room.bottom-.02||indoor[1]>room.top+.02||!points.length)return null;
  const fractional=indoor.map((value,axis)=>clamp((value-origin[axis])/step[axis],0,[nx,ny,nz][axis]-1));
  const base=fractional.map((value,axis)=>Math.min(Math.floor(value),[nx,ny,nz][axis]-2));
  const delta=sub(fractional,base),links=[],diagonal=Math.hypot(...step);
  let total=0;
- function candidate(index,level,limit){
+ function candidate(grid,index,level,limit){
+  const {offset,room,points}=grid;
   const probe=offset+level*points.length+index;
   if(!probes[probe])return null;
   const at=[points[index].px,probeY(room,points[index],origin,step,level),points[index].pz];
@@ -587,10 +629,15 @@ function surfaceProbes(scene,probes,point,normal){
   return true;
  }
  for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
-  const level=base[1]+y,index=nearest[base[0]+x+(base[2]+z)*nx];
+  const level=base[1]+y,cell=base[0]+x+(base[2]+z)*nx;
   const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
   if(w<1e-6)continue;
-  const nearby=candidate(index,level,diagonal*1.25);
+  if(grid.sharedProbes?.[cell+level*nearest.length]>=0){
+   const neighbor=scene.grids[scene.owners[cell]];
+   const nearby=candidate(neighbor,neighbor.nearest[cell],level,diagonal*1.25);
+   if(nearby&&link(nearby,w))continue;
+  }
+  const nearby=candidate(grid,nearest[cell],level,diagonal*1.25);
   if(nearby)link(nearby,w);
  }
  if(total<=1e-6){
@@ -600,7 +647,7 @@ function surfaceProbes(scene,probes,point,normal){
   for(let y=Math.max(0,base[1]-1);y<=Math.min(ny-1,base[1]+2);y++){
    for(let z=Math.max(0,base[2]-1);z<=Math.min(nz-1,base[2]+2);z++){
     for(let x=Math.max(0,base[0]-1);x<=Math.min(nx-1,base[0]+2);x++){
-     const nearby=candidate(nearest[x+z*nx],y,diagonal*1.5);
+     const nearby=candidate(grid,nearest[x+z*nx],y,diagonal*1.5);
      if(nearby)alternatives.set(nearby.probe,nearby);
     }
    }
@@ -717,13 +764,13 @@ function halfIrradiance(value){
 const signedHalf=value=>halfIrradiance(Math.abs(value))|(value<0?0x8000:0);
 function probeIrradiance(scene,point,normal,grid,probes,field){
  if(!grid?.points.length)return null;
- const {origin,step,nx,ny,nz}=scene,{points,nearest,offset}=grid;
+ const {origin,step,nx,ny,nz}=scene;
  const at=add(point,normal,.145).map((v,i)=>clamp((v-origin[i])/step[i],0,[nx,ny,nz][i]-1));
  const base=at.map((v,i)=>Math.min(Math.floor(v),[nx,ny,nz][i]-2)),delta=sub(at,base);
  const faces=normal.map((value,axis)=>3*(2*axis+Number(value<0))),weights=normal.map(value=>value*value);
  const flux=[0,0,0];let coverage=0;
  for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
-  const probe=offset+(base[1]+y)*points.length+nearest[base[0]+x+(base[2]+z)*nx];
+  const probe=gridProbe(grid,base[0]+x+(base[2]+z)*nx,base[1]+y,probes);
   if(!probes[probe])continue;
   const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
   const index=probe*18;
@@ -868,18 +915,13 @@ function* accumulateReflections(transport,incident,moments,total,totalMoments,mi
 function* bake(scene,light,{bounces}={}){
  if(!scene)return null;
  const minOrders=bounces??minReflectionOrders,maxOrders=bounces??maxReflectionOrders;
- const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,glossyWindows}=scene;
+ const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,glossyWindows,samples}=scene;
  // Append three signed cross terms in the existing texture. Keep probe
  // spacing and the six-direction layout on hardware without that room.
  const hasCrossMoments=9*nx<=scene.maxTextureSize;
  const faceCount=hasCrossMoments?9:6;
  const height=ny*grids.length,width=nx*faceCount,volume=new Uint16Array(width*nz*height*4);
  const sources=fixtureSamples(light.fixtures);
- let samples=0;
- for(const grid of grids){
-  grid.offset=samples;
-  samples+=ny*grid.points.length;
- }
  const cached=maxOrders>1?scene.reflectionTransport:null;
  const minimumTransportBytes=samples*(1+probeHitStride*Float32Array.BYTES_PER_ELEMENT+bounceRays.length*Uint32Array.BYTES_PER_ELEMENT);
  // Static visibility is traversed in probe order, then in the order of each
@@ -921,6 +963,11 @@ function* bake(scene,light,{bounces}={}){
    if(probe%12===11)yield;
   }
  }
+ if(!scene.sharedRoomProbesReady){
+  connectOpenRoomProbes(scene);
+  scene.sharedRoomProbesReady=true;
+  yield;
+ }
  // Both source families share the same visibility. The fixture field starts
  // at the first bounce since raster lights already supply direct illumination.
  const receiver=yield* receiverWindows(scene,probes,direct,windowIrradiance);
@@ -948,11 +995,11 @@ function* bake(scene,light,{bounces}={}){
  const encodedMoments=directMoments?Uint16Array.from(directMoments,signedHalf):null;
  const encodedFixtureMoments=fixtureTotalMoments?Uint16Array.from(fixtureTotalMoments,signedHalf):null;
  for(let r=0;r<grids.length;r++){
-  const {points,nearest,offset}=grids[r];
+  const grid=grids[r],{points}=grid;
   if(!points.length)continue;
   for(let level=0;level<ny;level++){
    for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
-    const probe=offset+level*points.length+nearest[x+z*nx];
+    const probe=gridProbe(grid,x+z*nx,level,probes);
     if(!probes[probe])continue;
     for(let i=0;i<glossyWindows.length;i++){
      const at=4*(x+i*nx+windowWidth*(z+nz*(level+r*ny))),index=probe*windowStride+4*i;

@@ -65,6 +65,39 @@ function sample(field,roomIndex,p,direction,volume=field.volume){
  return halfValue(volume[at]);
 }
 assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
+const touchingRooms=[room(-2,0),room(0,2.1)];
+const seamFixture={rooms:touchingRooms,openings:[outside],geometry:new Float32Array(),bounds,ground:-.055};
+const seamScene=C.prepare(seamFixture);
+const seamDaylight=finish(C.bake(seamScene,light,{bounces:1}));
+const wholeDaylight=finish(C.bake(C.prepare({...seamFixture,rooms:[room(-2,2.1)]}),light,{bounces:1}));
+assert.equal(seamDaylight.samples,wholeDaylight.samples,'a planning boundary does not create or remove physical probes');
+for(const [r,grid] of seamScene.grids.entries()){
+ const shared=grid.sharedProbes;
+ assert(shared?.some(value=>value>=0),'each side of the open seam reuses its neighbor probe');
+ for(let i=0;i<shared.length;i++){
+  if(shared[i]<0)continue;
+  const {nx,nz,ny,width}=seamDaylight,x=i%nx,z=Math.floor(i/nx)%nz,layer=Math.floor(i/(nx*nz));
+  for(let face=0;face<6;face++){
+   const row=x+face*nx+z*width;
+   const stitched=4*(row+width*nz*(layer+r*ny)),whole=4*(row+width*nz*layer);
+   assert.deepEqual(seamDaylight.volume.subarray(stitched,stitched+4),wholeDaylight.volume.subarray(whole,whole+4),
+    'both sides of the planning seam use the same axial lighting as the undivided room');
+  }
+ }
+}
+const divider=(x,transmit)=>Float32Array.from([
+ x,0,-1,x,2.7,-1,x,2.7,1,.6,.6,.6,transmit,
+ x,0,-1,x,2.7,1,x,0,1,.6,.6,.6,transmit
+]);
+for(const transmission of [0,.64]){
+ const divided=C.prepare({...seamFixture,geometry:divider(0,transmission)});
+ finish(C.bake(divided,light,{bounces:1}));
+ assert(divided.grids.every(grid=>!grid.sharedProbes),'a physical wall or pane separates touching room polygons');
+}
+const edgeProbeX=Math.min(...seamScene.grids[1].points.map(point=>point.px));
+const paneAtProbe=C.prepare({...seamFixture,geometry:divider(edgeProbeX,.64)});
+finish(C.bake(paneAtProbe,light,{bounces:1}));
+assert(paneAtProbe.grids.every(grid=>!grid.sharedProbes),'a pane coinciding with the nearest probe also blocks the seam');
 const open=bake(),walled=bake({open:false}),sealed=bake({windowOpen:false}),dark=bake({floor:.04}),closedCurtain=bake({curtain:true});
 const first=bake({},1),firstDark=bake({floor:.04},1),second=bake({},2),fourth=bake({},4);
 const halfCurtain=bake({curtain:'half'});
