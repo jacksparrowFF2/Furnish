@@ -141,10 +141,22 @@ assert(corrected.transportBytes<=8*1024*1024);
 const directReceiver=finish(C.bake(withReceivers,light,{bounces:1}));
 assert.equal(directReceiver.receiverField.gathered,0,'a single-order solve keeps just the surface window term');
 assert.notDeepEqual(corrected.receiverField.data,directReceiver.receiverField.data,'architectural surfaces receive a distinct reflected term');
-assert.deepEqual(receiverAt(corrected,1,3),receiverAt(directReceiver,1,3),'a ceiling texel crossing the room boundary keeps its direct window correction');
+assert(receiverAt(corrected,1,3)[0]>=receiverAt(directReceiver,1,3)[0],
+ 'a ceiling texel crossing a room boundary keeps the window term and local probe bounce');
 assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0]>0&&rgb[0]!==0x8000),'the ceiling samples actual window light');
 const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
-assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x3c00],'surface sampling does not send daylight through a closed partition');
+assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x4000],'surface sampling does not send daylight through a closed partition');
+assert(corrected.receiverField.data.every(value=>value<0x8000),'the ceiling atlas stores absolute, nonnegative daylight');
+const sharedCeiling={width:20,height:10,charts:[{...receivers.charts[0],cols:18}]};
+const sharedCeilingScene=prepare({open:false},sharedCeiling);
+const boundaryCeiling=finish(C.bake(sharedCeilingScene,light));
+const ceilingCell=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*sharedCeiling.width),4*(x+y*sharedCeiling.width)+4)];
+assert(ceilingCell(boundaryCeiling,8,3)[0]>0);
+assert.equal(ceilingCell(boundaryCeiling,8,3)[3],0x3c00,'a common ceiling height tags the lit room separately');
+assert.deepEqual(ceilingCell(boundaryCeiling,10,3),[0,0,0,0x4000],'the ceiling directly across the divider stays dark');
+const ceilingWithFixtures=finish(C.bake(sharedCeilingScene,lamp));
+assert(ceilingWithFixtures.fixtureVolume);
+assert.deepEqual(ceilingWithFixtures.receiverField,boundaryCeiling.receiverField,'ceiling daylight is independent of fixture bounce');
 const wallReceivers={width:18,height:10,charts:[
  {face:5,axis:2,uAxis:0,vAxis:1,plane:1,u:-1.9,v:.15,step:.24,x:1,y:1,cols:17,rows:8}
 ]};

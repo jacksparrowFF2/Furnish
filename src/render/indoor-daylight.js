@@ -320,18 +320,26 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
  });
  if(!charts.size)return null;
  const width=Math.min(256,maxTextureSize),ordered=Array.from(charts.values());
- let height=0;
- for(const step of [.24,.34,.48,.68]){
+ function pack(step,ceilingStep=step){
   let x=1,y=1,rowHeight=0,samples=0;
   for(const chart of ordered){
-   const cols=Math.ceil((chart.U-chart.u)/step)+2,rows=Math.ceil((chart.V-chart.v)/step)+2;
+   const spacing=chart.face===3?ceilingStep:step;
+   const cols=Math.ceil((chart.U-chart.u)/spacing)+2,rows=Math.ceil((chart.V-chart.v)/spacing)+2;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
-   Object.assign(chart,{x,y,cols,rows,step});
+   Object.assign(chart,{x,y,cols,rows,step:spacing});
    rowHeight=Math.max(rowHeight,rows);x+=cols+1;samples+=cols*rows;
   }
-  height=y+rowHeight+1;
-  if(height<=width&&ordered.every(c=>c.cols<width-1)&&samples<=10240)break;
-  height=0;
+  const height=y+rowHeight+1;
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples<=10240?height:0;
+ }
+ let height=0;
+ for(const step of [.24,.34,.48,.68]){
+  height=pack(step);
+  if(!height)continue;
+  // Refine ceiling samples only when the existing atlas budget can fit
+  // them without reducing the resolution of the other surfaces.
+  if(step>.24&&ordered.some(c=>c.face===3))height=pack(step,Math.max(.24,step*Math.SQRT1_2))||pack(step);
+  break;
  }
  if(!height)return null;
  for(const [geometry,vertices] of positions){
@@ -665,13 +673,13 @@ const roomReceiverField=`
   vec4 d=texelFetch(furnishReceiverAtlas,texel+ivec2(1,1),0);
   vec4 weight=vec4(1.0-fraction.x,fraction.x,1.0-fraction.x,fraction.x)*
               vec4(1.0-fraction.y,1.0-fraction.y,fraction.y,fraction.y);
-  // A wall or rug can span several rooms. Never interpolate light
+  // A receiving plane can span several rooms. Never interpolate light
   // across its room boundary, even in the padding of an atlas chart.
   weight*=vec4(equal(vec4(a.a,b.a,c.a,d.a),vec4(room+1.0)));
   return vec4(a.rgb*weight.x+b.rgb*weight.y+c.rgb*weight.z+d.rgb*weight.w,dot(weight,vec4(1.0)));
  }
 `;
-const wallField=`
+const roomFixtureField=`
  vec3 furnishReceiverFixtureFace(vec3 p,float face,float room,float projected){
   if(projected==0.0)return vec3(0.0);
   vec3 at=vec3(p.x+face*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
@@ -680,8 +688,8 @@ const wallField=`
   return texture(furnishFixtureIrradiance,uv).rgb*(projected/weight);
  }
 `;
-const wallDiffuse=`
-     if(abs(worldNormal.y)<0.5){
+const absoluteReceiverCorrection=(wall,ceiling)=>`
+     if(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'}){
       vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);
       float coverage=smoothstep(0.05,0.5,localDay.a);
       vec3 localE=localDay.rgb/max(0.001,localDay.a);
@@ -898,6 +906,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const contact=!!(o.userData.floor||o.userData.doorway||rugReceiver(o.userData));
    const receiver=!!o.geometry.attributes.furnishReceiverUv;
    const wall=receiver&&wallReceiver(o.userData);
+   const ceiling=receiver&&ceilingReceiver(o.userData);
    const rug=receiver&&rugReceiver(o.userData);
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial)continue;
@@ -909,12 +918,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
     const previous=patched.get(material);
     if(previous){
-     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||wall&&!previous.wall||rug&&!previous.rug){
-      previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;previous.wall||=wall;previous.rug||=rug;material.needsUpdate=true;
+     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||
+        wall&&!previous.wall||ceiling&&!previous.ceiling||rug&&!previous.rug){
+      previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;
+      previous.wall||=wall;previous.ceiling||=ceiling;previous.rug||=rug;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver,floor,wall,rug};
+    const state={contact,receiver,floor,wall,ceiling,rug};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -929,6 +940,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if(!usesDaylightProgram(this))return key;
      return key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.rug?'|daylight-rug-room-field':'')+
+     (state.ceiling?'|daylight-ceiling-room-field':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     };
@@ -951,11 +963,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.fragmentShader=receiverVarying+receiverUniforms+shader.fragmentShader.replace(indirectDiffuse,receiverDiffuse);
      }
      const volumeAnchor='vec3 furnishIrradianceFace(';
-     if((state.wall||state.rug)&&!shader.fragmentShader.includes('vec4 furnishReceiverInRoom(')){
+     if((state.wall||state.ceiling||state.rug)&&!shader.fragmentShader.includes('vec4 furnishReceiverInRoom(')){
       shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomReceiverField+volumeAnchor);
      }
-     if(state.wall&&!shader.fragmentShader.includes('vec3 furnishReceiverFixtureFace(')){
-      shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,wallField+volumeAnchor).replace(receiverCorrection,wallDiffuse);
+     if((state.wall||state.ceiling)&&!shader.fragmentShader.includes('vec3 furnishReceiverFixtureFace(')){
+      shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomFixtureField+volumeAnchor).replace(
+       receiverCorrection,absoluteReceiverCorrection(state.wall,state.ceiling));
      }
      const bakedPosition='varying vec3 furnishReceiverBakedPosition;\n';
      if(state.rug&&!shader.vertexShader.includes(bakedPosition)){

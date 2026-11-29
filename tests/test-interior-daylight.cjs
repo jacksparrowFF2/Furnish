@@ -125,6 +125,22 @@ require('../src/render/indoor-daylight.js');
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
  assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every(value=>value>0)));
+ const budgetFloor=new T.Group(),budgetWalls=new T.Group();
+ const wideFloor=new T.Mesh(new T.PlaneGeometry(6,6),floorMaterial);
+ wideFloor.rotation.x=-Math.PI/2;
+ wideFloor.userData={floor:true,room:id};
+ budgetFloor.add(wideFloor);
+ const wideCeiling=new T.Mesh(new T.PlaneGeometry(6,6),material);
+ wideCeiling.rotation.x=Math.PI/2;
+ wideCeiling.position.y=2.7;
+ wideCeiling.userData.layerObject='roomCeiling:'+id;
+ budgetWalls.add(wideCeiling);
+ const chartSpacing=maxTextureSize=>Object.fromEntries(FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,walls:[],doors:[],slides:[]},floor:budgetFloor,walls:budgetWalls,furniture:receiverFurniture,
+  wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize
+ }).receivers.charts.map(c=>[c.face,c.step]));
+ assert.deepEqual(chartSpacing(25),{2:.68,3:.68},'a full receiver atlas keeps the base resolution');
+ assert.deepEqual(chartSpacing(32),{2:.68,3:.68*Math.SQRT1_2},'free atlas space refines only the ceiling');
  const rugSnapshot=()=>FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
  const rugCharts=rugSnapshot().receivers.charts.filter(chart=>chart.rug);

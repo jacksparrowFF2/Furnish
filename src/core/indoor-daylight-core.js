@@ -624,7 +624,7 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
  }
  for(const {face,axis,uAxis,vAxis,plane,rug,u,v,step,x,y,cols,rows} of scene.receivers.charts){
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
-  const wall=axis!==1;
+  const absolute=axis!==1||face===3;
   const count=phases[0].length*receiverHitStride;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
@@ -634,10 +634,10 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
     const grid=probeGrid(scene,add(p,normal,.045));
     const window=probeIrradiance(scene,p,normal,grid,probes,legacy)??black;
     const gatherHere=gather&&exact[at+3]>0;
-    const sum=wall||gatherHere?probeIrradiance(scene,p,normal,grid,probes,total)??black:null;
-    // An absolute wall field keeps the actual incident daylight positive
-    // when separately interpolated volume and surface terms disagree.
-    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i]+(wall?sum[i]:0);
+    const sum=absolute||gatherHere?probeIrradiance(scene,p,normal,grid,probes,total)??black:null;
+    // Walls and ceilings keep incident daylight together so interpolation
+    // never subtracts a correction from a different volume neighborhood.
+    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i]+(absolute?sum[i]:0);
     if(gatherHere){
      // Neighboring texels sample different parts of the hemisphere before
      // the same-plane filter, without increasing the rays per texel.
@@ -674,10 +674,10 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
     const blend=(axis===1?.65:.85)/Math.max(1,coverage);
     for(let i=0;i<3;i++){
      const value=primary[at+i]+blend*flux[i];
-     const delta=wall?Math.max(0,value):value;
+     const delta=absolute?Math.max(0,value):value;
      data[at+i]=halfIrradiance(Math.abs(delta))|(delta<0?0x8000:0);
     }
-    data[at+3]=wall||rug?halfIrradiance(Math.abs(room)):halfOne;
+    data[at+3]=absolute||rug?halfIrradiance(Math.abs(room)):halfOne;
    }
    yield;
   }
