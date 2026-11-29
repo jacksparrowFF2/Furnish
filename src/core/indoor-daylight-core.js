@@ -44,86 +44,116 @@ function triangles(values){
   const a=Array.from(values.subarray(i,i+3)),b=Array.from(values.subarray(i+3,i+6)),c=Array.from(values.subarray(i+6,i+9));
   const ab=sub(b,a),ac=sub(c,a),normal=cross(ab,ac);
   if(dot(normal,normal)<1e-16)continue;
-  result.push({id:i/stride,a,ab,ac,normal:unit(normal),color:Array.from(values.subarray(i+9,i+12)),transmit:values[i+12],
+  const surface={id:i/stride,normal:unit(normal),color:Array.from(values.subarray(i+9,i+12)),transmit:values[i+12]};
+  result.push({surface,a,ab,ac,
    lo:a.map((v,k)=>Math.min(v,b[k],c[k])),hi:a.map((v,k)=>Math.max(v,b[k],c[k]))});
  }
  return result;
 }
 function tree(items){
  if(!items.length)return null;
- const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
- for(const item of items)for(let axis=0;axis<3;axis++){
-  lo[axis]=Math.min(lo[axis],item.lo[axis]);hi[axis]=Math.max(hi[axis],item.hi[axis]);
+ const bounds=[],nodes=[],edges=new Float64Array(items.length*9),surfaces=[];
+ // In preorder, a node stores its split axis and two child indices or the
+ // negative leaf size and first triangle. Leaf coefficients are contiguous.
+ function pack(group){
+  const id=bounds.length/6,slot=id*3;
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const item of group)for(let axis=0;axis<3;axis++){
+   lo[axis]=Math.min(lo[axis],item.lo[axis]);hi[axis]=Math.max(hi[axis],item.hi[axis]);
+  }
+  bounds.push(...lo,...hi);
+  if(group.length<=8){
+   nodes[slot]=-group.length;
+   nodes[slot+1]=surfaces.length;
+   nodes[slot+2]=0;
+   for(const {a,ab,ac,surface} of group){
+    const offset=surfaces.length*9;
+    edges.set(a,offset);
+    edges.set(ab,offset+3);
+    edges.set(ac,offset+6);
+    surfaces.push(surface);
+   }
+  }else{
+   const size=sub(hi,lo),axis=size.indexOf(Math.max(...size));
+   group.sort((a,b)=>(a.lo[axis]+a.hi[axis])-(b.lo[axis]+b.hi[axis]));
+   const middle=group.length>>1;
+   nodes[slot]=axis;
+   nodes[slot+1]=pack(group.slice(0,middle));
+   nodes[slot+2]=pack(group.slice(middle));
+  }
+  return id;
  }
- if(items.length<=8)return {lo,hi,items};
- const size=sub(hi,lo),axis=size.indexOf(Math.max(...size));
- items.sort((a,b)=>(a.lo[axis]+a.hi[axis])-(b.lo[axis]+b.hi[axis]));
- const middle=items.length>>1;
- return {lo,hi,axis,left:tree(items.slice(0,middle)),right:tree(items.slice(middle))};
+ pack(items);
+ // Queries are synchronous. Reuse storage for deferred siblings.
+ return {bounds:Float64Array.from(bounds),nodes:Int32Array.from(nodes),edges,surfaces,stack:[]};
 }
-function hitsBoundsWithParallelAxis(node,origin,inverse,limit){
+function hitsBoundsWithParallelAxis(bounds,at,origin,inverse,limit){
  let near=0,far=limit;
  for(let i=0;i<3;i++){
+  const lo=bounds[at+i],hi=bounds[at+3+i];
   if(!Number.isFinite(inverse[i])){
-   if(origin[i]<node.lo[i]-1e-6||origin[i]>node.hi[i]+1e-6)return false;
+   if(origin[i]<lo-1e-6||origin[i]>hi+1e-6)return false;
    continue;
   }
-  const a=(node.lo[i]-origin[i])*inverse[i],b=(node.hi[i]-origin[i])*inverse[i];
+  const a=(lo-origin[i])*inverse[i],b=(hi-origin[i])*inverse[i];
   near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
   if(near>far+1e-7)return false;
  }
  return true;
 }
-function hitsBoundsFinite(node,origin,inverse,limit){
- const {lo,hi}=node;
- const x0=(lo[0]-origin[0])*inverse[0],x1=(hi[0]-origin[0])*inverse[0];
+function hitsBoundsFinite(bounds,at,ox,oy,oz,ix,iy,iz,limit){
+ const x0=(bounds[at]-ox)*ix,x1=(bounds[at+3]-ox)*ix;
  let near=Math.max(0,Math.min(x0,x1)),far=Math.min(limit,Math.max(x0,x1));
  if(near>far+1e-7)return false;
- const y0=(lo[1]-origin[1])*inverse[1],y1=(hi[1]-origin[1])*inverse[1];
+ const y0=(bounds[at+1]-oy)*iy,y1=(bounds[at+4]-oy)*iy;
  near=Math.max(near,Math.min(y0,y1));far=Math.min(far,Math.max(y0,y1));
  if(near>far+1e-7)return false;
- const z0=(lo[2]-origin[2])*inverse[2],z1=(hi[2]-origin[2])*inverse[2];
+ const z0=(bounds[at+2]-oz)*iz,z1=(bounds[at+5]-oz)*iz;
  near=Math.max(near,Math.min(z0,z1));far=Math.min(far,Math.max(z0,z1));
  return near<=far+1e-7;
 }
-function intersect(t,o,d,limit){
- const hx=d[1]*t.ac[2]-d[2]*t.ac[1],hy=d[2]*t.ac[0]-d[0]*t.ac[2],hz=d[0]*t.ac[1]-d[1]*t.ac[0];
- const det=t.ab[0]*hx+t.ab[1]*hy+t.ab[2]*hz;
+function intersect(edges,at,ox,oy,oz,dx,dy,dz,limit){
+ const abx=edges[at+3],aby=edges[at+4],abz=edges[at+5];
+ const acx=edges[at+6],acy=edges[at+7],acz=edges[at+8];
+ const hx=dy*acz-dz*acy,hy=dz*acx-dx*acz,hz=dx*acy-dy*acx;
+ const det=abx*hx+aby*hy+abz*hz;
  if(Math.abs(det)<1e-9)return limit;
- const sx=o[0]-t.a[0],sy=o[1]-t.a[1],sz=o[2]-t.a[2],inv=1/det;
+ const sx=ox-edges[at],sy=oy-edges[at+1],sz=oz-edges[at+2],inv=1/det;
  const u=(sx*hx+sy*hy+sz*hz)*inv;
  if(u<0||u>1)return limit;
- const qx=sy*t.ab[2]-sz*t.ab[1],qy=sz*t.ab[0]-sx*t.ab[2],qz=sx*t.ab[1]-sy*t.ab[0];
- const v=(d[0]*qx+d[1]*qy+d[2]*qz)*inv;
+ const qx=sy*abz-sz*aby,qy=sz*abx-sx*abz,qz=sx*aby-sy*abx;
+ const v=(dx*qx+dy*qy+dz*qz)*inv;
  if(v<0||u+v>1)return limit;
- const distance=(t.ac[0]*qx+t.ac[1]*qy+t.ac[2]*qz)*inv;
+ const distance=(acx*qx+acy*qy+acz*qz)*inv;
  return distance>1e-5&&distance<limit?distance:limit;
 }
 function closest(bvh,origin,direction,limit){
  if(!bvh)return null;
- const inverse=[1/direction[0],1/direction[1],1/direction[2]];
- const finite=Number.isFinite(inverse[0])&&Number.isFinite(inverse[1])&&Number.isFinite(inverse[2]);
- // A ray query is synchronous. Only deferred siblings need stack space.
- const stack=bvh.stack??(bvh.stack=[]);
- let triangle,distance=limit,node=bvh,depth=0;
- while(node){
-  if(finite?hitsBoundsFinite(node,origin,inverse,distance):hitsBoundsWithParallelAxis(node,origin,inverse,distance)){
-   if(node.items){
-    const items=node.items;
-    for(let i=0;i<items.length;i++){
-     const item=items[i],t=intersect(item,origin,direction,distance);
-     if(t<distance){triangle=item;distance=t;}
+ const {bounds,nodes,edges,surfaces,stack}=bvh;
+ const ox=origin[0],oy=origin[1],oz=origin[2],dx=direction[0],dy=direction[1],dz=direction[2];
+ const ix=1/dx,iy=1/dy,iz=1/dz;
+ const finite=Number.isFinite(ix)&&Number.isFinite(iy)&&Number.isFinite(iz);
+ const inverse=finite?null:[ix,iy,iz];
+ let nearest=-1,distance=limit,node=0,depth=0;
+ while(node>=0){
+  if(finite?hitsBoundsFinite(bounds,6*node,ox,oy,oz,ix,iy,iz,distance):hitsBoundsWithParallelAxis(bounds,6*node,origin,inverse,distance)){
+   const at=3*node,axis=nodes[at];
+   if(axis<0){
+    const first=nodes[at+1],end=first-axis;
+    for(let i=first;i<end;i++){
+     const t=intersect(edges,9*i,ox,oy,oz,dx,dy,dz,distance);
+     if(t<distance){nearest=i;distance=t;}
     }
    }else{
-    const forward=direction[node.axis]>=0;
-    stack[depth++]=forward?node.right:node.left;
-    node=forward?node.left:node.right;
+    const forward=direction[axis]>=0;
+    stack[depth++]=nodes[at+(forward?2:1)];
+    node=nodes[at+(forward?1:2)];
     continue;
    }
   }
-  node=depth?stack[--depth]:null;
+  node=depth?stack[--depth]:-1;
  }
- return triangle?{triangle,distance}:null;
+ return nearest<0?null:{triangle:surfaces[nearest],distance};
 }
 function surfaceCache(bvh){
  const cells=new Map();
@@ -270,12 +300,16 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
   }
   return {room,points,nearest,roomCode:r+1};
  });
- const surfaces=triangles(geometry);
- const byId=[];
- for(const surface of surfaces)byId[surface.id]=surface;
+ const mesh=triangles(geometry);
+ const meshById=[],byId=[];
+ for(const triangle of mesh){
+  const {surface}=triangle;
+  meshById[surface.id]=triangle;
+  byId[surface.id]=surface;
+ }
  // Sample on the occupied side of dropped ceilings. The nominal room height
  // can still describe the structural slab and leave the highest probe above the panel.
- const roof=tree(ceilings.flatMap(([start,end])=>byId.slice(start,end).filter(surface=>surface&&!surface.transmit)));
+ const roof=tree(ceilings.flatMap(([start,end])=>meshById.slice(start,end).filter(triangle=>triangle&&!triangle.surface.transmit)));
  if(roof)for(const {room,points} of grids)for(const point of points){
   const base=room.bottom+.07;
   const hit=closest(roof,[point.px,base,point.pz],axes[2],room.top-base+.001);
@@ -285,7 +319,7 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
  const area=o=>(o.U-o.u)*(o.V-o.v);
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
- return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+ return {bvh:tree(mesh),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail};
 }
 function fixtureSamples({rects=[],spots=[]}={}){
