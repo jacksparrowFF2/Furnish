@@ -606,12 +606,52 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
 const receiverVarying='varying vec2 furnishReceiverAtlasUv;\n';
 const receiverUniforms='uniform sampler2D furnishReceiverAtlas;\nuniform float furnishReceiverAtlasActive;\n';
 const indirectDiffuse='reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);';
+const receiverCorrection=`vec3 correction=texture2D(furnishReceiverAtlas,furnishReceiverAtlasUv).rgb;
+     e=max(vec3(0.0),e+correction);`;
 const receiverDiffuse=`
     if(furnishReceiverAtlasActive>0.0&&furnishReceiverAtlasUv.x>0.0){
-     vec3 correction=texture2D(furnishReceiverAtlas,furnishReceiverAtlasUv).rgb;
-     e=max(vec3(0.0),e+correction);
+     ${receiverCorrection}
     }
     ${indirectDiffuse}
+`;
+const wallField=`
+ vec4 furnishWallDaylight(vec2 uv,float room){
+  vec2 at=uv*vec2(textureSize(furnishReceiverAtlas,0))-0.5;
+  ivec2 texel=ivec2(floor(at));
+  vec2 fraction=fract(at);
+  vec4 a=texelFetch(furnishReceiverAtlas,texel,0);
+  vec4 b=texelFetch(furnishReceiverAtlas,texel+ivec2(1,0),0);
+  vec4 c=texelFetch(furnishReceiverAtlas,texel+ivec2(0,1),0);
+  vec4 d=texelFetch(furnishReceiverAtlas,texel+ivec2(1,1),0);
+  vec4 weight=vec4(1.0-fraction.x,fraction.x,1.0-fraction.x,fraction.x)*
+              vec4(1.0-fraction.y,1.0-fraction.y,fraction.y,fraction.y);
+  // A shared wall plane can span several rooms. Never interpolate light
+  // across its room boundary, even in the padding of an atlas chart.
+  weight*=vec4(equal(vec4(a.a,b.a,c.a,d.a),vec4(room+1.0)));
+  return vec4(a.rgb*weight.x+b.rgb*weight.y+c.rgb*weight.z+d.rgb*weight.w,dot(weight,vec4(1.0)));
+ }
+ vec3 furnishReceiverFixtureFace(vec3 p,float face,float room,float projected){
+  if(projected==0.0)return vec3(0.0);
+  vec3 at=vec3(p.x+face*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
+  vec3 uv=(at+0.5)/furnishIrradianceSize;
+  float weight=max(texture(furnishIrradiance,uv).a,0.08);
+  return texture(furnishFixtureIrradiance,uv).rgb*(projected/weight);
+ }
+`;
+const wallDiffuse=`
+     if(abs(worldNormal.y)<0.5){
+      vec4 localDay=furnishWallDaylight(furnishReceiverAtlasUv,room);
+      float coverage=smoothstep(0.05,0.5,localDay.a);
+      vec3 localE=localDay.rgb/max(0.001,localDay.a);
+      if(furnishFixtureIrradianceActive>0.0&&coverage>0.0){
+       localE+=furnishReceiverFixtureFace(p,n.x>=0.0?0.0:1.0,room,weight.x)
+              +furnishReceiverFixtureFace(p,n.y>=0.0?2.0:3.0,room,weight.y)
+              +furnishReceiverFixtureFace(p,n.z>=0.0?4.0:5.0,room,weight.z);
+      }
+      e=mix(e,localE,coverage);
+     }else{
+      ${receiverCorrection}
+     }
 `;
 const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  ${grainAxis?`
@@ -788,6 +828,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
    // production castShadow on rugs so they do not occlude themselves.
    const contact=!!(o.userData.floor||o.userData.doorway||o.userData.floorContactReceiver);
    const receiver=!!o.geometry.attributes.furnishReceiverUv;
+   const wall=receiver&&wallReceiver(o.userData);
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
@@ -796,12 +837,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
      material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
     const previous=patched.get(material);
     if(previous){
-     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor){
-      previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;material.needsUpdate=true;
+     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||wall&&!previous.wall){
+      previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;previous.wall||=wall;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver,floor};
+    const state={contact,receiver,floor,wall};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -809,7 +850,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
     material.defaultAttributeValues={...material.defaultAttributeValues,furnishReceiverUv:[0,0]};
     material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
-     (state.receiver?'|daylight-wall-window-v1':'')+(glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
+     (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
@@ -826,6 +867,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
       shader.vertexShader='attribute vec2 furnishReceiverUv;\n'+receiverVarying+shader.vertexShader.replace('#include <project_vertex>',
        '#include <project_vertex>\nfurnishReceiverAtlasUv=furnishReceiverUv;');
       shader.fragmentShader=receiverVarying+receiverUniforms+shader.fragmentShader.replace(indirectDiffuse,receiverDiffuse);
+     }
+     if(state.wall&&!shader.fragmentShader.includes('vec4 furnishWallDaylight(')){
+      const volumeAnchor='vec3 furnishIrradianceFace(';
+      shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,wallField+volumeAnchor).replace(receiverCorrection,wallDiffuse);
      }
     };
     patched.set(material,state);

@@ -234,7 +234,7 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,ma
     if(distance<min){min=distance;nearest[x+z*nx]=i;}
    }
   }
-  return {room,points,nearest};
+  return {room,points,nearest,roomCode:r+1};
  });
  const surfaces=triangles(geometry);
  const byId=[];
@@ -583,7 +583,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     p[uAxis]=u+c*step;p[vAxis]=v+r*step;
     const grid=probeGrid(scene,add(p,normal,.045));
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
-    if(!probeIrradiance(scene,p,normal,grid,probes,legacy))continue;
+    if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;
     // Near the edge of a horizontal chart, a single texel can cover the
     // near and far side of a wall. The volume is safer for those bounces.
     const half=step/2;
@@ -594,7 +594,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     const start=add(p,normal,epsilon),flux=[0,0,0];
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w));
     const i=4*(x+c+(y+r)*width);
-    exact.set([...flux,(grid.offset+1)*(gathered?1:-1)],i);
+    exact.set([...flux,grid.roomCode*(gathered?1:-1)],i);
     if(gathered)rayCount+=receiverRays[face][0].length;
    }
    yield;
@@ -625,6 +625,7 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
  }
  for(const {face,axis,uAxis,vAxis,plane,u,v,step,x,y,cols,rows} of scene.receivers.charts){
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
+  const wall=axis!==1;
   const count=phases[0].length*receiverHitStride;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
@@ -632,10 +633,13 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
     if(!exact[at+3])continue;
     p[uAxis]=u+c*step;p[vAxis]=v+r*step;
     const grid=probeGrid(scene,add(p,normal,.045));
-    const window=probeIrradiance(scene,p,normal,grid,probes,legacy);
-    const sum=gather&&exact[at+3]>0?probeIrradiance(scene,p,normal,grid,probes,total):null;
-    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i];
-    if(sum){
+    const window=probeIrradiance(scene,p,normal,grid,probes,legacy)??black;
+    const gatherHere=gather&&exact[at+3]>0;
+    const sum=wall||gatherHere?probeIrradiance(scene,p,normal,grid,probes,total)??black:null;
+    // An absolute wall field keeps the actual incident daylight positive
+    // when separately interpolated volume and surface terms disagree.
+    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i]+(wall?sum[i]:0);
+    if(gatherHere){
      // Neighboring texels sample different parts of the hemisphere before
      // the same-plane filter, without increasing the rays per texel.
      const rays=phases[(c+3*r)%receiverPhaseCount];
@@ -670,10 +674,11 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
     }
     const blend=(axis===1?.65:.85)/Math.max(1,coverage);
     for(let i=0;i<3;i++){
-     const delta=primary[at+i]+blend*flux[i];
+     const value=primary[at+i]+blend*flux[i];
+     const delta=wall?Math.max(0,value):value;
      data[at+i]=halfIrradiance(Math.abs(delta))|(delta<0?0x8000:0);
     }
-    data[at+3]=halfOne;
+    data[at+3]=wall?halfIrradiance(Math.abs(room)):halfOne;
    }
    yield;
   }

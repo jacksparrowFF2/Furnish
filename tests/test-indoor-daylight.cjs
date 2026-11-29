@@ -141,6 +141,19 @@ assert.deepEqual(receiverAt(corrected,1,3),receiverAt(directReceiver,1,3),'a cei
 assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0]>0&&rgb[0]!==0x8000),'the ceiling samples actual window light');
 const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
 assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x3c00],'surface sampling does not send daylight through a closed partition');
+const wallReceivers={width:18,height:10,charts:[
+ {face:5,axis:2,uAxis:0,vAxis:1,plane:1,u:-1.9,v:.15,step:.24,x:1,y:1,cols:17,rows:8}
+]};
+const wallsClosed=prepare({open:false},wallReceivers);
+const wallLight=finish(C.bake(wallsClosed,light)),wallWithFixtures=finish(C.bake(wallsClosed,lamp));
+const wallDirect=finish(C.bake(wallsClosed,light,{bounces:1}));
+const wallCell=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*wallReceivers.width),4*(x+y*wallReceivers.width)+4)];
+assert(wallCell(wallLight,4,3)[0]>wallCell(wallDirect,4,3)[0],'the wall field includes reflected daylight');
+assert.equal(wallCell(wallLight,4,3)[3],0x3c00,'lit wall texel belongs to room 1');
+assert.deepEqual(wallCell(wallLight,11,3),[0,0,0,0x4000],'the same wall plane in room 2 stays dark and carries its own room code');
+assert(wallLight.receiverField.data.every(value=>value<0x8000),'the absolute wall field stays nonnegative');
+assert.deepEqual(wallWithFixtures.receiverField,wallLight.receiverField,'the wall atlas stores daylight independently of fixtures');
+assert(wallWithFixtures.fixtureVolume);
 const shiftedReceiver=finish(C.bake(withReceivers,shifted)),freshReceiver=finish(C.bake(prepare({},receivers),shifted));
 assert(shiftedReceiver.reusedTransport);
 assert.deepEqual(shiftedReceiver.receiverField,freshReceiver.receiverField,'cached wall and ceiling visibility agrees with a fresh solve');
