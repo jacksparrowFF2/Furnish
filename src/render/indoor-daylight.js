@@ -5,37 +5,22 @@ const core=root.FurnishIndoorDaylightCore;
 const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
-const skyFaceSize=32,landscapeFaceSize=128;
+const skyFaceSize=32;
 // Three.js flips X when sampling a data cubemap as scene background. These
 // directions follow WebGL's face and row order, with that flip reversed.
 const skyFaceDirections=[(u,v)=>[-1,-v,-u],(u,v)=>[1,-v,u],(u,v)=>[-u,1,v],
  (u,v)=>[-u,-1,-v],(u,v)=>[-u,-v,1],(u,v)=>[u,-v,-1]];
 const smoothUnit=value=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t);};
-const landscapeYawTurns=.61;
-function landscapeColor(landscape,x,z,elevation){
- const {width,height,bytes,scales}=landscape;
- // The image covers the central quarter of the equirectangular elevation.
- const u=.5+landscapeYawTurns+Math.atan2(z,x)/(2*Math.PI),v=.5-elevation/(Math.PI/4);
- const col=Math.floor((u-Math.floor(u))*width),row=Math.min(height-1,Math.max(0,Math.floor(v*height)));
- const i=4*(col+row*width),scale=scales[bytes.charCodeAt(i+3)];
- return [bytes.charCodeAt(i)*scale,bytes.charCodeAt(i+1)*scale,bytes.charCodeAt(i+2)*scale];
-}
 function exteriorSky(T){
- let texture,key,landscape;
+ let texture,key;
  return light=>{
-  if(!light){texture?.dispose();texture=key=landscape=null;return null;}
-  if(!texture&&root.FurnishWindowLandscape){
-   const {width,height,skyReference,rgbe}=root.FurnishWindowLandscape;
-   const scales=Array.from({length:256},(_,exponent)=>exponent?2**(exponent-136)/skyReference:0);
-   landscape={width,height,bytes:atob(rgbe),scales};
-  }
-  const size=landscape?landscapeFaceSize:skyFaceSize;
+  if(!light){texture?.dispose();texture=key=null;return null;}
+  const size=skyFaceSize;
   const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.cloudWorld,light.skyIrradiance,light.skyAzimuth]);
   if(next===key)return texture;
   if(!texture){
    const faces=skyFaceDirections.map(()=>new T.DataTexture(new Uint16Array(size**2*4),size,size,T.RGBAFormat,T.HalfFloatType));
    texture=new T.CubeTexture(faces);
-   texture.userData.windowLandscape=!!landscape;
    texture.type=T.HalfFloatType;
    texture.minFilter=texture.magFilter=T.LinearFilter;
    texture.generateMipmaps=false;
@@ -43,18 +28,16 @@ function exteriorSky(T){
   const sun=new T.Vector3().fromArray(light.direction).normalize();
   const sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   const ground=groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)));
-  const landscapeLight=ground.map(value=>value*1.65);
+  texture.userData.ground=ground;
   for(const [face,direction] of skyFaceDirections.entries()){
    const data=texture.image[face].image.data;
    for(let row=0;row<size;row++)for(let col=0;col<size;col++){
     const [x,y,z]=direction(2*(col+.5)/size-1,2*(row+.5)/size-1),length=Math.hypot(x,y,z),up=y/length;
-    const mix=smoothUnit((up+.028)/.056),elevation=landscape?Math.asin(up):0;
-    const cover=landscape?light.sky*(1-smoothUnit((Math.abs(elevation)-.20)/.18)):0;
-    const photo=cover>0?landscapeColor(landscape,x,z,elevation):null,at=4*(col+row*size);
-    const upper=mix>0&&cover<1?directionalSkyRadiance(light,x/length,Math.max(.001,up),z/length,(x*sun.x+y*sun.y+z*sun.z)/length):ground;
+    const mix=smoothUnit((up+.028)/.056),at=4*(col+row*size);
+    const upper=mix>0?directionalSkyRadiance(light,x/length,Math.max(.001,up),z/length,(x*sun.x+y*sun.y+z*sun.z)/length):ground;
     for(let channel=0;channel<3;channel++){
      const daylight=ground[channel]+mix*(upper[channel]-ground[channel]);
-     data[at+channel]=T.DataUtils.toHalfFloat(photo?daylight+cover*(landscapeLight[channel]*photo[channel]-daylight):daylight);
+     data[at+channel]=T.DataUtils.toHalfFloat(daylight);
     }
     data[at+3]=0x3c00;
    }
@@ -63,6 +46,91 @@ function exteriorSky(T){
   key=next;
   return texture;
  };
+}
+const horizonShader=`
+ uniform samplerCube furnishOutdoorSky;
+ uniform sampler2D furnishOutdoorPhoto;
+ uniform vec3 furnishOutdoorPhotoGain;
+ uniform float furnishOutdoorHorizon;
+ vec3 furnishOutdoorRadiance(vec3 ray){
+  vec3 sky=textureCube(furnishOutdoorSky,vec3(-ray.x,ray.yz)).rgb;
+  float elevation=asin(clamp(ray.y,-1.0,1.0));
+  float coverage=furnishOutdoorHorizon*(1.0-smoothstep(0.20,0.38,abs(elevation)));
+  vec2 uv=vec2(1.11+atan(ray.z,ray.x)/6.28318530718,0.5-elevation/0.78539816339);
+  // Differentiate the underlying ray so the panorama seam does not select
+  // a coarser mip level from a one-turn discontinuity in the coordinates.
+  float horizontal=max(0.0001,dot(ray.xz,ray.xz));
+  vec2 du=vec2(-ray.z,ray.x)/(6.28318530718*horizontal);
+  float dv=-1.0/(0.78539816339*sqrt(horizontal));
+  vec3 dx=dFdx(ray),dy=dFdy(ray);
+  vec3 photo=textureGrad(furnishOutdoorPhoto,uv,vec2(dot(du,dx.xz),dv*dx.y),vec2(dot(du,dy.xz),dv*dy.y)).rgb;
+  return mix(sky,photo*furnishOutdoorPhotoGain,coverage);
+ }
+`;
+function exteriorHorizon(T,scene,notify){
+ const uniforms={furnishOutdoorSky:{value:null},furnishOutdoorPhoto:{value:null},
+  furnishOutdoorPhotoGain:{value:new T.Vector3()},furnishOutdoorHorizon:{value:0}};
+ let image,mesh,radianceLimit;
+ function prepare(){
+  const asset=root.FurnishWindowLandscape;
+  if(image||!scene||!asset?.image||typeof Image!=='function')return;
+  const source=image=new Image();
+  source.onload=()=>{
+   source.onload=source.onerror=null;
+   if(source!==image)return;
+   const photo=new T.Texture(source);
+   photo.name='Tiergarten HDR horizon';
+   photo.colorSpace=T.SRGBColorSpace;
+   photo.flipY=false;
+   photo.wrapS=T.RepeatWrapping;
+   photo.needsUpdate=true;
+   uniforms.furnishOutdoorPhoto.value=photo;
+   radianceLimit=asset.radianceLimit;
+   notify();
+  };
+  source.onerror=()=>{source.onload=source.onerror=null;};
+  source.src=asset.image.replace(/\s/g,'');
+ }
+ function display(light,sky){
+  const visible=!!(light&&uniforms.furnishOutdoorPhoto.value);
+  if(!visible){if(mesh)mesh.visible=false;return false;}
+  uniforms.furnishOutdoorSky.value=sky;
+  uniforms.furnishOutdoorPhotoGain.value.fromArray(sky.userData.ground).multiplyScalar(1.65*radianceLimit);
+  uniforms.furnishOutdoorHorizon.value=light.sky;
+  if(!mesh){
+   const material=new T.ShaderMaterial({uniforms,side:T.BackSide,depthTest:false,depthWrite:false,
+    vertexShader:`
+     varying vec3 furnishSkyRay;
+     void main(){
+      furnishSkyRay=position;
+      gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0);
+      gl_Position.z=gl_Position.w;
+     }
+    `,
+    fragmentShader:horizonShader+`
+     varying vec3 furnishSkyRay;
+     void main(){
+      gl_FragColor=vec4(furnishOutdoorRadiance(normalize(furnishSkyRay)),1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+     }
+    `});
+   mesh=new T.Mesh(new T.BoxGeometry(1,1,1),material);
+   mesh.name='Furnish HDR horizon';
+   mesh.frustumCulled=false;
+   mesh.renderOrder=-1000;
+   scene.add(mesh);
+  }
+  mesh.visible=true;
+  return true;
+ }
+ function dispose(){
+  if(image){image.onload=image.onerror=null;image=null;}
+  uniforms.furnishOutdoorPhoto.value?.dispose();
+  uniforms.furnishOutdoorPhoto.value=uniforms.furnishOutdoorSky.value=null;
+  if(mesh){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();mesh=null;}
+ }
+ return {uniforms,prepare,display,dispose};
 }
 const contactRange=.20;
 function contactTexture(T,field,footprints){
@@ -555,15 +623,18 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
 function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
- const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdrop={value:null},groundBackdropActive={value:0};
+ const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdropActive={value:0};
  const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
  const skyBackdrop=exteriorSky(T);
+ const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
  function background(light){
   const sceneSky=skyBackdrop(light);
-  groundBackdrop.value=sceneSky;
-  groundBackdropActive.value=sceneSky?.userData.windowLandscape?1:0;
-  return sceneSky;
+  if(light)horizonBackdrop.prepare();
+  else if(!next)horizonBackdrop.dispose();
+  const hasHorizon=horizonBackdrop.display(light,sceneSky);
+  groundBackdropActive.value=hasHorizon?1:0;
+  return hasHorizon?null:sceneSky;
  }
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
@@ -589,13 +660,13 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   material.color.fromArray(exteriorGroundColor);
   if(groundMaterials.has(material))return;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+'|daylight-ground-landscape';
+  material.customProgramCacheKey=()=>key+'|daylight-ground-horizon';
   material.onBeforeCompile=function(shader,activeRenderer){
    compile.call(this,shader,activeRenderer);
    if(activeRenderer!==renderer)return;
    shader.uniforms.furnishGroundSky=groundSky;
    shader.uniforms.furnishGroundActive=groundActive;
-   shader.uniforms.furnishGroundBackdrop=groundBackdrop;
+   Object.assign(shader.uniforms,horizonBackdrop.uniforms);
    shader.uniforms.furnishGroundBackdropActive=groundBackdropActive;
    shader.uniforms.furnishGroundBounds=groundBounds;
    const varying='varying vec3 furnishGroundPosition;\n';
@@ -603,10 +674,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     #include <project_vertex>
     furnishGroundPosition=(modelMatrix*vec4(transformed,1.0)).xyz;
    `);
-   shader.fragmentShader=varying+`
+   shader.fragmentShader=varying+horizonShader+`
     uniform vec3 furnishGroundSky;
     uniform float furnishGroundActive, furnishGroundBackdropActive;
-    uniform samplerCube furnishGroundBackdrop;
     uniform vec4 furnishGroundBounds;
    `+shader.fragmentShader.replace('#include <aomap_fragment>',`
      if(furnishGroundActive>0.0)reflectedLight.indirectDiffuse=furnishGroundSky*BRDF_Lambert(material.diffuseColor);
@@ -618,7 +688,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
       float blend=smoothstep(4.0,13.0,length(outside));
       if(blend>0.0){
        vec3 ray=normalize(furnishGroundPosition-cameraPosition);
-       outgoingLight=mix(outgoingLight,textureCube(furnishGroundBackdrop,vec3(-ray.x,ray.yz)).rgb,blend);
+       outgoingLight=mix(outgoingLight,furnishOutdoorRadiance(ray),blend);
       }
      }
      #include <opaque_fragment>
@@ -866,6 +936,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   uniform.furnishReceiverAtlasActive.value=receiverAtlas&&receiverKey===job.geometryKey?1:0;
   next={...job,id:++sequence,started:performance.now()};
   status={state:'preparing'};
+  horizonBackdrop.prepare();
   if(texture)applyMaterials(job.groups);
   enqueue();
  }
@@ -875,6 +946,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   clearTimeout(timer);next=flight=null;geometryKey=localScene=null;
   warmup?.();warmup=null;
   worker?.terminate();worker=null;
+  horizonBackdrop.dispose();
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
