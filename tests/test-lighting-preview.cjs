@@ -52,7 +52,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  const [far,nearWindow]=tintShift(measured),[former]=tintShift(analytic);
  assert(nearWindow>former*1.04&&far<former,'the measured sky redistributes light between opposing apertures');
  const integrated=field=>{
-  const sum=[0,0,0],rows=48,columns=96;
+  const sum=[0,0,0],rows=96,columns=192;
   for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
    const y=(r+.5)/rows,radius=Math.sqrt(1-y*y),angle=(c+.5)*2*Math.PI/columns;
    L.directionalSkyRadiance(field,radius*Math.cos(angle),y,radius*Math.sin(angle),y)
@@ -61,7 +61,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
   return sum;
  };
  const calibrated=integrated(measured),original=integrated(analytic);
- calibrated.forEach((value,i)=>assert(Math.abs(value-original[i])<.001,'independent integration preserves each channel'));
+ calibrated.forEach((value,i)=>assert(Math.abs(value-original[i])/original[i]<.00025,'independent integration preserves each channel within 0.025%'));
  const profile=measured.skyAzimuth;
  near(L.skyReflectionFactor(profile,0,-.3,Math.sqrt(.91))*profile.glossyScale,1);
  for(let step=0;step<32;step++){

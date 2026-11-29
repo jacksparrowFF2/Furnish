@@ -52,12 +52,13 @@ const horizonShader=`
  uniform samplerCube furnishOutdoorSky;
  uniform sampler2D furnishOutdoorPhoto;
  uniform vec3 furnishOutdoorPhotoGain;
+ uniform float furnishOutdoorPhotoOffset;
  uniform float furnishOutdoorHorizon;
  vec3 furnishOutdoorRadiance(vec3 ray){
   vec3 sky=textureCube(furnishOutdoorSky,vec3(-ray.x,ray.yz)).rgb;
   float elevation=asin(clamp(ray.y,-1.0,1.0));
   float coverage=furnishOutdoorHorizon*(1.0-smoothstep(0.20,0.38,abs(elevation)));
-  vec2 uv=vec2(1.11+atan(ray.z,ray.x)/6.28318530718,0.5-elevation/0.78539816339);
+  vec2 uv=vec2(furnishOutdoorPhotoOffset+atan(ray.z,ray.x)/6.28318530718,0.5-elevation/0.78539816339);
   // Differentiate the underlying ray so the panorama seam does not select
   // a coarser mip level from a one-turn discontinuity in the coordinates.
   float horizontal=max(0.0001,dot(ray.xz,ray.xz));
@@ -70,7 +71,7 @@ const horizonShader=`
 `;
 function exteriorHorizon(T,scene,notify){
  const uniforms={furnishOutdoorSky:{value:null},furnishOutdoorPhoto:{value:null},
-  furnishOutdoorPhotoGain:{value:new T.Vector3()},furnishOutdoorHorizon:{value:0}};
+  furnishOutdoorPhotoGain:{value:new T.Vector3()},furnishOutdoorPhotoOffset:{value:0},furnishOutdoorHorizon:{value:0}};
  let image,mesh,radianceLimit;
  function prepare(){
   const asset=root.FurnishWindowLandscape;
@@ -80,12 +81,13 @@ function exteriorHorizon(T,scene,notify){
    source.onload=source.onerror=null;
    if(source!==image)return;
    const photo=new T.Texture(source);
-   photo.name='Tiergarten HDR horizon';
+   photo.name=asset.name;
    photo.colorSpace=T.SRGBColorSpace;
    photo.flipY=false;
    photo.wrapS=T.RepeatWrapping;
    photo.needsUpdate=true;
    uniforms.furnishOutdoorPhoto.value=photo;
+   uniforms.furnishOutdoorPhotoOffset.value=asset.horizonOffset;
    radianceLimit=asset.radianceLimit;
    notify();
   };
