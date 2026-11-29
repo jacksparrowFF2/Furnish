@@ -1114,7 +1114,24 @@ function init(){
 
   // 按住已选中的物体拖动。单个面板沿当前安装高度移动并可贴合安装面。
   // 在父元素上用捕获阶段监听，赶在 OrbitControls 之前关掉它，避免同时旋转镜头
+  const dragShadowInterval=60;
   let fdrag = null;
+  function drawFurnitureMove(drag){
+    if(nightInteraction()){invalidate();return;}
+    if(!wantsIndoorDaylight()||!indoorDaylight?.active()){invalidate(true);return;}
+    const now=performance.now(),wait=dragShadowInterval-(now-(drag.shadowAt??-Infinity));
+    // The contact field follows every drawn pose. Coalesce the more costly
+    // shadow maps, including the last pose if the pointer pauses before drop.
+    if(wait<=0){
+      clearTimeout(drag.shadowTimer);drag.shadowTimer=0;drag.shadowAt=now;
+      invalidate(true);return;
+    }
+    invalidate();
+    if(!drag.shadowTimer)drag.shadowTimer=setTimeout(()=>{
+      drag.shadowTimer=0;
+      if(fdrag===drag&&active){drag.shadowAt=performance.now();invalidate(true);}
+    },wait);
+  }
   // 多选时按住其中任一件可整组移动；锁定的家具不能拖
   host.addEventListener('pointerdown', e => {
     if (fdrag || globalThis.FurnishMaterialUI?.active() || !ui.sceneMove || sceneMeasure?.active() || e.target !== cv || !e.isPrimary || anim || opt.mode !== 'orbit' || e.shiftKey || spaceDown || e.button!==0) return;
@@ -1173,14 +1190,13 @@ function init(){
       const model = furnG.children.find(o => o.userData.fid === id);
       if(model){model.position.x=wx(x.cx);model.position.z=wz(x.cy);} });
     if(clearanceG.visible)buildHeaterClearances();
-    // In the night preview, moving contacts follow the model but the six
-    // local shadow maps can keep their last settled poses until drop.
-    invalidate(!nightInteraction());
+    drawFurnitureMove(fdrag);
   });
   const panelDragActive=d=>active&&ui.sceneMove&&state===d.panel.work&&selIds().includes(d.id)&&!furnitureLocked(getF(d.id));
   const endF = (e,cancel=false) => {
     if (!fdrag || e.pointerId!==undefined&&e.pointerId !== fdrag.pid) return;
     const d = fdrag; fdrag = null; orbit.enabled = true; cv.style.cursor = '';
+    clearTimeout(d.shadowTimer);
     if(d.panel){
       panelBodyDragging=false;
       if(cv.hasPointerCapture(d.pid))cv.releasePointerCapture(d.pid);
