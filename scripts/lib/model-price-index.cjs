@@ -63,13 +63,13 @@ function buildProductPrices(dossiers){
   const result=Object.create(null),byId=new Map(dossiers.map(d=>[d.id,d]));
   const items=Catalog.library.flatMap(c=>c.items);
 
-  function bind(id,variants,{type,name,fields,byColor=false,nominalOnly=false,detail,priceSource}={}){
+  function bind(id,variants,{type,name,fields,byColor=false,nominalOnly=false,detail,priceSource,motor,nominalSize}={}){
     const dossier=byId.get(id);
     if(!dossier)throw Error('Missing price dossier: '+id);
     type??=dossier.types.length===1?dossier.types[0]:null;
-    if(!type||!dossier.types.includes(type))throw Error('Price type does not match dossier: '+id);
+    if(!type||!((motor&&type===motor.assetId)||dossier.types.includes(type)))throw Error('Price type does not match dossier: '+id);
     const stock=items.filter(it=>it[0]===type&&(name?it[1]===name:!Catalog.assemblyMembers(it).length));
-    if(stock.length!==1)throw Error('Price binding requires one catalog specification: '+id);
+    if(!motor&&stock.length!==1)throw Error('Price binding requires one catalog specification: '+id);
     const item=stock[0];
     const labels=typeof variants==='string'?[variants]:variants;
     const matches=(dossier.productCaptures||[]).filter(row=>labels.includes(row.capture.variant)&&(!priceSource||priceSource(row)));
@@ -78,8 +78,8 @@ function buildProductPrices(dossiers){
     if(!latest)return;
     const {capture,sourceUrl,capturedOn}=latest;
     const panel=fields?.panelVariant?Products.panelOptions[fields.panelVariant]:null;
-    const model=panel?.model??Catalog.itemIdentity(item)?.model??null;
-    const size=[item[2],panel?.depth??item[3],item[6]??Products.height({type})];
+    const model=motor?.model??panel?.model??Catalog.itemIdentity(item)?.model??null;
+    const size=nominalSize??(motor?[motor.size[0],motor.size[2],motor.size[1]]:[item[2],panel?.depth??item[3],item[6]??Products.height({type})]);
     const offer={size,model,priceFen:capture.priceFen,variant:capture.variant,sourceUrl,capturedOn};
     if(fields)offer.fields=fields;
     if(byColor)offer.color=item[4];
@@ -96,8 +96,10 @@ function buildProductPrices(dossiers){
   }
   bind('desk-lamp-mijia-pro',['白色双段灯头 · MJTD07YL','白色 Pro · 双段灯头']);
   bind('litter-bag','四合一混合猫砂 · 2.5 kg 单袋');
+  const motor=Products.mijiaCurtain3Motor;
+  bind('curtain-mijia-3-motor','拼接轨商品页',{type:motor.assetId,motor,detail:'电机含拼接轨，京东商品页显示价，国补备案型号与机身参数图不同，结算规格待核对'});
   for(const type of ['curtain_mijia_3_pro','curtain_mijia_3_pro_sheer']){
-    bind('curtain-mijia-3-pro-motor','白色 · 标准版单套',{type,detail:'标准版硬件，布料与定制轨道另计'});
+    bind('curtain-mijia-3-pro-motor','白色 · 标准版单套',{type,motor:Products.mijiaCurtainMotor,nominalSize:[2400,100,2400],detail:'标准版硬件，布料与定制轨道另计'});
   }
   bind('robot-p20max','P20 Max · A2950RR · 水箱版',{type:'robot_p20max_tank'});
   bind('robot-p20max','P20 Max · A2950RR · 自动上下水版',{type:'robot_p20max_plumbed'});

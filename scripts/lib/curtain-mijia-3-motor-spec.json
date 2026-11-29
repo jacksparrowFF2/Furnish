@@ -1,0 +1,5 @@
+{
+  "global": "FurnishMijiaCurtain3MotorAsset",
+  "size": [103, 77, 54],
+  "parts": ["housing", "base-seam", "drive-neck", "drive-latch-front", "drive-latch-back", "drive-collar", "release", "pairing-button", "indicator"]
+}

@@ -21,6 +21,7 @@ assetTypes['drying-rack-hotata-y024']='drying_rack_hotata_y024';
 assetTypes['drying-rack-hotata-y024-2m']='drying_rack_hotata_y024_2m';
 assetTypes['crank-hotata-y024-2m']='crank_hotata_y024_2m';
 assetTypes['acwall-midea-mxc3p']='acwall_midea_mxc3p';
+assetTypes['curtain-mijia-3-motor']='curtain';
 assetTypes['curtain-mijia-3-pro-motor']='curtain_mijia_3_pro';
 assetTypes['track-socket-bull-gb50k']='track_socket_bull_gb50k';
 assetTypes['toshiba-d232']='oven_toshiba_d232';
@@ -43,6 +44,7 @@ suites['downlight-labot-ip65']=['downlight-labot'];
 for(const id of ['bed-yeswood-y83b33','mattress-y83b33','pillow-y83b33','duvet-y83b33','pillow-atour-pro4','bed-yeswood-y17b02','mattress-y17b02','duvet-y17b02'])
  suites[id]=['bottom-elevation'];
 suites['acwall-midea-mxc3p']=['acwall-midea'];
+suites['curtain-mijia-3-motor']=['curtain-mijia-3','curtain-procurement'];
 suites.curtain_mijia_3_pro_sheer=suites['curtain-mijia-3-pro-motor']=['curtain-mijia-3-pro','window-coverings'];
 suites['track-socket-bull-gb50k']=['track-socket-bull-gb50k'];
 suites['toshiba-d232']=['kitchen-countertop-appliance-assets'];
@@ -67,7 +69,8 @@ suites['trolley-ikea-raskog-large'].push('raskog-trolley');
 suites['cat-food-2kg']=['storage-supplies','cat-food-2kg'];
 function testsFor(id,type){
  const garden=P.definition(type)?.garden;
- const list=suites[id]||suites[type]||(type.startsWith('table_folding_')?['folding-table']:type.startsWith('sink_arrow_')?['sink','sink-plan-snapping']:garden?['balcony-garden',...(garden.stepped?['stepped-plant-rack']:[])]:P.definition(type)?.covering||type==='curtain'?['window-coverings','window-covering-mount']:type.startsWith('pocketdoor_')?['pocket-door','wide-pocket-door','pocket-identities']:P.definition(type)?.telescopic||type==='slidingdoor'?['telescopic-20','telescopic-floor-tracks']:B.supported({type})?['cabinet-model','cabinet-interior-distances']:[]);
+ const base=suites[id]||suites[type]||(type.startsWith('table_folding_')?['folding-table']:type.startsWith('sink_arrow_')?['sink','sink-plan-snapping']:garden?['balcony-garden',...(garden.stepped?['stepped-plant-rack']:[])]:P.definition(type)?.covering||type==='curtain'?['window-coverings','window-covering-mount']:type.startsWith('pocketdoor_')?['pocket-door','wide-pocket-door','pocket-identities']:P.definition(type)?.telescopic||type==='slidingdoor'?['telescopic-20','telescopic-floor-tracks']:B.supported({type})?['cabinet-model','cabinet-interior-distances']:[]);
+ const list=[...base];
  if(id==='block')list.splice(0,list.length,'block-placeholder');
  if(type==='curtain'&&!list.includes('curtain-height'))list.push('curtain-height');
  for(const name of list)if(!fs.existsSync(path.join(root,'tests/test-'+name+'.cjs')))throw Error('Missing model suite: '+id+'/'+name);
@@ -105,15 +108,15 @@ function sourceFiles(profile){
  const walk=dir=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())walk(file);else if(entry.name===profile+'-v1.glb')files.push(file);}};walk(base);
  const glb=files.find(file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')===asset.sourceSha256);
  if(!glb||!fs.existsSync(glb.replace(/\.glb$/,'.blend')))throw Error('Cannot locate published author source: '+profile);
- return {runtime,glb:path.relative(root,glb).replaceAll('\\','/'),blend:path.relative(root,glb.replace(/\.glb$/,'.blend')).replaceAll('\\','/'),...(asset.variants?{variantFiles:Object.keys(asset.variants).map(key=>key+'.glb')}:{}),parts:asset.parts.length,id:asset.id,productionIdentity:profile==='y52y09'?'cabinet-boards':profile==='curtain-mijia-3-pro-motor'?'subassembly':'direct',prefixes:[...new Set(asset.parts.map(p=>p.identity.slice(0,p.identity.indexOf(':')+1)))]};
+ return {runtime,glb:path.relative(root,glb).replaceAll('\\','/'),blend:path.relative(root,glb.replace(/\.glb$/,'.blend')).replaceAll('\\','/'),...(asset.variants?{variantFiles:Object.keys(asset.variants).map(key=>key+'.glb')}:{}),parts:asset.parts.length,id:asset.id,productionIdentity:profile==='y52y09'?'cabinet-boards':profile.startsWith('curtain-mijia-3')?'subassembly':'direct',prefixes:[...new Set(asset.parts.map(p=>p.identity.slice(0,p.identity.indexOf(':')+1)))]};
 }
 function profiles(){
  const items=C.library.flatMap(c=>c.items),byType=new Map(items.map(i=>[i[0],i])),out=[];
- for(const [id,type]of Object.entries(assetTypes)){const f=itemFixture(byType.get(type));if(id==='panel-xiaomi-switch2')Object.assign(f,P.editPanelVariant(f,'xiaomi-2pro-2-white'));if(id==='panel-xiaomi-wireless')Object.assign(f,P.editPanelVariant(f,'xiaomi-wireless-2-white'),{name:'小米智能无线开关（双开） · 白色'});if(id==='y52y09')Object.assign(f,B.preset('book-y52y09-low'),{type});out.push({id,type,route:'blender',fixture:f,asset:sourceFiles(id),tests:testsFor(id,type)});}
+ for(const [id,type]of Object.entries(assetTypes)){const f=itemFixture(id==='curtain-mijia-3-pro-motor'?[type,'米家智能窗帘 3 Pro',2400,100,'#d3ba9e']:byType.get(type));if(id==='curtain-mijia-3-motor')Object.assign(f,{name:P.mijiaCurtain3Motor.model,curtainStyle:'single',curtainDrive:{mode:'electric',motor:P.mijiaCurtain3Motor.id}});if(id==='panel-xiaomi-switch2')Object.assign(f,P.editPanelVariant(f,'xiaomi-2pro-2-white'));if(id==='panel-xiaomi-wireless')Object.assign(f,P.editPanelVariant(f,'xiaomi-wireless-2-white'),{name:'小米智能无线开关（双开） · 白色'});if(id==='y52y09')Object.assign(f,B.preset('book-y52y09-low'),{type});out.push({id,type,route:'blender',fixture:f,asset:sourceFiles(id),tests:testsFor(id,type)});}
  for(const [type,item]of byType)if(!originalTypes.has(type)&&!Object.values(assetTypes).includes(type))out.push({id:type,type,route:'parametric',fixture:itemFixture(item),tests:testsFor(type,type)});
  for(const [id,type]of [['mirror','mirror'],['curtain-single','curtain'],['curtain-double','curtain'],['tv-75','tv'],['tv-85','tv'],['tv-100','tv']]){
-  const item=items.find(i=>i[0]===type&&(type==='tv'?i[1].startsWith(id.slice(3)):type==='curtain'?i[8]===id.slice(8):true));
-  out.push({id,type,route:'parametric',fixture:itemFixture(item),tests:testsFor(id,type),origin:'later adaptation of original type'});
+  const item=items.find(i=>i[0]===type&&(type==='tv'?i[1].startsWith(id.slice(3)):true));
+  out.push({id,type,route:'parametric',fixture:{...itemFixture(item),...(type==='curtain'?{curtainStyle:id.slice(8)}:{})},tests:testsFor(id,type),origin:'later adaptation of original type'});
  }
  // Explicit templates carry their real board layout; the original generic
  // furniture entry is not substituted for the user's later custom cabinetry.

@@ -261,8 +261,16 @@ const mijiaCurtainMotor=Object.freeze({
  model:'米家智能窗帘 3 Pro · MJZNCL08LM',
  sourceUrl:'https://item.jd.com/100341996966.html',
  size:[111,93,59],minHeight:150,trackDepth:32,trackHeight:27,
- footprintMin:{w:300,d:59},style:'double',
+ footprintMin:{w:300,d:59},styles:['double'],independent:true,assetId:'curtain_mijia_3_pro',trackSeat:15,
 });
+const mijiaCurtain3Motor=Object.freeze({
+ id:'mijia-3',brand:'米家',model:'米家智能窗帘 3 · MJZNCL09LM',formatVersion:120,
+ sourceUrl:'https://item.jd.com/100317270147.html',assetId:'curtain_mijia_3_motor',
+ references:{dimensions:'assets/models/curtain-mijia-3-motor/references/dimensions.png',diagram:'assets/models/curtain-mijia-3-motor/references/installation.png'},
+ size:[103,77,54],minHeight:120,trackDepth:26,trackHeight:24,trackSeat:10,
+ footprintMin:{w:300,d:54},styles:['single','double'],
+});
+const curtainMotors=Object.freeze([mijiaCurtain3Motor,mijiaCurtainMotor]);
 function curtainDrive(f){
  const spec=definition(f)?.covering;
  if(!spec?.soft||f.obj)return null;
@@ -270,7 +278,7 @@ function curtainDrive(f){
 }
 function curtainMotor(f){
  const drive=curtainDrive(f);
- return drive?.mode==='electric'&&drive.motor===mijiaCurtainMotor.id?mijiaCurtainMotor:null;
+ return drive?.mode==='electric'?curtainMotors.find(motor=>motor.id===drive.motor)??null:null;
 }
 const curtainMotorLocalSide=f=>f?.curtainMotorSide??(curtainMotor(f)?'left':null);
 const oppositeCurtainSide=side=>side==='left'?'right':'left';
@@ -295,7 +303,7 @@ function curtainFabricEstimate(f){
  return {trackMeters,fullness,meters,rate,amount:Math.round(f.w*fullness*rate/10)/100};
 }
 function curtainPriceKey(f,component){
- return component==='fabric'&&!legacyCurtain(f)||component==='motor'&&legacyCurtain(f)&&curtainMotor(f)?'price':component;
+ return component==='fabric'&&!legacyCurtain(f)||component==='motor'&&legacyCurtain(f)&&curtainMotor(f)===mijiaCurtainMotor?'price':component;
 }
 function editCurtainPrice(f,component,price){
  if(!curtainPurchaseKeys(f).includes(component))throw Error('该窗帘采购分项已变更');
@@ -315,7 +323,7 @@ function editCurtainPrice(f,component,price){
 function editCurtainDrive(f,drive){
  const next={...f,curtainDrive:validateField(f,'curtainDrive',drive)};
  if(next.curtainDrive.mode==='manual')delete next.curtainMotorSide;
- if(!curtainMotor(next))for(const key of curtainOpening.sideFields)delete next[key];
+ if(!curtainMotor(next)?.independent)for(const key of curtainOpening.sideFields)delete next[key];
  const previous=curtainDrive(f);
  if(previous.motor!==next.curtainDrive.motor||previous.label!==next.curtainDrive.label){
   const {motor,...prices}=next.curtainPrices||{};
@@ -323,7 +331,7 @@ function editCurtainDrive(f,drive){
   else delete next.curtainPrices;
  }
  validate(next);
- if(!curtainMotor(next))for(const key of curtainOpening.sideFields)delete f[key];
+ if(!curtainMotor(next)?.independent)for(const key of curtainOpening.sideFields)delete f[key];
  f.curtainDrive=next.curtainDrive;
  if(next.curtainDrive.mode==='manual')delete f.curtainMotorSide;
  if(next.curtainPrices)f.curtainPrices=next.curtainPrices;
@@ -688,12 +696,13 @@ function coveringLayout(f){
   const {size:[w,height,d],trackHeight,trackDepth}=motor;
   const rightMounted=curtainMotorLocalSide(f)==='right',endInset=w+2;
   const left=-f.w/2+(rightMounted?0:endInset),right=f.w/2-(rightMounted?endInset:0);
-  const fabric=[[left,-3],[3,right]].map(([start,end],index)=>{
-   const width=end-start,packed=width*.16;
-   const field=curtainOpening.sideFields[index];
-   return {width,closed:(start+end)/2,opened:index===0?start+packed/2:end-packed/2,field,open:value(f,field)};
+  const single=value(f,'curtainStyle')==='single';
+  const fabric=(single?[[left,right]]:[[left,-3],[3,right]]).map(([start,end],index)=>{
+   const width=end-start,packed=width*.16,stackRight=single?rightMounted:index===1;
+   const field=motor.independent?curtainOpening.sideFields[index]:undefined;
+   return {width,closed:(start+end)/2,opened:stackRight?end-packed/2:start+packed/2,field,open:field?value(f,field):open};
   });
-  return {...spec,open,h,count:2,parts,trackHeight,trackDepth,fabric,motor:{w,h:height,d,x:(rightMounted?1:-1)*(f.w-w)/2,bottom:h-trackHeight-height+15,rightMounted}};
+  return {...spec,open,h,count:fabric.length,parts,trackHeight,trackDepth,fabric,motor:{id:motor.id,w,h:height,d,x:(rightMounted?1:-1)*(f.w-w)/2,bottom:h-trackHeight-height+motor.trackSeat,rightMounted}};
  }
  if(spec.soft)return {kind:spec.kind,soft:true,open,h,count:value(f,'curtainStyle')==='single'?1:2,parts};
  const r=coverSpecs,head=Math.min(r.head,h*.15),hem=Math.min(r.hem,h*.08),available=h-head-hem,stack=spec.kind==='roller'||spec.kind==='zebra'||spec.kind==='bamboo'?Math.min(75,available*.25):Math.min(available*.25,Math.max(40,spec.kind==='venetian'?Math.ceil(available/r.slatPitch)*r.slatThickness*1.8:available*.055)),drop=available*(1-open)+stack*open,bottom=h-head-drop-hem;
@@ -721,7 +730,7 @@ function coveringLayout(f){
  }
  return {...spec,open,h,head,hem,drop,bottom,parts};
 }
-const supports=(f,key)=>key==='curtainMotorSide'?curtainDrive(f)?.mode==='electric':curtainOpening.sideFields.includes(key)?!!curtainMotor(f):(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
+const supports=(f,key)=>key==='curtainMotorSide'?curtainDrive(f)?.mode==='electric':curtainOpening.sideFields.includes(key)?!!curtainMotor(f)?.independent:(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
 const family=(f,name)=>definition(f)?.family===name;
 function value(f,key){
  if(f[key]!=null)return f[key];
@@ -832,7 +841,7 @@ function validateField(f,key,v){
   if(!v||typeof v!=='object'||Array.isArray(v))throw Error(rule.message);
   if(v.mode==='manual'&&Object.keys(v).length===1)return {mode:'manual'};
   if(v.mode!=='electric'||Object.keys(v).some(k=>!['mode','motor','label'].includes(k))||
-     !['pending',mijiaCurtainMotor.id,'other'].includes(v.motor)||
+     (!['pending','other'].includes(v.motor)&&!curtainMotors.some(motor=>motor.id===v.motor))||
      (Object.hasOwn(v,'label')&&(v.motor!=='other'||typeof v.label!=='string'||!v.label.trim()||v.label.length>120)))throw Error(rule.message);
   return {mode:'electric',motor:v.motor,...(v.label?{label:v.label.trim()}:{})};
  }
@@ -891,7 +900,7 @@ function validateField(f,key,v){
   :rule.string?typeof v==='string'&&!!v.trim()&&v.length<=rule.max:rule.boolean?typeof v==='boolean':rule.values?rule.values.includes(v):finite(v)&&v>=rule.min&&v<=rule.max;
  if(['windowSurroundThickness','windowSurroundSides'].includes(key))windowLining({...f,[key]:v});if(!valid||rule.integer&&!Number.isInteger(v))throw Error(rule.message);if(key==='foldingChairFolded'&&f.inventoryArray)inventoryArraySpacing({...f,foldingChairFolded:v},f.inventoryArray);if(['pipeBoxThickness','pipeBoxShape','pipeBoxOpenSide','pipeBoxCorner'].includes(key))pipeBoxPanels({...f,[key]:v});return v;
 }
-function validate(f){const motor=curtainMotor(f);if(motor&&(value(f,'curtainStyle')!==motor.style||![f.w,f.d,height(f)].every(Number.isFinite)||f.w<motor.footprintMin.w||f.d<motor.footprintMin.d||height(f)<motor.minHeight))throw Error('米家 3 Pro 布局模型适用于双开，宽至少300、深至少59、高至少150 mm');if(definition(f)?.dryingRack)dryingRackLayout(f);if(definition(f)?.coveLight&&!f.obj)coveLightLayout(f);if(f.paperArray!==undefined){validateField(f,'paperArray',f.paperArray);const l=paperArrayLayout(f);if(['w','d','h'].some(k=>!Number.isFinite(f[k])||Math.abs(f[k]-l[k])>.001))throw Error('纸品阵列整体尺寸须与单件和排列一致');}if(definition(f)?.feedingFrame&&!f.obj)(root.FurnishPetFeedingCore||require('./pet-feeding-core.js')).layout(f);const tower=!f.obj&&definition(f)?.catTower;if(tower&&(!Number.isFinite(height(f))||height(f)<tower.minHeight||height(f)>tower.maxHeight))throw Error(`通天柱模型高度须为${tower.minHeight}–${tower.maxHeight}mm`);artGlass(f);gardenLayout(f);const garden=definition(f)?.garden;if(!f.obj&&garden?.kind==='rack'&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<garden.minWidth||f.d<garden.minDepth||height(f)<garden.minHeight))throw Error(`开放花架宽至少${garden.minWidth}、深至少${garden.minDepth}、高至少${garden.minHeight}mm`);windowLining(f);const cb=definition(f)?.cornerBookcase;if(!f.obj&&cb&&(f.w<cb.minWidth||f.d<cb.minDepth||height(f)<cb.minHeight))throw Error(`转角书柜布局草模宽深至少${cb.minWidth}、高至少${cb.minHeight} mm`);const st=definition(f)?.sideTable;if(!f.obj&&st&&(f.w<st.minWidth||f.d<st.minDepth||height(f)<st.minHeight))throw Error(`边几布局草模宽至少${st.minWidth}、深至少${st.minDepth}、高至少${st.minHeight} mm`);if(definition(f)?.covering&&f.type!=='curtain'&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<100||f.d<20||height(f)<100))throw Error('通用窗饰模型宽至少100、深至少20、高至少100mm');pocketLayout(f);if(!f.obj&&definition(f)?.telescopic?.leafDepth)slidingTracks(f);for(const key of Object.keys(fields))if(f[key]!==undefined)validateField(f,key,f[key]);manifoldLayout(f);if(family(f,'pipe-box')&&!f.obj)pipeBoxPanels(f);if(vesselSink(f)&&(![f.w,f.d].every(v=>Number.isFinite(v)&&v>=definition(f).vessel.minSize)))throw Error('台上盆宽深至少 80 mm');return f;}
+function validate(f){const motor=curtainMotor(f);if(motor&&(!motor.styles.includes(value(f,'curtainStyle'))||![f.w,f.d,height(f)].every(Number.isFinite)||f.w<motor.footprintMin.w||f.d<motor.footprintMin.d||height(f)<motor.minHeight))throw Error(`${motor.model} 布局模型适用于${motor.styles.map(style=>style==='single'?'单开':'双开').join('／')}，宽至少 ${motor.footprintMin.w}、深至少 ${motor.footprintMin.d}、高至少 ${motor.minHeight} mm`);if(definition(f)?.dryingRack)dryingRackLayout(f);if(definition(f)?.coveLight&&!f.obj)coveLightLayout(f);if(f.paperArray!==undefined){validateField(f,'paperArray',f.paperArray);const l=paperArrayLayout(f);if(['w','d','h'].some(k=>!Number.isFinite(f[k])||Math.abs(f[k]-l[k])>.001))throw Error('纸品阵列整体尺寸须与单件和排列一致');}if(definition(f)?.feedingFrame&&!f.obj)(root.FurnishPetFeedingCore||require('./pet-feeding-core.js')).layout(f);const tower=!f.obj&&definition(f)?.catTower;if(tower&&(!Number.isFinite(height(f))||height(f)<tower.minHeight||height(f)>tower.maxHeight))throw Error(`通天柱模型高度须为${tower.minHeight}–${tower.maxHeight}mm`);artGlass(f);gardenLayout(f);const garden=definition(f)?.garden;if(!f.obj&&garden?.kind==='rack'&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<garden.minWidth||f.d<garden.minDepth||height(f)<garden.minHeight))throw Error(`开放花架宽至少${garden.minWidth}、深至少${garden.minDepth}、高至少${garden.minHeight}mm`);windowLining(f);const cb=definition(f)?.cornerBookcase;if(!f.obj&&cb&&(f.w<cb.minWidth||f.d<cb.minDepth||height(f)<cb.minHeight))throw Error(`转角书柜布局草模宽深至少${cb.minWidth}、高至少${cb.minHeight} mm`);const st=definition(f)?.sideTable;if(!f.obj&&st&&(f.w<st.minWidth||f.d<st.minDepth||height(f)<st.minHeight))throw Error(`边几布局草模宽至少${st.minWidth}、深至少${st.minDepth}、高至少${st.minHeight} mm`);if(definition(f)?.covering&&f.type!=='curtain'&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<100||f.d<20||height(f)<100))throw Error('通用窗饰模型宽至少100、深至少20、高至少100mm');pocketLayout(f);if(!f.obj&&definition(f)?.telescopic?.leafDepth)slidingTracks(f);for(const key of Object.keys(fields))if(f[key]!==undefined)validateField(f,key,f[key]);manifoldLayout(f);if(family(f,'pipe-box')&&!f.obj)pipeBoxPanels(f);if(vesselSink(f)&&(![f.w,f.d].every(v=>Number.isFinite(v)&&v>=definition(f).vessel.minSize)))throw Error('台上盆宽深至少 80 mm');return f;}
 // User-facing kinds are independent of renderer IDs, product identities and plan names.
 const kindGroups={
  '艺术玻璃隔断':'art_glass_partition', '石英石窗台板':'quartz_sill', '木制窗套':'window_surround',
@@ -1335,6 +1344,6 @@ function coveLightLayout(f){
  const w=f.w,d=f.d,h=height(f),t=P.wall;if(![w,d,h].every(Number.isFinite)||w<100||d<25||h<P.minHeight)throw Error('反射灯槽至少100×25×20mm');
  return {w,d,h,t,base:value(f,'mountHeight'),innerWidth:w-2*t,stripWidth:P.stripWidth,emitterHeight:P.emitterHeight,emitterZ:0,level:value(f,'lightPreviewLevel')/100,color:P.colors[value(f,'lightKelvin')],candela:w/1000*P.previewCandelaPerM*value(f,'lightPreviewLevel')/100};
 }
-const api={curtainMotorLocalSide,curtainMotorSide,editCurtainMotorSide,curtainFabricEstimate,curtainPurchaseKeys,curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
+const api={curtainMotors,curtainMotorLocalSide,curtainMotorSide,editCurtainMotorSide,curtainFabricEstimate,curtainPurchaseKeys,curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,mijiaCurtain3Motor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishProducts=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

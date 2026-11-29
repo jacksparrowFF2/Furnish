@@ -1,4 +1,4 @@
-"""Author the MJZNCL08LM drive enclosure in metres, bottom at Z=0."""
+"""Author the Mijia 3 or 3 Pro drive enclosure in metres, bottom at Z=0."""
 import json
 from pathlib import Path
 import sys
@@ -9,7 +9,7 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 out = Path(args[0])
 out.mkdir(parents=True, exist_ok=True)
-profile = 'curtain-mijia-3-pro-motor'
+profile = args[args.index('--profile') + 1] if '--profile' in args else 'curtain-mijia-3-pro-motor'
 spec = json.loads((Path(__file__).parent / 'lib' / (profile + '-spec.json')).read_text())
 width, height, depth = spec['size']
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -42,12 +42,46 @@ def box(name, size, center, surface, radius):
     normals = obj.modifiers.new('Face normals', 'WEIGHTED_NORMAL')
     normals.keep_sharp = True
 
-body_height = height - 15
-box('housing', (width, depth, body_height - 2), (0, 0, (body_height + 2) / 2), shell, 3)
-box('base-seam', (width - 3.2, depth - 3.2, 2.9), (0, 0, 1.45), seam, .55)
-box('drive-neck', (53, 48, 16), (-25, 0, height - 8), drive, 2.5)
-box('second-drive-cap', (31, 33, 2.7), (25, 0, body_height + 1), drive, 1.1)
-box('indicator', (3.1, .5, 1.8), (43, -depth / 2 + .25, 65), status, .22)
+def cylinder(name, radius, length, center, surface=None, along_x=False):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=radius / 1000,
+        depth=length / 1000, location=tuple(v / 1000 for v in center))
+    obj = bpy.context.object
+    obj.name = name
+    if along_x:
+        obj.rotation_euler.y = 1.5707963267948966
+    if surface:
+        obj['furnishStablePart'] = profile + '-v1:' + name
+        obj.data.materials.append(surface)
+        for polygon in obj.data.polygons:
+            polygon.use_smooth = len(polygon.vertices) == 4
+    return obj
+
+if profile == 'curtain-mijia-3-motor':
+    box('housing', (100, depth, 53), (-1.5, 0, 28.5), shell, 3)
+    box('base-seam', (97, 51, 3), (-1.5, 0, 1.5), seam, .7)
+    box('drive-neck', (47, 43, 23), (-23, 0, 65.5), drive, 2)
+    for name, y in [('front', -13), ('back', 13)]:
+        box('drive-latch-' + name, (2.5, 8, 16), (1, y, 63), shell, .6)
+    collar = cylinder('drive-collar', 13, 2.7, (17, 0, 56), drive)
+    cutter = cylinder('collar-cutter', 8.5, 5, (17, 0, 56.2))
+    cut = collar.modifiers.new('Drive socket opening', 'BOOLEAN')
+    cut.operation = 'DIFFERENCE'
+    cut.object = cutter
+    bpy.context.view_layer.objects.active = collar
+    bpy.ops.object.modifier_apply(modifier=cut.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    collar.data.materials.clear()
+    collar.data.materials.append(drive)
+    cylinder('release', 3.1, 3.5, (49.75, -5, 45), shell, along_x=True)
+    cylinder('pairing-button', 3.7, .7, (48.55, -5, 12), drive, along_x=True)
+    cylinder('indicator', .8, .5, (48.55, -5, 22), status, along_x=True)
+else:
+    body_height = height - 15
+    box('housing', (width, depth, body_height - 2), (0, 0, (body_height + 2) / 2), shell, 3)
+    box('base-seam', (width - 3.2, depth - 3.2, 2.9), (0, 0, 1.45), seam, .55)
+    box('drive-neck', (53, 48, 16), (-25, 0, height - 8), drive, 2.5)
+    box('second-drive-cap', (31, 33, 2.7), (25, 0, body_height + 1), drive, 1.1)
+    box('indicator', (3.1, .5, 1.8), (43, -depth / 2 + .25, 65), status, .22)
 
 if '--preflight-contract' in args:
     sys.path.insert(0, str(Path(__file__).parent / 'lib'))
