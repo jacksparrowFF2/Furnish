@@ -5,6 +5,8 @@ const {skyRadiance,horizontalSkyIrradiance,groundRadiance}=root.FurnishLighting|
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
+const maxCachedTransportBytes=8*1024*1024;
+const windowPathChunkSize=16384,maxWindowPathSamples=2*1024*1024;
 const relativeReflectionLimit=.02,absoluteReflectionLimit=.001;
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -128,6 +130,16 @@ const bounceRays=samples(32);
 // Integrating unit radiance over any cardinal hemisphere yields pi. Correct
 // the finite directions so repeated diffuse transport cannot amplify it.
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
+const hitStride=5,probeHitStride=bounceRays.length*hitStride;
+function recordBounceHits(scene,point,hits,start){
+ for(let i=0;i<bounceRays.length;i++){
+  const d=bounceRays[i],offset=start+i*hitStride,hit=trace(scene.bvh,point,d);
+  if(hit.triangle&&hit.transmission>0){
+   const sign=dot(hit.triangle.normal,d)>0?-1:1;
+   hits.set([sign*(hit.triangle.id+1),...hit.point,hit.transmission],offset);
+  }else hits[offset]=0;
+ }
+}
 function portal({axis,plane,start,end,bottom,top}){
  const other=axis===0?2:0;
  function cells(columns,rows){
@@ -251,7 +263,33 @@ function fixtureEnergy(scene,sources,p,n){
  }
  return energy;
 }
-function evaluator(scene,light,sources){
+function windowPathCache(cached,keep){
+ const chunks=cached?.chunks??[];
+ let cursor=0;
+ return {
+  transmission(bvh,point,direction){
+   const index=cursor++,chunk=Math.floor(index/windowPathChunkSize),offset=index%windowPathChunkSize;
+   if(cached){
+    if(index>=cached.count)throw Error('Window visibility cache lost synchronization');
+    return chunks[chunk][offset]/65535;
+   }
+   const hit=trace(bvh,point,direction);
+   const code=hit.triangle?0:Math.round(hit.transmission*65535);
+   if(keep){
+    if(index<maxWindowPathSamples){
+     chunks[chunk]??=new Uint16Array(windowPathChunkSize);
+     chunks[chunk][offset]=code;
+    }else{chunks.length=0;keep=false;}
+   }
+   return code/65535;
+  },
+  snapshot(){
+   if(cached&&cursor!==cached.count)throw Error('Window visibility cache lost synchronization');
+   return keep?{chunks,count:cursor,bytes:chunks.length*windowPathChunkSize*2}:null;
+  }
+ };
+}
+function evaluator(scene,light,sources,windowPaths){
  const sun=unit(light.direction);
  const sky=d=>skyRadiance(light,d[1],dot(d,sun));
  const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
@@ -276,11 +314,11 @@ function evaluator(scene,light,sources){
   const weight=solidAngle(sample,p);
   if(weight<.00004)return;
   if(tally)tally[sample.section]+=weight;
-  const hit=trace(scene.bvh,p,d);
-  if(!hit.triangle&&hit.transmission>0){
-   if(tally)tally[4+sample.section]+=weight*hit.transmission;
+  const transmission=windowPaths.transmission(scene.bvh,p,d);
+  if(transmission>0){
+   if(tally)tally[4+sample.section]+=weight*transmission;
    const distance=(sample.plane-p[sample.axis])/d[sample.axis];
-   deposit(environment(p,d,distance),d,weight*hit.transmission);
+   deposit(environment(p,d,distance),d,weight*transmission);
   }
  }
  function windows(p,n,deposit,visibility,offset){
@@ -324,29 +362,25 @@ function evaluator(scene,light,sources){
   surfaces.set(key,radiance);
   return radiance;
  }
- return (point,direct,reflected,fixture,offset,contacts,visibility,windowOffset)=>{
+ return (point,direct,reflected,fixture,offset,hits,hitStart,visibility,windowOffset)=>{
   windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight),visibility,windowOffset);
   for(let i=0;i<bounceRays.length;i++){
-   const d=bounceRays[i];
-   const hit=trace(scene.bvh,point,d);
-   if(hit.triangle&&hit.transmission>0){
-    const {triangle,point:surface,transmission}=hit;
-    const side=dot(triangle.normal,d)>0?-1:1;
-    const normal=side<0?triangle.normal.map(v=>-v):triangle.normal;
-    const radiance=firstBounce(triangle,surface,normal);
-    deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
-    if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
-    if(contacts)contacts.set([side*(triangle.id+1),...surface,transmission],(offset/18*bounceRays.length+i)*5);
-   }
+   const base=hitStart+i*hitStride,signed=hits[base];
+   if(!signed)continue;
+   const triangle=scene.byId[Math.abs(signed)-1],surface=[hits[base+1],hits[base+2],hits[base+3]];
+   const normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
+   const radiance=firstBounce(triangle,surface,normal),transmission=hits[base+4],d=bounceRays[i];
+   deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
+   if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
   }
  };
 }
 function emit(to,from,weight){for(let i=0;i<3;i++)to[i]+=from[i]*weight;}
-function deposit(to,offset,color,direction,weight,normalization){
+function deposit(to,offset,color,direction,weight,normalization,colorOffset=0){
  for(let axis=0;axis<3;axis++){
   const value=direction[axis],face=2*axis+(value<0?1:0),base=offset+face*3;
   const projected=Math.abs(value)*weight*(normalization?.[face]??1);
-  for(let channel=0;channel<3;channel++)to[base+channel]+=color[channel]*projected;
+  for(let channel=0;channel<3;channel++)to[base+channel]+=color[colorOffset+channel]*projected;
  }
 }
 function probeY(room,point,origin,step,level){
@@ -364,66 +398,109 @@ function surfaceProbes(scene,probes,point,normal){
  if(indoor[1]<room.bottom-.02||indoor[1]>room.top+.02||!points.length)return null;
  const fractional=indoor.map((value,axis)=>clamp((value-origin[axis])/step[axis],0,[nx,ny,nz][axis]-1));
  const base=fractional.map((value,axis)=>Math.min(Math.floor(value),[nx,ny,nz][axis]-2));
- const delta=sub(fractional,base),links=[],limit=Math.hypot(...step)*1.25;
+ const delta=sub(fractional,base),links=[],diagonal=Math.hypot(...step);
  let total=0;
- for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
-  const level=base[1]+y,index=nearest[base[0]+x+(base[2]+z)*nx];
+ function candidate(index,level,limit){
   const probe=offset+level*points.length+index;
-  if(!probes[probe])continue;
-  const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
-  if(w<1e-6)continue;
+  if(!probes[probe])return null;
   const at=[points[index].px,probeY(room,points[index],origin,step,level),points[index].pz];
   const path=sub(at,point),distance=Math.hypot(...path);
-  if(dot(path,normal)<epsilon||distance>limit)continue;
+  if(dot(path,normal)<epsilon||distance>limit)return null;
+  return {probe,path,distance};
+ }
+ function link({probe,path,distance},weight){
   const direction=path.map(value=>value/distance);
-  if(closest(scene.bvh,add(point,direction,epsilon),direction,distance-epsilon))continue;
-  total+=w;
-  links.push(probe*18,w);
+  const hit=trace(scene.bvh,add(point,direction,epsilon),direction,distance-epsilon);
+  if(hit.triangle||hit.transmission<=0)return false;
+  // Keep the attenuation in the numerator. Normalizing it away would make
+  // a glass partition transmit as much bounce as an empty opening.
+  total+=weight;
+  links.push(probe*18,weight*hit.transmission);
+  return true;
+ }
+ for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
+  const level=base[1]+y,index=nearest[base[0]+x+(base[2]+z)*nx];
+  const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
+  if(w<1e-6)continue;
+  const nearby=candidate(index,level,diagonal*1.25);
+  if(nearby)link(nearby,w);
+ }
+ if(total<=1e-6){
+  // Cabinets and soffits can hide the entire interpolation cell. Search
+  // one adjacent layer of cells, keeping the same room and ray visibility.
+  const alternatives=new Map();
+  for(let y=Math.max(0,base[1]-1);y<=Math.min(ny-1,base[1]+2);y++){
+   for(let z=Math.max(0,base[2]-1);z<=Math.min(nz-1,base[2]+2);z++){
+    for(let x=Math.max(0,base[0]-1);x<=Math.min(nx-1,base[0]+2);x++){
+     const nearby=candidate(nearest[x+z*nx],y,diagonal*1.5);
+     if(nearby)alternatives.set(nearby.probe,nearby);
+    }
+   }
+  }
+  for(const nearby of [...alternatives.values()].sort((a,b)=>a.distance-b.distance)){
+   if(link(nearby,1/(nearby.distance*nearby.distance))&&links.length>=6)break;
+  }
  }
  if(total<=1e-6)return null;
  for(let i=1;i<links.length;i+=2)links[i]/=total;
  return links;
 }
-function* reflectionSurfaces(scene,probes,contacts){
- const indices=new Map(),surfaces=[null];
+function* reflectionTransport(scene,probes,hits){
+ const indices=new Map(),surfaces=[null],raySurfaces=new Uint32Array(hits.length/hitStride);
+ let linkCount=0;
  for(let probe=0;probe<probes.length;probe++){
   if(probes[probe])for(let i=0;i<bounceRays.length;i++){
-   const base=(probe*bounceRays.length+i)*5,signed=contacts[base];
+   const ray=probe*bounceRays.length+i,base=ray*hitStride,signed=hits[base];
    if(!signed)continue;
-   const triangle=scene.byId[Math.abs(signed)-1],point=[contacts[base+1],contacts[base+2],contacts[base+3]];
+   const triangle=scene.byId[Math.abs(signed)-1],point=[hits[base+1],hits[base+2],hits[base+3]];
    const normal=signed<0?triangle.normal.map(value=>-value):triangle.normal;
    const key=[signed,...point.map(value=>Math.round(value/.12))].join(',');
    let index=indices.get(key);
    if(index===undefined){
     const links=surfaceProbes(scene,probes,point,normal);
     index=links?surfaces.length:0;
-    if(links)surfaces.push({links,color:triangle.color,faces:normal.map((value,axis)=>3*(2*axis+(value<0?1:0))),
-     weight:normal.map(value=>value*value/pi),radiance:[0,0,0]});
+    if(links){surfaces.push({links,color:triangle.color,normal});linkCount+=links.length/2;}
     indices.set(key,index);
    }
-   contacts[base]=index;
+   raySurfaces[ray]=index;
   }
   if(probe%12===11)yield;
  }
- return surfaces;
+ const count=surfaces.length;
+ const offsets=new Uint32Array(count+1),linkProbes=new Uint32Array(linkCount),linkWeights=new Float32Array(linkCount);
+ const faces=new Uint8Array(count*3),weights=new Float32Array(count*3),colors=new Float32Array(count*3);
+ let link=0;
+ for(let i=1;i<count;i++){
+  const {links,color,normal}=surfaces[i];
+  for(let j=0;j<links.length;j+=2){linkProbes[link]=links[j];linkWeights[link++]=links[j+1];}
+  offsets[i+1]=link;
+  colors.set(color,i*3);
+  for(let axis=0;axis<3;axis++){
+   const v=normal[axis];faces[i*3+axis]=3*(2*axis+(v<0?1:0));weights[i*3+axis]=v*v/pi;
+  }
+  if(i%256===0)yield;
+ }
+ const transport={probes,hits,raySurfaces,offsets,linkProbes,linkWeights,faces,weights,colors};
+ return {...transport,bytes:Object.values(transport).reduce((sum,array)=>sum+array.byteLength,0)};
 }
-function* addReflection(probes,contacts,surfaces,incident,reflected){
- for(let i=1;i<surfaces.length;i++){
-  const {links,color,faces,weight,radiance}=surfaces[i];
-  radiance.fill(0);
-  for(let k=0;k<links.length;k+=2){
-   const offset=links[k],coverage=links[k+1];
+function* addReflection({probes,hits,raySurfaces,offsets,linkProbes,linkWeights,faces,weights,colors},incident,reflected,radiance){
+ const energy=[0,0,0];
+ for(let i=1;i<offsets.length-1;i++){
+  const surface=i*3;
+  energy.fill(0);
+  for(let k=offsets[i];k<offsets[i+1];k++){
+   const offset=linkProbes[k],coverage=linkWeights[k];
    for(let axis=0;axis<3;axis++)for(let channel=0;channel<3;channel++){
-    radiance[channel]+=incident[offset+faces[axis]+channel]*weight[axis]*coverage;
+    energy[channel]+=incident[offset+faces[surface+axis]+channel]*weights[surface+axis]*coverage;
    }
   }
-  for(let channel=0;channel<3;channel++)radiance[channel]*=color[channel];
+  for(let channel=0;channel<3;channel++)radiance[surface+channel]=energy[channel]*colors[surface+channel];
   if(i%128===0)yield;
  }
  for(let probe=0;probe<probes.length;probe++){
   if(probes[probe])for(let i=0;i<bounceRays.length;i++){
-   const base=(probe*bounceRays.length+i)*5,surface=surfaces[contacts[base]];
-   if(surface)deposit(reflected,probe*18,surface.radiance,bounceRays[i],contacts[base+4],bounceWeights);
+   const ray=probe*bounceRays.length+i,surface=raySurfaces[ray];
+   if(surface)deposit(reflected,probe*18,radiance,bounceRays[i],hits[ray*hitStride+4],bounceWeights,surface*3);
   }
   if(probe%48===47)yield;
  }
@@ -442,8 +519,9 @@ function halfIrradiance(value){
  const exponent=Math.max(-14,Math.floor(Math.log2(value)));
  return ((exponent+14)<<10)+Math.round(value*2**(10-exponent));
 }
-function* accumulateReflections(probes,contacts,surfaces,incident,total,minOrders,maxOrders){
- let next=contacts?new Float32Array(incident.length):null;
+function* accumulateReflections(transport,incident,total,minOrders,maxOrders){
+ let next=transport?new Float32Array(incident.length):null;
+ const radiance=transport?new Float32Array(transport.colors.length):null;
  for(let order=1;order<=maxOrders;order++){
   let significant=order<minOrders;
   for(let i=0;i<total.length;i++){
@@ -453,7 +531,7 @@ function* accumulateReflections(probes,contacts,surfaces,incident,total,minOrder
   }
   if(!significant||order===maxOrders)return order;
   next.fill(0);
-  yield* addReflection(probes,contacts,surfaces,incident,next);
+  yield* addReflection(transport,incident,next,radiance);
   [incident,next]=[next,incident];
  }
 }
@@ -462,36 +540,49 @@ function* bake(scene,light,{bounces}={}){
  const minOrders=bounces??minReflectionOrders,maxOrders=bounces??maxReflectionOrders;
  const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,glossyWindows}=scene;
  const height=ny*grids.length,width=nx*6,volume=new Uint16Array(width*nz*height*4);
- const sources=fixtureSamples(light.fixtures),estimate=evaluator(scene,light,sources);
+ const sources=fixtureSamples(light.fixtures);
  let samples=0;
  for(const grid of grids){
   grid.offset=samples;
   samples+=ny*grid.points.length;
  }
- const probes=new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
+ const cached=maxOrders>1?scene.reflectionTransport:null;
+ const minimumTransportBytes=samples*(1+probeHitStride*Float32Array.BYTES_PER_ELEMENT+bounceRays.length*Uint32Array.BYTES_PER_ELEMENT);
+ // Static visibility is traversed in probe order, then in the order of each
+ // first visit to a surface. Lighting can change radiance, but not that order.
+ const windowPaths=windowPathCache(cached?.paths,maxOrders>1&&!cached&&minimumTransportBytes<=maxCachedTransportBytes);
+ const estimate=evaluator(scene,light,sources,windowPaths);
+ const probes=cached?.probes??new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
  const windowStride=4*glossyWindows.length;
  const visibility=windowStride?new Uint8Array(samples*windowStride):null;
  const windowWidth=nx*glossyWindows.length;
  const windowVolume=visibility?new Uint8Array(windowWidth*nz*height*4):null;
  const fixture=sources.length?new Float32Array(reflected.length):null;
- // Keep each diffuse ray's first hit for the higher reflection orders.
- const contacts=maxOrders>1?new Float32Array(samples*bounceRays.length*5):null;
+ const hits=cached?.hits??new Float32Array((maxOrders>1?samples:1)*probeHitStride);
  for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
   for(let i=0;i<points.length;i++){
    const point=points[i],p=[point.px,probeY(room,point,origin,step,level),point.pz],probe=offset+level*points.length+i;
-   if(!enclosed(p,scene.solids)){
-    probes[probe]=1;
-    estimate(p,direct,reflected,fixture,probe*18,contacts,visibility,probe*windowStride);
+   if(cached?!!probes[probe]:!enclosed(p,scene.solids)){
+    const hitStart=maxOrders>1?probe*probeHitStride:0;
+    if(!cached){probes[probe]=1;recordBounceHits(scene,p,hits,hitStart);}
+    estimate(p,direct,reflected,fixture,probe*18,hits,hitStart,visibility,probe*windowStride);
    }
    if(probe%12===11)yield;
   }
  }
  // Both source families share the same visibility. The fixture field starts
  // at the first bounce since raster lights already supply direct illumination.
- const surfaces=contacts?yield* reflectionSurfaces(scene,probes,contacts):null;
- const dayOrders=yield* accumulateReflections(probes,contacts,surfaces,reflected,direct,minOrders,maxOrders);
+ const paths=windowPaths.snapshot();
+ const transport=maxOrders>1?(cached??(yield* reflectionTransport(scene,probes,hits))):null;
+ // Cache ownership follows the prepared geometry. Bounded storage also
+ // covers the window paths, which can outgrow the diffuse links in big plans.
+ if(transport&&!cached&&transport.bytes<=maxCachedTransportBytes){
+  const retained=paths&&transport.bytes+paths.bytes<=maxCachedTransportBytes?paths:null;
+  scene.reflectionTransport={...transport,paths:retained,bytes:transport.bytes+(retained?.bytes??0)};
+ }
+ const dayOrders=yield* accumulateReflections(transport,reflected,direct,minOrders,maxOrders);
  const fixtureTotal=fixture?new Float32Array(fixture.length):null;
- const fixtureOrders=fixture?yield* accumulateReflections(probes,contacts,surfaces,fixture,fixtureTotal,minOrders,maxOrders):0;
+ const fixtureOrders=fixture?yield* accumulateReflections(transport,fixture,fixtureTotal,minOrders,maxOrders):0;
  // Store linear values so WebGL blends irradiance before dividing by probe coverage.
  const encoded=new Uint16Array(direct.length);
  for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]);
@@ -519,7 +610,8 @@ function* bake(scene,light,{bounces}={}){
   }
  }
  const windows=glossyWindows.map(({axis,plane,u,U,v,V})=>({axis,plane,u,U,v,V}));
- return {volume,fixtureVolume,windowVolume,windowWidth,windows,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders};
+ return {volume,fixtureVolume,windowVolume,windowWidth,windows,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
+  transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};
 }
 const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;

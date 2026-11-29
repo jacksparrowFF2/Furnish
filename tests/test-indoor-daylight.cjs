@@ -8,7 +8,7 @@ const rooms=[room(-2,0),room(.10,2.1)];
 const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
 const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
 const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
-function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false}={}){
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane}={}){
  const values=[];
  function box(x,y,z,X,Y,Z,color=.55,transmit=0){
   const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
@@ -34,6 +34,7 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
  }else box(-2.1,0,-1,-2,2.7,1);
  if(cabinet==='at-window')box(-1.83,0,-.73,-1.56,2.33,.73,.25);
  if(cabinet==='away')box(-.83,0,.64,-.56,2.33,1,.25);
+ if(insidePane!==undefined)box(-1.12,-.05,-1.10,-1.10,2.75,1.10,0,insidePane);
  if(open){
   box(0,0,-1,.1,2.1,-.48);
   box(0,0,.48,.1,2.1,1);
@@ -42,15 +43,17 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
  if(dropped)box(-2.10,2.35,-1.10,0,2.4,1.10);
  return new Float32Array(values);
 }
-function bake(settings,bounces,source=light){
+function prepare(settings){
  const triangles=geometry(settings),count=triangles.length/C.stride;
  const ceilings=settings?.dropped==='marked'?[[count-12,count]]:[];
- const scene=C.prepare({rooms,openings:[outside,indoors],geometry:triangles,ceilings,bounds,ground:-.055});
- const run=C.bake(scene,source,{bounces});
+ return C.prepare({rooms,openings:[outside,indoors],geometry:triangles,ceilings,bounds,ground:-.055});
+}
+function finish(run){
  let result=run.next();
  while(!result.done)result=run.next();
  return result.value;
 }
+function bake(settings,bounces,source=light){return finish(C.bake(prepare(settings),source,{bounces}));}
 function sample(field,roomIndex,p,direction,volume=field.volume){
  const [x,y,z]=p.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
  const at=4*(x+direction*field.nx+field.width*(z+field.depth*(y+roomIndex*field.ny)));
@@ -111,6 +114,28 @@ assert.equal(lit.dayOrders,open.dayOrders,'lighting families stop independently'
 assert.equal(open.fixtureVolume,null,'off fixtures do not allocate a second texture');
 assert(sample(lit,0,at,down,lit.fixtureVolume)>sample(litDark,0,at,down,litDark.fixtureVolume)+.02,'local light returns from the floor');
 assert.equal(sample(isolated,1,next,towardLeft,isolated.fixtureVolume),0,'an opaque partition blocks fixture bounce');
+const sharedScene=prepare();
+const cold=finish(C.bake(sharedScene,light));
+assert(cold.transportBytes>0&&cold.transportBytes<=8*1024*1024&&!cold.reusedTransport);
+assert(sharedScene.reflectionTransport.paths?.count>0,'static window transmissions are retained for later illumination');
+const shifted={...lamp,direction:[-.4,1,.2]},cached=finish(C.bake(sharedScene,shifted)),fresh=bake({},undefined,shifted);
+assert(cached.reusedTransport&&cached.transportBytes===cold.transportBytes,'lighting changes reuse one immutable set of hits and links');
+assert.deepEqual(cached.volume,fresh.volume,'cached and independent lighting solves agree');
+assert.deepEqual(cached.fixtureVolume,fresh.fixtureVolume);
+assert.deepEqual(cached.windowVolume,fresh.windowVolume);
+assert.deepEqual(finish(C.bake(sharedScene,light)).volume,cold.volume,'restoring the original light is deterministic');
+assert.equal(walled.reusedTransport,false,'changed geometry builds its own set of paths');
+const glassScene=prepare({insidePane:.74}),glazed=finish(C.bake(glassScene,light)),partitioned=bake({insidePane:0});
+const {offsets,linkWeights}=glassScene.reflectionTransport;
+const partiallyVisible=offsets.subarray(0,-1).some((start,i)=>{
+ const end=offsets[i+1];
+ let weight=0;
+ for(let k=start;k<end;k++)weight+=linkWeights[k];
+ return weight>.01&&weight<.99;
+});
+assert(partiallyVisible,'transmissive probe links retain optical attenuation after normalization');
+assert(sample(glazed,0,[-.40,.90,.19],towardLeft)>.015&&sample(partitioned,0,[-.40,.90,.19],towardLeft)<.001,
+ 'glass transmits diffuse light into the same room and an opaque pane blocks it');
 const absorption=bake({floor:0,open:false,windowOpen:false},1,{...lamp,fixtures:{spots:[{position:[-1.2,2.6,0],
  target:[-1.2,0,0],color:[1,1,1],intensity:2,angle:.1,penumbra:.2,distance:0}]}});
 assert(absorption.fixtureVolume.every(value=>value===0),'the field does not include direct fixture light');
