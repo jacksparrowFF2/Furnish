@@ -4,6 +4,7 @@ import {GLTFLoader} from '../../vendor/lighting-preview/three/examples/jsm/loade
 import {WebGPUPathTracer,OIDNDenoiser} from '../../vendor/lighting-preview/three-gpu-pathtracer/src/webgpu/index.js';
 import {GenerateMeshBVHWorker} from '../../vendor/lighting-preview/three-mesh-bvh/src/workers/GenerateMeshBVHWorker.js';
 import {initUNetFromURL} from '../../vendor/lighting-preview/oidn-webgpu/dist/oidn.js';
+import {skyTexture,exteriorGround} from './progressive-daylight.js';
 let token=null,renderer=null,tracer=null,scene=null,stopped=false;
 let live=false,liveCamera=null,liveProjection=null,viewKey=null,aspect=1,edge=1200,liveVersion=0,paused=false,liveComplete=false;
 function isolateBVHInputs(scene){
@@ -37,7 +38,7 @@ let disposal=null;
 function dispose(releaseCpu=false){if(disposal)return disposal;stop();disposal=(async()=>{
  const buffers=releaseCpu&&liveComplete?previewCpuBuffers(scene,tracer):null;
  tracer?.dispose();tracer=null;
- if(scene){const resources=new Set();scene.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of [o.material].flat().filter(Boolean)){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});for(const r of resources)r.dispose();scene.clear();scene=null;}
+ if(scene){const resources=new Set();if(scene.environment?.isTexture)resources.add(scene.environment);scene.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of [o.material].flat().filter(Boolean)){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});for(const r of resources)r.dispose();scene.clear();scene=null;}
  liveCamera=null;const ownedRenderer=renderer;renderer=null;await ownedRenderer?.dispose();
  // Only after a settled frame and GPU teardown: these buffers belong solely to
  // this immutable iframe. Detaching them releases backing stores even when the
@@ -59,6 +60,11 @@ async function run(data){
   if(stopped)return;status('正在读取生产模型…');
   const gltf=await new GLTFLoader().parseAsync(data.buffer,'');if(stopped)return;
   scene=new T.Scene();scene.add(gltf.scene);scene.background=new T.Color(data.environment.background);scene.environment=new T.Color().fromArray(data.environment.world);scene.environmentIntensity=1;
+  if(live&&data.daylight){
+   const {sky,sunDirection}=data.daylight;
+   scene.environment=skyTexture(T,data.environment.world,sky,new T.Vector3().fromArray(sunDirection).normalize());
+   scene.add(exteriorGround(T,data.daylight));
+  }
   if(data.solarEnvelope instanceof Float32Array&&data.solarEnvelope.length){
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.BufferAttribute(data.solarEnvelope,3));

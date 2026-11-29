@@ -3295,10 +3295,18 @@ function progressiveState(){
 function progressiveScene(){return highQualityScene({cameraIndependent:true});}
 async function highQualityScene({cameraIndependent=false}={}){
  const initial=progressiveState(),signature=highQualitySignature();if(!signature)throw Error('请等待三维视角稳定后重试。');
- const {environment}=sceneSun();
+ const {environment,night,position,sky=night?0:1}=sceneSun();
+ let daylight;
+ if(cameraIndependent&&sky>0){
+  const {rooms,walls,wins,doors,slides}=floorScenePlan;
+  const outline=rooms.flatMap(r=>r.poly);
+  for(const [x,y,X,Y] of [...walls,...[...wins,...doors,...slides].map(o=>o.rect)])outline.push([x,y],[X,Y]);
+  const [x,y,X,Y]=FurnishGeometry.bbox(outline);
+  daylight={sky,sunDirection:position,bounds:[wx(x),wz(y),wx(X),wz(Y)],elevation:ground.position.y};
+ }
  const data=await blenderScene({includeCeilings:true,expandInstances:true,meta:{plan:PLAN.name,planId:PLAN.id,lighting:environment}},{observationCeilings:cameraIndependent,includeLighting:true});
  if(cameraIndependent?progressiveState()?.sceneKey!==initial?.sceneKey:highQualitySignature()!==signature)throw Error('场景已改变，请重新预览。');
- return {...data,environment,signature,solarEnvelope:solarEnvelope.children[0]?.geometry.attributes.position.array.slice()};
+ return {...data,environment,daylight,signature,solarEnvelope:solarEnvelope.children[0]?.geometry.attributes.position.array.slice()};
 }
 async function automationReady(){
  const until=performance.now()+15000;
