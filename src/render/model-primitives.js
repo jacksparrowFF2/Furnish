@@ -3,6 +3,34 @@
 'use strict';
 // Stable authoring-site labels: keep existing labels when moving code; allocate new labels for new sites.
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
+const rugTextureCache=new WeakMap(),rugRepeat=.48;
+
+function rugTextures(T){
+ if(rugTextureCache.has(T))return rugTextureCache.get(T);
+ const asset=root.FurnishRugPileTexture||(typeof require==='function'&&require('../data/rug-pile-texture.js'));
+ if(!asset)return null;
+ const {size,linearMean,pixels}=asset,bytes=atob(pixels);
+ const albedo=new Uint8Array(size*size*4),normals=new Uint8Array(albedo.length);
+ for(let i=0;i<size*size;i++){
+  const brightness=bytes.charCodeAt(3*i),x=bytes.charCodeAt(3*i+1),y=bytes.charCodeAt(3*i+2);
+  const u=x/127.5-1,v=y/127.5-1;
+  const z=Math.round(127.5*(1+Math.sqrt(Math.max(0,1-u*u-v*v))));
+  albedo.set([brightness,brightness,brightness,255],4*i);
+  normals.set([x,y,z,255],4*i);
+ }
+ const texture=(data,name)=>{
+  const map=new T.DataTexture(data,size,size);
+  map.name=name;map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;
+  return map;
+ };
+ const map=texture(albedo,'Woven rug color'),normalMap=texture(normals,'Woven rug normal');
+ map.colorSpace=T.SRGBColorSpace;
+ const textures={map,normalMap,linearMean};
+ rugTextureCache.set(T,textures);
+ return textures;
+}
 
 function createMaterial(THREE,color,options={}){
  const props={color,...options},Physical=props.clearcoat!==undefined||props.transmission!==undefined||props.specularIntensity!==undefined;
@@ -30,6 +58,32 @@ function objGeometry(THREE,obj){
  return geometry;
 }
 function create(THREE,RoundedBoxGeometry,mat=(color,options={})=>createMaterial(THREE,color,options)){
+const rugMaterials=new WeakMap();
+function applyRugPile(mesh){
+  const textures=rugTextures(THREE);
+  if(!textures)return;
+  const original=mesh.material;
+  let material=rugMaterials.get(original);
+  if(!material){
+    const {map,normalMap,linearMean}=textures;
+    material=original.clone();
+    material.map=map;material.normalMap=normalMap;
+    material.normalScale.set(.64,.64);
+    // Match the old tint over a full repeat, within the standard PBR range.
+    material.color.multiplyScalar(1/linearMean);
+    material.color.setRGB(...material.color.toArray().map(value=>Math.min(1,value)));
+    material.userData.floorReflectance='#'+original.color.getHexString();
+    rugMaterials.set(original,material);
+  }
+  mesh.material=material;
+  const {position,normal,uv}=mesh.geometry.attributes;
+  for(let i=0;i<uv.count;i++){
+    const horizontal=normal.getY(i)!==0;
+    const u=normal.getX(i)!==0?position.getZ(i):position.getX(i);
+    const v=horizontal?-position.getZ(i):position.getY(i);
+    uv.setXY(i,u/rugRepeat,v/rugRepeat);
+  }
+}
 const asMat = m => typeof m === 'string' ? mat(m) : m;
 const sh = o => { o.castShadow = o.receiveShadow = true; return o; };
 const mesh = (geo, m) => sh(syncIdentity.produce("model-primitives:site-1",()=>new THREE.Mesh(geo, asMat(m))));
@@ -165,7 +219,7 @@ function tableLamp(g, x, y, z, s = 1){
   g.add(syncIdentity.produce("model-primitives:site-31",()=>lathe([[.13*s, 0], [.1*s, .18*s]], glowMat('#f6ecd9', '#ffdca0', .35), x, y + .26*s, z, 40)), syncIdentity.produce("model-primitives:site-32",()=>blob(.03*s, .03*s, .03*s, glowMat('#fff', '#ffe2b0', 1), x, y + .31*s, z, 12)));
 }
 const plate = (g, r, x, y, z) => g.add(syncIdentity.produce("model-primitives:site-33",()=>lathe([[0, 0], [r*.6, 0], [r*.72, .008], [r, .02]], ceramic({side:THREE.DoubleSide}), x, y, z, 32)));
-return {mat,asMat,sh,mesh,rot,box,rbox,cyl,lathe,rod,tube,blob,ring,rrect,shell,darker,lighter,legs,metal,chrome,hwMat,blackMetal,mirror,ceramic,fabric,woodM,screenMat,tvScreenMat,glowMat,pull,knob,fronts,vasePts,vase,tableLamp,plate};
+return {mat,asMat,sh,mesh,rot,box,rbox,cyl,lathe,rod,tube,blob,ring,rrect,shell,darker,lighter,legs,metal,chrome,hwMat,blackMetal,mirror,ceramic,fabric,woodM,screenMat,tvScreenMat,glowMat,pull,knob,fronts,vasePts,vase,tableLamp,plate,applyRugPile};
 }
 const api={create,objGeometry,createMaterial};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishModelPrimitives=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

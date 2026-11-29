@@ -656,6 +656,7 @@
 <script src="src/render/acwall-midea-model.js"></script>
 <script src="src/render/track-socket-bull-gb50k-model.js"></script>
 <script src="src/render/cove-light-model.js"></script>
+<script src="src/data/rug-pile-texture.js"></script>
 <script src="src/render/model-primitives.js"></script>
 <script src="src/render/basic-furniture-model.js"></script>
 <script src="src/render/legacy-furniture-model.js"></script>
@@ -1549,6 +1550,7 @@ const syncIdentity=FurnishPartIdentity;
     case 'rug':
       syncIdentity.each("index.html:generator-5",[[w, d, .01, c, 0], [w - .16, d - .16, .002, darker(c, .82), .01], [w - .26, d - .26, .002, lighter(c, .12), .0115]],([a, b, h, cc, y]) => {
         const r = syncIdentity.produce("index:site-45",()=>box(a, h, b, mat(cc, {roughness:1}), 0, y + .002)); r.castShadow = false; r.userData.floorContactReceiver=true; g.add(r);
+        primitives.applyRugPile(r);
       });
       break;
     case 'stove': {
