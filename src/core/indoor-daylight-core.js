@@ -61,7 +61,7 @@ function tree(items){
  const middle=items.length>>1;
  return {lo,hi,axis,left:tree(items.slice(0,middle)),right:tree(items.slice(middle))};
 }
-function hitsBounds(node,origin,inverse,limit){
+function hitsBoundsWithParallelAxis(node,origin,inverse,limit){
  let near=0,far=limit;
  for(let i=0;i<3;i++){
   if(!Number.isFinite(inverse[i])){
@@ -73,6 +73,18 @@ function hitsBounds(node,origin,inverse,limit){
   if(near>far+1e-7)return false;
  }
  return true;
+}
+function hitsBoundsFinite(node,origin,inverse,limit){
+ const {lo,hi}=node;
+ const x0=(lo[0]-origin[0])*inverse[0],x1=(hi[0]-origin[0])*inverse[0];
+ let near=Math.max(0,Math.min(x0,x1)),far=Math.min(limit,Math.max(x0,x1));
+ if(near>far+1e-7)return false;
+ const y0=(lo[1]-origin[1])*inverse[1],y1=(hi[1]-origin[1])*inverse[1];
+ near=Math.max(near,Math.min(y0,y1));far=Math.min(far,Math.max(y0,y1));
+ if(near>far+1e-7)return false;
+ const z0=(lo[2]-origin[2])*inverse[2],z1=(hi[2]-origin[2])*inverse[2];
+ near=Math.max(near,Math.min(z0,z1));far=Math.min(far,Math.max(z0,z1));
+ return near<=far+1e-7;
 }
 function intersect(t,o,d,limit){
  const hx=d[1]*t.ac[2]-d[2]*t.ac[1],hy=d[2]*t.ac[0]-d[0]*t.ac[2],hz=d[0]*t.ac[1]-d[1]*t.ac[0];
@@ -88,18 +100,28 @@ function intersect(t,o,d,limit){
  return distance>1e-5&&distance<limit?distance:limit;
 }
 function closest(bvh,origin,direction,limit){
- const inverse=direction.map(d=>1/d),stack=[bvh];
- let triangle, distance=limit;
- while(stack.length){
-  const node=stack.pop();
-  if(!node||!hitsBounds(node,origin,inverse,distance))continue;
-  if(node.items){
-   for(const item of node.items){
-    const t=intersect(item,origin,direction,distance);
-    if(t<distance){triangle=item;distance=t;}
+ if(!bvh)return null;
+ const inverse=[1/direction[0],1/direction[1],1/direction[2]];
+ const finite=Number.isFinite(inverse[0])&&Number.isFinite(inverse[1])&&Number.isFinite(inverse[2]);
+ // A ray query is synchronous. Only deferred siblings need stack space.
+ const stack=bvh.stack??(bvh.stack=[]);
+ let triangle,distance=limit,node=bvh,depth=0;
+ while(node){
+  if(finite?hitsBoundsFinite(node,origin,inverse,distance):hitsBoundsWithParallelAxis(node,origin,inverse,distance)){
+   if(node.items){
+    const items=node.items;
+    for(let i=0;i<items.length;i++){
+     const item=items[i],t=intersect(item,origin,direction,distance);
+     if(t<distance){triangle=item;distance=t;}
+    }
+   }else{
+    const forward=direction[node.axis]>=0;
+    stack[depth++]=forward?node.right:node.left;
+    node=forward?node.left:node.right;
+    continue;
    }
-  }else if(direction[node.axis]>=0)stack.push(node.right,node.left);
-  else stack.push(node.left,node.right);
+  }
+  node=depth?stack[--depth]:null;
  }
  return triangle?{triangle,distance}:null;
 }
