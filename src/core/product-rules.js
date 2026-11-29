@@ -221,6 +221,7 @@ const fields={
  showerMixerHeight:numeric(0,40000,'混水器中心离地高度须为 0–40000 mm'),
  showerRise:numeric(100,500,'花洒顶部调节段须为 100–500 mm'),
  showerHandAngle:numeric(0,35,'手持花洒角度须为 0–35°'),
+ curtainFullness:{...numeric(1,Number.MAX_SAFE_INTEGER,'窗帘褶倍率须为不小于 1 的有效数字'),default:2,formatVersion:118},
  curtainPrices:{formatVersion:117,message:'窗帘分项单价须为 0–10000000 元'},
  curtainDrive:{formatVersion:116,message:'窗帘驱动配置无效'},
  curtainStyle:{values:['single','double'],message:'窗帘样式须为单开或双开'},
@@ -270,8 +271,9 @@ const legacyCurtain=f=>!!definition(f)?.covering?.motor;
 const curtainFabricRates=Object.freeze({cloth:55,sheer:30});
 function curtainFabricEstimate(f){
  if(!curtainDrive(f)||!Number.isFinite(f.w)||f.w<=0)return null;
- const rate=curtainFabricRates[definition(f).covering.kind],meters=f.w/1000;
- return {meters,rate,amount:Math.round(f.w*rate/10)/100};
+ const rate=curtainFabricRates[definition(f).covering.kind],trackMeters=f.w/1000;
+ const fullness=value(f,'curtainFullness'),meters=Number((trackMeters*fullness).toPrecision(15));
+ return {trackMeters,fullness,meters,rate,amount:Math.round(f.w*fullness*rate/10)/100};
 }
 function curtainPriceKey(f,component){
  return component==='fabric'&&!legacyCurtain(f)||component==='motor'&&legacyCurtain(f)&&curtainMotor(f)?'price':component;
@@ -697,10 +699,11 @@ function coveringLayout(f){
  }
  return {...spec,open,h,head,hem,drop,bottom,parts};
 }
-const supports=(f,key)=>curtainOpening.sideFields.includes(key)?!!curtainMotor(f):(key==='curtainDrive'||key==='curtainPrices')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
+const supports=(f,key)=>curtainOpening.sideFields.includes(key)?!!curtainMotor(f):(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
 const family=(f,name)=>definition(f)?.family===name;
 function value(f,key){
  if(f[key]!=null)return f[key];
+ if(key==='curtainFullness'&&supports(f,key))return fields.curtainFullness.default;
  if(key==='mountHeight'&&bottomMode(f)==='offset')return legacyBottom(f);
  if(curtainOpening.sideFields.includes(key)&&supports(f,key))return value(f,'curtainOpen');
  return definition(f)?.defaults?.[key];
@@ -1189,6 +1192,10 @@ function replacement(previous,next,candidate){
  if(supports(next,'curtainStyle')&&(candidate.curtainStyle!==undefined||previous.type===next.type&&previous.curtainStyle!==undefined||!definition(next).covering.motor))next.curtainStyle=candidate.curtainStyle??(previous.type===next.type?value(previous,'curtainStyle'):value({type:next.type},'curtainStyle'));
  if(family(next,'window-covering'))next.frontClearance=candidate.frontClearance??definition(next).defaultFrontClearance;
  if(family(next,'window-lining')||family(next,'art-glass'))next.frontClearance=candidate.frontClearance??definition(next).defaultFrontClearance;
+ if(supports(next,'curtainFullness')){
+  const fullness=candidate.curtainFullness??(supports(previous,'curtainFullness')?previous.curtainFullness:undefined);
+  if(fullness!==undefined)next.curtainFullness=validateField(next,'curtainFullness',fullness);
+ }
  if(supports(next,'curtainDrive')&&candidate.curtainDrive!==undefined)next.curtainDrive=validateField(next,'curtainDrive',candidate.curtainDrive);
  if(family(next,'window-covering'))for(const key of [...definition(next).fields,...curtainOpening.sideFields.filter(k=>supports(next,k))]){
   if(key==='curtainDrive'||key==='curtainStyle')continue;
