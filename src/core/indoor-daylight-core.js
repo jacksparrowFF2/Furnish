@@ -165,10 +165,15 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,ma
  const origin=[minX-sx/2,minY,minZ-sz/2],step=[sx,sy,sz];
  const mw=clamp(Math.ceil((maxX-minX)/.035),16,512),mh=clamp(Math.ceil((maxZ-minZ)/.035),16,512);
  const mask=new Uint8Array(mw*mh*4),fallback=rooms.map(()=>null);
+ const floorCodes=rooms.map(room=>Math.round((room.bottom-minY)/(maxY-minY)*65535));
  const roomAt=(x,z)=>rooms.findIndex(r=>includes(r,x,z));
  for(let z=0;z<mh;z++)for(let x=0;x<mw;x++){
   const px=minX+(maxX-minX)*(x+.5)/mw,pz=minZ+(maxZ-minZ)*(z+.5)/mh,r=roomAt(px,pz);
-  if(r>=0){mask[(x+z*mw)*4]=r+1;fallback[r]??=[px,pz];}
+  if(r>=0){
+   const offset=(x+z*mw)*4,height=floorCodes[r];
+   mask[offset]=r+1;mask[offset+1]=height>>8;mask[offset+2]=height&255;
+   fallback[r]??=[px,pz];
+  }
  }
  const owners=new Int16Array(nx*nz);
  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)owners[x+z*nx]=roomAt(origin[0]+x*sx,origin[2]+z*sz);

@@ -5,6 +5,108 @@ const core=root.FurnishIndoorDaylightCore;
 const {exteriorGroundColor,horizontalSkyIrradiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
+const contactRange=.20;
+function contactTexture(T,field,footprints){
+ const {mask,mw,mh,bounds:[minX,minZ,maxX,maxZ],origin,step,ny}=field;
+ const data=new Uint8Array(mw*mh),height=new Float32Array(data.length);
+ const dx=(maxX-minX)/mw,dz=(maxZ-minZ)/mh;
+ for(let i=0;i<height.length;i++)height[i]=mask[i*4]?origin[1]+step[1]*(ny-1)*(mask[i*4+1]*256+mask[i*4+2])/65535:NaN;
+ const texture=new T.DataTexture(data,mw,mh,T.RedFormat);
+ texture.minFilter=texture.magFilter=T.LinearFilter;
+ texture.needsUpdate=true;
+ const marginal=(edge,blur)=>edge/Math.sqrt(edge*edge+blur*blur);
+ const interval=(center,half,blur)=>.5*(marginal(half-center,blur)-marginal(-half-center,blur));
+ const entries=new Map();
+ let groupPose;
+ function coverage(part){
+  const {x,z,width,depth,cos,sin}=part;
+  const rx=Math.abs(cos)*width+Math.abs(sin)*depth+contactRange;
+  const rz=Math.abs(sin)*width+Math.abs(cos)*depth+contactRange;
+  return [Math.max(0,Math.floor((x-rx-minX)/dx)),Math.max(0,Math.floor((z-rz-minZ)/dz)),
+   Math.min(mw-1,Math.floor((x+rx-minX)/dx)),Math.min(mh-1,Math.floor((z+rz-minZ)/dz))];
+ }
+ function update(group){
+  group.updateWorldMatrix(true,false);
+  const nextGroupPose=group.matrixWorld.elements.join(','),groupMoved=nextGroupPose!==groupPose;
+  groupPose=nextGroupPose;
+  const seen=new Set(),dirty=[mw,mh,-1,-1];
+  const invalidate=parts=>{for(const {rect:[x,z,X,Z]} of parts){
+   dirty[0]=Math.min(dirty[0],x);dirty[1]=Math.min(dirty[1],z);
+   dirty[2]=Math.max(dirty[2],X);dirty[3]=Math.max(dirty[3],Z);
+  }};
+  if(group.visible&&group.scale.y>=.99)for(const model of group.children){
+   if(!model.visible||!model.userData.fid||!model.userData.floorBase?.known)continue;
+   seen.add(model);
+   const pose=[...model.position.toArray(),...model.quaternion.toArray(),...model.scale.toArray(),model.userData.floorBase.z].join(',');
+   const previous=entries.get(model);
+   if(!groupMoved&&pose===previous?.pose)continue;
+   if(previous)invalidate(previous.parts);
+   const parts=footprints(model).map(part=>({...part,rect:coverage(part)}));
+   entries.set(model,{pose,parts});invalidate(parts);
+  }
+  for(const [model,{parts}] of entries)if(!seen.has(model)){
+   invalidate(parts);entries.delete(model);
+  }
+  // Clear the old and new footprint together, then restore any neighbors
+  // that overlap it. A moving item never leaves a shadow at its old pose.
+  const [a,b,A,B]=dirty;
+  if(a>A||b>B)return;
+  for(let row=b;row<=B;row++)data.fill(0,a+row*mw,A+1+row*mw);
+  for(const {parts} of entries.values())for(const {x,z,y,width,depth,cos,sin,rect:[u0,v0,u1,v1]} of parts){
+   for(let row=Math.max(b,v0);row<=Math.min(B,v1);row++)for(let col=Math.max(a,u0);col<=Math.min(A,u1);col++){
+    const index=col+row*mw,gap=y-height[index];
+    if(!(gap>=-.012&&gap<contactRange))continue;
+    const px=minX+(col+.5)*dx-x,pz=minZ+(row+.5)*dz-z;
+    const u=cos*px-sin*pz,v=sin*px+cos*pz;
+    const blur=.022+Math.max(0,gap);
+    const reach=Math.max(0,Math.abs(u)-width,Math.abs(v)-depth);
+    if(reach>=contactRange)continue;
+    const fade=(1-reach/contactRange)*(1-Math.max(0,gap)/contactRange);
+    const shadow=Math.round(255*fade*interval(u,width,blur)*interval(v,depth,blur));
+    data[index]=Math.max(data[index],shadow);
+   }
+  }
+  texture.needsUpdate=true;
+ }
+ return {texture,update};
+}
+function contactFootprints(T){
+ const cached=new WeakMap(),inverse=new T.Matrix4(),matrix=new T.Matrix4(),bounds=new T.Box3(),center=new T.Vector3(),size=new T.Vector3();
+ return model=>{
+  model.updateWorldMatrix(false,false);
+  let parts=cached.get(model);
+  if(!parts){
+   model.updateWorldMatrix(false,true);
+   inverse.copy(model.matrixWorld).invert();
+   parts=[];
+   model.traverseVisible(mesh=>{
+    if(!mesh.isMesh||!mesh.castShadow||mesh.isInstancedMesh||mesh.userData.modelError||[mesh.material].flat().every(
+     m=>!m||m.transparent||m.transmission>0))return;
+    const detail=mesh.userData;
+    if(detail.door||detail.cabinetDoorSize||detail.cabinetFoldDoor||detail.cabinetPart||detail.cabinetDrawerBoard==='front')return;
+    mesh.geometry.boundingBox??mesh.geometry.computeBoundingBox();
+    if(!mesh.geometry.boundingBox)return;
+    bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.multiplyMatrices(inverse,mesh.matrixWorld));
+    if(bounds.isEmpty())return;
+    bounds.getSize(size);
+    if(size.x<.012||size.z<.012||size.y<.004)return;
+    parts.push(bounds.clone());
+   });
+   cached.set(model,parts);
+  }
+  const m=model.matrixWorld.elements,axis=Math.hypot(m[0],m[2]),across=Math.hypot(m[8],m[10]);
+  const upright=axis>0&&across>0&&Math.abs(m[1])+Math.abs(m[9])<.001;
+  const cos=upright?m[0]/axis:1,sin=upright?-m[2]/axis:0;
+  const floor=model.userData.floorBase.z/1000;
+  return parts.flatMap(part=>{
+   bounds.copy(part).applyMatrix4(model.matrixWorld);
+   if(bounds.min.y<floor-.025||bounds.min.y>floor+contactRange)return [];
+   if(upright){part.getCenter(center).applyMatrix4(model.matrixWorld);part.getSize(size);size.x*=axis;size.z*=across;}
+   else{bounds.getCenter(center);bounds.getSize(size);}
+   return [{x:center.x,z:center.z,y:bounds.min.y,width:size.x*.5,depth:size.z*.5,cos,sin}];
+  });
+ };
+}
 function aperture(rect,bottom,top,wx,wz){
  const [x,z,X,Z]=rect;
  const alongX=X-x>=Z-z;
@@ -190,13 +292,14 @@ const windowFragmentCode=`
   return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
  }
 `;
-const indirectCode=glossy=>`
+const indirectCode=(glossy,contact)=>`
  if(furnishIrradianceActive>0.0){
   vec3 worldNormal=normalize((vec4(geometryNormal,0.0)*viewMatrix).xyz);
   vec3 receiver=furnishIrradiancePosition+worldNormal*0.045;
   vec2 uv=(receiver.xz-furnishIrradianceBounds.xy)*furnishIrradianceBounds.zw;
   if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
-   float room=floor(texture2D(furnishIrradianceRooms,uv).r*255.0+0.5)-1.0;
+   ${contact?`vec4 furnishRoomCell=texture2D(furnishIrradianceRooms,uv);
+   float room=floor(furnishRoomCell.r*255.0+0.5)-1.0;`:`float room=floor(texture2D(furnishIrradianceRooms,uv).r*255.0+0.5)-1.0;`}
    if(room>=0.0){
     vec3 p=clamp((receiver+worldNormal*0.10-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
     vec3 n=normalize((vec4(normal,0.0)*viewMatrix).xyz);
@@ -217,17 +320,31 @@ const indirectCode=glossy=>`
      }
     #endif
     `:''}
+    ${contact?`
+    float floorY=furnishIrradianceOrigin.y+dot(furnishRoomCell.gb,vec2(65280.0,255.0))
+     *furnishIrradianceStep.y*(furnishIrradianceGrid.y-1.0)/65535.0;
+    if(worldNormal.y>0.7&&abs(furnishIrradiancePosition.y-floorY)<0.020){
+     float localOcclusion=texture2D(furnishFloorContact,uv).r;
+     reflectedLight.indirectDiffuse*=1.0-0.56*localOcclusion;
+     reflectedLight.indirectSpecular*=1.0-0.46*localOcclusion;
+     #ifdef USE_CLEARCOAT
+      clearcoatSpecularIndirect*=1.0-0.46*localOcclusion;
+     #endif
+    }
+    `:''}
    }
   }
  }
  #include <aomap_fragment>
 `;
 function create(T,renderer,{invalidate,onChange}){
- const patched=new WeakSet();
+ const patched=new WeakMap();
  const groundMaterials=new WeakSet();
  const groundSky={value:new T.Vector3()},groundActive={value:0};
+ const footprints=contactFootprints(T);
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
+  furnishFloorContact:{value:null},
   furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
   furnishWindowVisibility:{value:null},furnishWindowVisibilitySize:{value:new T.Vector3()},
   furnishGlossyWindowCount:{value:0},
@@ -240,7 +357,7 @@ function create(T,renderer,{invalidate,onChange}){
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0;
- let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,windowTexture,fixtureKey;
+ let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,windowTexture,fixtureKey,floorContact;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
   if(!light)return;
@@ -266,19 +383,29 @@ function create(T,renderer,{invalidate,onChange}){
  function applyMaterials(groups){
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
+   // Floors and thin decorative receivers can receive contacts. Respect
+   // production castShadow on rugs so they do not occlude themselves.
+   const contact=!!(o.userData.floor||o.userData.doorway||o.userData.floorContactReceiver);
    for(const material of [o.material].flat()){
-    if(!material?.isMeshStandardMaterial||material.transparent||patched.has(material))continue;
+    if(!material?.isMeshStandardMaterial||material.transparent)continue;
+    const previous=patched.get(material);
+    if(previous){
+     if(contact&&!previous.contact){previous.contact=true;material.needsUpdate=true;}
+     continue;
+    }
+    const state={contact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v4|'+glossy;
+    material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy;
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
      Object.assign(shader.uniforms,uniform);
      shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
-     shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode:'')+shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy));
+     shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode:'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
+      shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact));
     };
-    patched.add(material);
+    patched.set(material,state);
     material.needsUpdate=true;
    }
   });
@@ -287,6 +414,7 @@ function create(T,renderer,{invalidate,onChange}){
   uniform.furnishIrradianceActive.value=0;
   uniform.furnishFixtureIrradianceActive.value=0;
   texture?.dispose();rooms?.dispose();fixtureTexture?.dispose();windowTexture?.dispose();texture=rooms=fixtureTexture=windowTexture=null;
+  floorContact?.texture.dispose();floorContact=null;uniform.furnishFloorContact.value=null;
   fixtureKey=null;
   uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
@@ -333,6 +461,8 @@ function create(T,renderer,{invalidate,onChange}){
   }
   rooms=new T.DataTexture(field.mask,field.mw,field.mh);
   rooms.needsUpdate=true;
+  floorContact=contactTexture(T,field,footprints);
+  uniform.furnishFloorContact.value=floorContact.texture;
   uniform.furnishIrradiance.value=texture;
   uniform.furnishIrradianceRooms.value=rooms;
   const [x,z,X,Z]=field.bounds;
@@ -344,8 +474,8 @@ function create(T,renderer,{invalidate,onChange}){
   installWindowField(field,job.light);
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
-  const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0;
-  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes,fixtureBytes,windowBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
+  const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0,contactBytes=field.mw*field.mh;
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes+contactBytes,fixtureBytes,windowBytes,contactBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
   onChange();invalidate();
  }
  function receive({id,field,ms,error}){
@@ -426,7 +556,7 @@ function create(T,renderer,{invalidate,onChange}){
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,exteriorGround,active:()=>uniform.furnishIrradianceActive.value>0,
+ return {request,reset,exteriorGround,updateContacts:group=>floorContact?.update(group),active:()=>uniform.furnishIrradianceActive.value>0,
   fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,status:()=>status};
 }
 root.FurnishIndoorDaylight={create,snapshot};

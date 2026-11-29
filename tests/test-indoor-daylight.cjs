@@ -116,4 +116,13 @@ let horizonField=horizonJob.next();
 while(!horizonField.done)horizonField=horizonJob.next();
 assert(sample(horizonField.value,0,[-.30,1.08,.19],towardLeft)>.0005,
  'a nearly horizontal ray below the horizon still sees sunlit ground outside the aperture');
+const stepped=C.prepare({rooms:[{...rooms[0],bottom:-.035},{...rooms[1],bottom:.045}],
+ openings:[],geometry:new Float32Array(),bounds,ground:-.08});
+for(const [id,expected] of [[1,-.035],[2,.045]]){
+ const index=stepped.mask.findIndex((value,i)=>i%4===0&&value===id);
+ assert(index>=0);
+ const code=stepped.mask[index+1]*256+stepped.mask[index+2];
+ const height=stepped.origin[1]+stepped.step[1]*(stepped.ny-1)*code/65535;
+ assert(Math.abs(height-expected)<.00005,'contact receivers retain their individual finished floor levels');
+}
 console.log('PASS openings and occlusion, adaptive diffuse and fixture bounce, ceiling probe placement and distant ground light');

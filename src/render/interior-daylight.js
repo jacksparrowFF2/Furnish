@@ -1191,6 +1191,7 @@ function create(T,scene,{wx,wz,inside}){
    patch=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
     color:'#28201b',alphaMap:mask,opacity:.38,transparent:true,depthWrite:false
    }),256);
+   patch.visible=uniforms.furnishDaylightTransportActive.value===0;
    patch.count=0;patch.frustumCulled=false;patch.renderOrder=1;
    patch.instanceMatrix.setUsage(T.DynamicDrawUsage);
    overlay.add(patch);
@@ -1433,7 +1434,10 @@ function create(T,scene,{wx,wz,inside}){
   const room=nightRooms.find(room=>room.id===kitchenRoom);
   if(room&&inside(position.x,position.z,room.poly))return room.id;
  }
- const setTransport=active=>{uniforms.furnishDaylightTransportActive.value=active?1:0;};
+ const setTransport=active=>{
+  uniforms.furnishDaylightTransportActive.value=active?1:0;
+  if(patch)patch.visible=!active;
+ };
  return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass};
 }
 function linkedFloorWindows(plan,roomId){

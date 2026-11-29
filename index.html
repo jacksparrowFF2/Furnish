@@ -1530,7 +1530,7 @@ const syncIdentity=FurnishPartIdentity;
     }
     case 'rug':
       syncIdentity.each("index.html:generator-5",[[w, d, .01, c, 0], [w - .16, d - .16, .002, darker(c, .82), .01], [w - .26, d - .26, .002, lighter(c, .12), .0115]],([a, b, h, cc, y]) => {
-        const r = syncIdentity.produce("index:site-45",()=>box(a, h, b, mat(cc, {roughness:1}), 0, y + .002)); r.castShadow = false; g.add(r);
+        const r = syncIdentity.produce("index:site-45",()=>box(a, h, b, mat(cc, {roughness:1}), 0, y + .002)); r.castShadow = false; r.userData.floorContactReceiver=true; g.add(r);
       });
       break;
     case 'stove': {
@@ -3228,6 +3228,7 @@ function applyPendingSun(){
 }
 function prepareRasterScene(){
   interiorDaylight?.contacts();
+  indoorDaylight?.updateContacts(furnG);
   const budget=FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),
     {fixtureBounce:indoorDaylight?.fixturesActive()});
   if(budget.coveShadowAdded||budget.panelShadowAdded)renderer.shadowMap.needsUpdate=true;
