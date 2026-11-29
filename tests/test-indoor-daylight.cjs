@@ -157,6 +157,12 @@ assert.deepEqual(ceilingCell(boundaryCeiling,10,3),[0,0,0,0x4000],'the ceiling d
 const ceilingWithFixtures=finish(C.bake(sharedCeilingScene,lamp));
 assert(ceilingWithFixtures.fixtureVolume);
 assert.deepEqual(ceilingWithFixtures.receiverField,boundaryCeiling.receiverField,'ceiling daylight is independent of fixture bounce');
+const raisedReceiver={...sharedCeiling,charts:[{...sharedCeiling.charts[0],face:2,plane:.6,tabletop:true}]};
+const raisedScene=prepare({open:false},raisedReceiver);
+const tabletopLight=finish(C.bake(raisedScene,light)),tabletopDirect=finish(C.bake(raisedScene,light,{bounces:1}));
+assert.equal(ceilingCell(tabletopLight,4,3)[3],0x3c00,'tabletop light keeps the room of each sample');
+assert.deepEqual(ceilingCell(tabletopLight,11,3),[0,0,0,0x4000],'a coplanar tabletop cannot borrow daylight across the room boundary');
+assert.notDeepEqual(tabletopLight.receiverField.data,tabletopDirect.receiverField.data,'reflected light is evaluated at tabletop height');
 const wallReceivers={width:18,height:10,charts:[
  {face:5,axis:2,uAxis:0,vAxis:1,plane:1,u:-1.9,v:.15,step:.24,x:1,y:1,cols:17,rows:8}
 ]};

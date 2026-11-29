@@ -135,9 +135,9 @@ require('../src/render/indoor-daylight.js');
  wideCeiling.position.y=2.7;
  wideCeiling.userData.layerObject='roomCeiling:'+id;
  budgetWalls.add(wideCeiling);
- const chartSpacing=maxTextureSize=>Object.fromEntries(FurnishIndoorDaylight.snapshot(T,{
+ const chartSpacing=(maxTextureSize,shown=false)=>Object.fromEntries(FurnishIndoorDaylight.snapshot(T,{
   plan:{...plan,walls:[],doors:[],slides:[]},floor:budgetFloor,walls:budgetWalls,furniture:receiverFurniture,
-  wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize
+  wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize,shown
  }).receivers.charts.map(c=>[c.face,c.step]));
  assert.deepEqual(chartSpacing(25),{2:.68,3:.68},'a full receiver atlas keeps the base resolution');
  assert.deepEqual(chartSpacing(32),{2:.68,3:.68*Math.SQRT1_2},'free atlas space refines only the ceiling');
@@ -164,6 +164,41 @@ require('../src/render/indoor-daylight.js');
  assert(Math.abs(attrs.furnishReceiverAnchor.getX(vertex)-oldAnchor-.4)<1e-6,'the next solve installs the moved rug coordinates');
  rug.visible=false;
  assert(!rugSnapshot().receivers.charts.some(chart=>chart.rug),'hidden rugs add no receiver charts');
+ const diningTable=require('../src/render/folding-table-model.js').build(T,{type:'table_folding_1100',w:1100,d:850,h:760,foldingTablePose:'single'});
+ const coffee=require('../src/render/cherry-coffee-table-model.js').build(T,{type:'coffeetable_yeswood_cherry',w:1200,d:650,h:450});
+ diningTable.position.set(2.6,0,2);
+ coffee.position.set(1.2,0,3);
+ receiverFurniture.add(diningTable,coffee);
+ const tableCharts=rugSnapshot().receivers.charts.filter(chart=>chart.tabletop);
+ assert.deepEqual(tableCharts.map(chart=>[chart.plane,chart.step]),[[.76,.12],[.45,.12]],'the deployed tabletop and stone slab have independent high-resolution charts');
+ const tops=[];
+ diningTable.traverse(mesh=>{if(mesh.userData.foldingTablePart?.endsWith('-ivory-top'))tops.push(mesh);});
+ assert.equal(tops.length,3);
+ for(const mesh of tops){
+  const uv=mesh.geometry.getAttribute('furnishReceiverUv');
+  assert.equal(!!uv,!mesh.parent.userData.folded,'folded leaves do not receive the tabletop field');
+  if(uv){
+   const normals=mesh.geometry.attributes.normal;
+   for(let i=0;i<uv.count;i++)assert.equal(uv.getX(i)>0,normals.getY(i)>.999,'only the top surface binds the texture');
+  }
+ }
+ const diningTop=tops.find(mesh=>mesh.geometry.hasAttribute('furnishReceiverAnchor'));
+ const tableAnchor=diningTop.geometry.getAttribute('furnishReceiverAnchor');
+ const tableVertex=Array.from({length:tableAnchor.count},(_,i)=>i).find(i=>tableAnchor.getY(i)>0);
+ const previousX=tableAnchor.getX(tableVertex);
+ diningTable.position.x+=.28;
+ assert.equal(tableAnchor.getX(tableVertex),previousX,'old tabletop light keeps its world position during a drag');
+ rugSnapshot();
+ assert(Math.abs(tableAnchor.getX(tableVertex)-previousX-.28)<1e-6);
+ diningTable.visible=false;
+ assert.equal(rugSnapshot().receivers.charts.filter(chart=>chart.tabletop).length,1,'hiding the entire table removes its chart');
+ receiverFurniture.remove(diningTable,coffee);
+ const largeTop=new T.Mesh(new T.BoxGeometry(10,.02,1),material);
+ largeTop.userData.cherryCoffeePart='white-stone';
+ receiverFurniture.add(largeTop);
+ assert.deepEqual(chartSpacing(25,true),{2:.68,3:.68},'tabletop charts never force a coarser atlas for room surfaces');
+ assert(largeTop.geometry.getAttribute('furnishReceiverUv').array.every(value=>value===0),'an unpacked tabletop uses volume lighting');
+ receiverFurniture.remove(largeTop);
  const framedWall=new T.Group();
  function boxAt(dimensions,position,finish=material,data={}){
   const mesh=new T.Mesh(new T.BoxGeometry(...dimensions),finish);

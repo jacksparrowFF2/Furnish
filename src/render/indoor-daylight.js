@@ -310,16 +310,22 @@ const wallReceiver=d=>!!(d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&
 const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint;
 const roomFloorReceiver=d=>d.floor&&!d.doorway&&d.room!==undefined;
 const rugReceiver=d=>!!d.floorContactReceiver;
+function tabletopReceiver(mesh){
+ const {cherryCoffeePart,foldingTablePart}=mesh.userData;
+ if(cherryCoffeePart==='white-stone')return mesh.parent;
+ if(foldingTablePart?.endsWith('-ivory-top')&&!mesh.parent?.userData.folded)return mesh.parent?.parent;
+ return null;
+}
 function prepareReceiverGeometry(T,groups){
  for(const group of groups)group.traverse(mesh=>{
   const d=mesh.userData,geometry=mesh.geometry;
-  const rug=rugReceiver(d);
-  if(!mesh.isMesh||mesh.isInstancedMesh||!(wallReceiver(d)||ceilingReceiver(d)||roomFloorReceiver(d)||rug)||
+  const anchored=rugReceiver(d)||tabletopReceiver(mesh);
+  if(!mesh.isMesh||mesh.isInstancedMesh||!(wallReceiver(d)||ceilingReceiver(d)||roomFloorReceiver(d)||anchored)||
      !geometry.attributes.position||!geometry.attributes.normal||geometry.attributes.furnishReceiverUv)return;
   // r160 can retain the old bindings if the geometry was already drawn.
   geometry.dispose();
   geometry.setAttribute('furnishReceiverUv',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*2),2));
-  if(rug)geometry.setAttribute('furnishReceiverAnchor',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
+  if(anchored)geometry.setAttribute('furnishReceiverAnchor',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
  });
 }
 function receiverCharts(T,groups,roomIndices,maxTextureSize){
@@ -327,10 +333,11 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
  const charts=new Map(),positions=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
  for(const group of groups)group.traverse(mesh=>{
   const d=mesh.userData,wall=wallReceiver(d),ceiling=ceilingReceiver(d),rug=rugReceiver(d);
+  const tabletop=tabletopReceiver(mesh),anchored=rug||!!tabletop;
   const floorRoom=roomFloorReceiver(d)?roomIndices.get(d.room):undefined;
   const geometry=mesh.geometry,p=geometry?.attributes.position,n=geometry?.attributes.normal;
-  if(!mesh.isMesh||mesh.isInstancedMesh||!(wall||ceiling||floorRoom!==undefined||rug)||!p||!n)return;
-  if(rug&&(!mesh.visible||!mesh.parent?.visible))return;
+  if(!mesh.isMesh||mesh.isInstancedMesh||!(wall||ceiling||floorRoom!==undefined||anchored)||!p||!n)return;
+  if(anchored)for(let object=mesh;object;object=object.parent)if(!object.visible)return;
   let wallAxis;
   if(d.paintFaces)wallAxis=Math.floor(d.paintFaces.faces[0]/2);
   else if(wall&&!d.wallTiling){
@@ -343,27 +350,28 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
   for(let i=0;i<p.count;i++){
    normal.fromBufferAttribute(n,i).transformDirection(mesh.matrixWorld);
    const axis=Math.abs(normal.x)>.999?0:Math.abs(normal.z)>.999?2:Math.abs(normal.y)>.999?1:-1;
-   if(axis<0||(axis===1?(normal.y>0?floorRoom===undefined&&!rug:!ceiling):!wall))continue;
+   if(axis<0||(axis===1?(normal.y>0?floorRoom===undefined&&!anchored:!ceiling):!wall))continue;
    // A paint box can have caps with the same material as the long faces.
    if(axis!==1&&wallAxis!==undefined&&axis!==wallAxis)continue;
    const point=world.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld),plane=Math.round(point.getComponent(axis)*1000)/1000;
-   const face=2*axis+Number(normal.getComponent(axis)<0),key=rug?mesh.parent:face+':'+plane+':'+(floorRoom??'');
+   const face=2*axis+Number(normal.getComponent(axis)<0),key=rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
    const uAxis=axis===0?2:0,vAxis=axis===1?2:1,u=point.getComponent(uAxis),v=point.getComponent(vAxis);
    let chart=charts.get(key);
-   if(!chart){chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,u,v,U:u,V:v};charts.set(key,chart);}
-   // All layers sample above the pile so a trim layer cannot shadow itself.
-   if(rug)chart.plane=Math.max(chart.plane,plane);
+   if(!chart){chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,tabletop:!!tabletop,u,v,U:u,V:v};charts.set(key,chart);}
+   // Evaluate above all layers sharing the plane so trim cannot occlude it.
+   if(anchored)chart.plane=Math.max(chart.plane,plane);
    chart.u=Math.min(chart.u,u);chart.U=Math.max(chart.U,u);
    chart.v=Math.min(chart.v,v);chart.V=Math.max(chart.V,v);
-   vertices.push({i,u,v,chart,anchor:rug?point.toArray():null});
+   vertices.push({i,u,v,chart,anchor:anchored?point.toArray():null});
   }
  });
  if(!charts.size)return null;
- const width=Math.min(256,maxTextureSize),ordered=Array.from(charts.values());
- function pack(step,ceilingStep=step){
+ const width=Math.min(256,maxTextureSize),ordered=[],tables=[];
+ for(const chart of charts.values())(chart.tabletop?tables:ordered).push(chart);
+ function pack(step,ceilingStep=step,tableStep=step){
   let x=1,y=1,rowHeight=0,samples=0;
   for(const chart of ordered){
-   const spacing=chart.face===3?ceilingStep:step;
+   const spacing=chart.tabletop?tableStep:chart.face===3?ceilingStep:step;
    const cols=Math.ceil((chart.U-chart.u)/spacing)+2,rows=Math.ceil((chart.V-chart.v)/spacing)+2;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
    Object.assign(chart,{x,y,cols,rows,step:spacing});
@@ -372,20 +380,37 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
   const height=y+rowHeight+1;
   return height<=width&&ordered.every(c=>c.cols<width-1)&&samples<=10240?height:0;
  }
- let height=0;
+ let height=0,baseStep,ceilingStep;
  for(const step of [.24,.34,.48,.68]){
   height=pack(step);
   if(!height)continue;
+  baseStep=ceilingStep=step;
   // Refine ceiling samples only when the existing atlas budget can fit
   // them without reducing the resolution of the other surfaces.
-  if(step>.24&&ordered.some(c=>c.face===3))height=pack(step,Math.max(.24,step*Math.SQRT1_2))||pack(step);
+  if(step>.24&&ordered.some(c=>c.face===3)){
+   const fine=Math.max(.24,step*Math.SQRT1_2),refined=pack(step,fine);
+   if(refined){height=refined;ceilingStep=fine;}
+   else height=pack(step);
+  }
   break;
  }
  if(!height)return null;
+ if(tables.length){
+  const roomCharts=ordered.length;
+  ordered.push(...tables);
+  height=pack(baseStep,ceilingStep,.12)||pack(baseStep,ceilingStep,.24);
+  if(!height){
+   ordered.length=roomCharts;
+   height=pack(baseStep,ceilingStep);
+  }
+ }
+ if(!ordered.length)return null;
+ const packed=new Set(ordered);
  for(const [geometry,vertices] of positions){
   const {furnishReceiverUv:attribute,furnishReceiverAnchor:anchors}=geometry.attributes,uv=attribute.array;
   uv.fill(0);
   for(const {i,u,v,chart,anchor} of vertices){
+   if(!packed.has(chart))continue;
    uv[2*i]=(chart.x+.5+(u-chart.u)/chart.step)/width;
    uv[2*i+1]=(chart.y+.5+(v-chart.v)/chart.step)/height;
    if(anchor)anchors.setXYZ(i,...anchor);
@@ -745,7 +770,7 @@ const absoluteReceiverCorrection=(wall,ceiling)=>`
       ${receiverCorrection}
      }
 `;
-const rugCorrection=`
+const anchoredReceiverCorrection=`
      if(worldNormal.y>0.7&&distance(furnishIrradiancePosition,furnishReceiverBakedPosition)<0.003){
       vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);
       float coverage=smoothstep(0.05,0.5,localDay.a);
@@ -949,7 +974,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const receiver=!!o.geometry.attributes.furnishReceiverUv;
    const wall=receiver&&wallReceiver(o.userData);
    const ceiling=receiver&&ceilingReceiver(o.userData);
-   const rug=receiver&&rugReceiver(o.userData);
+   const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
@@ -961,13 +986,13 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     const previous=patched.get(material);
     if(previous){
      if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||
-        wall&&!previous.wall||ceiling&&!previous.ceiling||rug&&!previous.rug){
+        wall&&!previous.wall||ceiling&&!previous.ceiling||anchored&&!previous.anchored){
       previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;
-      previous.wall||=wall;previous.ceiling||=ceiling;previous.rug||=rug;material.needsUpdate=true;
+      previous.wall||=wall;previous.ceiling||=ceiling;previous.anchored||=anchored;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver,floor,wall,ceiling,rug};
+    const state={contact,receiver,floor,wall,ceiling,anchored};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -981,7 +1006,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     material.customProgramCacheKey=function(){
      if(!usesDaylightProgram(this))return key;
      return key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
-     (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.rug?'|daylight-rug-room-field':'')+
+     (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
@@ -1005,7 +1030,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.fragmentShader=receiverVarying+receiverUniforms+shader.fragmentShader.replace(indirectDiffuse,receiverDiffuse);
      }
      const volumeAnchor='vec3 furnishIrradianceFace(';
-     if((state.wall||state.ceiling||state.rug)&&!shader.fragmentShader.includes('vec4 furnishReceiverInRoom(')){
+     if((state.wall||state.ceiling||state.anchored)&&!shader.fragmentShader.includes('vec4 furnishReceiverInRoom(')){
       shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomReceiverField+volumeAnchor);
      }
      if((state.wall||state.ceiling)&&!shader.fragmentShader.includes('vec3 furnishReceiverFixtureFace(')){
@@ -1013,11 +1038,11 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
        receiverCorrection,absoluteReceiverCorrection(state.wall,state.ceiling));
      }
      const bakedPosition='varying vec3 furnishReceiverBakedPosition;\n';
-     if(state.rug&&!shader.vertexShader.includes(bakedPosition)){
+     if(state.anchored&&!shader.vertexShader.includes(bakedPosition)){
       material.defaultAttributeValues.furnishReceiverAnchor=[1e6,1e6,1e6];
       shader.vertexShader='attribute vec3 furnishReceiverAnchor;\n'+bakedPosition+shader.vertexShader.replace(
        'furnishReceiverAtlasUv=furnishReceiverUv;','furnishReceiverAtlasUv=furnishReceiverUv;\nfurnishReceiverBakedPosition=furnishReceiverAnchor;');
-      shader.fragmentShader=bakedPosition+shader.fragmentShader.replace(receiverCorrection,rugCorrection);
+      shader.fragmentShader=bakedPosition+shader.fragmentShader.replace(receiverCorrection,anchoredReceiverCorrection);
      }
     };
     if(compile.furnishRoomDaylight)material.onBeforeCompile.furnishRoomDaylight=true;
