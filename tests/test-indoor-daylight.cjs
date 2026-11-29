@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const C=require('../src/core/indoor-daylight-core.js');
+const {softDaylight}=require('../src/core/lighting-core.js');
 
 const room=(x,X)=>({poly:[[x,-1],[X,-1],[X,1],[x,1]],bottom:0,top:2.7});
 const rooms=[room(-2,0),room(.10,2.1)];
@@ -93,4 +94,15 @@ assert(absorption.fixtureVolume.every(value=>value===0),'the field does not incl
 const high=[-1.25,2.69,.19],voidAbove=bake({dropped:'unmarked',open:false},4),belowPanel=bake({dropped:'marked',open:false},4);
 assert(sample(voidAbove,0,high,down)<.005,'a probe in the ceiling void is nearly black');
 assert(sample(belowPanel,0,high,down)>.025,'the ceiling receives light from the occupied side');
-console.log('PASS openings and occlusion, adaptive diffuse and fixture bounce, and dropped-ceiling probe placement');
+const softSource={...light,...softDaylight(light.sun,light.direction,light.sky)};
+const softOpen=bake({},undefined,softSource),softSealed=bake({windowOpen:false},undefined,softSource);
+assert(sample(softOpen,0,at,towardLeft)>sample(open,0,at,towardLeft)*1.1,'the broader source reaches the room through its own aperture');
+assert.equal(sample(softSealed,0,at,towardLeft),0,'diffusing the beam does not light a sealed room');
+const horizonScene=C.prepare({rooms:[rooms[0]],openings:[{...outside,bottom:1.058,top:1.074}],
+ geometry:new Float32Array(),bounds,ground:-.055});
+const horizonJob=C.bake(horizonScene,light,{bounces:1});
+let horizonField=horizonJob.next();
+while(!horizonField.done)horizonField=horizonJob.next();
+assert(sample(horizonField.value,0,[-.30,1.08,.19],towardLeft)>.0005,
+ 'a nearly horizontal ray below the horizon still sees sunlit ground outside the aperture');
+console.log('PASS openings and occlusion, adaptive diffuse and fixture bounce, ceiling probe placement and distant ground light');

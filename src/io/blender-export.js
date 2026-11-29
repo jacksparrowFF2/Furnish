@@ -1,7 +1,7 @@
 /* Snapshot production geometry, without serializing live userData or modifying the scene. */
 (function(root){
 'use strict';
-function snapshot(T,{groups,camera,sun,material=o=>o.material,includeCeilings=false,expandInstances=false,includeHidden=false,meta={}},borrowGeometry=false){
+function snapshot(T,{groups,camera,sun,sunIntensity=sun?.intensity,material=o=>o.material,includeCeilings=false,expandInstances=false,includeHidden=false,meta={}},borrowGeometry=false){
  const lighting=root.FurnishLighting||(typeof require==='function'?require('../core/lighting-core.js'):null);
  const scene=new T.Scene();scene.name='Furnish';scene.userData={furnish:{version:1,syncSchema:1,partIdentity:3,unit:'m',...meta}};
  const geometryBuckets=new Map(),materials=new Map(),counts=new Map(),geometries=new Set(),semantic=new Map(),explicit=new Map(),explicitFamilies=new Map(),named=new Map();let meshCount=0,legacyCount=0;
@@ -91,7 +91,7 @@ function snapshot(T,{groups,camera,sun,material=o=>o.material,includeCeilings=fa
  const namedKeys=new Set();for(const mesh of scene.children.filter(o=>o.isMesh&&o.userData.furnishPartVersion===3)){const e=mesh.userData,k=JSON.stringify([e.furnishId||e.layerObject||'',e.furnishPartKey]);if(namedKeys.has(k))throw Error('重复具名生产部件 / Duplicate named production part: '+k);namedKeys.add(k);}
  if(!meshCount)throw Error('没有可导出的实体 / No visible meshes');
  camera.updateWorldMatrix(true,false);const cam=camera.clone();cam.clear();cam.name='FurnishCamera';cam.userData={};cam.matrix.copy(camera.matrixWorld);cam.matrixAutoUpdate=false;scene.add(cam);
- if(sun){sun.updateWorldMatrix(true,false);sun.target.updateWorldMatrix(true,false);const light=new T.DirectionalLight(sun.color,sun.userData.radiometricLight?lighting.photometric(sun.intensity):sun.intensity);light.name='FurnishSun';light.position.setFromMatrixPosition(sun.matrixWorld);light.lookAt(new T.Vector3().setFromMatrixPosition(sun.target.matrixWorld));light.target.position.set(0,0,-1);light.add(light.target);scene.add(light);}
+ if(sun){sun.updateWorldMatrix(true,false);sun.target.updateWorldMatrix(true,false);const light=new T.DirectionalLight(sun.color,sun.userData.radiometricLight?lighting.photometric(sunIntensity):sunIntensity);light.name='FurnishSun';light.position.setFromMatrixPosition(sun.matrixWorld);light.lookAt(new T.Vector3().setFromMatrixPosition(sun.target.matrixWorld));light.target.position.set(0,0,-1);light.add(light.target);scene.add(light);}
  return {scene,meshCount,aspect:cam.aspect,dispose};
  }catch(error){dispose();throw error;}
 }

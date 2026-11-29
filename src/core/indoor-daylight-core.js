@@ -239,7 +239,10 @@ function fixtureEnergy(scene,sources,p,n){
 }
 function evaluator(scene,light,sources){
  const sun=unit(light.direction),rgb=light.world,amount=light.sky;
- const sky=d=>rgb.map(v=>v*skyGain(d[1],dot(d,sun),amount));
+ const sky=d=>{
+  const gain=skyGain(d[1],dot(d,sun),amount),diffuse=d[1]>0?(light.diffuseSky??0):0;
+  return rgb.map((v,i)=>v*gain+light.sunColor[i]*diffuse);
+ };
  const skyAtGround=[0,0,0];
  const sunEnergy=(p,n)=>{
   const incidence=Math.max(0,dot(n,sun));
@@ -248,14 +251,25 @@ function evaluator(scene,light,sources){
   return hit.triangle?black:light.sunColor.map(c=>c*light.sun*incidence*hit.transmission);
  };
  for(const d of skyRays)if(d[1]>0)emit(skyAtGround,sky(d),d[1]*4*pi/skyRays.length);
- function environment(p,d){
+ function environment(p,d,toOpening){
   if(d[1]>=0)return sky(d);
   const t=(scene.ground-p[1])/d[1];
-  if(t<=0||t>80)return sky(d);
-  const onGround=add(p,d,t),[x,,z]=onGround,[a,b,A,B]=scene.bounds;
-  if(x>a&&x<A&&z>b&&z<B)return sky(d);
-  const solar=sunEnergy(onGround,axes[2]);
+  if(t<=toOpening)return black;
+  // Beyond the modeled surroundings the ground still covers the lower
+  // hemisphere. The far field has an unobstructed view of the solar beam.
+  const solar=t>120?light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])):sunEnergy(add(p,d,t),axes[2]);
   return exteriorGroundColor.map((color,i)=>color*(skyAtGround[i]+solar[i])/pi);
+ }
+ function windowCell(sample,p,n,deposit){
+  const d=unit(sub(sample.point,p));
+  if(n&&dot(n,d)<=0)return;
+  const weight=solidAngle(sample,p);
+  if(weight<.00004)return;
+  const hit=trace(scene.bvh,p,d);
+  if(!hit.triangle&&hit.transmission>0){
+   const distance=(sample.plane-p[sample.axis])/d[sample.axis];
+   deposit(environment(p,d,distance),d,weight*hit.transmission);
+  }
  }
  function windows(p,n,deposit){
   for(const opening of scene.portals){
@@ -263,12 +277,15 @@ function evaluator(scene,light,sources){
    if(area<.00004)continue;
    const samples=area>.28?opening.fine:opening.coarse;
    for(const sample of samples){
-    const d=unit(sub(sample.point,p));
-    if(n&&dot(n,d)<=0)continue;
-    const weight=solidAngle(sample,p);
-    if(weight<.00004)continue;
-    const hit=trace(scene.bvh,p,d);
-    if(!hit.triangle&&hit.transmission>0)deposit(environment(p,d),d,weight*hit.transmission);
+    const horizon=p[1];
+    if(horizon<=sample.v||horizon>=sample.V){windowCell(sample,p,n,deposit);continue;}
+    // A quadrature cell can see different light sources above and below the
+    // horizon. Use each segment's solid angle rather than its shared center.
+    const point=sample.point.slice();
+    point[1]=(sample.v+horizon)/2;
+    windowCell({...sample,V:horizon,point},p,n,deposit);
+    point[1]=(horizon+sample.V)/2;
+    windowCell({...sample,v:horizon,point},p,n,deposit);
    }
   }
  }

@@ -7,6 +7,13 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  const {solarEnvironment}=L;
  assert.deepEqual(solarEnvironment(-6),solarEnvironment(30,true));
  assert.deepEqual(solarEnvironment(30),{sky:1,environment:L.environment(false,12,Math.sin(Math.PI/6))});
+ for(const direction of [[0,1,0],[6,8,0],[12,16,0]]){
+  const softened=L.softDaylight(3,direction,1),up=direction[1]/Math.hypot(...direction);
+  assert(softened.sun>0&&softened.sun<3&&softened.diffuseSky>0);
+  near(softened.sun*up+softened.diffuseSky*Math.PI,3*up);
+ }
+ assert.deepEqual(L.softDaylight(3,[1,0,0],1),{sun:3,diffuseSky:0});
+ assert.deepEqual(L.softDaylight(3,[1,1,0],0),{sun:3,diffuseSky:0});
  let lastAmbient=solarEnvironment(-6).environment.ambient*10,lastSun=0;
  for(let altitude=-6;altitude<=6;altitude+=.25){
   const {environment:e}=solarEnvironment(altitude),ambient=e.ambient*e.exposure,sun=e.sun*e.exposure;
@@ -42,7 +49,13 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  const strip=M.build(T,{items:[c]},{wash:false}),rectangles=L.collect(T,[strip]).rects;assert(rectangles.length>2,'curved emitting faces are sampled');for(const r of rectangles){near(new T.Vector3().fromArray(r.u).dot(new T.Vector3().fromArray(r.normal)),0);assert(r.width>0&&r.height>0);}
  assert.equal(L.collect(T,[M.build(T,{items:[c]},{wash:false,lamps:false})]).rects.length,0);
  const lamp=new T.SpotLight('#fff',L.radiometric(169)),target=new T.Object3D();lamp.target=target;lamp.userData.downlightLight=true;lamp.userData.radiometricLight=true;scene.add(lamp,target);D.setLights(lamp,true);D.limitLights(scene,camera,{lights:1});
- const exported=E.snapshot(T,{groups:[scene],camera});const spots=exported.scene.children.filter(o=>o.isSpotLight);assert.equal(spots.length,1,'export ignores raster culling and drops area surrogates');near(spots[0].intensity,169);exported.dispose();D.setLights(lamp,false);assert.equal(L.collect(T,[scene]).spots.length,0);
+ const viewportSun=new T.DirectionalLight('#fff',.9);
+ viewportSun.userData.radiometricLight=true;
+ const exported=E.snapshot(T,{groups:[scene],camera,sun:viewportSun,sunIntensity:3});
+ const spots=exported.scene.children.filter(o=>o.isSpotLight);assert.equal(spots.length,1,'export ignores raster culling and drops area surrogates');near(spots[0].intensity,169);
+ near(exported.scene.getObjectByName('FurnishSun').intensity,L.photometric(3));
+ near(viewportSun.intensity,.9);
+ exported.dispose();D.setLights(lamp,false);assert.equal(L.collect(T,[scene]).spots.length,0);
  const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../vendor/lighting-preview/manifest.json')));
  for(const f of manifest.files){assert(!/(^|\/)(aux|con|prn|nul|com[1-9]|lpt[1-9])(?=\.|\/|$)/i.test(f.path),'portable Windows filename: '+f.path);const buffer=fs.readFileSync(path.resolve(__dirname,'../vendor/lighting-preview',f.path));assert.equal(crypto.createHash('sha256').update(buffer).digest('hex'),f.sha256,f.path);}
  assert(manifest.files.some(f=>f.path.endsWith('generateMeshBVH.worker.js')));assert(manifest.files.some(f=>f.path.endsWith('.tza')));

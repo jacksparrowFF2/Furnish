@@ -31,6 +31,13 @@ function solarEnvironment(altitude,forcedNight=false){
   world:day.world.map((v,i)=>radiance(dusk.world[i],v))
  }};
 }
+function softDaylight(sun,direction,sky){
+ const length=Math.hypot(...direction),up=length?Math.max(0,direction[1]/length):0;
+ // Redistribute part of the existing horizontal beam budget over an
+ // isotropic upper hemisphere. Its cosine-weighted integral is pi.
+ const scattered=up>0?.70*sky*sun:0;
+ return {sun:sun-scattered,diffuseSky:scattered*up/Math.PI};
+}
 const isPreviewLight=o=>!!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight);
 const contourColors=new WeakMap();
 // Unlit construction lines need the ambient attenuation that lit boards receive.
@@ -76,6 +83,6 @@ function collect(T,groups){
  });}
  return {version:VERSION,unit:'RGB radiometric equivalent; photometric / 683',rects,spots};
 }
-const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,skyGain,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
+const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,skyGain,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishLighting=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
