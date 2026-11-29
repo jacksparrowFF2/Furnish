@@ -358,15 +358,19 @@ function fixtureEnergy(scene,sources,p,n){
  }
  return energy;
 }
+function windowPathCode(bvh,point,direction){
+ const hit=trace(bvh,point,direction);
+ return hit.triangle?0:Math.round(hit.transmission*65535);
+}
 function windowPathCache(cached,keep){
  const chunks=cached?.chunks??[];
- let cursor=0;
+ let cursor=0,closed=false;
  return {
   transmission(bvh,point,direction){
+   if(closed)return windowPathCode(bvh,point,direction)/65535;
    const index=cursor++,chunk=Math.floor(index/windowPathChunkSize),offset=index%windowPathChunkSize;
    if(cached&&index<cached.count)return chunks[chunk][offset]/65535;
-   const hit=trace(bvh,point,direction);
-   const code=hit.triangle?0:Math.round(hit.transmission*65535);
+   const code=windowPathCode(bvh,point,direction);
    if(keep&&index<maxWindowPathSamples){
     chunks[chunk]??=new Uint16Array(windowPathChunkSize);
     chunks[chunk][offset]=code;
@@ -375,9 +379,12 @@ function windowPathCache(cached,keep){
   },
   snapshot(budget){
    if(cached&&cursor!==cached.total)throw Error('Window visibility cache lost synchronization');
+   // Receiver rays may reuse the incident-light samples, but their visibility
+   // comes after the ordered probe path stream and does not extend it.
+   closed=true;
    if(!keep||!chunks.length)return null;
-   // Wall and ceiling sampling comes after the volume. A small remaining
-   // budget still preserves the most frequently reused prefix of the paths.
+   // Direct window samples for the receiver atlas follow the volume. A
+   // small budget still preserves the most frequently reused prefix.
    const chunkBytes=windowPathChunkSize*Uint16Array.BYTES_PER_ELEMENT;
    chunks.length=Math.min(chunks.length,Math.max(0,Math.floor(budget/chunkBytes)));
    return chunks.length?{chunks,count:Math.min(cursor,chunks.length*windowPathChunkSize),total:cursor,bytes:chunks.length*chunkBytes}:null;
@@ -492,12 +499,12 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
   }
  }
  const reuseSurface=surfaceCache(scene.bvh);
- function firstBounce(triangle,p,n){
+ function firstBounce(triangle,p,n,fixtures=false){
   const key=[triangle.id,dot(n,triangle.normal)>0?1:0,...p.map(v=>Math.floor(v/.26))].join(',');
   return reuseSurface(key,p,n,origin=>{
    const energy=[...sunEnergy(p,n)];
    windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w));
-   return {day:mul(energy,triangle.color,1/pi),fixture:sources.length?
+   return {day:mul(energy,triangle.color,1/pi),fixture:fixtures?
     mul(fixtureEnergy(scene,sources,origin,n),triangle.color,1/pi):black};
   });
  }
@@ -508,12 +515,12 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    if(!signed)continue;
    const triangle=scene.byId[Math.abs(signed)-1],d=bounceRays[i],surface=add(point,d,hits[base+1]);
    const normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
-   const radiance=firstBounce(triangle,surface,normal),transmission=hits[base+2];
+   const radiance=firstBounce(triangle,surface,normal,!!fixture),transmission=hits[base+2];
    deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
    if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
   }
  }
- return {estimate,windows,sunEnergy,firstBounce};
+ return {estimate,windows,firstBounce};
 }
 function emit(to,from,weight){for(let i=0;i<3;i++)to[i]+=from[i]*weight;}
 function deposit(to,offset,color,direction,weight,normalization,colorOffset=0){
@@ -714,11 +721,10 @@ function* receiverWindows(scene,probes,legacy,windows){
  }
  return {exact,width,height,rayCount};
 }
-function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cache){
+function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,receiver,gather,cache){
  const {exact,width,height}=receiver,data=new Uint16Array(exact.length);
  const correction=gather?new Float32Array(exact.length):null;
  const primary=new Float32Array(exact.length);
- const {sunEnergy,firstBounce}=evaluator(scene,light,[],windowPathCache(null,false));
  const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
@@ -727,10 +733,11 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
   const grid=probeGrid(scene,add(point,normal,.045));
   const key=[signed,grid?.offset,...point.map(v=>Math.floor(v/.12))].join(',');
   return reuseSurface(key,point,normal,()=>{
-   const incoming=probeIrradiance(scene,point,normal,grid,probes,total);
-   if(!incoming)return firstBounce(triangle,point,normal).day.map(v=>v*pi);
-   const solar=sunEnergy(point,normal);
-   return mul(incoming.map((v,c)=>v+solar[c]),triangle.color);
+   const bouncedLight=probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
+   // Evaluate sunlight and direct window light at the actual reflector.
+   // Only indirect orders are interpolated across volume probes.
+   const {day}=firstBounce(triangle,point,normal);
+   return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
   });
  }
  for(const {face,axis,uAxis,vAxis,plane,rug,tabletop,u,v,step,x,y,cols,rows} of scene.receivers.charts){
@@ -841,7 +848,7 @@ function* bake(scene,light,{bounces}={}){
   visibility.fill(128,detailOffset);
   windowVolume.fill(128,windowBytes);
  }
- const {estimate,windows:windowIrradiance}=evaluator(scene,light,sources,windowPaths,detailOffset);
+ const {estimate,windows:windowIrradiance,firstBounce}=evaluator(scene,light,sources,windowPaths,detailOffset);
  const fixture=sources.length?new Float32Array(reflected.length):null;
  const hits=cached?.hits??new Float32Array((maxOrders>1?samples:1)*probeHitStride);
  const positions=maxOrders>1&&!cached?new Float64Array(samples*3):null;
@@ -872,7 +879,9 @@ function* bake(scene,light,{bounces}={}){
  const transportBytes=(transport?.bytes??0)+(retained?.bytes??0),gather=!!(receiver&&transport);
  const available=Math.max(0,maxCachedTransportBytes-transportBytes);
  const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*hitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
- const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,light,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
+ // Reuse the first-order scratch buffer for the sum of indirect orders.
+ if(gather)for(let i=0;i<reflected.length;i++)reflected[i]=Math.max(0,direct[i]-legacy[i]);
+ const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,reflected,firstBounce,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
  if(transport&&!cached&&transportBytes<=maxCachedTransportBytes){
   scene.reflectionTransport={...transport,paths:retained,receiverHits,bytes:transportBytes+(receiverHits?.byteLength??0)};
  }
