@@ -1999,7 +1999,9 @@ const syncIdentity=FurnishPartIdentity;
   }
   ceilingWashNeeded=!!finishPlan.ceilings?.items.some(item=>item.section?.light);
   FurnishCeilingModel.setLights(archUp,opt.lamps);
-  archUp.scale.setScalar(1);cutElectricalBoxWalls();
+  archUp.scale.setScalar(1);
+  FurnishWallFinishModel.resolveWallSurfaces(THREE,archUp);
+  cutElectricalBoxWalls();
   applyLight(); applyGrow();
 }
 

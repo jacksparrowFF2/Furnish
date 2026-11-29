@@ -440,7 +440,8 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    const first=values.length/core.stride;
    // Closed cove rings and ceiling cutouts need their actual openings. A box
    // proxy across a ring seals its center and can isolate a working luminaire.
-   mesh(o,o.isInstancedMesh||!ceiling&&o.geometry.attributes.position.count>320);
+   // Keep wall junctions and electrical recesses in the real surface data.
+   mesh(o,o.isInstancedMesh||!ceiling&&!d.recessWall&&o.geometry.attributes.position.count>320);
    if(ceiling&&values.length/core.stride>first)ceilings.push([first,values.length/core.stride]);
   }
  });

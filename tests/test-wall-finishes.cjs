@@ -88,4 +88,38 @@ console.log('PASS finish boundaries, snapping, numeric placement, rooms, thresho
  const cut=M.build(THREE,op,{top:1200});assert(cut.children.every(m=>m.userData.wallFinish.top<=1200));
  const doorSection=new THREE.Vector3(2.1,1,.2125);assert(!model.children.some(mesh=>new THREE.Box3().setFromObject(mesh).containsPoint(doorSection)),'real production door opening stays clear');
  console.log('PASS real Three.js tile / bond solids, millimetre boundaries, cut heights and door openings');
+
+ const junction=new THREE.Group(),colors=Array.from({length:6},()=>new THREE.MeshStandardMaterial());
+ function wall(id,faces,width,height,depth,x,y,z){
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),colors);
+  mesh.userData={recessWall:true,paintFaces:{id,faces}};
+  mesh.position.set(x,y,z);junction.add(mesh);return mesh;
+ }
+ // A tall wall's narrow cap is partly coplanar with a lower wall's long face.
+ const cap=wall('return',[0,1],1,3,2,0,1.5,0),long=wall('long',[4,5],2,1.6,.2,1,.8,.9);
+ const inset=wall('inset',[4,5],2,1.6,.2,1,.8,1.901),originalInset=inset.geometry;
+ const hits=(x,y,z=1)=>new THREE.Raycaster(new THREE.Vector3(x,y,z+.5),new THREE.Vector3(0,0,-1))
+  .intersectObject(junction,true).filter(h=>Math.abs(h.point.z-z)<1e-6);
+ junction.updateMatrixWorld(true);
+ const exposed=hits(-.21,.8)[0];
+ assert.equal(hits(.31,.8).length,2,'both wall surfaces previously own that same pixel');
+ M.resolveWallSurfaces(THREE,junction);
+ assert.equal(inset.geometry,originalInset,'nearby walls on distinct planes keep their original geometry');
+ assert.deepEqual(hits(.31,.8).map(h=>h.object.userData.paintFaces.id),['long']);
+ assert.deepEqual(hits(.31,2.4).map(h=>h.object.userData.paintFaces.id),['return']);
+ const cropped=hits(-.21,.8)[0];
+ assert.equal(cropped.object,cap);
+ assert.equal(cropped.face.materialIndex,exposed.face.materialIndex);
+ near(cropped.uv.x,exposed.uv.x);near(cropped.uv.y,exposed.uv.y);
+ const overlapAtTop=hits(.31,1.599);
+ assert.equal(overlapAtTop.length,1);
+ const {cutMesh}=require('../src/render/electrical-box-model.js');
+ for(const mesh of [cap,long])cutMesh(THREE,mesh,[{cx:310,cy:950,w:200,d:140,bottom:620,top:980,rot:0}]);
+ assert.equal(hits(.31,.8).length,0,'the resolved wall still accepts a recess across the junction');
+ assert.deepEqual(hits(.31,1.12).map(h=>h.object.userData.paintFaces.id),['long']);
+ junction.remove(long); // rebuild from unchanged source parameters after demolition
+ cap.geometry=new THREE.BoxGeometry(1,3,2);
+ M.resolveWallSurfaces(THREE,junction);
+ assert.deepEqual(hits(.31,.8).map(h=>h.object.userData.paintFaces.id),['return']);
+ console.log('PASS overlapping wall faces retain one paint owner, their UVs, and their remaining surfaces');
 })().catch(e=>{console.error(e);process.exitCode=1;});

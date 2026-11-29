@@ -4,6 +4,80 @@
 // Stable authoring-site labels: keep existing labels when moving code; allocate new labels for new sites.
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
 
+// BoxGeometry material order and UV directions. Keep the original finish
+// side and texture scale when a wall face is split at an overlap.
+const boxFaces=[
+ [2,1,-1,-1],[2,1,1,-1],[0,2,1,1],[0,2,1,-1],[0,1,1,-1],[0,1,-1,-1]
+];
+const coplanarTolerance=1e-6; // metres, to absorb rounding in imported CAD plans
+
+function subtractRectangle([u,v,U,V],[a,b,A,B]){
+ const left=Math.max(u,a),right=Math.min(U,A),bottom=Math.max(v,b),top=Math.min(V,B);
+ if(right-left<=coplanarTolerance||top-bottom<=coplanarTolerance)return null;
+ return [[u,v,left,V],[right,v,U,V],[left,v,right,bottom],[left,top,right,V]]
+  .filter(([x,y,X,Y])=>X-x>coplanarTolerance&&Y-y>coplanarTolerance);
+}
+
+function resolveWallSurfaces(T,group){
+ const walls=group.children.filter(o=>o.isMesh&&o.userData.recessWall&&!o.userData.walkOnly&&o.geometry.type==='BoxGeometry')
+  .map(mesh=>{
+   const {width,height,depth}=mesh.geometry.parameters;
+   const center=mesh.position.toArray(),size=[width,height,depth];
+   return {mesh,center,size,lo:center.map((v,i)=>v-size[i]/2),hi:center.map((v,i)=>v+size[i]/2),
+    paintFaces:mesh.userData.paintFaces?.faces};
+  });
+ const planes=boxFaces.map(([u,v],face)=>{
+  const axis=face>>1,negative=face%2;
+  return walls.map(wall=>({
+   at:(negative?wall.lo:wall.hi)[axis],rect:[wall.lo[u],wall.lo[v],wall.hi[u],wall.hi[v]],
+   priority:Number(wall.paintFaces?.includes(face)??(axis!==1&&wall.size[u]>=wall.size[axis]))
+  }));
+ });
+ walls.forEach(({mesh,center,size,lo,hi},wallIndex)=>{
+  let changed=false;
+  const patches=planes.map(faces=>{
+   const {at,rect,priority}=faces[wallIndex];
+   let kept=[rect];
+   for(const [i,other] of faces.entries()){
+    // Prefer the wall's finishable side to a crossing end cap. Equal
+    // candidates use plan order, so rendering and picking agree.
+    if(other.priority<priority||other.priority===priority&&i>=wallIndex||Math.abs(other.at-at)>coplanarTolerance)continue;
+    kept=kept.flatMap(piece=>{
+     const remaining=subtractRectangle(piece,other.rect);
+     if(!remaining)return [piece];
+     changed=true;
+     return remaining;
+    });
+    if(!kept.length)break;
+   }
+   return kept;
+  });
+  if(!changed)return;
+  const position=[],normal=[],uv=[],index=[],geometry=new T.BufferGeometry();
+  patches.forEach((rectangles,face)=>{
+   const [u,v,uDir,vDir]=boxFaces[face],axis=face>>1,sign=face%2?-1:1,start=index.length;
+   const n=[0,0,0];n[axis]=sign;
+   for(const [a,b,A,B] of rectangles){
+    const vertex=position.length/3;
+    for(const V of vDir>0?[b,B]:[B,b])for(const U of uDir>0?[a,A]:[A,a]){
+     const p=[0,0,0];p[axis]=sign*size[axis]/2;p[u]=U-center[u];p[v]=V-center[v];
+     position.push(...p);normal.push(...n);
+     uv.push((uDir>0?U-lo[u]:hi[u]-U)/size[u],(vDir>0?hi[v]-V:V-lo[v])/size[v]);
+    }
+    index.push(vertex,vertex+2,vertex+1,vertex+2,vertex+3,vertex+1);
+   }
+   if(index.length>start)geometry.addGroup(start,index.length-start,face);
+  });
+  mesh.geometry.dispose();
+  if(!index.length){mesh.removeFromParent();return;}
+  geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));
+  geometry.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(index);
+  mesh.geometry=geometry;
+ });
+}
+
 function build(THREE,plan,{wx=v=>v/1000,wz=v=>v/1000,top=Infinity}={}){
  const group=new THREE.Group();if(!plan.wallFinish?.solids.length)return group;
  const materials={},owners=new Set();
@@ -26,5 +100,5 @@ function build(THREE,plan,{wx=v=>v/1000,wz=v=>v/1000,top=Infinity}={}){
  }
  return group;
 }
-const api={build};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishWallFinishModel=api;
+const api={build,resolveWallSurfaces};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishWallFinishModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
