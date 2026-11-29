@@ -71,11 +71,33 @@ const halfCurtain=bake({curtain:'half'});
 const cabinetAtWindow=bake({cabinet:'at-window'}),cabinetAway=bake({cabinet:'away'});
 const at=[-1.25,.9,.19],next=[.63,.9,.19];
 const towardLeft=1,down=3;
-const windowSections=(field,point=at)=>{
+const windowSections=(field,point=at,detail=false)=>{
  const [x,y,z]=point.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
- const start=4*(x+field.windowWidth*(z+field.depth*y));
+ const start=4*(x+field.windowWidth*(z+field.depth*(y+(detail?field.height:0))));
  return [...field.windowVolume.slice(start,start+4)];
 };
+for(const [opening,top,end,visible,covered] of [
+ [outside,.83,.65,[2,3],[0,1]],
+ [{...outside,top:1.25},1.30,-.32,[1,3],[0,2]]
+]){
+ const corners=[[-2.035,.40,-.65],[-2.035,top,-.65],[-2.035,top,end],[-2.035,.40,end]];
+ const geometry=Float32Array.from([[0,1,2],[0,2,3]].flatMap(([A,B,C])=>[...corners[A],...corners[B],...corners[C],0,0,0,0]));
+ const fixture={rooms,openings:[opening],geometry,bounds,ground:-.055};
+ const coarse=finish(C.bake(C.prepare(fixture),light,{bounces:1}));
+ const resolved=finish(C.bake(C.prepare({...fixture,windowDetail:true}),light,{bounces:1}));
+ assert.equal(resolved.windowHeight,2*resolved.height);
+ assert.deepEqual(resolved.windowVolume.subarray(0,coarse.windowVolume.length),coarse.windowVolume,'the broad window field stays identical');
+ assert.deepEqual(resolved.volume,coarse.volume,'fine window visibility leaves diffuse illumination unchanged');
+ const point=[-1.65,1.07,0],detail=windowSections(resolved,point,true);
+ const unobstructed=finish(C.bake(C.prepare({...fixture,geometry:new Float32Array(),windowDetail:true}),light,{bounces:1}));
+ const baseline=windowSections(unobstructed,point,true);
+ assert(covered.every(i=>detail[i]>baseline[i]+25),`the first quarter retains its own occlusion (${detail} vs ${baseline})`);
+ assert(visible.every(i=>detail[i]===baseline[i]),'the remaining quadrants keep their visibility');
+}
+const windowLimit=C.prepare({rooms:[...rooms,room(2.2,4)],openings:[outside],geometry:geometry(),bounds:[-2.1,-1.1,4.1,1.1],
+ ground:-.055,maxTextureSize:32,windowDetail:true});
+const limitedWindow=finish(C.bake(windowLimit,light,{bounces:1}));
+assert.equal(limitedWindow.windowHeight,limitedWindow.height,'small 3D textures keep the original visibility slices');
 assert.equal(open.windows.length,1,'the reflection field excludes internal doors');
 assert(windowSections(open).every(value=>Math.abs(value/255-.88**2)<.01),'glazing transmission is retained in every open quadrant');
 const [coveredLow,openLow,coveredHigh,openHigh]=windowSections(halfCurtain);

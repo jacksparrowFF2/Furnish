@@ -309,6 +309,8 @@ function windowFrame(opening,stiles,rails){
 const wallReceiver=d=>!!(d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
 const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint;
 const roomFloorReceiver=d=>d.floor&&!d.doorway&&d.room!==undefined;
+const floorWindowProjection=(d,material)=>!!roomFloorReceiver(d)&&(material.roughness<.23||!!material.roughnessMap||
+ material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
 const rugReceiver=d=>!!d.floorContactReceiver;
 function tabletopReceiver(mesh){
  const {cherryCoffeePart,foldingTablePart}=mesh.userData;
@@ -516,7 +518,12 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   }
  }
  for(const group of [floor,walls,furniture])group.updateWorldMatrix(true,true);
- floor.traverse(o=>{if(o.isMesh&&(o.userData.floor||o.userData.doorway))mesh(o,false);});
+ let windowDetail=false;
+ floor.traverse(o=>{
+  if(!o.isMesh||!(o.userData.floor||o.userData.doorway))return;
+  mesh(o,false);
+  if(!windowDetail)windowDetail=[o.material].flat().some(m=>m?.isMeshStandardMaterial&&floorWindowProjection(o.userData,m));
+ });
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
   const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||ceilingStructure.has(d.ceiling?.part);
@@ -555,7 +562,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
- return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers};
+ return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail};
 }
 const vertexCode=`
  #include <project_vertex>
@@ -630,6 +637,13 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   vec3 cdf=edge*inversesqrt(edge*edge+spread*spread);
   return 0.5*(cdf.yz-cdf.xy);
  }
+ vec2 furnishWindowQuarterContrast(float position,float extent,float spread){
+  float halfExtent=0.5*extent;
+  vec2 first=furnishWindowHalfIntegral(position+halfExtent,halfExtent,spread);
+  vec2 second=furnishWindowHalfIntegral(position-halfExtent,halfExtent,spread);
+  return vec2((first.y-first.x)/max(0.0001,first.x+first.y),
+              (second.y-second.x)/max(0.0001,second.x+second.y));
+ }
  vec2 furnishWindowMullionIntegral(float position,vec4 lo,vec4 hi,float spread){
   vec4 a=lo-position,b=hi-position;
   vec4 lower=a*inversesqrt(a*a+spread*spread),upper=b*inversesqrt(b*b+spread*spread);
@@ -684,6 +698,18 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
 `}   if(any(greaterThan(edge,vec2(5.0))))continue;
    vec3 coord=vec3(p.x+float(i)*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
    vec4 visibility=texture(furnishWindowVisibility,(coord+0.5)/furnishWindowVisibilitySize);
+   ${floorProjection?`
+   if(roughness<0.24&&furnishWindowVisibilitySize.z>furnishIrradianceSize.z){
+    coord.z+=furnishIrradianceSize.z;
+    vec4 encoded=texture(furnishWindowVisibility,(coord+0.5)/furnishWindowVisibilitySize);
+    vec4 differences=(encoded*255.0-128.0)/254.0;
+    bool wide=halfSize.x>=halfSize.y;
+    vec2 split=wide?furnishWindowQuarterContrast(hit.x,halfSize.x,widths.x):
+                    furnishWindowQuarterContrast(hit.y,halfSize.y,widths.y);
+    vec4 contrast=wide?vec4(split,split):vec4(split.x,split.x,split.y,split.y);
+    visibility=clamp(visibility+differences*contrast*(1.0-smoothstep(0.16,0.24,roughness)),0.0,1.0);
+   }
+   `:''}
    vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${floorProjection||grainAxis?'widths.x':'spread'});
    vec2 y=furnishWindowHalfIntegral(hit.y,halfSize.y,${floorProjection||grainAxis?'widths.y':'spread'});
    ${floorProjection?`
@@ -981,8 +1007,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     if(material.transparent&&!sheer)continue;
     materials.add(material);
     setDaylightProgram(material,true);
-    const floor=!!roomFloorReceiver(o.userData)&&(material.roughness<.23||!!material.roughnessMap||
-     material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
+    const floor=floorWindowProjection(o.userData,material);
     const previous=patched.get(material);
     if(previous){
      if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||
@@ -1170,12 +1195,13 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  }
  function installWindowField(field,light){
   if(!field.windowVolume)return;
-  windowTexture=new T.Data3DTexture(field.windowVolume,field.windowWidth,field.depth,field.height);
+  const windowHeight=field.windowHeight??field.height;
+  windowTexture=new T.Data3DTexture(field.windowVolume,field.windowWidth,field.depth,windowHeight);
   windowTexture.format=T.RGBAFormat;
   windowTexture.minFilter=windowTexture.magFilter=T.LinearFilter;
   windowTexture.needsUpdate=true;
   uniform.furnishWindowVisibility.value=windowTexture;
-  uniform.furnishWindowVisibilitySize.value.set(field.windowWidth,field.depth,field.height);
+  uniform.furnishWindowVisibilitySize.value.set(field.windowWidth,field.depth,windowHeight);
   uniform.furnishGlossyWindowCount.value=field.windows.length;
   const landscape=root.FurnishWindowLandscape,reflection=landscape?.floorReflection;
   if(reflection&&!floorReflectionPixels){
