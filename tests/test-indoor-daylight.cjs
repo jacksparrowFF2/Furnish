@@ -131,7 +131,13 @@ const receivers={width:17,height:10,charts:[
 ]};
 const withReceivers=prepare({},receivers),corrected=finish(C.bake(withReceivers,light));
 const receiverAt=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*receivers.width),4*(x+y*receivers.width)+4)];
-assert.deepEqual(corrected.volume,open.volume,'surface window correction keeps the probe field for other receivers');
+assert.deepEqual(corrected.volume,open.volume,'surface lighting keeps the probe field for other receivers');
+assert(corrected.receiverField.gathered>0&&withReceivers.reflectionTransport.receiverHits.length>0,'receiver rays are traced and retained with the prepared geometry');
+assert(corrected.transportBytes<=8*1024*1024);
+const directReceiver=finish(C.bake(withReceivers,light,{bounces:1}));
+assert.equal(directReceiver.receiverField.gathered,0,'a single-order solve keeps just the surface window term');
+assert.notDeepEqual(corrected.receiverField.data,directReceiver.receiverField.data,'architectural surfaces receive a distinct reflected term');
+assert.deepEqual(receiverAt(corrected,1,3),receiverAt(directReceiver,1,3),'a ceiling texel crossing the room boundary keeps its direct window correction');
 assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0]>0&&rgb[0]!==0x8000),'the ceiling samples actual window light');
 const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
 assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x3c00],'surface sampling does not send daylight through a closed partition');

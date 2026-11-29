@@ -711,7 +711,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
   const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0,contactBytes=field.mw*field.mh,receiverBytes=field.receiverField?.data.byteLength??0;
-  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes+contactBytes+receiverBytes,fixtureBytes,windowBytes,contactBytes,receiverBytes,transportBytes:field.transportBytes,reusedTransport:field.reusedTransport,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes+contactBytes+receiverBytes,fixtureBytes,windowBytes,contactBytes,receiverBytes,receiverSamples:field.receiverField?.gathered??0,transportBytes:field.transportBytes,reusedTransport:field.reusedTransport,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
   onChange();invalidate();
  }
  function receive({id,field,ms,error}){

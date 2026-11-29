@@ -130,6 +130,16 @@ const bounceRays=samples(32);
 // Integrating unit radiance over any cardinal hemisphere yields pi. Correct
 // the finite directions so repeated diffuse transport cannot amplify it.
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
+const receiverRays=axes.map(normal=>{
+ const tangent=unit(cross(normal,Math.abs(normal[1])>.5?axes[0]:axes[2])),bitangent=cross(normal,tangent);
+ const count=normal[1]?48:32;
+ return Array.from({length:count},(_,i)=>{
+  const u=(i+.5)/count,angle=pi*(3-Math.sqrt(5))*i+.333;
+  const rise=Math.sqrt(1-u),radius=Math.sqrt(u);
+  return normal.map((n,j)=>n*rise+radius*(tangent[j]*Math.cos(angle)+bitangent[j]*Math.sin(angle)));
+ });
+});
+const receiverHitStride=3;
 const hitStride=5,probeHitStride=bounceRays.length*hitStride;
 function recordBounceHits(scene,point,hits,start){
  for(let i=0;i<bounceRays.length;i++){
@@ -138,6 +148,18 @@ function recordBounceHits(scene,point,hits,start){
    const sign=dot(hit.triangle.normal,d)>0?-1:1;
    hits.set([sign*(hit.triangle.id+1),...hit.point,hit.transmission],offset);
   }else hits[offset]=0;
+ }
+}
+function recordReceiverHits(scene,point,rays,hits,start){
+ for(let i=0;i<rays.length;i++){
+  const d=rays[i],at=start+i*receiverHitStride,hit=trace(scene.bvh,point,d);
+  if(hit.triangle&&hit.transmission>0){
+   const sign=dot(hit.triangle.normal,d)>0?-1:1;
+   // The start and direction are already known from the chart texel.
+   hits[at]=sign*(hit.triangle.id+1);
+   hits[at+1]=dot(sub(hit.point,point),d);
+   hits[at+2]=hit.transmission;
+  }else hits[at]=0;
  }
 }
 function portal({axis,plane,start,end,bottom,top}){
@@ -374,7 +396,7 @@ function evaluator(scene,light,sources,windowPaths){
    if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
   }
  }
- return {estimate,windows};
+ return {estimate,windows,sunEnergy,firstBounce};
 }
 function emit(to,from,weight){for(let i=0;i<3;i++)to[i]+=from[i]*weight;}
 function deposit(to,offset,color,direction,weight,normalization,colorOffset=0){
@@ -523,48 +545,126 @@ function halfIrradiance(value){
  const exponent=Math.max(-14,Math.floor(Math.log2(value)));
  return ((exponent+14)<<10)+Math.round(value*2**(10-exponent));
 }
-function windowProbeIrradiance(scene,point,normal,face,probes,direct){
- const grid=probeGrid(scene,add(point,normal,.045));
+function probeIrradiance(scene,point,normal,grid,probes,field){
  if(!grid?.points.length)return null;
  const {origin,step,nx,ny,nz}=scene,{points,nearest,offset}=grid;
  const at=add(point,normal,.145).map((v,i)=>clamp((v-origin[i])/step[i],0,[nx,ny,nz][i]-1));
  const base=at.map((v,i)=>Math.min(Math.floor(v),[nx,ny,nz][i]-2)),delta=sub(at,base);
+ const faces=normal.map((value,axis)=>3*(2*axis+Number(value<0))),weights=normal.map(value=>value*value);
  const flux=[0,0,0];let coverage=0;
- // Use the same probe positions and coverage as the renderer to replace
- // only the low frequency window term, leaving the reflected field intact.
  for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
   const probe=offset+(base[1]+y)*points.length+nearest[base[0]+x+(base[2]+z)*nx];
   if(!probes[probe])continue;
   const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
-  const index=probe*18+face*3;
-  for(let i=0;i<3;i++)flux[i]+=direct[index+i]*w;
+  const index=probe*18;
+  for(let axis=0;axis<3;axis++){
+   const weight=weights[axis]*w;
+   if(weight>0)for(let i=0;i<3;i++)flux[i]+=field[index+faces[axis]+i]*weight;
+  }
   coverage+=w;
  }
  return coverage>0?flux.map(v=>v/Math.max(.08,coverage)):null;
 }
-function* receiverWindows(scene,probes,direct,windows){
+function* receiverWindows(scene,probes,legacy,windows){
  if(!scene.receivers||!scene.portals.length)return null;
- const {width,height,charts}=scene.receivers,data=new Uint16Array(width*height*4);
+ const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4);
+ let rayCount=0;
  for(const {face,axis,uAxis,vAxis,plane,u,v,step,x,y,cols,rows} of charts){
   const normal=axes[face],p=[0,0,0];p[axis]=plane;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     p[uAxis]=u+c*step;p[vAxis]=v+r*step;
-    const legacy=windowProbeIrradiance(scene,p,normal,face,probes,direct);
-    if(!legacy)continue;
+    const grid=probeGrid(scene,add(p,normal,.045));
+    if(!probeIrradiance(scene,p,normal,grid,probes,legacy))continue;
+    // Near the edge of a horizontal chart, a single texel can cover the
+    // near and far side of a wall. The volume is safer for those bounces.
+    const half=step/2;
+    const gathered=axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
+     probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
     const start=add(p,normal,epsilon),flux=[0,0,0];
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w));
     const i=4*(x+c+(y+r)*width);
-    for(let k=0;k<3;k++){
-     const correction=flux[k]-legacy[k];
-     data[i+k]=halfIrradiance(Math.abs(correction))|(correction<0?0x8000:0);
-    }
-    data[i+3]=halfOne;
+    exact.set([...flux,(grid.offset+1)*(gathered?1:-1)],i);
+    if(gathered)rayCount+=receiverRays[face].length;
    }
    yield;
   }
  }
- return {data,width,height};
+ return {exact,width,height,rayCount};
+}
+function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cache){
+ const {exact,width,height}=receiver,data=new Uint16Array(exact.length);
+ const correction=gather?new Float32Array(exact.length):null;
+ const primary=new Float32Array(exact.length);
+ const {sunEnergy,firstBounce}=evaluator(scene,light,[],windowPathCache(null,false));
+ const radiances=new Map(),stride=Math.max(...receiverRays.map(directions=>directions.length))*receiverHitStride;
+ const scratch=new Float32Array(stride);
+ let cursor=0,gathered=0;
+ function outgoing(signed,point){
+  const triangle=scene.byId[Math.abs(signed)-1],normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
+  const grid=probeGrid(scene,add(point,normal,.045));
+  const key=[signed,grid?.offset,...point.map(v=>Math.floor(v/.12))].join(',');
+  let color=radiances.get(key);
+  if(!color){
+   const incoming=probeIrradiance(scene,point,normal,grid,probes,total);
+   if(incoming){const solar=sunEnergy(point,normal);color=mul(incoming.map((v,c)=>v+solar[c]),triangle.color);}
+   else color=firstBounce(triangle,point,normal).day.map(v=>v*pi);
+   radiances.set(key,color);
+  }
+  return color;
+ }
+ for(const {face,axis,uAxis,vAxis,plane,u,v,step,x,y,cols,rows} of scene.receivers.charts){
+  const normal=axes[face],p=[0,0,0],rays=receiverRays[face],count=rays.length*receiverHitStride;p[axis]=plane;
+  for(let r=0;r<rows;r++){
+   for(let c=0;c<cols;c++){
+    const at=4*(x+c+(y+r)*width);
+    if(!exact[at+3])continue;
+    p[uAxis]=u+c*step;p[vAxis]=v+r*step;
+    const grid=probeGrid(scene,add(p,normal,.045));
+    const window=probeIrradiance(scene,p,normal,grid,probes,legacy);
+    const sum=gather&&exact[at+3]>0?probeIrradiance(scene,p,normal,grid,probes,total):null;
+    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i];
+    if(sum){
+     const flux=[0,0,0],origin=add(p,normal,epsilon);
+     const keep=cursor+count<=cache.hits.length,buffer=keep?cache.hits:scratch,start=keep?cursor:0;
+     if(!cache.reuse||!keep)recordReceiverHits(scene,origin,rays,buffer,start);
+     cursor+=count;
+     for(let k=0;k<rays.length;k++){
+      const index=start+k*receiverHitStride,signed=buffer[index];
+      if(signed)emit(flux,outgoing(signed,add(origin,rays[k],buffer[index+1])),buffer[index+2]/rays.length);
+     }
+     for(let i=0;i<3;i++)correction[at+i]=flux[i]-(sum[i]-window[i]);
+     gathered++;
+    }
+   }
+   yield;
+  }
+  for(let r=0;r<rows;r++){
+   for(let c=0;c<cols;c++){
+    const at=4*(x+c+(y+r)*width),room=exact[at+3];
+    if(!room)continue;
+    const flux=[0,0,0];let coverage=0;
+    // Smooth only the reflected correction along the same receiving plane.
+    // Preserve the actual window penumbra and avoid filtering across rooms.
+    if(gather&&room>0)for(let v=Math.max(0,r-1);v<=Math.min(rows-1,r+1);v++)for(let u=Math.max(0,c-1);u<=Math.min(cols-1,c+1);u++){
+     const index=4*(x+u+(y+v)*width);
+     if(room!==exact[index+3])continue;
+     const windowEdge=Math.abs(exact[at+1]-exact[index+1]);
+     const weight=(u===c?2:1)*(v===r?2:1)/(1+windowEdge/(.02+.15*exact[at+1]));
+     for(let i=0;i<3;i++)flux[i]+=correction[index+i]*weight;
+     coverage+=weight;
+    }
+    const blend=(axis===1?.65:.85)/Math.max(1,coverage);
+    for(let i=0;i<3;i++){
+     const delta=primary[at+i]+blend*flux[i];
+     data[at+i]=halfIrradiance(Math.abs(delta))|(delta<0?0x8000:0);
+    }
+    data[at+3]=halfOne;
+   }
+   yield;
+  }
+ }
+ return {data,width,height,gathered};
 }
 function* accumulateReflections(transport,incident,total,minOrders,maxOrders){
  let next=transport?new Float32Array(incident.length):null;
@@ -619,17 +719,20 @@ function* bake(scene,light,{bounces}={}){
  }
  // Both source families share the same visibility. The fixture field starts
  // at the first bounce since raster lights already supply direct illumination.
- const receiverField=yield* receiverWindows(scene,probes,direct,windowIrradiance);
+ const receiver=yield* receiverWindows(scene,probes,direct,windowIrradiance);
+ const legacy=receiver?direct.slice():null;
  const transport=maxOrders>1?(cached??(yield* reflectionTransport(scene,probes,hits))):null;
  const retained=windowPaths.snapshot(maxCachedTransportBytes-(transport?.bytes??0));
- // Cache ownership follows the prepared geometry. Bounded storage also
- // covers the window paths, which can outgrow the diffuse links in big plans.
- if(transport&&!cached&&transport.bytes<=maxCachedTransportBytes){
-  scene.reflectionTransport={...transport,paths:retained,bytes:transport.bytes+(retained?.bytes??0)};
- }
  const dayOrders=yield* accumulateReflections(transport,reflected,direct,minOrders,maxOrders);
  const fixtureTotal=fixture?new Float32Array(fixture.length):null;
  const fixtureOrders=fixture?yield* accumulateReflections(transport,fixture,fixtureTotal,minOrders,maxOrders):0;
+ const transportBytes=(transport?.bytes??0)+(retained?.bytes??0),gather=!!(receiver&&transport);
+ const available=Math.max(0,maxCachedTransportBytes-transportBytes);
+ const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*receiverHitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
+ const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,light,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
+ if(transport&&!cached&&transportBytes<=maxCachedTransportBytes){
+  scene.reflectionTransport={...transport,paths:retained,receiverHits,bytes:transportBytes+(receiverHits?.byteLength??0)};
+ }
  // Store linear values so WebGL blends irradiance before dividing by probe coverage.
  const encoded=new Uint16Array(direct.length);
  for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]);
