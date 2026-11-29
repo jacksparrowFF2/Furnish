@@ -358,7 +358,7 @@ const fragmentCode=`
   return packedValue.rgb/max(packedValue.a,0.08);
  }
 `;
-const windowFragmentCode=grainAxis=>`
+const windowFragmentCode=(grainAxis,floorProjection)=>`
  uniform highp sampler3D furnishWindowVisibility;
  uniform vec3 furnishWindowVisibilitySize;
  uniform int furnishGlossyWindowCount;
@@ -401,13 +401,25 @@ const windowFragmentCode=grainAxis=>`
    if(travel<=0.03)continue;
    vec3 at=delta+travel*ray;
    vec2 hit=vec2(acrossX?at.z:at.x,at.y),halfSize=furnishGlossyWindowHalfSize[i];
-   float spread=max(0.022,roughness*roughness*travel*(1.0+0.35*(1.0-incidence)));
+${floorProjection?`   float spread=roughness*roughness*travel;
+   vec2 widths=vec2(max(0.022,spread*(1.0+0.35*(1.0-incidence))));
+   if(roughness<0.23){
+    // Project the narrow GGX lobe of a horizontal surface onto the wall.
+    // The shaded normal still determines the center of the reflected lobe.
+    float slope=ray.y/along;
+    vec2 projected=max(vec2(0.022),2.0*spread*vec2(
+     abs(slope)*length(ray.xz),sqrt(1.0+ray.y*ray.y*(1.0+slope*slope))));
+    widths=mix(widths,projected,1.0-smoothstep(0.16,0.23,roughness));
+   }
+   ${grainAxis?'widths*=acrossX?widthX:widthZ;':''}
+   vec2 edge=max(vec2(0.0),abs(hit)-halfSize)/widths;
+`:`   float spread=max(0.022,roughness*roughness*travel*(1.0+0.35*(1.0-incidence)));
    ${grainAxis?'vec2 widths=spread*(acrossX?widthX:widthZ);':''}
    vec2 edge=max(vec2(0.0),abs(hit)-halfSize)/${grainAxis?'widths':'spread'};
-   if(any(greaterThan(edge,vec2(5.0))))continue;
+`}   if(any(greaterThan(edge,vec2(5.0))))continue;
    vec3 coord=vec3(p.x+float(i)*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
    vec4 visibility=texture(furnishWindowVisibility,(coord+0.5)/furnishWindowVisibilitySize);
-   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${grainAxis?'widths.x':'spread'}),y=furnishWindowHalfIntegral(hit.y,halfSize.y,${grainAxis?'widths.y':'spread'});
+   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${floorProjection||grainAxis?'widths.x':'spread'}),y=furnishWindowHalfIntegral(hit.y,halfSize.y,${floorProjection||grainAxis?'widths.y':'spread'});
    response+=dot(visibility,vec4(x*y.x,x*y.y))*(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
   }
   float alignment=dot(ray,furnishWindowSun);
@@ -583,14 +595,16 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
     if(material.transparent&&!sheer)continue;
+    const floor=!!roomFloorReceiver(o.userData)&&(material.roughness<.23||!!material.roughnessMap||
+     material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
     const previous=patched.get(material);
     if(previous){
-     if(contact&&!previous.contact||receiver&&!previous.receiver){
-      previous.contact||=contact;previous.receiver||=receiver;material.needsUpdate=true;
+     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor){
+      previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver};
+    const state={contact,receiver,floor};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -598,7 +612,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
     material.defaultAttributeValues={...material.defaultAttributeValues,furnishReceiverUv:[0,0]};
     material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
-     (state.receiver?'|daylight-wall-window-v1':'')+(glossy?'|window-cloud-sky':'')+
+     (state.receiver?'|daylight-wall-window-v1':'')+(glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
@@ -606,7 +620,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
      Object.assign(shader.uniforms,uniform);
      if(!shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;')){
       shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
-      shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis):'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
+      shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis,state.floor):'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
        shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer));
      }
      // Room finishes may wrap an already patched base material after an
