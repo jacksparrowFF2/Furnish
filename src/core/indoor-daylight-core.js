@@ -130,17 +130,22 @@ const bounceRays=samples(32);
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
 function portal({axis,plane,start,end,bottom,top}){
  const other=axis===0?2:0;
- function cells(count){
+ function cells(columns,rows){
   const result=[];
-  for(let i=0;i<count;i++)for(let j=0;j<count;j++){
-   const u=start+(end-start)*i/count,U=start+(end-start)*(i+1)/count;
-   const v=bottom+(top-bottom)*j/count,V=bottom+(top-bottom)*(j+1)/count;
+  for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
+   const u=start+(end-start)*i/columns,U=start+(end-start)*(i+1)/columns;
+   const v=bottom+(top-bottom)*j/rows,V=bottom+(top-bottom)*(j+1)/rows;
    const point=[0,(v+V)/2,0];point[axis]=plane;point[other]=(u+U)/2;
-   result.push({axis,other,plane,u,U,v,V,point});
+   const section=Number(i>=columns/2)+2*Number(j>=rows/2);
+   result.push({axis,other,plane,u,U,v,V,point,section});
   }
   return result;
  }
- return {axis,other,plane,u:start,U:end,v:bottom,V:top,coarse:cells(3),fine:cells(5)};
+ // The diffuse integral and the glossy visibility atlas share these samples.
+ // An even grid keeps each cell within one quadrant while the longer edge
+ // gets more samples, using eight rays at distance and 24 near the opening.
+ const wide=end-start>=top-bottom;
+ return {axis,other,plane,u:start,U:end,v:bottom,V:top,coarse:wide?cells(4,2):cells(2,4),fine:wide?cells(6,4):cells(4,6)};
 }
 function rectangleSolidAngle(d,x,X,y,Y){
  const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
@@ -265,38 +270,42 @@ function evaluator(scene,light,sources){
   const solar=t>120?light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])):sunEnergy(add(p,d,t),axes[2]);
   return groundRadiance(skyAtGround,solar);
  }
- function windowCell(sample,p,n,deposit,tally,section){
+ function windowCell(sample,p,n,deposit,tally){
   const d=unit(sub(sample.point,p));
   if(n&&dot(n,d)<=0)return;
   const weight=solidAngle(sample,p);
   if(weight<.00004)return;
-  if(tally)tally[section]+=weight;
+  if(tally)tally[sample.section]+=weight;
   const hit=trace(scene.bvh,p,d);
   if(!hit.triangle&&hit.transmission>0){
-   if(tally)tally[4+section]+=weight*hit.transmission;
+   if(tally)tally[4+sample.section]+=weight*hit.transmission;
    const distance=(sample.plane-p[sample.axis])/d[sample.axis];
    deposit(environment(p,d,distance),d,weight*hit.transmission);
   }
  }
  function windows(p,n,deposit,visibility,offset){
   for(const opening of scene.portals){
+   if(n){
+    const {axis,other,plane,u,U,v,V}=opening;
+    const farSide=n[other]>=0?U:u,farHeight=n[1]>=0?V:v;
+    if(n[axis]*(plane-p[axis])+n[other]*(farSide-p[other])+n[1]*(farHeight-p[1])<=0)continue;
+   }
    const area=solidAngle(opening,p);
    if(area<.00004)continue;
    const samples=area>.28?opening.fine:opening.coarse;
    const tally=visibility&&opening.glossIndex!==undefined?new Float64Array(8):null;
-   const middleX=(opening.u+opening.U)/2,middleY=(opening.v+opening.V)/2;
    for(const sample of samples){
-    const horizon=p[1],side=tally&&sample.point[opening.other]>=middleX?1:0;
+    const horizon=p[1];
     if(horizon<=sample.v||horizon>=sample.V){
-     windowCell(sample,p,n,deposit,tally,side+(sample.point[1]>=middleY?2:0));continue;
+     windowCell(sample,p,n,deposit,tally);continue;
     }
     // A quadrature cell can see different light sources above and below the
     // horizon. Use each segment's solid angle rather than its shared center.
     const point=sample.point.slice();
     point[1]=(sample.v+horizon)/2;
-    windowCell({...sample,V:horizon,point},p,n,deposit,tally,side+(point[1]>=middleY?2:0));
+    windowCell({...sample,V:horizon,point},p,n,deposit,tally);
     point[1]=(horizon+sample.V)/2;
-    windowCell({...sample,v:horizon,point},p,n,deposit,tally,side+(point[1]>=middleY?2:0));
+    windowCell({...sample,v:horizon,point},p,n,deposit,tally);
    }
    if(tally){
     const index=offset+4*opening.glossIndex;

@@ -27,7 +27,10 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
   box(-2.1,.45,-1,-2,1.97,-.64);
   box(-2.1,.45,.64,-2,1.97,1);
   box(-2.066,.45,-.64,-2.048,1.97,.64,0,.88);
-  if(curtain)box(-1.88,.17,-.8,-1.84,2.28,curtain==='half'?0:.8,.18);
+  if(curtain==='leftPane'||curtain==='rightPane'){
+   const side=curtain==='leftPane'?-.68:0;
+   box(-1.98,.40,side,-1.95,2.03,side+.68);
+  }else if(curtain)box(-1.88,.17,-.8,-1.84,2.28,curtain==='half'?0:.8,.18);
  }else box(-2.1,0,-1,-2,2.7,1);
  if(cabinet==='at-window')box(-1.83,0,-.73,-1.56,2.33,.73,.25);
  if(cabinet==='away')box(-.83,0,.64,-.56,2.33,1,.25);
@@ -61,8 +64,8 @@ const halfCurtain=bake({curtain:'half'});
 const cabinetAtWindow=bake({cabinet:'at-window'}),cabinetAway=bake({cabinet:'away'});
 const at=[-1.25,.9,.19],next=[.63,.9,.19];
 const towardLeft=1,down=3;
-const windowSections=field=>{
- const [x,y,z]=at.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
+const windowSections=(field,point=at)=>{
+ const [x,y,z]=point.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
  const start=4*(x+field.windowWidth*(z+field.depth*y));
  return [...field.windowVolume.slice(start,start+4)];
 };
@@ -71,6 +74,15 @@ assert(windowSections(open).every(value=>Math.abs(value/255-.88**2)<.01),'glazin
 const [coveredLow,openLow,coveredHigh,openHigh]=windowSections(halfCurtain);
 assert(openLow>100&&openHigh>100&&openLow>coveredLow+90&&openHigh>coveredHigh+90,
  'a half-drawn curtain attenuates the corresponding side of the reflection');
+const leftPane=bake({curtain:'leftPane'},1),rightPane=bake({curtain:'rightPane'},1);
+for(const point of [[-1.65,1.07,0],[-.32,1.07,0]]){
+ const [lowerLeft,lowerRight,upperLeft,upperRight]=windowSections(first,point);
+ assert(lowerLeft>0&&upperLeft>0,'the unshaded quadrants admit daylight');
+ assert.equal(lowerLeft,lowerRight,'left and right receive equal low-window light in a symmetric opening');
+ assert.equal(upperLeft,upperRight,'left and right receive equal high-window light in a symmetric opening');
+ assert.deepEqual(windowSections(leftPane,point),[0,lowerRight,0,upperRight],'left shade stops only the corresponding quadrants');
+ assert.deepEqual(windowSections(rightPane,point),[lowerLeft,0,upperLeft,0],'right shade mirrors the left at near and far probes');
+}
 assert.deepEqual(windowSections(sealed),[0,0,0,0],'the reflection field is dark behind a sealed window');
 assert(sample(open,0,at,towardLeft)>.1,'the daylight reaches the first room');
 assert(sample(open,1,next,towardLeft)>.025,'light follows the open interior passage');
