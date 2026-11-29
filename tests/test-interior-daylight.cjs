@@ -107,6 +107,31 @@ require('../src/render/indoor-daylight.js');
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
  assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every(value=>value>0)));
+ const framedWall=new T.Group();
+ function boxAt(dimensions,position,finish=material,data={}){
+  const mesh=new T.Mesh(new T.BoxGeometry(...dimensions),finish);
+  mesh.position.fromArray(position);mesh.userData={bayWindowIndex:0,...data};framedWall.add(mesh);
+ }
+ for(const x of [.5,1.48,2.6,3.4])boxAt([.04,1.65,.06],[x,1.475,-.12]);
+ for(const y of [.67,2.28])boxAt([2.9,.04,.06],[1.95,y,-.12]);
+ boxAt([.04,1.65,.01],[1.8,1.475,-.12],new T.MeshStandardMaterial({transparent:true,opacity:.2}));
+ boxAt([.04,1.65,.01],[1.91,1.475,-.12],new T.MeshPhysicalMaterial({transmission:1}));
+ boxAt([.04,1.65,.06],[2,1.475,-.12],material,{door:{kind:'slide'}});
+ boxAt([.04,1.65,.06],[2.2,1.475,-.05]);
+ const frameScene=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,wins:[plan.wins[0]],rooms:[plan.rooms[0]],walls:[],doors:[],slides:[]},
+  floor:receiverFloor,walls:framedWall,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
+ const framedOpening=frameScene.openings[0],round=n=>Number(n.toFixed(5));
+ assert.deepEqual(framedOpening.frame.edges.map(round),[-1.43,1.43,-.785,.785]);
+ assert.deepEqual(framedOpening.frame.mullions.map(interval=>interval.map(round)).sort((a,b)=>a[0]-b[0]),[[-.49,-.45],[.63,.67]]);
+ const solveFrame=geometry=>{
+  const core=FurnishIndoorDaylightCore,iterator=core.bake(core.prepare(geometry),skyLight,{bounces:1});
+  let next;do{next=iterator.next();}while(!next.done);
+  return next.value;
+ };
+ const withFrame=solveFrame(frameScene),withoutFrame=solveFrame({...frameScene,openings:[{...framedOpening,frame:undefined}]});
+ assert.deepEqual(withFrame.windows[0].frame,framedOpening.frame);
+ assert.deepEqual(withFrame.volume,withoutFrame.volume,'frame silhouettes leave the diffuse light field intact');
+ assert.deepEqual(withFrame.windowVolume,withoutFrame.windowVolume,'frame silhouettes reuse the original window visibility');
  const paint=new T.MeshStandardMaterial({color:'#f4f0e8',roughness:.92});
  const wall=new T.Mesh(new T.BoxGeometry(1.2,2.8,.2),[paint,paint,paint,paint,paint,paint]);
  wall.position.set(.6,1.4,-.1);wall.userData.recessWall=true;archUp.add(wall);

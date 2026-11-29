@@ -240,6 +240,28 @@ function aperture(rect,bottom,top,wx,wz){
  const [near,far,start,end]=alongX?[wz(z),wz(Z),wx(x),wx(X)]:[wx(x),wx(X),wz(z),wz(Z)];
  return {axis:alongX?2:0,plane:(near+far)/2,near,far,start,end,bottom,top};
 }
+const maxWindowMullions=4,windowFrameTolerance=.002;
+function windowFrame(opening,stiles,rails){
+ if(!stiles.length&&!rails.length)return;
+ const {start,end,bottom,top}=opening;
+ let left=start,right=end,lower=bottom,upper=top;
+ const mullions=[];
+ for(const [lo,hi] of stiles.sort((a,b)=>a[0]-b[0])){
+  if(lo<=left+windowFrameTolerance)left=Math.max(left,hi);
+  else if(hi>=end-windowFrameTolerance)right=Math.min(right,lo);
+  else if(mullions.length&&lo<=mullions.at(-1)[1])mullions.at(-1)[1]=Math.max(mullions.at(-1)[1],hi);
+  else mullions.push([lo,hi]);
+ }
+ for(const [lo,hi] of rails){
+  if(lo<=bottom+windowFrameTolerance)lower=Math.max(lower,hi);
+  if(hi>=top-windowFrameTolerance)upper=Math.min(upper,lo);
+ }
+ if(right<=left||upper<=lower)return;
+ const u=(start+end)*.5,v=(bottom+top)*.5;
+ return {edges:[left-u,right-u,lower-v,upper-v],mullions:mullions
+  .map(([lo,hi])=>[Math.max(lo,left),Math.min(hi,right)]).filter(([lo,hi])=>lo<hi)
+  .sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])).slice(0,maxWindowMullions).map(([lo,hi])=>[lo-u,hi-u])};
+}
 const wallReceiver=d=>!!(d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
 const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint;
 const roomFloorReceiver=d=>d.floor&&!d.doorway&&d.room!==undefined;
@@ -317,6 +339,25 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const values=[],solids=[],ceilings=[],color=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
  const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
  const cube=new T.BoxGeometry(1,1,1);
+ const windowOpenings=plan.wins.map(w=>aperture(w.rect,w.sill,w.head??2.4,wx,wz));
+ const frameBoxes=windowOpenings.map(()=>({stiles:[],rails:[]}));
+ const frameBounds=new T.Box3();
+ function collectFrame(mesh){
+  const i=mesh.userData.bayWindowIndex,w=windowOpenings[i],{material}=mesh;
+  // A fixed frame spans the nominal opening plane. Moving leaves use their
+  // actual depth and pose in the existing visibility solve.
+  if(!w||mesh.userData.door||mesh.geometry.type!=='BoxGeometry'||!material?.color||material.transparent||material.transmission>0)return;
+  if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+  const {min,max}=frameBounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+  const {axis,plane,start,end,bottom,top}=w,side=axis===0?2:0;
+  const tolerance=windowFrameTolerance;
+  if(min.getComponent(axis)>plane+tolerance||max.getComponent(axis)<plane-tolerance)return;
+  const lo=min.getComponent(side),hi=max.getComponent(side);
+  if(min.y<=bottom+tolerance&&max.y>=top-tolerance&&hi-lo<.18&&hi>start&&lo<end)
+   frameBoxes[i].stiles.push([Math.max(lo,start),Math.min(hi,end)]);
+  if(lo<=start+tolerance&&hi>=end-tolerance&&max.y-min.y<.18&&max.y>bottom&&min.y<top)
+   frameBoxes[i].rails.push([Math.max(min.y,bottom),Math.min(max.y,top)]);
+ }
  function add(geometry,transform,material){
   const positions=geometry.getAttribute('position'),indices=geometry.index;
   if(!positions||!material?.color)return;
@@ -394,6 +435,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
   const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||ceilingStructure.has(d.ceiling?.part);
+  if(Number.isInteger(d.bayWindowIndex))collectFrame(o);
   if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||o.castShadow||o.material?.transparent){
    const first=values.length/core.stride;
    // Closed cove rings and ceiling cutouts need their actual openings. A box
@@ -413,7 +455,10 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    bottom:r.counted===false?(r.height??.45):(area?.finishedZ??area?.rawZ??0)/1000,top:r.ceilingHeight/1000||plan.ceilingHeight/1000||2.8};
  });
  const openings=[
-  ...plan.wins.map(w=>aperture(w.rect,w.sill,w.head??2.4,wx,wz)),
+  ...windowOpenings.map((w,i)=>{
+   const {stiles,rails}=frameBoxes[i],frame=windowFrame(w,stiles,rails);
+   return frame?{...w,frame}:w;
+  }),
   ...plan.doors.map(d=>aperture(d.rect,0,doorHeight,wx,wz)),
   ...plan.slides.map(s=>aperture(s.rect,0,s.v?2.4:2.1,wx,wz))
  ].filter(o=>o.top>o.bottom&&o.end>o.start);
@@ -463,6 +508,21 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   vec3 cdf=edge*inversesqrt(edge*edge+spread*spread);
   return 0.5*(cdf.yz-cdf.xy);
  }
+ ${floorProjection?`
+ uniform sampler2D furnishFloorWindowFrames;
+ vec2 furnishWindowOpenIntegral(float position,vec2 bounds,float spread){
+  vec3 edge=vec3(bounds.x,clamp(0.0,bounds.x,bounds.y),bounds.y)-position;
+  vec3 cdf=edge*inversesqrt(edge*edge+spread*spread);
+  return 0.5*(cdf.yz-cdf.xy);
+ }
+ vec2 furnishWindowMullionIntegral(float position,vec4 lo,vec4 hi,float spread){
+  vec4 a=lo-position,b=hi-position;
+  vec4 lower=a*inversesqrt(a*a+spread*spread),upper=b*inversesqrt(b*b+spread*spread);
+  float center=-position*inversesqrt(position*position+spread*spread);
+  vec4 middle=clamp(vec4(center),lower,upper);
+  return 0.5*vec2(dot(middle-lower,vec4(1.0)),dot(upper-middle,vec4(1.0)));
+ }
+ `:''}
  ${grainAxis?`
  vec2 furnishWindowGrainWidth(vec2 axis){
   float length2=dot(axis,axis);
@@ -509,7 +569,20 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
 `}   if(any(greaterThan(edge,vec2(5.0))))continue;
    vec3 coord=vec3(p.x+float(i)*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
    vec4 visibility=texture(furnishWindowVisibility,(coord+0.5)/furnishWindowVisibilitySize);
-   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${floorProjection||grainAxis?'widths.x':'spread'}),y=furnishWindowHalfIntegral(hit.y,halfSize.y,${floorProjection||grainAxis?'widths.y':'spread'});
+   vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${floorProjection||grainAxis?'widths.x':'spread'});
+   vec2 y=furnishWindowHalfIntegral(hit.y,halfSize.y,${floorProjection||grainAxis?'widths.y':'spread'});
+   ${floorProjection?`
+   if(roughness<0.25){
+    vec4 frame=texelFetch(furnishFloorWindowFrames,ivec2(i,0),0);
+    if(frame.x<frame.y){
+     vec4 lo=texelFetch(furnishFloorWindowFrames,ivec2(i,1),0),hi=texelFetch(furnishFloorWindowFrames,ivec2(i,2),0);
+     float frameWeight=1.0-smoothstep(0.17,0.25,roughness);
+     vec2 glass=furnishWindowOpenIntegral(hit.x,frame.xy,widths.x);
+     x=mix(x,max(vec2(0.0),glass-furnishWindowMullionIntegral(hit.x,lo,hi,widths.x)),frameWeight);
+     y=mix(y,furnishWindowOpenIntegral(hit.y,frame.zw,widths.y),frameWeight);
+    }
+   }
+   `:''}
    response+=dot(visibility,vec4(x*y.x,x*y.y))*(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
   }
   float alignment=dot(ray,furnishWindowSun);
@@ -645,6 +718,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   furnishGlossyWindowCount:{value:0},
   furnishGlossyWindows:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector4())},
   furnishGlossyWindowHalfSize:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector2())},
+  furnishFloorWindowFrames:{value:null},
   furnishWindowSky:{value:new T.Vector4()},furnishWindowSun:{value:new T.Vector3()},
   furnishWindowDiffuse:{value:new T.Vector3()},furnishWindowCloud:{value:new T.Vector3()},furnishWindowGround:{value:new T.Vector3()},
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
@@ -796,6 +870,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
   uniform.furnishWindowVisibility.value=null;
+  uniform.furnishFloorWindowFrames.value?.dispose();uniform.furnishFloorWindowFrames.value=null;
   uniform.furnishGlossyWindowCount.value=0;
  }
  function volumeTexture(data,field){
@@ -815,11 +890,24 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   uniform.furnishWindowVisibility.value=windowTexture;
   uniform.furnishWindowVisibilitySize.value.set(field.windowWidth,field.depth,field.height);
   uniform.furnishGlossyWindowCount.value=field.windows.length;
-  for(const [i,{axis,plane,u,U,v,V}] of field.windows.entries()){
+  const frameWidth=field.windows.length;
+  // Rows hold the clear rectangle, then the left and right mullion edges.
+  const frames=new Float32Array(frameWidth*3*4);
+  for(const [i,{axis,plane,u,U,v,V,frame}] of field.windows.entries()){
    const side=(u+U)/2,y=(v+V)/2;
    uniform.furnishGlossyWindows.value[i].set(axis===0?plane:side,y,axis===0?side:plane,axis===0?1:0);
    uniform.furnishGlossyWindowHalfSize.value[i].set((U-u)/2,(V-v)/2);
+   if(frame){
+    frames.set(frame.edges,4*i);
+    for(const [j,[lo,hi]] of frame.mullions.entries()){
+     frames[4*(i+frameWidth)+j]=lo;
+     frames[4*(i+2*frameWidth)+j]=hi;
+    }
+   }
   }
+  const frameTexture=new T.DataTexture(frames,frameWidth,3,T.RGBAFormat,T.FloatType);
+  frameTexture.needsUpdate=true;
+  uniform.furnishFloorWindowFrames.value=frameTexture;
   const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   uniform.furnishWindowSun.value.copy(sun);
   const reflectionScale=light.skyAzimuth?.glossyScale??1;
@@ -863,7 +951,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
   const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0,contactBytes=field.mw*field.mh,receiverBytes=field.receiverField?.data.byteLength??0;
-  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes+contactBytes+receiverBytes,fixtureBytes,windowBytes,contactBytes,receiverBytes,receiverSamples:field.receiverField?.gathered??0,transportBytes:field.transportBytes,reusedTransport:field.reusedTransport,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
+  const frameBytes=uniform.furnishFloorWindowFrames.value?.image.data.byteLength??0;
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes+frameBytes+contactBytes+receiverBytes,fixtureBytes,windowBytes,frameBytes,contactBytes,receiverBytes,receiverSamples:field.receiverField?.gathered??0,transportBytes:field.transportBytes,reusedTransport:field.reusedTransport,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
   onChange();invalidate();
  }
  function receive({id,field,ms,error}){

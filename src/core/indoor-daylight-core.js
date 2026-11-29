@@ -166,7 +166,7 @@ function recordReceiverHits(scene,point,rays,hits,start){
   }else hits[at]=0;
  }
 }
-function portal({axis,plane,start,end,bottom,top}){
+function portal({axis,plane,start,end,bottom,top,frame}){
  const other=axis===0?2:0;
  function cells(columns,rows){
   const result=[];
@@ -183,7 +183,7 @@ function portal({axis,plane,start,end,bottom,top}){
  // An even grid keeps each cell within one quadrant while the longer edge
  // gets more samples, using eight rays at distance and 24 near the opening.
  const wide=end-start>=top-bottom;
- return {axis,other,plane,u:start,U:end,v:bottom,V:top,coarse:wide?cells(4,2):cells(2,4),fine:wide?cells(6,4):cells(4,6)};
+ return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse:wide?cells(4,2):cells(2,4),fine:wide?cells(6,4):cells(4,6)};
 }
 function rectangleSolidAngle(d,x,X,y,Y){
  const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
@@ -773,7 +773,7 @@ function* bake(scene,light,{bounces}={}){
    }
   }
  }
- const windows=glossyWindows.map(({axis,plane,u,U,v,V})=>({axis,plane,u,U,v,V}));
+ const windows=glossyWindows.map(({axis,plane,u,U,v,V,frame})=>({axis,plane,u,U,v,V,...(frame?{frame}:{})}));
  return {volume,fixtureVolume,windowVolume,windowWidth,windows,receiverField,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
   transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};
 }
