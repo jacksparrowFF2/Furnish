@@ -737,7 +737,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  }
  #include <aomap_fragment>
 `;
-function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
+function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withCompileLights,interacting}){
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
  const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdropActive={value:0};
@@ -769,7 +769,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
- let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0,warmup;
+ let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0,shaderTimer=0;
  let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,windowTexture,fixtureKey,floorContact,receiverAtlas,receiverKey;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
@@ -843,7 +843,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   activeMaterials=materials;
  }
  function applyMaterials(groups,staging=false){
-  const materials=staging?null:new Set();
+  const materials=new Set();
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
    // Floors and thin decorative receivers can receive contacts. Respect
@@ -855,7 +855,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
     if(material.transparent&&!sheer)continue;
-    materials?.add(material);
+    materials.add(material);
     setDaylightProgram(material,true);
     const floor=!!roomFloorReceiver(o.userData)&&(material.roughness<.23||!!material.roughnessMap||
      material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
@@ -911,33 +911,87 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     material.needsUpdate=true;
    }
   });
-  if(materials)replaceActiveMaterials(materials);
+  if(!staging)replaceActiveMaterials(materials);
+  return materials;
  }
- function warmMaterialShaders(groups){
-  if(warmup||texture||!compileScene||!compileCamera||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
-  const staging=new T.Group(),copies=new Map();
-  for(const group of groups)group.traverseVisible(o=>{
-   if(!o.isMesh||o.isInstancedMesh)return;
-   const receiver=!!o.geometry.attributes.furnishReceiverUv;
-   for(const m of [o.material].flat()){
-    if(!m?.isMeshStandardMaterial||patched.has(m)||copies.has(m))continue;
-    if(m.transparent?!sheerCurtain(o,m):!(receiver||m.sheen>0||woodGrain(m)))continue;
-    const copy=m.clone(),mesh=new T.Mesh(o.geometry,copy);
-    copy.onBeforeCompile=m.onBeforeCompile;
-    copy.customProgramCacheKey=m.customProgramCacheKey;
-    mesh.userData=o.userData;
-    copies.set(m,copy);staging.add(mesh);
-   }
+ const stagedPrograms=new WeakSet();
+ function warmMaterialShaders(job,fixtureBounce){
+  if(texture||!compileScene||!compileCamera||!withCompileLights||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
+  clearTimeout(shaderTimer);
+  const staged=new T.Group(),meshes=[];
+  compileCamera.updateWorldMatrix(true,false);
+  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(compileCamera.projectionMatrix,compileCamera.matrixWorldInverse));
+  // compile() visits this list without drawing or moving the production meshes.
+  compileScene.traverseVisible(o=>{
+   if(o.isMesh&&o.layers.test(compileCamera.layers)&&(!o.frustumCulled||frustum.intersectsObject(o)))meshes.push(o);
   });
-  if(!copies.size)return;
-  applyMaterials([staging],true);
-  // Warm the programs without changing the currently drawn materials. Keep
-  // the program references until this daylight mode is left.
-  const dispose=()=>{for(const material of copies.values())material.dispose();};
+  staged.traverse=visit=>meshes.forEach(visit);
+  const materials=applyMaterials(job.groups,true);
+  const existingPrograms=new Set(renderer.info.programs);
   try{
-   const finished=renderer.compileAsync(staging,compileCamera,compileScene);
-   warmup=()=>{void finished.then(dispose,dispose);};
-  }catch{dispose();}
+   withCompileLights(fixtureBounce,()=>{
+    renderer.compile(staged,compileCamera,compileScene);
+    // With transmissive glass, r160 also shades the opaque scene in linear
+    // color into a separate target. Queue those program variants as well.
+    if(!meshes.some(mesh=>[mesh.material].flat().some(m=>m?.visible&&m.transmission>0)))return;
+    const target=new T.WebGLRenderTarget(1,1),previous=renderer.getRenderTarget();
+    const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
+    try{
+     renderer.setRenderTarget(target);
+     renderer.compile(staged,compileCamera,compileScene);
+    }finally{
+     renderer.setRenderTarget(previous,face,level);
+     target.dispose();
+    }
+   });
+   job.shaderFixtureBounce=fixtureBounce;
+   // r160 may build multiple programs for each material. Keep ones that
+   // have not initialized their uniforms, including cached unvisited sides.
+   job.programs=renderer.info.programs.filter(program=>{
+    if(!existingPrograms.has(program))stagedPrograms.add(program);
+    return stagedPrograms.has(program);
+   });
+  }catch{
+   // Rendering still works if the optional precompile is unavailable.
+  }finally{
+   for(const material of materials)setDaylightProgram(material,false);
+  }
+  if(job.programs?.length)prepareNextProgram(job);
+ }
+ function prepareNextProgram(job){
+  if(next!==job)return;
+  if(interacting?.()){
+   shaderTimer=setTimeout(()=>prepareNextProgram(job),20);
+   return;
+  }
+  const pending=job.programs;
+  if(renderer.getContext().isContextLost?.())pending.length=0;
+  let prepared=0;
+  const until=performance.now()+4;
+  for(let i=0;i<pending.length;){
+   const program=pending[i];
+   if(program.program&&!program.isReady()){i++;continue;}
+   pending.splice(i,1);
+   if(program.program){
+    // On some drivers completion still leaves work in the first uniform
+    // lookup. Give the viewport a turn between slow program initializations.
+    try{program.getUniforms();}catch{
+     // If the optional initialization fails, let the renderer use its normal diagnostics.
+     pending.length=0;
+     break;
+    }
+   }
+   stagedPrograms.delete(program);
+   prepared++;
+   if(performance.now()>=until)break;
+  }
+  if(pending.length)shaderTimer=setTimeout(()=>prepareNextProgram(job),prepared?0:20);
+  else if(job.field)finishPreparedJob(job);
+ }
+ function finishPreparedJob(job){
+  const {field,ms}=job;
+  job.field=job.programs=null;
+  install(field,job,ms);
  }
  function clearTextures(){
   uniform.furnishIrradianceActive.value=0;
@@ -1041,8 +1095,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   if(!job||job.id!==id)return;
   flight=null;
   if(next?.id===id){
-   if(field)install(field,job,ms);
+   if(field){
+    if(job.shaderFixtureBounce!==!!field.fixtureVolume)warmMaterialShaders(job,!!field.fixtureVolume);
+    if(job.programs?.length){job.field=field;job.ms=ms;}
+    else install(field,job,ms);
+   }
    else{
+    clearTimeout(shaderTimer);
+    job.programs=null;
     replaceActiveMaterials(new Set());
     clearTextures();status={state:'unavailable',...(error?{error}:{})};
     onChange();invalidate();
@@ -1092,9 +1152,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     useWorker();
     const data={id:job.id,geometry,light:job.light};
     flight=job;
+    if(!local)worker.postMessage(data,geometry?[geometry.geometry.buffer]:[]);
+    warmMaterialShaders(job,!!(job.light.fixtures?.rects?.length||job.light.fixtures?.spots?.length));
     if(local)runLocal(data);
-    else worker.postMessage(data,geometry?[geometry.geometry.buffer]:[]);
-    warmMaterialShaders(job.groups);
    }catch(error){
     flight=job;receive({id:job.id,error:error.message});
    }
@@ -1102,6 +1162,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
  }
  function request(job){
   if(!maxTextureSize||next?.key===job.key)return;
+  clearTimeout(shaderTimer);
   if(job.geometryKey!==next?.geometryKey)prepareReceiverGeometry(T,job.groups.slice(0,2));
   uniform.furnishFixtureIrradianceActive.value=fixtureTexture&&fixtureKey===job.fixtureKey?1:0;
   uniform.furnishReceiverAtlasActive.value=receiverAtlas&&receiverKey===job.geometryKey?1:0;
@@ -1115,8 +1176,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   if(!next&&!texture&&!flight)return;
   const wasActive=!!texture;
   if(wasActive)replaceActiveMaterials(new Set());
-  clearTimeout(timer);next=flight=null;geometryKey=localScene=null;
-  warmup?.();warmup=null;
+  clearTimeout(timer);clearTimeout(shaderTimer);next=flight=null;geometryKey=localScene=null;
   worker?.terminate();worker=null;
   horizonBackdrop.dispose();
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};

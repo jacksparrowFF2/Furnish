@@ -1012,7 +1012,8 @@ function init(){
   scene = new THREE.Scene();
   interiorDaylight=FurnishInteriorDaylight.create(THREE,scene,{wx,wz,inside:FurnishGeometry.inPoly});
   camera = new THREE.PerspectiveCamera(45, SW()/SH(), .05, 300);
-  indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight,compileScene:scene,compileCamera:camera});
+  indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight,compileScene:scene,compileCamera:camera,withCompileLights,
+    interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly)});
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
   FurnishNavigation.bindOrbit(renderer.domElement,()=>orbit);
@@ -3255,6 +3256,18 @@ function prepareRasterScene(){
   const budget=FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),
     {fixtureBounce:indoorDaylight?.fixturesActive()});
   if(budget.coveShadowAdded||budget.panelShadowAdded)renderer.shadowMap.needsUpdate=true;
+}
+function withCompileLights(fixtureBounce,compile){
+  const restore=[];
+  scene.traverse(o=>{
+    if(o.isLight&&FurnishLighting.isPreviewLight(o))restore.push([o,o.visible,o.castShadow]);
+  });
+  try{
+    FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),{fixtureBounce});
+    compile();
+  }finally{
+    for(const [light,visible,shadow] of restore){light.visible=visible;light.castShadow=shadow;}
+  }
 }
 function collectSunPreviewDetails(){
   sunPreviewDetails.length=0;

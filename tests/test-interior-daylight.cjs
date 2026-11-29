@@ -183,6 +183,55 @@ require('../src/render/indoor-daylight.js');
   assert(idleShader.uniforms.furnishIrradiance,'cached realtime programs retain the shared uniform table on return');
   clipped.onBeforeRender(renderer);
   assert.equal(clipped.defines.FURNISH_BAKED_DAYLIGHT,undefined,'an inherited draw hook drops dormant textures on a cached copy');
+
+  const compileScene=new T.Scene(),compileCamera=new T.PerspectiveCamera();
+  const glass=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshPhysicalMaterial({transmission:1}));
+  compileScene.add(...activeGroups,glass);
+  activeMesh.material=original;
+  let linkReady=false,dragging=false,surface=null,requested,queued,changed=0;
+  const passes=[];
+  const queuedProgram={program:{},isReady:()=>linkReady,getUniforms(){}};
+  const compileRenderer={...renderer,extensions:{has:()=>true},info:{programs:[]},
+   getRenderTarget:()=>surface,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+   setRenderTarget:t=>{surface=t;},compile(batch){
+    const visits=[];batch.traverse(mesh=>visits.push(mesh));
+    assert.deepEqual(visits,[activeMesh,glass]);
+    assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,1);
+    passes.push(surface?'linear':'screen');
+    compileRenderer.info.programs=[queuedProgram];
+   }};
+  globalThis.Worker=class{
+   postMessage({id}){requested(()=>this.onmessage({data:{id,field:withFrame,ms:0}}));}
+   terminate(){}
+  };
+  const warming=FurnishIndoorDaylight.create(T,compileRenderer,{compileScene,compileCamera,invalidate(){},onChange(){changed++;},interacting:()=>dragging,
+   withCompileLights(fixtures,compile){assert.equal(fixtures,false);compile();}});
+  try{
+   queued=new Promise(resolve=>{requested=resolve;});
+   warming.request(job);
+   (await queued)();
+   assert.deepEqual(passes,['screen','linear']);
+   assert.equal(surface,null);
+   assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,undefined,'the visible fallback keeps its own program');
+   assert.equal(warming.status().state,'preparing','a solved field waits for pending programs');
+   warming.reset();
+   linkReady=true;
+   await new Promise(resolve=>setTimeout(resolve,30));
+   assert.equal(changed,0,'leaving cancels installation of a completed field');
+   assert.equal(warming.status().state,'off');
+   linkReady=false;
+   queued=new Promise(resolve=>{requested=resolve;});
+   warming.request(job);
+   (await queued)();
+   linkReady=true;
+   dragging=true;
+   await new Promise(resolve=>setTimeout(resolve,30));
+   assert.equal(warming.status().state,'preparing','shader initialization yields to active camera input');
+   dragging=false;
+   await new Promise(resolve=>setTimeout(resolve,30));
+   assert.equal(warming.status().state,'ready');
+   assert.equal(changed,1);
+  }finally{warming.reset();}
  }finally{
   materialDaylight.reset();
   if(workerBefore===undefined)delete globalThis.Worker;else globalThis.Worker=workerBefore;
