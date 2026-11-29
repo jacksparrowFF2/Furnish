@@ -291,7 +291,11 @@ function create(T,scene,{wx,wz,inside}){
   const easedEdge=!!edgeBox;
   const variantKey=[profile,edgeBox?.min.toArray().join(','),edgeBox?.max.toArray().join(','),upperReceiver,
    kitchenReceiver,sunReceiver,nicheReceiver,seatReceiver].join('|');
-  if(pool.has(variantKey))return pool.get(variantKey);
+  const cached=pool.get(variantKey);
+  if(cached){
+   cached.emissiveIntensity=source.emissiveIntensity;
+   return cached;
+  }
   const material=source.clone();
   const floorKind=source.userData.tileFinish?.floorKind;
   const oldSatin=!source.userData.floorTileSheen&&(source.userData.satinTile===true||profile==='floor'&&!!source.userData.tileFinish?.layout&&floorKind!=='antislip');
@@ -1460,7 +1464,8 @@ function create(T,scene,{wx,wz,inside}){
   uniforms.furnishDaylightTransportActive.value=active?1:0;
   if(patch)patch.visible=!active;
  };
- return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass};
+ return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass,
+  sourceMaterial:mesh=>decorated.get(mesh)?.source};
 }
 function linkedFloorWindows(plan,roomId){
  if(plan.id!==planId)return [];

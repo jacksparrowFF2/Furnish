@@ -43,7 +43,7 @@ function buildAsset(T,f){
  (g.userData.lightingRects||=[]).push({name:'diffuser',emitterName:mesh.name,position:[0,emitter,0],width:2*radius,height:2*radius,u:[1,0,0],v:[0,0,-1],normal:[0,-1,0],radiance,color:spec.color,material:mesh.material});
  const lamp=new T.SpotLight(spec.color,lighting().radiometric(intensity),12,angle,.3,2),target=new T.Object3D();lamp.position.set(0,emitter-.0005,0);target.position.set(0,emitter-1,0);lamp.target=target;Object.assign(lamp.userData,{downlightLight:true,radiometricLight:true,areaSurrogate:true});lamp.castShadow=true;lamp.shadow.mapSize.set(512,512);lamp.shadow.bias=-.0001;g.add(lamp,target);return g;
 }
-function setLights(group,on,{night=false,nightLights=on}={}){
+function setLights(group,on,{night=false,nightLights=on,sourceMaterial}={}){
  const pathOn=nightLights&&night;
  group?.traverse(o=>{
   const flags=o.userData,material=o.material,emission=material?.userData;
@@ -52,8 +52,12 @@ function setLights(group,on,{night=false,nightLights=on}={}){
    o.visible=on&&flags.panelSample!=='tile';
   }
   if(flags.pathLight)o.visible=flags.previewLightEnabled=pathOn;
-  if(emission?.downlightEmitter||emission?.ceilingPanelEmitter)material.emissiveIntensity=on?(emission.emissionOn??1.5):0;
-  if(emission?.pathLightEmitter)material.emissiveIntensity=pathOn?.8:0;
+  if(emission?.pathLightEmitter||emission?.downlightEmitter||emission?.ceilingPanelEmitter){
+   // A room-light material can be replaced when the ceiling wash finishes.
+   const source=sourceMaterial?.(o)??material;
+   const intensity=emission.pathLightEmitter?(pathOn?.8:0):(on?(emission.emissionOn??1.5):0);
+   source.emissiveIntensity=material.emissiveIntensity=intensity;
+  }
  });
 }
 // Trial presses affect the raster frame only. Exports and scene settings keep

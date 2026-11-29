@@ -2049,7 +2049,7 @@ function buildFurn(work=state){
   furnG.children.slice().forEach(o => { if (!keep.has(o.userData.fid)){ clearGroup(o); furnG.remove(o); } });
   furnG.visible = opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting(); selKey = null; applyGrow();
   const light=sceneSun();
-  FurnishDownlightModel.setLights(furnG,opt.lamps,{night:light.night,nightLights:opt.nightLights});
+  FurnishDownlightModel.setLights(furnG,opt.lamps,{night:light.night,nightLights:opt.nightLights,sourceMaterial:interiorDaylight?.sourceMaterial});
   FurnishLighting.cabinetContours(furnG,{...light.environment,ambient:viewAmbient(light)});
   syncModelErrors();
 }
@@ -2328,7 +2328,7 @@ function applyLight(){
   const switches=[night,opt.lamps,opt.nightLights].join(',');
   if(lightSwitches!==switches){
     FurnishCeilingModel.setLights(archUp,opt.lamps);
-    FurnishDownlightModel.setLights(furnG,opt.lamps,{night,nightLights:opt.nightLights});
+    FurnishDownlightModel.setLights(furnG,opt.lamps,{night,nightLights:opt.nightLights,sourceMaterial:interiorDaylight?.sourceMaterial});
     lightSwitches=switches;
     bloomRevision++;
     invalidate(true);

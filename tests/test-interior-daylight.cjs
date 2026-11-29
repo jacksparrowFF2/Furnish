@@ -743,5 +743,40 @@ require('../src/render/indoor-daylight.js');
  tray.visible=true;tray.position.z+=.6;pilot.contacts();assert.equal(shadow.value,0);
  tray.position.z-=.6;pilot.contacts();assert.ok(shadow.value>.9);
  pilot.reset();assert.equal(shadow.value,0);assert.equal(stone.material,stoneSource);
+
+ {
+  const lighting=require('../src/core/lighting-core.js'),downlights=require('../src/render/downlight-model.js');
+  const lightGroup=new T.Group(),panel=new T.Group(),nominal=7.5;
+  const emitterMaterial=new T.MeshStandardMaterial({emissive:0xfff7ef,emissiveIntensity:nominal});
+  Object.assign(emitterMaterial.userData,{ceilingPanelEmitter:true,emissionOn:nominal});
+  const emitter=new T.Mesh(new T.BoxGeometry(.6,.03,.3),emitterMaterial);
+  emitter.name='diffuser';
+  panel.position.set(2,2.3,2);
+  Object.assign(panel.userData,{fid:'lamp',floorBase:{roomId:id,known:true,z:60},lightingRects:[
+   {position:[0,0,0],u:[1,0,0],v:[0,0,-1],normal:[0,-1,0],width:.6,height:.3,radiance:nominal,color:'#fff7ef',material:emitterMaterial,emitterName:emitter.name}
+  ]});
+  lightGroup.add(panel);panel.add(emitter);
+  const switches={sourceMaterial:pilot.sourceMaterial};
+  const decorateLamp=()=>pilot.begin(plan,archFloor,archUp,lightGroup,[{id:'lamp',type:'panel_light_300x600'}]);
+  downlights.setLights(lightGroup,false,switches);
+  decorateLamp();
+  assert.notEqual(emitter.material,emitterMaterial);
+  downlights.setLights(lightGroup,true,switches);
+  assert.equal(emitter.material.emissiveIntensity,nominal);
+  assert.equal(emitterMaterial.emissiveIntensity,nominal);
+  pilot.reset();decorateLamp();
+  assert.equal(emitter.material.emissiveIntensity,nominal,'ceiling wash can rebuild the lit material');
+  assert.equal(lighting.collect(T,[lightGroup]).rects[0].radiance,nominal);
+  downlights.withPreviewLights(lightGroup,new Map([['lamp',false]]),()=>{
+   assert.equal(emitter.material.emissiveIntensity,0);
+   assert.equal(emitterMaterial.emissiveIntensity,nominal,'temporary previews leave the source alone');
+  });
+  assert.equal(emitter.material.emissiveIntensity,nominal);
+  downlights.setLights(lightGroup,false,switches);
+  pilot.reset();decorateLamp();
+  assert.equal(emitter.material.emissiveIntensity,0);
+  assert.equal(lighting.collect(T,[lightGroup]).rects.length,0);
+  pilot.reset();
+ }
  console.log('PASS scoped windows, open-entry daylight falloff, night return, surface materials, contacts, visibility and cleanup');
 })().catch(error=>{console.error(error);process.exitCode=1;});
