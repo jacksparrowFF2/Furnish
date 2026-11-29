@@ -4,9 +4,10 @@ const products=()=>root.FurnishProducts||(typeof require==='function'?require('.
 function addMotorHardware(T,f,l,add,g,box,mat){
  const asset=root.FurnishMijiaCurtain3ProMotorAsset||require('../data/curtain-mijia-3-pro-motor-blender-asset.js');
  const loader=root.FurnishStaticAssetModel||require('./static-asset-model.js');
- const {motor:{w,h,d,x,bottom}}=l;
+ const {motor:{w,h,d,x,bottom,rightMounted}}=l;
  const hardware=loader.build(T,asset,{w,h,d},bottom);
  hardware.position.x=x/1000;
+ if(rightMounted)hardware.scale.x=-1;
  hardware.children.forEach(part=>{part.userData.coveringPart='motor-housing';});
  g.add(hardware);
  const aluminum=mat('#dbdedc',{roughness:.4,metalness:.42});

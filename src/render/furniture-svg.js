@@ -74,12 +74,16 @@ if(f?.cabinet?.sideClosures){
  return base+C.sideClosureParts(f).map(p=>rc(p.x-p.w/2,p.z-p.d/2,p.w,p.d,C.sideClosureColor({...f,color:f.color||c},p.column),`data-side-closure="${p.side}"`)).join('');
 }
 if(t==='accessory_curtain_mijia_3_pro')return rc(-w/2,-d/2,w,d,c,'rx="5"');
-if(products.family({type:t},'window-covering')&&(t!=='curtain'||f?.curtainOpen!==undefined||products.curtainMotor(f))){
+if(products.family({type:t},'window-covering')&&(t!=='curtain'||f?.curtainOpen!==undefined||products.supports(f,'curtainMotorSide'))){
  const item=f||{type:t,w,d},l=products.coveringLayout(item),left=-w/2,back=-d/2;
  let s=ln(left,l.motor?0:back,w/2,l.motor?0:back,'data-covering-track="true"');
  if(l.soft){for(let panel=0;panel<l.count;panel++){const fabric=l.fabric?.[panel],width=fabric?.width??w/l.count,open=fabric?.open??l.open,packed=width*(1-.84*open),closed=fabric?.closed??(-w/2+width*(panel+.5)),opened=fabric?.opened??((panel===0?-1:1)*(w/2-width*.16/2)),x=closed+(opened-closed)*open-packed/2;s+=rc(x,back,packed,d,c,`opacity="${l.kind==='sheer'?.38:1}" data-covering-panel="true"`);for(let i=1;i<7;i++)s+=ln(x+packed*i/7,back,x+packed*i/7,d/2);}}
  else{s+=rc(left,back,w,d,c,'data-covering-headrail="true"');const labels={venetian:'百叶',honeycomb:'蜂巢',zebra:'日夜纱',bamboo:'竹帘',roller:'卷帘'};s+=`<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-size="${Math.min(55,d*.7)}" fill="${PAL.ink}">${labels[l.kind]} · ${Math.round(l.open*100)}%</text>`;}
  if(l.motor){const m=l.motor;s+=rc(m.x-m.w/2,-m.d/2,m.w,m.d,'#f1f0ed','data-covering-motor="true"');}
+ else if(products.supports(item,'curtainMotorSide')&&products.curtainMotorLocalSide(item)){
+  const side=products.curtainMotorLocalSide(item),radius=Math.min(18,d/4,w/10),x=(side==='left'?-1:1)*(w/2-radius);
+  s+=`<g data-covering-motor-pending="true"><title>电机安装侧已选，尺寸与净空待确认</title>${ec(x,0,radius,radius,'none',DASH)}</g>`;
+ }
  return `<g data-covering="${l.kind}">${s}</g>`;
 }
 if(t==='pocketdoor_double'||t==='pocketdoor_triple'){

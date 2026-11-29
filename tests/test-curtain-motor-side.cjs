@@ -1,0 +1,82 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const R=require('../src/core/product-rules.js'),P=require('../src/core/project-core.js'),D=require('../src/core/design-core.js');
+const G=require('../src/core/layout-geometry.js'),M=require('../src/render/window-covering-model.js'),SVG=require('../src/render/furniture-svg.js');
+const Repo=require('../src/core/repository-core.js'),Cache=require('../src/io/workspace-cache.js');
+const plan={id:'p1',rooms:[],walls:[],doors:[]};
+const drive={mode:'electric',motor:'mijia-3-pro'};
+const left={id:'c',type:'curtain',name:'布帘',w:2500,d:100,h:2500,cx:1200,cy:1000,rot:0,mountHeight:30,curtainStyle:'double',curtainDrive:drive,curtainLeftOpen:.2,curtainRightOpen:.75};
+const right={...left};
+assert.equal(R.curtainMotorSide(left),'left');
+assert.equal(R.curtainMotorSide({...left,flip:true}),'right');
+R.editCurtainMotorSide(right,'right');
+assert.equal(right.curtainMotorSide,'right');
+assert.deepEqual({...right,curtainMotorSide:undefined},{...left,curtainMotorSide:undefined});
+const l=R.coveringLayout(left),r=R.coveringLayout(right);
+assert.equal(l.motor.x,-r.motor.x);
+assert.equal(l.motor.bottom,r.motor.bottom);
+assert.deepEqual(l.fabric.map(f=>f.width),r.fabric.map(f=>f.width).reverse());
+assert.deepEqual(r.fabric.map(f=>[f.field,f.open]),[['curtainLeftOpen',.2],['curtainRightOpen',.75]]);
+const poly=f=>G.bodyParts(f).filter(p=>p.partRole==='motor-housing').flatMap(p=>p.p);
+const centerX=f=>{const xs=poly(f).map(p=>p[0]);return (Math.min(...xs)+Math.max(...xs))/2;};
+assert(Math.abs(centerX(left)-(left.cx+l.motor.x))<.03);
+assert(Math.abs(centerX(right)-(right.cx+r.motor.x))<.03);
+assert(Math.abs(centerX({...right,flip:true})-centerX(left))<.03);
+assert(Math.abs(centerX({...right,rot:90})-right.cx)<.03);
+const otherEnd={id:'probe',type:'block',cx:right.cx+r.motor.x,cy:right.cy,w:20,d:20,h:50,rot:0,mountHeight:right.mountHeight+r.motor.bottom};
+assert.equal(G.collisions([left,otherEnd]).length,0);
+assert(G.collisions([right,otherEnd]).some(pair=>pair.includes('c')));
+assert.notEqual(P.checkFingerprint({kind:'overlap'},plan,[left]),P.checkFingerprint({kind:'overlap'},plan,[right]));
+assert.equal(P.checkFingerprint({kind:'overlap'},plan,[right]),P.checkFingerprint({kind:'overlap'},plan,[{...right,price:888,color:'#ffffff'}]));
+const svg=f=>SVG.render(f.type,f.w,f.d,'#abc',{ink:'#333'},f);
+assert(svg(right).includes(`x="${r.motor.x-r.motor.w/2}" y="-29.5" width="111"`));
+
+const mirrored={...right,flip:true};
+assert.equal(R.curtainMotorSide(mirrored),'left');
+R.editCurtainMotorSide(mirrored,'right');
+assert.equal(mirrored.curtainMotorSide,'left');
+assert.equal(R.curtainMotorSide(mirrored),'right');
+assert.equal(R.coveringLayout(mirrored).motor.x,l.motor.x);
+
+const other={...right};
+R.editCurtainDrive(other,{mode:'electric',motor:'other',label:'其他品牌 A1'});
+assert.equal(other.curtainMotorSide,'right');
+assert(!R.coveringLayout(other).motor);
+assert(!poly(other).length);
+assert(svg(other).includes('data-covering-motor-pending'));
+assert(P.spaceCheck(plan,[other],{focusId:other.id}).some(i=>i.kind==='curtain-motor-spec'&&i.pending));
+assert(!P.spaceCheck(plan,[right],{focusId:right.id}).some(i=>i.kind==='curtain-motor-spec'));
+R.editCurtainMotorSide(other,null);
+assert.equal(R.curtainMotorSide(other),null);
+assert(!svg(other).includes('data-covering-motor-pending'));
+R.editCurtainDrive(other,{mode:'manual'});
+assert.throws(()=>R.editCurtainMotorSide(other,'right'));
+assert.throws(()=>R.validate({...other,curtainMotorSide:'right'}));
+assert.throws(()=>R.validate({...right,curtainMotorSide:'auto'}));
+
+const copy=D.pasteFurniture({items:[right],cx:1200,cy:1000},{x:3000,y:2000},{x:0,y:0,w:5000,h:5000},()=> 'copy').items[0];
+assert.equal(copy.curtainMotorSide,'right');
+assert.equal(D.replaceFurniture(right,{...right}).curtainMotorSide,'right');
+assert.equal(D.replaceFurniture(right,{...right,type:'chair',curtainDrive:undefined}).curtainMotorSide,undefined);
+const work={furniture:[right]},payload={planId:'p1',current:work,designs:[{name:'右侧电机',work}],catalog:[]};
+const packed=P.pack(payload);
+assert.equal(packed.version,119);
+assert.deepEqual(P.unpack(packed).designs[0].work.furniture,[right]);
+const workspace=Repo.parse(JSON.parse(Repo.text({v:118,planId:'p1',work:{p1:work},designs:[]})));
+assert.equal(workspace.v,119);
+assert.deepEqual(Cache.load({key:'huxing-design-v119',read:key=>key.endsWith('119')?JSON.stringify(workspace):null}).work.p1.furniture,[right]);
+
+(async()=>{
+ const imports=JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports,T=await import(imports.three);
+ for(const f of [left,right,mirrored]){
+  const layout=R.coveringLayout(f),model=M.build(T,f);
+  const hardware=model.children.find(child=>child.userData.furnishAsset);
+  const bounds=new T.Box3().setFromObject(hardware,true),center=bounds.getCenter(new T.Vector3());
+  assert(Math.abs(center.x*1000-layout.motor.x)<.03);
+  bounds.getSize(new T.Vector3()).toArray().forEach((v,i)=>assert(Math.abs(v*1000-[111,93,59][i])<.03));
+  const driveIndex=layout.motor.rightMounted?1:0,panel=model.children.filter(child=>child.userData.coveringPart==='fabric-panel')[driveIndex];
+  const fabricBounds=new T.Box3().setFromObject(panel,true);
+  assert(driveIndex?fabricBounds.max.x<bounds.min.x:fabricBounds.min.x>bounds.max.x);
+ }
+ console.log('PASS selectable motor side, legacy mirroring, solid collision, 2D/3D panel geometry, pending model and v119 restore');
+})().catch(error=>{console.error(error);process.exitCode=1;});

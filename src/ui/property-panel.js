@@ -387,7 +387,8 @@ function curtainDriveControls(f,lk){
  if(!drive)return '';
  const electric=drive.mode==='electric',motor=P.mijiaCurtainMotor,selected=P.curtainMotor(f);
  const compatible=P.value(f,'curtainStyle')===motor.style;
- const offer=selected&&FurnishProject.curtainMotorOffer();
+ const side=P.curtainMotorSide(f),offer=selected&&FurnishProject.curtainMotorOffer();
+ const references=selected?.references;
  return `<div class="form"><label>${tr('操控方式','Control mode')}<select id="curtain-drive" ${lk}>
   <option value="manual" ${!electric?'selected':''}>${tr('手动','Manual')}</option>
   <option value="electric" ${electric?'selected':''}>${tr('电动','Electric')}</option>
@@ -395,9 +396,17 @@ function curtainDriveControls(f,lk){
   <option value="pending" ${drive.motor==='pending'?'selected':''}>${tr('待选型号','Model pending')}</option>
   <option value="${motor.id}" ${selected?'selected':''} ${!compatible?'disabled':''}>${tr('米家 3 Pro','Mijia 3 Pro')}${!compatible?tr('（双开）',' (double opening)'):''}</option>
   <option value="other" ${drive.motor==='other'?'selected':''}>${tr('其他品牌或型号','Other brand or model')}</option>
- </select></label>${drive.motor==='other'?`<label class="full">${tr('品牌及型号','Brand and model')}<input id="curtain-motor-label" maxlength="120" value="${esc(drive.label??'')}" ${lk}></label>`:''}
- ${selected?`<p class="muted full">${tr('米家 3 Pro 使用双开布局。','The Mijia 3 Pro uses a double-opening layout.')} ${offer?`${tr('硬件参考价','Hardware reference price')} ${'¥'+(offer.priceFen/100).toFixed(2)} · ${tr('归档商品说明','Archived listing notes')} · ${esc(offer.detail)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a>`:''}</p>`:
- `<p class="muted full">${tr('电机尺寸与安装净空待确认。','Motor dimensions and installation clearance are pending.')}</p>`}`:''}</div>`;
+ </select></label><label>${tr('电机安装侧','Motor installation side')}<select id="curtain-motor-side" ${lk}>
+  ${!selected?`<option value="">${tr('待确认','Pending')}</option>`:''}
+  <option value="left" ${side==='left'?'selected':''}>${tr('左装','Left end')}</option>
+  <option value="right" ${side==='right'?'selected':''}>${tr('右装','Right end')}</option>
+ </select><small class="muted">${tr('站在室内面向窗帘时的左右','Left and right as seen from inside the room')}</small></label>${drive.motor==='other'?`<label class="full">${tr('品牌及型号','Brand and model')}<input id="curtain-motor-label" maxlength="120" value="${esc(drive.label??'')}" ${lk}></label>`:''}
+ ${selected?`<p class="property-hint" style="grid-column:1/-1">${tr('已建模电机','Modeled motor')} · ${[selected.size[0],selected.size[2],selected.size[1]].join(' × ')} mm · ${tr('安装净空待现场核对','Verify installation clearance on site')}.<br> ${offer?`${tr('硬件参考价','Hardware reference price')} ${'¥'+(offer.priceFen/100).toFixed(2)} · ${tr('归档商品说明','Archived listing notes')} · ${esc(offer.detail)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a>`:''}</p>
+ ${references?`<details style="grid-column:1/-1"><summary>${tr('型号尺寸图与安装示意','Model dimensions and installation illustration')}</summary>
+  <img loading="lazy" src="${esc(references.dimensions)}" alt="${tr('米家 3 Pro 电机尺寸图','Mijia 3 Pro motor dimensions')}" style="display:block;max-width:100%;height:auto">
+  <img loading="lazy" src="${esc(references.diagram)}" alt="${tr('米家 3 Pro 安装示意','Mijia 3 Pro installation illustration')}" style="display:block;max-width:100%;height:auto">
+ </details>`:''}`:
+ `<p class="property-hint" style="grid-column:1/-1">${tr('待确认 · 需核对该型号的安装图、尺寸和净空。可先选安装侧。','Pending · Check installation diagrams, dimensions and clearance for this model. You can choose a planned side now.')}</p>`}`:''}</div>`;
 }
 function curtainOpeningInputs(f){
  const sides=FurnishProducts.curtainOpening.sideFields;
@@ -630,6 +639,13 @@ function bindFurnPanel(f){
     if(liftControl.value==='motorized')current.coveringMotorized=FurnishProducts.validateField(current,'coveringMotorized',true);
     else delete current.coveringMotorized;
    },{appearanceEdit:true});
+  };
+  const motorSide=$('#curtain-motor-side');
+  if(motorSide)motorSide.onchange=()=>{
+   try{
+    if(furnitureLocked(getF(f.id)))throw Error('家具已锁定，请先解锁');
+    upd(g=>FurnishProducts.editCurtainMotorSide(g,motorSide.value||null));
+   }catch(error){toast(error.message);renderPanel();}
   };
   for(const id of ['curtain-drive','curtain-motor','curtain-motor-label']){
    const input=$('#'+id);
