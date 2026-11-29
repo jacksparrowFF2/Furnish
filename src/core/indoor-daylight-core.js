@@ -197,6 +197,13 @@ const bounceRays=samples(56);
 // Integrating unit radiance over any cardinal hemisphere yields pi. Correct
 // the finite directions so repeated diffuse transport cannot amplify it.
 const bounceWeights=axes.map(axis=>pi/bounceRays.reduce((sum,direction)=>sum+Math.max(0,dot(axis,direction)),0));
+// Off-diagonal terms of the second angular moment for clamped-cosine
+// irradiance. Remove the finite sample set's residual for a constant field.
+const crossMoments=([x,y,z])=>[x*y,x*z,y*z],crossMomentScale=15/16;
+const bounceCrossWeights=bounceRays.map(crossMoments);
+const meanCross=bounceCrossWeights.reduce((mean,values)=>add(mean,values,1/bounceRays.length),[0,0,0]);
+const crossScale=crossMomentScale*(4*pi/bounceRays.length);
+for(const weights of bounceCrossWeights)for(let i=0;i<3;i++)weights[i]=(weights[i]-meanCross[i])*crossScale;
 const receiverPhaseCount=8,receiverPhaseTurn=.7548776662466927;
 const receiverRays=axes.map(normal=>{
  const tangent=unit(cross(normal,Math.abs(normal[1])>.5?axes[0]:axes[2])),bitangent=cross(normal,tangent);
@@ -508,8 +515,11 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
     mul(fixtureEnergy(scene,sources,origin,n),triangle.color,1/pi):black};
   });
  }
- function estimate(point,direct,reflected,fixture,offset,hits,hitStart,visibility,windowOffset){
-  windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight),visibility,windowOffset);
+ function estimate(point,direct,reflected,fixture,directMoments,dayMoments,fixtureMoments,offset,hits,hitStart,visibility,windowOffset){
+  windows(point,null,(color,direction,weight)=>{
+   deposit(direct,offset,color,direction,weight);
+   if(directMoments)depositCrossMoments(directMoments,offset/2,color,crossMoments(direction),weight*crossMomentScale);
+  },visibility,windowOffset);
   for(let i=0;i<bounceRays.length;i++){
    const base=hitStart+i*hitStride,signed=hits[base];
    if(!signed)continue;
@@ -517,7 +527,9 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    const normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
    const radiance=firstBounce(triangle,surface,normal,!!fixture),transmission=hits[base+2];
    deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
+   if(dayMoments)depositCrossMoments(dayMoments,offset/2,radiance.day,bounceCrossWeights[i],transmission);
    if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
+   if(fixtureMoments)depositCrossMoments(fixtureMoments,offset/2,radiance.fixture,bounceCrossWeights[i],transmission);
   }
  }
  return {estimate,windows,firstBounce};
@@ -527,6 +539,12 @@ function deposit(to,offset,color,direction,weight,normalization,colorOffset=0){
  for(let axis=0;axis<3;axis++){
   const value=direction[axis],face=2*axis+(value<0?1:0),base=offset+face*3;
   const projected=Math.abs(value)*weight*(normalization?.[face]??1);
+  for(let channel=0;channel<3;channel++)to[base+channel]+=color[colorOffset+channel]*projected;
+ }
+}
+function depositCrossMoments(to,offset,color,coefficients,weight,colorOffset=0){
+ for(let i=0;i<3;i++){
+  const projected=coefficients[i]*weight,base=offset+3*i;
   for(let channel=0;channel<3;channel++)to[base+channel]+=color[colorOffset+channel]*projected;
  }
 }
@@ -621,39 +639,63 @@ function* reflectionTransport(scene,probes,hits,positions){
  }
  const count=surfaces.length;
  const offsets=new Uint32Array(count+1),linkProbes=new Uint32Array(linkCount),linkWeights=new Float32Array(linkCount);
- const faces=new Uint8Array(count*3),weights=new Float32Array(count*3),colors=new Float32Array(count*3);
+ const normals=new Float32Array(count*3),colors=new Float32Array(count*3);
  let link=0;
  for(let i=1;i<count;i++){
   const {links,color,normal}=surfaces[i];
   for(let j=0;j<links.length;j+=2){linkProbes[link]=links[j];linkWeights[link++]=links[j+1];}
   offsets[i+1]=link;
   colors.set(color,i*3);
-  for(let axis=0;axis<3;axis++){
-   const v=normal[axis];faces[i*3+axis]=3*(2*axis+(v<0?1:0));weights[i*3+axis]=v*v/pi;
-  }
+  normals.set(normal,i*3);
   if(i%256===0)yield;
  }
- const transport={probes,hits,raySurfaces,offsets,linkProbes,linkWeights,faces,weights,colors};
+ const transport={probes,hits,raySurfaces,offsets,linkProbes,linkWeights,normals,colors};
  return {...transport,bytes:Object.values(transport).reduce((sum,array)=>sum+array.byteLength,0)};
 }
-function* addReflection({probes,hits,raySurfaces,offsets,linkProbes,linkWeights,faces,weights,colors},incident,reflected,radiance){
+function* addReflection({probes,hits,raySurfaces,offsets,linkProbes,linkWeights,normals,colors},incident,moments,reflected,reflectedMoments,radiance){
  const energy=[0,0,0];
  for(let i=1;i<offsets.length-1;i++){
   const surface=i*3;
   energy.fill(0);
-  for(let k=offsets[i];k<offsets[i+1];k++){
-   const offset=linkProbes[k],coverage=linkWeights[k];
-   for(let axis=0;axis<3;axis++)for(let channel=0;channel<3;channel++){
-    energy[channel]+=incident[offset+faces[surface+axis]+channel]*weights[surface+axis]*coverage;
+  const x=normals[surface],y=normals[surface+1],z=normals[surface+2];
+  const fx=x<0?3:0,fy=y<0?9:6,fz=z<0?15:12;
+  const wx=x*x,wy=y*y,wz=z*z;
+  const t=clamp((.9995-Math.max(Math.abs(x),Math.abs(y),Math.abs(z)))/.0195,0,1);
+  if(t>0){
+   const blend=t*t*(3-2*t);
+   // Opposite cosine integrals recover the odd part exactly. The additional
+   // mixed moments recover rotation of the broad quadratic term.
+   const bx=(wx-Math.abs(x))*.5*blend,by=(wy-Math.abs(y))*.5*blend,bz=(wz-Math.abs(z))*.5*blend;
+   const xy=x*y*blend,xz=x*z*blend,yz=y*z*blend;
+   for(let k=offsets[i];k<offsets[i+1];k++){
+    const offset=linkProbes[k],coverage=linkWeights[k];
+    for(let channel=0;channel<3;channel++){
+     const face=offset+channel,mixed=offset/2+channel;
+     const axial=incident[face+fx]*(wx-bx)+incident[face+fy]*(wy-by)+incident[face+fz]*(wz-bz)
+      +incident[face+3-fx]*bx+incident[face+15-fy]*by+incident[face+27-fz]*bz;
+     energy[channel]+=(axial+moments[mixed]*xy+moments[mixed+3]*xz+moments[mixed+6]*yz)*coverage;
+    }
+   }
+  }else{
+   for(let k=offsets[i];k<offsets[i+1];k++){
+    const offset=linkProbes[k],coverage=linkWeights[k];
+    for(let channel=0;channel<3;channel++){
+     const face=offset+channel;
+     energy[channel]+=(incident[face+fx]*wx+incident[face+fy]*wy+incident[face+fz]*wz)*coverage;
+    }
    }
   }
-  for(let channel=0;channel<3;channel++)radiance[surface+channel]=energy[channel]*colors[surface+channel];
+  for(let channel=0;channel<3;channel++)radiance[surface+channel]=Math.max(0,energy[channel])*colors[surface+channel]/pi;
   if(i%128===0)yield;
  }
  for(let probe=0;probe<probes.length;probe++){
   if(probes[probe])for(let i=0;i<bounceRays.length;i++){
    const ray=probe*bounceRays.length+i,surface=raySurfaces[ray];
-   if(surface)deposit(reflected,probe*18,radiance,bounceRays[i],hits[ray*hitStride+2],bounceWeights,surface*3);
+   if(surface){
+    const transmission=hits[ray*hitStride+2],colorOffset=surface*3;
+    deposit(reflected,probe*18,radiance,bounceRays[i],transmission,bounceWeights,colorOffset);
+    depositCrossMoments(reflectedMoments,probe*9,radiance,bounceCrossWeights[i],transmission,colorOffset);
+   }
   }
   if(probe%48===47)yield;
  }
@@ -672,6 +714,7 @@ function halfIrradiance(value){
  const exponent=Math.max(-14,Math.floor(Math.log2(value)));
  return ((exponent+14)<<10)+Math.round(value*2**(10-exponent));
 }
+const signedHalf=value=>halfIrradiance(Math.abs(value))|(value<0?0x8000:0);
 function probeIrradiance(scene,point,normal,grid,probes,field){
  if(!grid?.points.length)return null;
  const {origin,step,nx,ny,nz}=scene,{points,nearest,offset}=grid;
@@ -802,8 +845,9 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
  }
  return {data,width,height,gathered};
 }
-function* accumulateReflections(transport,incident,total,minOrders,maxOrders){
+function* accumulateReflections(transport,incident,moments,total,totalMoments,minOrders,maxOrders){
  let next=transport?new Float32Array(incident.length):null;
+ let nextMoments=transport?new Float32Array(moments.length):null;
  const radiance=transport?new Float32Array(transport.colors.length):null;
  for(let order=1;order<=maxOrders;order++){
   let significant=order<minOrders;
@@ -812,17 +856,24 @@ function* accumulateReflections(transport,incident,total,minOrders,maxOrders){
    total[i]+=contribution;
    if(!significant&&contribution>Math.max(absoluteReflectionLimit,total[i]*relativeReflectionLimit))significant=true;
   }
+  if(totalMoments)for(let i=0;i<moments.length;i++)totalMoments[i]+=moments[i];
   if(!significant||order===maxOrders)return order;
   next.fill(0);
-  yield* addReflection(transport,incident,next,radiance);
+  nextMoments.fill(0);
+  yield* addReflection(transport,incident,moments,next,nextMoments,radiance);
   [incident,next]=[next,incident];
+  [moments,nextMoments]=[nextMoments,moments];
  }
 }
 function* bake(scene,light,{bounces}={}){
  if(!scene)return null;
  const minOrders=bounces??minReflectionOrders,maxOrders=bounces??maxReflectionOrders;
  const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,glossyWindows}=scene;
- const height=ny*grids.length,width=nx*6,volume=new Uint16Array(width*nz*height*4);
+ // Append three signed cross terms in the existing texture. Keep probe
+ // spacing and the six-direction layout on hardware without that room.
+ const hasCrossMoments=9*nx<=scene.maxTextureSize;
+ const faceCount=hasCrossMoments?9:6;
+ const height=ny*grids.length,width=nx*faceCount,volume=new Uint16Array(width*nz*height*4);
  const sources=fixtureSamples(light.fixtures);
  let samples=0;
  for(const grid of grids){
@@ -850,6 +901,9 @@ function* bake(scene,light,{bounces}={}){
  }
  const {estimate,windows:windowIrradiance,firstBounce}=evaluator(scene,light,sources,windowPaths,detailOffset);
  const fixture=sources.length?new Float32Array(reflected.length):null;
+ const directMoments=hasCrossMoments?new Float32Array(samples*9):null;
+ const dayMoments=maxOrders>1||directMoments?new Float32Array(samples*9):null;
+ const fixtureMoments=dayMoments&&fixture?new Float32Array(dayMoments.length):null;
  const hits=cached?.hits??new Float32Array((maxOrders>1?samples:1)*probeHitStride);
  const positions=maxOrders>1&&!cached?new Float64Array(samples*3):null;
  for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
@@ -862,7 +916,7 @@ function* bake(scene,light,{bounces}={}){
      positions?.set(p,probe*3);
      recordHits(scene,p,bounceRays,hits,hitStart);
     }
-    estimate(p,direct,reflected,fixture,probe*18,hits,hitStart,visibility,probe*windowStride);
+    estimate(p,direct,reflected,fixture,directMoments,dayMoments,fixtureMoments,probe*18,hits,hitStart,visibility,probe*windowStride);
    }
    if(probe%12===11)yield;
   }
@@ -873,9 +927,10 @@ function* bake(scene,light,{bounces}={}){
  const legacy=receiver?direct.slice():null;
  const transport=maxOrders>1?(cached??(yield* reflectionTransport(scene,probes,hits,positions))):null;
  const retained=windowPaths.snapshot(maxCachedTransportBytes-(transport?.bytes??0));
- const dayOrders=yield* accumulateReflections(transport,reflected,direct,minOrders,maxOrders);
+ const dayOrders=yield* accumulateReflections(transport,reflected,dayMoments,direct,directMoments,minOrders,maxOrders);
  const fixtureTotal=fixture?new Float32Array(fixture.length):null;
- const fixtureOrders=fixture?yield* accumulateReflections(transport,fixture,fixtureTotal,minOrders,maxOrders):0;
+ const fixtureTotalMoments=fixture&&hasCrossMoments?new Float32Array(dayMoments.length):null;
+ const fixtureOrders=fixture?yield* accumulateReflections(transport,fixture,fixtureMoments,fixtureTotal,fixtureTotalMoments,minOrders,maxOrders):0;
  const transportBytes=(transport?.bytes??0)+(retained?.bytes??0),gather=!!(receiver&&transport);
  const available=Math.max(0,maxCachedTransportBytes-transportBytes);
  const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*hitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
@@ -890,6 +945,8 @@ function* bake(scene,light,{bounces}={}){
  for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]);
  const fixtureVolume=fixture?new Uint16Array(volume.length):null;
  const encodedFixture=fixture?Uint16Array.from(fixtureTotal,halfIrradiance):null;
+ const encodedMoments=directMoments?Uint16Array.from(directMoments,signedHalf):null;
+ const encodedFixtureMoments=fixtureTotalMoments?Uint16Array.from(fixtureTotalMoments,signedHalf):null;
  for(let r=0;r<grids.length;r++){
   const {points,nearest,offset}=grids[r];
   if(!points.length)continue;
@@ -904,12 +961,15 @@ function* bake(scene,light,{bounces}={}){
       if(windowDetail)windowVolume[windowBytes+at+channel]=visibility[detailOffset+index+channel];
      }
     }
-    for(let face=0;face<6;face++){
+    for(let face=0;face<faceCount;face++){
      const at=4*(x+face*nx+width*(z+nz*(level+r*ny)));
-     const index=probe*18+face*3;
-     for(let channel=0;channel<3;channel++)volume[at+channel]=encoded[index+channel];
+     const axial=face<6;
+     const index=axial?probe*18+face*3:probe*9+(face-6)*3;
+     const dayData=axial?encoded:encodedMoments;
+     const fixtureData=axial?encodedFixture:encodedFixtureMoments;
+     for(let channel=0;channel<3;channel++)volume[at+channel]=dayData[index+channel];
      volume[at+3]=halfOne;
-     if(fixtureVolume)for(let channel=0;channel<3;channel++)fixtureVolume[at+channel]=encodedFixture[index+channel];
+     if(fixtureData)for(let channel=0;channel<3;channel++)fixtureVolume[at+channel]=fixtureData[index+channel];
     }
    }
   }

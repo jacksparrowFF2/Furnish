@@ -603,9 +603,15 @@ const fragmentCode=`
   vec3 backZ=furnishIrradianceFace(p,9.0-face.z,room);
   vec3 dx=x-backX,dy=y-backY,dz=z-backZ;
   vec3 firstMoment=dx*magnitude.x+dy*magnitude.y+dz*magnitude.z;
-  // The difference between opposing cosine integrals is their exact first
-  // angular moment. A narrow lobe also correlates the three axes on one side.
+  // Opposing cosine integrals give the first angular moment. When present,
+  // the signed cross terms complete the quadratic fit for a rotated normal.
   vec3 diffuse=0.5*(cube+backX*weight.x+backY*weight.y+backZ*weight.z+firstMoment);
+  if(furnishIrradianceSize.x>=9.0*furnishIrradianceGrid.x){
+   vec3 xy=furnishIrradianceFace(p,6.0,room),xz=furnishIrradianceFace(p,7.0,room),yz=furnishIrradianceFace(p,8.0,room);
+   vec3 fitted=diffuse+xy*n.x*n.y+xz*n.x*n.z+yz*n.y*n.z;
+   return mix(cube,max(vec3(0.0),fitted),oblique);
+  }
+  // Six faces still permit an approximation of the directional lobe.
   vec3 directional=min(x,backX)*weight.x+min(y,backY)*weight.y+min(z,backZ)*weight.z
                    +max(vec3(0.0),firstMoment);
   const vec3 luma=vec3(0.2126,0.7152,0.0722);
@@ -1050,7 +1056,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     };
     material.customProgramCacheKey=function(){
      if(!usesDaylightProgram(this))return key;
-     return key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
+     return key+'|indoor-irradiance-v6|'+state.contact+'|'+glossy+
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+

@@ -98,6 +98,18 @@ const windowLimit=C.prepare({rooms:[...rooms,room(2.2,4)],openings:[outside],geo
  ground:-.055,maxTextureSize:32,windowDetail:true});
 const limitedWindow=finish(C.bake(windowLimit,light,{bounces:1}));
 assert.equal(limitedWindow.windowHeight,limitedWindow.height,'small 3D textures keep the original visibility slices');
+assert.equal(limitedWindow.width,6*limitedWindow.nx,'insufficient width falls back to the six axial slices');
+assert.equal(first.width,9*first.nx,'the directional field appends three slices to the same texture');
+const axialScene=prepare();
+axialScene.maxTextureSize=6*axialScene.nx;
+const axial=finish(C.bake(axialScene,light,{bounces:1}));
+assert(first.volume.some((value,i)=>i%4<3&&Math.floor(i/4)%first.width>=axial.width&&value>0x8000),
+ 'the mixed angular slices retain signed half-float coefficients');
+for(let row=0;row<first.depth*first.height;row++){
+ const fullRow=4*row*first.width,axialRow=4*row*axial.width,count=4*axial.width;
+ assert.deepEqual(first.volume.subarray(fullRow,fullRow+count),axial.volume.subarray(axialRow,axialRow+count),
+  'the original six slices keep the same coordinates and irradiance');
+}
 assert.equal(open.windows.length,1,'the reflection field excludes internal doors');
 assert(windowSections(open).every(value=>Math.abs(value/255-.88**2)<.01),'glazing transmission is retained in every open quadrant');
 const [coveredLow,openLow,coveredHigh,openHigh]=windowSections(halfCurtain);
