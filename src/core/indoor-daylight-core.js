@@ -584,13 +584,12 @@ function* receiverWindows(scene,probes,legacy,windows){
     const grid=probeGrid(scene,add(p,normal,.045));
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
     if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;
-    // Near the edge of a horizontal chart, a single texel can cover the
-    // near and far side of a wall. The volume is safer for those bounces.
+    // Gather at floor level as well as on walls and ceilings. A low shelf
+    // can block most of the floor hemisphere below the first volume probe.
+    // Keep the volume near horizontal chart edges that straddle rooms.
     const half=step/2;
-    // Floor charts refine the window penumbra. Reuse the volume for later
-    // bounces so these denser samples do not grow the reflected-ray cache.
-    const gathered=floorRoom===undefined&&(axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
-     probeGrid(scene,[p[0],p[1],p[2]+d])===grid));
+    const gathered=axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
+     probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
     const start=add(p,normal,epsilon),flux=[0,0,0];
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w));
     const i=4*(x+c+(y+r)*width);

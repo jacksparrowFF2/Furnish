@@ -8,7 +8,7 @@ const rooms=[room(-2,0),room(.10,2.1)];
 const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
 const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
 const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
-function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane}={}){
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false}={}){
  const values=[];
  function box(x,y,z,X,Y,Z,color=.55,transmit=0){
   const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
@@ -34,6 +34,7 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
  }else box(-2.1,0,-1,-2,2.7,1);
  if(cabinet==='at-window')box(-1.83,0,-.73,-1.56,2.33,.73,.25);
  if(cabinet==='away')box(-.83,0,.64,-.56,2.33,1,.25);
+ if(lowShelf)box(-1.35,.32,-.53,-.6,.37,.53,.12);
  if(insidePane!==undefined)box(-1.12,-.05,-1.10,-1.10,2.75,1.10,0,insidePane);
  if(open){
   box(0,0,-1,.1,2.1,-.48);
@@ -54,11 +55,14 @@ function finish(run){
  return result.value;
 }
 function bake(settings,bounces,source=light){return finish(C.bake(prepare(settings),source,{bounces}));}
+function halfValue(bits){
+ const exponent=(bits>>10)&31,fraction=bits&1023;
+ return (bits&0x8000?-1:1)*(exponent?(1+fraction/1024)*2**(exponent-15):fraction*2**-24);
+}
 function sample(field,roomIndex,p,direction,volume=field.volume){
  const [x,y,z]=p.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
  const at=4*(x+direction*field.nx+field.width*(z+field.depth*(y+roomIndex*field.ny)));
- const bits=volume[at],exponent=bits>>10,fraction=bits&1023;
- return exponent?(1+fraction/1024)*2**(exponent-15):fraction*2**-24;
+ return halfValue(volume[at]);
 }
 assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
 const open=bake(),walled=bake({open:false}),sealed=bake({windowOpen:false}),dark=bake({floor:.04}),closedCurtain=bake({curtain:true});
@@ -166,19 +170,26 @@ const floorReceivers={width:14,height:11,charts:[
  {face:2,axis:1,uAxis:0,vAxis:2,plane:0,floorRoom:0,u:-1.88,v:-.84,step:.24,x:1,y:1,cols:11,rows:8}
 ]};
 const floorScene=prepare({},floorReceivers),floorWindow=finish(C.bake(floorScene,light));
+const floorDirect=finish(C.bake(prepare({},floorReceivers),light,{bounces:1}));
 const floorBehindWall=finish(C.bake(prepare({windowOpen:false},floorReceivers),light));
 const floorUnderFurniture=finish(C.bake(prepare({cabinet:'at-window'},floorReceivers),light));
 const floorTexel=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*floorReceivers.width),4*(x+y*floorReceivers.width)+4)];
 assert.deepEqual(floorWindow.volume,open.volume,'floor corrections share the original probe field');
-assert.equal(floorWindow.receiverField.gathered,0,'floor window shadows add no reflected-ray gathers');
-assert.equal(floorScene.reflectionTransport.receiverHits.length,0);
+assert.equal(floorDirect.receiverField.gathered,0,'a single order samples the actual window penumbra');
+assert(floorWindow.receiverField.gathered>0&&floorScene.reflectionTransport.receiverHits.length>0,
+ 'the floor solves local reflected light and retains its paths with the room geometry');
 assert(floorTexel(floorWindow,3,4)[0]&0x7fff,'the actual floor height changes the window term');
 assert.notDeepEqual(floorTexel(floorUnderFurniture,3,4),floorTexel(floorWindow,3,4),'solid furniture changes the window correction on the floor behind it');
+const floorBeneathShelf=finish(C.bake(prepare({lowShelf:true},floorReceivers),light));
+const shelfDirect=finish(C.bake(prepare({lowShelf:true},floorReceivers),light,{bounces:1}));
+const bounceCorrection=(indirect,direct)=>halfValue(floorTexel(indirect,4,4)[0])-halfValue(floorTexel(direct,4,4)[0]);
+assert(bounceCorrection(floorBeneathShelf,shelfDirect)<bounceCorrection(floorWindow,floorDirect)-.006,
+ 'a low shelf locally occludes diffuse reflections and not just direct window light');
 assert.deepEqual(floorTexel(floorBehindWall,3,4),[0,0,0,0x3c00],'a covered window gives the floor no direct light');
 assert.deepEqual(floorTexel(floorWindow,10,4),[0,0,0,0],'a floor chart cannot sample an adjacent room');
 const floorCached=finish(C.bake(floorScene,shifted)),floorFresh=finish(C.bake(prepare({},floorReceivers),shifted));
 assert(floorCached.reusedTransport);
-assert.deepEqual(floorCached.receiverField,floorFresh.receiverField,'the floor window paths are reusable without retaining extra bounce rays');
+assert.deepEqual(floorCached.receiverField,floorFresh.receiverField,'floor reflection paths retained across sun edits agree with a fresh solve');
 const glassScene=prepare({insidePane:.74}),glazed=finish(C.bake(glassScene,light)),partitioned=bake({insidePane:0});
 const {offsets,linkWeights}=glassScene.reflectionTransport;
 const partiallyVisible=offsets.subarray(0,-1).some((start,i)=>{
