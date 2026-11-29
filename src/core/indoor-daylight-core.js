@@ -622,7 +622,7 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
   }
   return color;
  }
- for(const {face,axis,uAxis,vAxis,plane,u,v,step,x,y,cols,rows} of scene.receivers.charts){
+ for(const {face,axis,uAxis,vAxis,plane,rug,u,v,step,x,y,cols,rows} of scene.receivers.charts){
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
   const wall=axis!==1;
   const count=phases[0].length*receiverHitStride;
@@ -677,7 +677,7 @@ function* receiverIrradiance(scene,probes,legacy,total,light,receiver,gather,cac
      const delta=wall?Math.max(0,value):value;
      data[at+i]=halfIrradiance(Math.abs(delta))|(delta<0?0x8000:0);
     }
-    data[at+3]=wall?halfIrradiance(Math.abs(room)):halfOne;
+    data[at+3]=wall||rug?halfIrradiance(Math.abs(room)):halfOne;
    }
    yield;
   }

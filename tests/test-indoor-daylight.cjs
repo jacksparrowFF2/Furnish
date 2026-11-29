@@ -190,6 +190,14 @@ assert.deepEqual(floorTexel(floorWindow,10,4),[0,0,0,0],'a floor chart cannot sa
 const floorCached=finish(C.bake(floorScene,shifted)),floorFresh=finish(C.bake(prepare({},floorReceivers),shifted));
 assert(floorCached.reusedTransport);
 assert.deepEqual(floorCached.receiverField,floorFresh.receiverField,'floor reflection paths retained across sun edits agree with a fresh solve');
+const rugReceivers={...floorReceivers,charts:[{...floorReceivers.charts[0],plane:.016,floorRoom:undefined,rug:true}]};
+const rugScene=prepare({lowShelf:true},rugReceivers),rugWindow=finish(C.bake(rugScene,light));
+assert(rugWindow.receiverField.gathered>0,'the rug top gathers local reflected daylight');
+assert.equal(floorTexel(rugWindow,4,4)[3],0x3c00,'the rug texture stores the source room');
+assert.equal(floorTexel(rugWindow,10,4)[3],0x4000,'a rug spanning two rooms marks the other part separately');
+const rugCached=finish(C.bake(rugScene,shifted));
+assert(rugCached.reusedTransport);
+assert.deepEqual(rugCached.receiverField,finish(C.bake(prepare({lowShelf:true},rugReceivers),shifted)).receiverField);
 const glassScene=prepare({insidePane:.74}),glazed=finish(C.bake(glassScene,light)),partitioned=bake({insidePane:0});
 const {offsets,linkWeights}=glassScene.reflectionTransport;
 const partiallyVisible=offsets.subarray(0,-1).some((start,i)=>{

@@ -49,6 +49,17 @@ require('../src/render/indoor-daylight.js');
  threshold.geometry=floor.geometry.clone();
  threshold.userData.doorway='threshold';
  receiverFloor.add(threshold);
+ const rug=new T.Group();
+ rug.position.set(1.5,.06,2);
+ rug.rotation.y=.37;
+ receiverFurniture.add(rug);
+ const rugLayers=[[2,.01,1,.007],[1.8,.002,.8,.013],[1.6,.002,.6,.0145]].map(([w,h,d,y])=>{
+  const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),material.clone());
+  mesh.userData.floorContactReceiver=true;
+  mesh.position.y=y;
+  rug.add(mesh);
+  return mesh;
+ });
  const gl={MAX_3D_TEXTURE_SIZE:1,getParameter:()=>256};
  const renderer={capabilities:{isWebGL2:true},getContext:()=>gl};
  const daylight=FurnishIndoorDaylight.create(T,renderer,{invalidate(){},onChange(){}});
@@ -103,12 +114,36 @@ require('../src/render/indoor-daylight.js');
  daylight.request({key:'room floors',geometryKey:'room floors',groups:[receiverFloor,receiverWalls,receiverFurniture]});
  assert.equal(daylight.status().state,'preparing');
  assert(floors.every(mesh=>mesh.geometry.hasAttribute('furnishReceiverUv')),'floor buffers are present before the next draw');
+ assert(rugLayers.every(mesh=>mesh.geometry.hasAttribute('furnishReceiverAnchor')),'rug buffers are present before the next draw');
  assert(!threshold.geometry.hasAttribute('furnishReceiverUv'),'a separate doorway surface continues to use nearby probes');
  daylight.reset();
  const floorSnapshot=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
  assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every(value=>value>0)));
+ const rugSnapshot=()=>FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
+  furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
+ const rugCharts=rugSnapshot().receivers.charts.filter(chart=>chart.rug);
+ assert.equal(rugCharts.length,1,'all layers share the highest rug surface');
+ assert.equal(rugCharts[0].plane,.076);
+ const rugMesh=rugLayers[0],attrs=rugMesh.geometry.attributes;
+ const top=Array.from({length:attrs.position.count},(_,i)=>i).filter(i=>attrs.normal.getY(i)===1);
+ assert.equal(top.length,4);
+ for(let i=0;i<attrs.position.count;i++){
+  assert.equal(attrs.furnishReceiverUv.getX(i)>0,top.includes(i),'only the top receives the rug field');
+  if(top.includes(i)){
+   const world=rugMesh.localToWorld(new T.Vector3().fromBufferAttribute(attrs.position,i));
+   const anchor=new T.Vector3().fromBufferAttribute(attrs.furnishReceiverAnchor,i);
+   assert(world.distanceTo(anchor)<1e-6,'the marker stores the solved world pose');
+  }
+ }
+ const vertex=top[0],oldAnchor=attrs.furnishReceiverAnchor.getX(vertex);
+ rug.position.x+=.4;
+ assert.equal(attrs.furnishReceiverAnchor.getX(vertex),oldAnchor,'the old field stays anchored while moving');
+ rugSnapshot();
+ assert(Math.abs(attrs.furnishReceiverAnchor.getX(vertex)-oldAnchor-.4)<1e-6,'the next solve installs the moved rug coordinates');
+ rug.visible=false;
+ assert(!rugSnapshot().receivers.charts.some(chart=>chart.rug),'hidden rugs add no receiver charts');
  const framedWall=new T.Group();
  function boxAt(dimensions,position,finish=material,data={}){
   const mesh=new T.Mesh(new T.BoxGeometry(...dimensions),finish);

@@ -12,7 +12,8 @@ function snapshot(T,{groups,camera,sun,sunIntensity=sun?.intensity,material=o=>o
  // shear baking below still clones arrays before applying its residual matrix.
  // The sampled hash only selects candidates. Every byte is compared before
  // sharing, so hash collisions cannot merge different geometry or lose precision.
- const exportedAttributes=source=>Object.entries(source.attributes).filter(([key])=>key!=='furnishReceiverUv');
+ const rasterAttributes=['furnishReceiverUv','furnishReceiverAnchor'];
+ const exportedAttributes=source=>Object.entries(source.attributes).filter(([key])=>!rasterAttributes.includes(key));
  function geometryRecord(source){
   const entries=exportedAttributes(source).sort(([a],[b])=>a.localeCompare(b)),attrs=[source.index,...entries.map(([,a])=>a)];
   if(attrs.some(a=>a&&(a.isInterleavedBufferAttribute||!ArrayBuffer.isView(a.array))))return null;
@@ -25,7 +26,9 @@ function snapshot(T,{groups,camera,sun,sunIntensity=sun?.intensity,material=o=>o
  function sameGeometry(a,b){if(a.length!==b.length)return false;for(let i=0;i<a.length;i++){if(a[i].length!==b[i].length)return false;for(let j=0;j<a[i].length;j++)if(a[i][j]!==b[i][j])return false;}return true;}
  function copyGeometry(source){
   if(!borrowGeometry||Object.values(source.morphAttributes).some(attrs=>attrs.length)){
-   const copy=source.clone();copy.deleteAttribute('furnishReceiverUv');return copy;
+   const copy=source.clone();
+   for(const name of rasterAttributes)copy.deleteAttribute(name);
+   return copy;
   }
   const record=geometryRecord(source),bucket=record?(geometryBuckets.get(record.key)||[]):[];
   if(record)for(const candidate of bucket)if(sameGeometry(record.arrays,candidate.arrays))return candidate.copy;
