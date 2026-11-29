@@ -15,6 +15,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  assert.deepEqual(L.softDaylight(3,[1,0,0],1),{sun:3,diffuseSky:0});
  assert.deepEqual(L.softDaylight(3,[1,1,0],0),{sun:3,diffuseSky:0});
  const solarTint=[.96,.92,.88],midday=L.environment(false);
+ const weights=[.2126,.7152,.0722],lux=rgb=>L.photometric(rgb.reduce((sum,value,i)=>sum+weights[i]*value,0));
  for(const direction of [[0,1,0],[6,8,0],[0,16,12]]){
   const field=L.calibratedDaylight(midday,direction,1,solarTint),up=direction[1]/Math.hypot(...direction);
   const irradiance=L.horizontalSkyIrradiance(field);
@@ -22,19 +23,23 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
   const ground=L.groundRadiance(irradiance,solarTint.map(value=>value*field.sun*up));
   ground.forEach((value,i)=>near(value*Math.PI/L.exteriorGroundColor[i],irradiance[i]+field.sun*up*solarTint[i]));
   const toward=L.skyRadiance(field,.35,.8),away=L.skyRadiance(field,.35,-.8);
-  toward.forEach((value,i)=>near(value-away[i],field.world[i]*.30*.8**4));
+  assert(lux(toward)>lux(away),'the cloudy sky retains a broad sunward distribution');
+  assert(lux(L.skyRadiance(field,.12,.3))>2*lux(L.skyRadiance(field,.95,.3)),'low sky contributes more to windows per unit solid angle');
   const integrated=[0,0,0];
-  for(let i=0;i<24;i++){
-   const y=1-2*(i+.5)/48,angle=Math.PI*(3-Math.sqrt(5))*i,r=Math.sqrt(1-y*y);
+  for(let row=0;row<48;row++)for(let col=0;col<96;col++){
+   const y=(row+.5)/48,angle=2*Math.PI*col/96,r=Math.sqrt(1-y*y);
    const alignment=(r*(Math.cos(angle)*direction[0]+Math.sin(angle)*direction[2])+y*direction[1])/Math.hypot(...direction);
-   L.skyRadiance(field,y,alignment).forEach((value,j)=>integrated[j]+=value*y*4*Math.PI/48);
+   L.skyRadiance(field,y,alignment).forEach((value,j)=>integrated[j]+=value*y*2*Math.PI/(48*96));
   }
-  integrated.forEach((value,i)=>near(value,irradiance[i]));
-  const lux=L.photometric([.2126,.7152,.0722].reduce((sum,weight,i)=>sum+weight*(irradiance[i]+field.sun*up*solarTint[i]),0));
-  near(lux,10000);
+  assert(Math.abs(lux(integrated)-16000)<40,'independent angular integration verifies the diffuse calibration');
+  near(lux(irradiance),16000);
+  const former={direction,world:midday.world,sky:1,sunColor:solarTint,...L.softDaylight(midday.sun,direction,1)};
+  const formerSky=L.horizontalSkyIrradiance(former);
+  near(field.sun,former.sun*10000/(lux(formerSky)+former.sun*up*lux(solarTint)));
  }
  const horizon=L.calibratedDaylight(midday,[1,0,0],.5,solarTint);
  assert.deepEqual(horizon.world,midday.world);
+ assert.equal(horizon.cloudWorld,undefined);
  near(horizon.sun,midday.sun);
  let lastAmbient=solarEnvironment(-6).environment.ambient*10,lastSun=0;
  for(let altitude=-6;altitude<=6;altitude+=.25){

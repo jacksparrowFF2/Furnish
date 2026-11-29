@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
-const {exteriorGroundColor,horizontalSkyIrradiance,skyRadiance,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
+const {exteriorGroundColor,horizontalSkyIrradiance,skyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32;
@@ -14,7 +14,7 @@ function exteriorSky(T){
  let texture,key;
  return light=>{
   if(!light){texture?.dispose();texture=key=null;return null;}
-  const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.skyIrradiance]);
+  const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.cloudWorld,light.skyIrradiance]);
   if(next===key)return texture;
   if(!texture){
    const faces=skyFaceDirections.map(()=>new T.DataTexture(new Uint16Array(skyFaceSize**2*4),skyFaceSize,skyFaceSize,T.RGBAFormat,T.HalfFloatType));
@@ -361,7 +361,7 @@ const windowFragmentCode=grainAxis=>`
  uniform vec4 furnishGlossyWindows[${core.maxGlossyWindows}];
  uniform vec2 furnishGlossyWindowHalfSize[${core.maxGlossyWindows}];
  uniform vec4 furnishWindowSky;
- uniform vec3 furnishWindowSun, furnishWindowDiffuse, furnishWindowGround;
+ uniform vec3 furnishWindowSun, furnishWindowDiffuse, furnishWindowCloud, furnishWindowGround;
  // GGX has a closed-form one-dimensional slope CDF. Integrate its
  // separable approximation across both halves of the projected window.
  vec2 furnishWindowHalfIntegral(float position,float extent,float spread){
@@ -406,10 +406,19 @@ const windowFragmentCode=grainAxis=>`
    vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${grainAxis?'widths.x':'spread'}),y=furnishWindowHalfIntegral(hit.y,halfSize.y,${grainAxis?'widths.y':'spread'});
    response+=dot(visibility,vec4(x*y.x,x*y.y))*(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
   }
-  float sunward=max(0.0,dot(ray,furnishWindowSun)),sunward2=sunward*sunward;
+  float alignment=dot(ray,furnishWindowSun);
+  float sunward=max(0.0,alignment),sunward2=sunward*sunward;
   float skyGain=mix(1.0,1.95-0.70*sqrt(max(0.0,ray.y))+0.30*sunward2*sunward2,furnishWindowSky.a);
+  vec3 sky=furnishWindowSky.rgb*skyGain+furnishWindowDiffuse;
+  if(furnishWindowCloud.g>0.0){
+   float angle=acos(clamp(alignment,-1.0,1.0));
+   float gradation=1.0-exp(${cloudSkyModel.gradation.toFixed(2)}/max(0.001,ray.y));
+   float scattering=1.0+${cloudSkyModel.circumsolar.toFixed(1)}*(exp(${cloudSkyModel.scattering.toFixed(1)}*angle)-${Math.exp(cloudSkyModel.scattering*Math.PI/2).toFixed(9)})+
+    ${cloudSkyModel.backscatter.toFixed(2)}*alignment*alignment;
+   sky+=furnishWindowCloud*gradation*scattering;
+  }
   float horizonSpread=max(0.015,roughness*roughness);
-  vec3 source=mix(furnishWindowGround,furnishWindowSky.rgb*skyGain+furnishWindowDiffuse,
+  vec3 source=mix(furnishWindowGround,sky,
    smoothstep(-horizonSpread,horizonSpread,ray.y));
   return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
  }
@@ -521,7 +530,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   furnishGlossyWindows:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector4())},
   furnishGlossyWindowHalfSize:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector2())},
   furnishWindowSky:{value:new T.Vector4()},furnishWindowSun:{value:new T.Vector3()},
-  furnishWindowDiffuse:{value:new T.Vector3()},furnishWindowGround:{value:new T.Vector3()},
+  furnishWindowDiffuse:{value:new T.Vector3()},furnishWindowCloud:{value:new T.Vector3()},furnishWindowGround:{value:new T.Vector3()},
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
@@ -585,7 +594,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
     material.defaultAttributeValues={...material.defaultAttributeValues,furnishReceiverUv:[0,0]};
     material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
-     (state.receiver?'|daylight-wall-window-v1':'')+
+     (state.receiver?'|daylight-wall-window-v1':'')+(glossy?'|window-cloud-sky':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
@@ -675,6 +684,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   uniform.furnishWindowSun.value.copy(sun);
   uniform.furnishWindowSky.value.set(...light.world,light.sky);
   uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar(light.diffuseSky??0);
+  uniform.furnishWindowCloud.value.fromArray(light.cloudWorld??[0,0,0]);
   uniform.furnishWindowGround.value.fromArray(groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y))));
  }
  function install(field,job,ms){
