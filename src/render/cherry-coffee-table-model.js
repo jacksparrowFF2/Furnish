@@ -7,14 +7,10 @@ const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?requir
 
 const supported=f=>f.type==='coffeetable_yeswood_cherry'&&!f.obj;
 const textureCache=new WeakMap();
+const veneerRepeat=1000;
 function finishMaps(T){
  if(textureCache.has(T))return textureCache.get(T);
- function make(width,height,srgb,sample){
-  const pixels=new Uint8Array(width*height*4);
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-   const v=Math.round(sample(x,y)),i=(y*width+x)*4;
-   pixels[i+1]=v;pixels[i]=pixels[i+2]=srgb?v:255;pixels[i+3]=255;
-  }
+ function texture(pixels,width,height,srgb){
   const map=new T.DataTexture(pixels,width,height);
   if(srgb)map.colorSpace=T.SRGBColorSpace;
   map.wrapS=map.wrapT=T.RepeatWrapping;
@@ -22,35 +18,66 @@ function finishMaps(T){
   map.generateMipmaps=true;map.needsUpdate=true;
   return map;
  }
- const wood=make(128,256,true,(x,y)=>{
-  const u=2*Math.PI*x/128,v=2*Math.PI*y/256;
-  const ring=10*u+1.6*Math.sin(v)+.8*Math.sin(3*v+u)+.55*Math.sin(3*u-2*v);
-  const latewood=Math.pow(.5+.5*Math.cos(ring),6);
-  const pores=Math.pow(.5+.5*Math.sin(47*u+4*Math.sin(3*v)),9);
-  return 246-23*latewood-11*pores+6*Math.sin(3*u+v);
- });
+ function make(width,height,srgb,sample){
+  const pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const v=Math.round(sample(x,y)),i=(y*width+x)*4;
+   pixels[i+1]=v;pixels[i]=pixels[i+2]=srgb?v:255;pixels[i+3]=255;
+  }
+  return texture(pixels,width,height,srgb);
+ }
+ let wood,woodNormal;
+ const asset=T.SRGBColorSpace&&(root.FurnishCherryCoffeeVeneer||(typeof require==='function'&&require('../data/cherry-coffee-veneer.js')));
+ if(asset){
+  const {size,pixels}=asset,bytes=atob(pixels);
+  const color=new Uint8Array(size*size*4),normals=new Uint8Array(color.length);
+  for(let i=0;i<size*size;i++){
+   const gray=bytes.charCodeAt(3*i),x=bytes.charCodeAt(3*i+1),y=bytes.charCodeAt(3*i+2),u=x/127.5-1,v=y/127.5-1;
+   const z=Math.round(127.5*(1+Math.sqrt(Math.max(0,1-u*u-v*v))));
+   color.set([gray,gray,gray,255],4*i);
+   normals.set([x,y,z,255],4*i);
+  }
+  wood=texture(color,size,size,true);wood.name='Cherry veneer colour';
+  woodNormal=texture(normals,size,size,false);woodNormal.name='Cherry veneer normal';
+  wood.anisotropy=woodNormal.anisotropy=4;
+ }else wood=make(1,1,true,()=>239);
  // Very fine, low-contrast speckle. The product reference shows a plain white
  // slab; this roughness variation leaves it free of decorative stone veins.
  const stone=make(128,128,false,(x,y)=>{
   const u=2*Math.PI*x/128,v=2*Math.PI*y/128;
   return 226+9*Math.sin(3*u+4*v)+8*Math.cos(7*u-5*v)+5*Math.sin(23*u-19*v);
  });
- const maps={wood,stone};textureCache.set(T,maps);return maps;
+ const maps={wood,woodNormal,stone};textureCache.set(T,maps);return maps;
 }
 function build(T,f,{stoneMaterial}={}){
  const result=new T.Group(),body=new T.Group();result.add(body);
  const maps=finishMaps(T);
- const wood=new T.MeshStandardMaterial({color:f.color||'#bd7846',roughness:.43,map:maps.wood});
+ const wood=new T.MeshStandardMaterial({color:f.color||'#bd7846',roughness:.43,map:maps.wood,normalMap:maps.woodNormal??null,normalScale:new T.Vector2(.34,.34)});
  const stone=stoneMaterial||new T.MeshStandardMaterial({color:'#f5f5f1',roughness:.28,roughnessMap:maps.stone,metalnessMap:maps.stone});
  const dark=new T.MeshStandardMaterial({color:'#24221f',roughness:.55});
  const recess=wood.clone();recess.color.multiplyScalar(.72);
+ const scale=[(f.w??1200)/1200,(f.h??450)/450,(f.d??650)/650];
  function add(geometry,material,name,x,y,z){const o=syncIdentity.produce("cherry-coffee-table-model:site-1",()=>new T.Mesh(geometry,material));o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;o.userData.cherryCoffeePart=name;body.add(o);return o;}
- function box(w,h,d,x,y,z,m,name){return syncIdentity.produce("cherry-coffee-table-model:site-2",()=>add(new T.BoxGeometry(w,h,d),m,name,x,y,z));}
- function rounded(w,d,r,h,x,y,z,m,name,edge=0){
+ function box(w,h,d,x,y,z,m,name){
+  const geometry=new T.BoxGeometry(w,h,d);
+  if(geometry.attributes.uv&&(m===wood||m===recess)){
+   const span=[w,h,d].map((v,i)=>v*scale[i]),order=[0,1,2].sort((a,b)=>span[b]-span[a]);
+   const {position,normal,uv}=geometry.attributes,center=[x,y,z];
+   for(let i=0;i<position.count;i++){
+    const [along,across]=order.filter(axis=>normal.array[3*i+axis]===0);
+    uv.setXY(i,.27+(center[across]+position.array[3*i+across])*scale[across]/veneerRepeat,
+     .13+(center[along]+position.array[3*i+along])*scale[along]/veneerRepeat);
+   }
+  }
+  return syncIdentity.produce("cherry-coffee-table-model:site-2",()=>add(geometry,m,name,x,y,z));
+ }
+ function rounded(w,d,r,h,x,y,z,m,name,edge=0,grainAxes=[2,0],acrossSeed=.38){
   // Circular plan corners and a quarter-circle roll on both thickness edges.
   // Explicit tangent normals keep broad faces flat and the edge highlight continuous.
   const positions=[],normals=[],uv=[],indices=[],rings=[],segments=16,steps=8;
   const b=Math.min(edge,h/2,r-.01),count=4*(segments+1);
+  const [across,along]=grainAxes;
+  const textureUv=(x,z)=>m===wood?[acrossSeed+z*scale[across]/veneerRepeat,.17+x*scale[along]/veneerRepeat]:[z/d+.5,x/w+.5];
   const layers=[];
   for(let k=0;k<=steps;k++){const t=k/steps*Math.PI/2;layers.push({y:-h/2+b*(1-Math.cos(t)),inset:b*(1-Math.sin(t)),flat:Math.sin(t),ny:-Math.cos(t)});}
   for(let k=0;k<=steps;k++){const t=k/steps*Math.PI/2;layers.push({y:h/2-b+b*Math.sin(t),inset:b*(1-Math.cos(t)),flat:Math.cos(t),ny:Math.sin(t)});}
@@ -60,7 +87,7 @@ function build(T,f,{stoneMaterial}={}){
     const angle=(corner+k/segments)*Math.PI/2,nx=Math.cos(angle),nz=Math.sin(angle);
     const cx=(corner===0||corner===3?1:-1)*(w/2-r),cz=(corner<2?1:-1)*(d/2-r);
     const px=cx+(r-layer.inset)*nx,pz=cz+(r-layer.inset)*nz;
-    ring.push(positions.length/3);positions.push(px,layer.y,pz);normals.push(nx*layer.flat,layer.ny,nz*layer.flat);uv.push(pz/d+.5,px/w+.5);
+    ring.push(positions.length/3);positions.push(px,layer.y,pz);normals.push(nx*layer.flat,layer.ny,nz*layer.flat);uv.push(...textureUv(px,pz));
    }
    rings.push(ring);
   }
@@ -68,7 +95,7 @@ function build(T,f,{stoneMaterial}={}){
    const a=rings[j][i],b=rings[j+1][i],c=rings[j][(i+1)%count],d=rings[j+1][(i+1)%count];indices.push(a,b,c,b,d,c);
   }
   for(const [j,sign] of [[0,-1],[rings.length-1,1]]){
-   const center=positions.length/3;positions.push(0,layers[j].y,0);normals.push(0,sign,0);uv.push(.5,.5);
+   const center=positions.length/3;positions.push(0,layers[j].y,0);normals.push(0,sign,0);uv.push(...textureUv(0,0));
    for(let i=0;i<count;i++){const a=rings[j][i],b=rings[j][(i+1)%count];if(sign<0)indices.push(center,a,b);else indices.push(center,b,a);}
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);
@@ -86,6 +113,8 @@ function build(T,f,{stoneMaterial}={}){
   const nz=96,positions=[],uv=[],indices=[],rows=ys.length,cols=nz+1;
   const bendStart=175,bendAngle=.46,bendLength=270-bendStart-14*Math.sin(bendAngle);
   const bendReturn=bendLength*Math.tan(bendAngle)/2;
+  const board=2*Number(side>0)+Number(half>0);
+  const acrossSeed=.08+.19*board,alongSeed=.11+.17*board;
   for(let face=0;face<2;face++)for(const y of ys){
    const end=y<24?246+Math.sqrt(Math.max(0,24*24-(24-y)**2)):y>415?266+Math.sqrt(Math.max(0,16-(y-415)**2)):270;
    for(let j=0;j<=nz;j++){
@@ -97,7 +126,7 @@ function build(T,f,{stoneMaterial}={}){
     const centerX=454-bendReturn*(2*u*u*u-u*u*u*u);
     const centerZ=along<=bendStart?along:bendStart+bendLength*u;
     const x=side*(centerX+offset*Math.cos(angle)),z=half*(centerZ+offset*Math.sin(angle));
-    positions.push(x,y,z);uv.push((along-18)/252,y/419);
+    positions.push(x,y,z);uv.push(acrossSeed+along*scale[2]/veneerRepeat,alongSeed+y*scale[1]/veneerRepeat);
    }
   }
   // Build once, orient every triangle from the intended face toward the outside.
@@ -132,7 +161,7 @@ function build(T,f,{stoneMaterial}={}){
   syncIdentity.produce("cherry-coffee-table-model:site-7",()=>box(20,415,36,side*(453+shift),209.5,0,dark,'side-inlay'));
   // Reference inner view: two horizontal cleats, two mounting blocks and fasteners.
   for(const y of syncIdentity.items("cherry-coffee-table-model.js:generator-3",[["item-a",177],["item-b",400]])){
-   const cleat=syncIdentity.produce("cherry-coffee-table-model:site-8",()=>rounded(22,424,8,16,side*(432+shift),y,0,wood,'leg-inner-cleat',3));
+   const cleat=syncIdentity.produce("cherry-coffee-table-model:site-8",()=>rounded(22,424,8,16,side*(432+shift),y,0,wood,'leg-inner-cleat',3,[2,1]));
    cleat.rotation.z=Math.PI/2;
   }
   for(const z of syncIdentity.items("cherry-coffee-table-model.js:generator-4",[["item-a",-160],["item-b",160]]))syncIdentity.produce("cherry-coffee-table-model:site-9",()=>box(24,82,28,side*(428+shift),226,z,wood,'leg-mount-block'));
@@ -146,14 +175,14 @@ function build(T,f,{stoneMaterial}={}){
  }
  // Low drawer unit: bottom 120, face height 155, shelf top 275 mm.
  syncIdentity.produce("cherry-coffee-table-model:site-12",()=>rounded(880,540,14,18,0,266,0,wood,'shelf',7));
- const face=syncIdentity.produce("cherry-coffee-table-model:site-13",()=>rounded(880,137,12,18,0,188.5,261,wood,'drawer-front',6));face.rotation.x=Math.PI/2;
- const back=syncIdentity.produce("cherry-coffee-table-model:site-14",()=>rounded(880,137,12,18,0,188.5,-261,wood,'drawer-back',6));back.rotation.x=Math.PI/2;
+ const face=syncIdentity.produce("cherry-coffee-table-model:site-13",()=>rounded(880,137,12,18,0,188.5,261,wood,'drawer-front',6,[1,0],.59));face.rotation.x=Math.PI/2;
+ const back=syncIdentity.produce("cherry-coffee-table-model:site-14",()=>rounded(880,137,12,18,0,188.5,-261,wood,'drawer-back',6,[1,0],.20));back.rotation.x=Math.PI/2;
  syncIdentity.produce("cherry-coffee-table-model:site-15",()=>box(844,18,504,0,129,0,recess,'drawer-bottom'));
  for(const x of syncIdentity.items("cherry-coffee-table-model.js:generator-9",[["item-a",-431],["item-b",431]]))syncIdentity.produce("cherry-coffee-table-model:site-16",()=>box(18,119,504,x,197.5,0,wood,'drawer-side'));
  // Shallow finger rebate and inset top panel seams, based on reference views.
  syncIdentity.produce("cherry-coffee-table-model:site-17",()=>box(842,3,2,0,254.5,270.2,recess,'finger-rebate'));
  for(const x of syncIdentity.items("cherry-coffee-table-model.js:generator-10",[["item-a",-146.5],["item-b",146.5]]))syncIdentity.produce("cherry-coffee-table-model:site-18",()=>box(1,0.4,468,x,275.05,0,recess,'shelf-seam'));
- body.scale.set((f.w??1200)/1200/1000,(f.h??450)/450/1000,(f.d??650)/650/1000);
+ body.scale.set(...scale.map(value=>value/1000));
  return result;
 }
 const api={supported,build,stoneRoughnessMap:T=>finishMaps(T).stone};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishCherryCoffeeTableModel=api;

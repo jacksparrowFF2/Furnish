@@ -26,6 +26,18 @@ for(const rot of [0,37,90])for(const flip of [false,true]){
   o.traverse(v=>{if(v.isMesh)for(const key of ['position','normal'])assert(v.geometry.attributes[key].array.every(Number.isFinite));});
  }
  const o=Model.build(T,f);o.updateMatrixWorld(true);const parts={};o.traverse(v=>{if(v.userData.cherryCoffeePart)(parts[v.userData.cherryCoffeePart]??=[]).push(v);});
+ const wings=parts['leg-wing'],finish=wings[0].material;
+ assert(wings.every(part=>part.material.map===finish.map&&part.material.normalMap===finish.normalMap));
+ assert.deepEqual([finish.map.image.width,finish.normalMap.image.width],[256,256]);
+ assert.equal(finish.map.colorSpace,T.SRGBColorSpace);assert.equal(finish.normalMap.colorSpace,T.NoColorSpace);
+ assert.equal(finish.roughness,.43);
+ assert.equal(new Set(wings.map(part=>part.geometry.attributes.uv.getX(0))).size,4,'each wing uses a different part of the shared scan');
+ const {uv:wingUv}=wings[0].geometry.attributes,{rows,cols}=wings[0].geometry.userData.bentBoard;
+ const wingTop=(rows-1)*cols;
+ near(wingUv.getX(wingTop),wingUv.getX(0));near(wingUv.getY(wingTop)-wingUv.getY(0),.419);
+ const drawer=parts['drawer-front'][0].geometry.attributes;
+ for(let i=0;i<drawer.position.count;i++)near(drawer.uv.getY(i),.17+drawer.position.getX(i)/1000);
+ assert.equal(parts['white-stone'][0].material.normalMap,null);
  const bounds=name=>new T.Box3().setFromObject(parts[name][0]);
  near(bounds('white-stone').min.y,.439);near(bounds('white-stone').max.y,.450);near(bounds('drawer-front').min.y,.120);near(bounds('shelf').max.y,.275);
  const sides=parts['side-panel'].map(p=>new T.Box3().setFromObject(p)).sort((a,b)=>a.min.x-b.min.x);
