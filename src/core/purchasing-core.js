@@ -31,7 +31,7 @@ function demand(plan,work,materials,priceOf=f=>f.price??f.referencePrice??0){
   const light=D.products().downlightSpec(f);
   const base={kind:'furniture',target:f.id,name:f.name+(light?` · ${light.watts}W / ${light.kelvin}K`:''),unit:'item',quantity:1,
    signature:signature({type:f.type,brand:f.brand||'',model:f.model||'',w:f.w,d:f.d,h:f.h??null,...(light?{downlight:light}:{}),cabinet:f.cabinet?(D.products().modelError(f)?f.cabinet:C.specification(f)):null,kitchen:f.kitchen?(D.products().modelError(f)?f.kitchen:K.specification(f)):null})};
-  const parts=P.curtainPurchaseParts(f,priceOf);
+  const parts=P.curtainPurchaseParts(f);
   if(!parts.length){items.push({...base,price:priceOf(f)});continue;}
   for(const {component,primary,name,model,w,d,h,price,basis} of parts){
    const part={...base,component,name:name.slice(0,120),price,basis};

@@ -46,7 +46,7 @@ const typeColor = t => { for (const c of LIB) for (const i of c.items) if (i[0]=
 const libItem = f => { if(['custom','customround'].includes(f.type)){const c=FurnishDesign.catalogSource(f,store.custom||[]);return c?[c.shape==='round'?'customround':'custom',c.name,c.w,c.d,c.color,c.price,c.h,c.id]:null;} return FurnishCatalogData.findItem(f.type,f.name); };
 // 手动单价优先，其次为归档的对应规格，其余沿用原参考价。
 const priceOf = (f,archive=FurnishProject.archivedFurniturePrice(f)) =>
-  f.price ?? (archive?archive.priceFen/100:undefined) ?? f.referencePrice ?? (FurnishProducts.vesselSink(f)?0:libItem(f)?.[5] ?? TYPE_PRICE[f.type]) ?? 0;
+  f.price ?? (archive?archive.priceFen/100:undefined) ?? (!FurnishProducts.legacyCurtain(f)?FurnishProducts.curtainFabricEstimate(f)?.amount:undefined) ?? f.referencePrice ?? (FurnishProducts.vesselSink(f)?0:libItem(f)?.[5] ?? TYPE_PRICE[f.type]) ?? 0;
 
 let _n = 1;
 const uid = () => 'f' + Date.now().toString(36) + (_n++);
@@ -749,7 +749,7 @@ function catalogDisplayName(name,model){
   return suffix&&title.endsWith(suffix)?title.slice(0,-suffix.length):title;
 }
 const itemCard = (it, ci, ii) => { const [t,n,w,d,,,,cid] = it, price=FurnishCatalogData.itemPrice(it),accessory=FurnishCatalogData.isAccessory(it), pad = Math.max(w,d)*.08, source=cid?store.custom.find(c=>c.id===cid):null;
-  const h=FurnishCatalogData.itemHeight(it),favorite=catalogFavorites.has(FurnishCatalogData.itemKey(it)),knownPrice=Number.isFinite(price)&&(!!cid||price>0);
+  const fabric=FurnishCatalogData.itemFabricEstimate(it),h=FurnishCatalogData.itemHeight(it),favorite=catalogFavorites.has(FurnishCatalogData.itemKey(it)),knownPrice=Number.isFinite(price)&&(!!cid||price>0);
   const identity=source??FurnishCatalogData.itemIdentity(it);
   const title=catalogDisplayName(n,cid?null:identity?.model);
   return `<div class="item ${cid ? 'custom' : ''}${window.FurnishCatalog?.isCandidate(it)?' replacement-picked':''}" data-key="${ci}:${ii}" title="${esc(nm(n))} · ${accessory?tr('查看电机规格','View motor specifications'):tr('点击添加，或拖到平面图中的指定位置', 'Click to add, or drag onto the plan')}">
@@ -758,7 +758,7 @@ const itemCard = (it, ci, ii) => { const [t,n,w,d,,,,cid] = it, price=FurnishCat
     ${furnitureIdentification(t,identity)}
     ${FurnishProducts.supports({type:t},'curtainDrive')?'<small>'+tr('默认手动 · 可选电机','Manual by default · optional motor')+'</small>':''}
     <div class="catalog-item-spec"><small>${w}×${d} <span>mm</span></small><small>${tr('高','H')} ${Number.isFinite(h)?h+' mm':tr('待核对','Unknown')}</small></div>
-    <div class="catalog-item-price"><span>${tr('参考','Ref.')}</span><strong>${knownPrice?(accessory?'¥'+price.toFixed(2):FurnishProject.purchaseMoney(price)):tr('未录入','Unknown')}</strong></div><button class="catalog-details" data-catalog-details>${tr('查看规格','Details')} <span aria-hidden="true">↗</span></button></div>`; };
+    <div class="catalog-item-price"><span>${tr('参考','Ref.')}</span><strong>${knownPrice?(fabric?FurnishProject.purchaseMoney(fabric.rate)+'/m':accessory?'¥'+price.toFixed(2):FurnishProject.purchaseMoney(price)):tr('未录入','Unknown')}</strong></div><button class="catalog-details" data-catalog-details>${tr('查看规格','Details')} <span aria-hidden="true">↗</span></button></div>`; };
 function syncCatalogControls(){
   const placed=libUI.mode==='placed';
   $('#catalog-placed-tab').disabled=!!window.FurnishCatalog?.active();

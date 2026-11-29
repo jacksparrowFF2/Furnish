@@ -108,7 +108,7 @@
   const model=design().products().mijiaCurtainMotor.model;
   return archivedPrices()?.curtain_mijia_3_pro?.find(offer=>offer.model===model)??null;
  }
- function curtainPurchaseParts(f,priceOf=f=>f.price??f.referencePrice??0){
+ function curtainPurchaseParts(f){
   const P=design().products(),drive=P.curtainDrive(f);
   if(!drive)return [];
   const leg=P.legacyCurtain(f),motor=P.curtainMotor(f),offer=motor&&curtainMotorOffer();
@@ -116,20 +116,21 @@
   return keys.map(component=>{
    const primary=P.curtainPriceKey(f,component)==='price';
    const manual=primary?f.price:f.curtainPrices?.[component];
-   const fallback=component==='fabric'&&!leg?priceOf(f):component==='motor'&&motor?(leg?f.referencePrice:undefined)??(offer?offer.priceFen/100:undefined):undefined;
-   const basis=manual!==undefined?'confirmed':component==='fabric'&&!leg?furniturePriceBasis(f,fallback):fallback!==undefined?'reference':'missing';
+   const fabricEstimate=component==='fabric'&&manual===undefined?P.curtainFabricEstimate(f):null;
+   const fallback=fabricEstimate?.amount??(component==='motor'&&motor?(leg?f.referencePrice:undefined)??(offer?offer.priceFen/100:undefined):undefined);
+   const basis=manual!==undefined?'confirmed':fallback!==undefined?'reference':'missing';
    const model=component==='motor'?(motor?.model??drive.label??(drive.motor==='other'?'其他品牌或型号':'待选型号')):component==='fabric'&&!leg?f.model||'':'';
    const kind=P.curtainPriceLabels[component],name=f.name+' · '+kind;
    const dimensions=component==='motor'?(motor?[motor.size[0],motor.size[2],motor.size[1]]:[]):component==='track'?[f.w]:[f.w,f.d,P.height(f)];
    return {component,primary,name,kind,model,w:dimensions[0]??null,d:dimensions[1]??null,h:dimensions[2]??null,
     brand:component==='motor'?(motor?.brand||''):component==='fabric'&&!leg?f.brand||'':'',
-    price:manual??fallback??0,basis,
-    priceDate:(primary&&f.priceDate)||(basis==='reference'&&component==='motor'?offer?.capturedOn:'')||'',
-    sourceUrl:(primary&&f.sourceUrl)||(component==='motor'?offer?.sourceUrl:'')||''};
+    price:manual??fallback??0,basis,...(fabricEstimate?{fabricEstimate}:{}),
+    priceDate:(primary&&!fabricEstimate&&f.priceDate)||(basis==='reference'&&component==='motor'?offer?.capturedOn:'')||'',
+    sourceUrl:(primary&&!fabricEstimate&&f.sourceUrl)||(component==='motor'?offer?.sourceUrl:'')||''};
   });
  }
  function furnitureAmount(f,priceOf){
-  const parts=curtainPurchaseParts(f,priceOf);
+  const parts=curtainPurchaseParts(f);
   return parts.length?parts.reduce((n,p)=>n+p.price,0):priceOf(f);
  }
  function archivedFurniturePrice(f){
@@ -153,8 +154,8 @@
  function priceBasis(plan,work,materials,priceOf=f=>f.price??f.referencePrice??0){
   const stats=estimate(plan,work,materials,priceOf),items=[];
   for(const f of work.furniture){
-   const parts=curtainPurchaseParts(f,priceOf);
-   if(parts.length){for(const part of parts)items.push({kind:'furniture',id:f.id,component:part.component,name:part.name,status:part.basis,amount:part.price});}
+   const parts=curtainPurchaseParts(f);
+   if(parts.length){for(const part of parts)items.push({kind:'furniture',id:f.id,component:part.component,name:part.name,status:part.basis,amount:part.price,...(part.fabricEstimate?{fabricEstimate:part.fabricEstimate}:{})});}
    else{const value=priceOf(f);items.push({kind:'furniture',id:f.id,name:f.name,status:furniturePriceBasis(f,value),amount:value});}
   }
   for(const r of stats.mats)items.push({kind:'material',id:r.m,name:materials[r.m].name,status:Object.hasOwn(stats.settings.materials,r.m)?'confirmed':'reference',amount:r.c});
@@ -261,7 +262,7 @@
   for(const f of work.furniture){
    const room=plan.rooms.find(r=>inside([f.cx,f.cy],r.poly)),name=room?.name||'未分配房间';
    const status=Object.hasOwn(purchaseStates,f.purchaseStatus)?f.purchaseStatus:'planned',note=f.purchaseNote||'';
-   const parts=curtainPurchaseParts(f,priceOf);
+   const parts=curtainPurchaseParts(f);
    if(parts.length){
     for(const part of parts){
      const key=JSON.stringify(['curtain',f.type,part,status,note]);

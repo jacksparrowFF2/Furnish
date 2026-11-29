@@ -1,7 +1,7 @@
 /* Search specifications and preview a catalog replacement before committing. */
 (function(){
  const P=FurnishProject,D=FurnishDesign;
- const source=it=>({...FurnishCatalogData.itemIdentity(it),...((store.custom||[]).find(c=>c.id===it[7])||{}),...FurnishKitchen.catalogSpec(it),type:it[0],name:it[1],w:it[2],d:it[3],color:it[4],price:it[5],h:it[6],...(it[9]?{cabinet:FurnishCabinet.preset(it[9]).cabinet}:{}),...(FurnishProducts.supports({type:it[0]},'curtainStyle')?{curtainStyle:it[8]||'double'}:{})});
+ const source=it=>({...FurnishCatalogData.itemIdentity(it),...((store.custom||[]).find(c=>c.id===it[7])||{}),...FurnishKitchen.catalogSpec(it),type:it[0],name:it[1],w:it[2],d:it[3],color:it[4],price:it[5]??undefined,h:it[6],...(it[9]?{cabinet:FurnishCabinet.preset(it[9]).cabinet}:{}),...(FurnishProducts.supports({type:it[0]},'curtainStyle')?{curtainStyle:it[8]||'double'}:{})});
  function matches(it,q,w,d){return FurnishCatalogData.matches(it,{query:q,maxWidth:w,maxDepth:d},{...source(it),name:nm(it[1])});}
  const density=document.createElement('button');density.id='catalog-density';density.className='btn';
  const syncDensity=()=>{const compact=panes.catalogCompact===true;$('#lib').classList.toggle('catalog-compact',compact);density.textContent=tr(compact?'卡片视图':'紧凑列表',compact?'Card view':'Compact list');density.setAttribute('aria-pressed',String(compact));};
@@ -34,13 +34,13 @@
  function details(it){
   const replacementSession=session,c=source(it),h=FurnishCatalogData.itemHeight(it),uses=FurnishCatalogData.itemUses(it).map(id=>{const u=FurnishCatalogData.uses.find(u=>u[0]===id);return tr(u[1],u[2]);}),isArea=FurnishKitchen.isLaundryAreaItem(it),isLaundry=!!c.kitchen?.laundry;
   const row=(label,value)=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
-  const accessory=FurnishCatalogData.isAccessory(it),offer=accessory?P.curtainMotorOffer():null,amount=FurnishCatalogData.itemPrice(it);
+  const fabric=FurnishCatalogData.itemFabricEstimate(it),accessory=FurnishCatalogData.isAccessory(it),offer=accessory?P.curtainMotorOffer():null,amount=FurnishCatalogData.itemPrice(it);
   const price=Number.isFinite(amount)&&(it[7]||amount>0)?(accessory?'¥'+amount.toFixed(2):P.purchaseMoney(amount)):tr('未录入','Not recorded');
   const dimensions=`${c.w} × ${c.d} × ${Number.isFinite(h)?h:tr('未录入','Unknown')} mm`;
   const members=FurnishCatalogData.assemblyMembers(it);
   const memberDetails=members.length?`<ul>${members.map(({item})=>`<li>${esc(nm(item[1]))}</li>`).join('')}</ul><p class="hint">${tr('一次放入整套。可整组移动，点「解组」后可逐件调整位置、尺寸和离地高度。','Place the full set at once. Move it as a group, or choose Ungroup to edit each item’s position, size, and elevation.')}</p>`:'';
   const body=`<div class="catalog-spec-preview"><svg viewBox="${-c.w*.6} ${-c.d*.6} ${c.w*1.2} ${c.d*1.2}">${catalogPlanSVG(it,c)}</svg></div>
-    <dl class="catalog-spec">${row(tr('类别','Category'),nm(FurnishProducts.kind(c)))}${c.brand?row(tr('品牌','Brand'),c.brand):''}${c.model?row(tr('型号','Model'),c.model):''}${row(tr('初始宽 × 深 × 高','Initial width × depth × height'),dimensions)}${row(tr('参考单价','Reference price'),price)}${uses.length?row(tr('用途','Uses'),uses.join(' · ')):''}${row(tr('条目来源','Source'),it[7]?tr('我的家具','My items'):tr('内置产品库','Built-in library'))}</dl>
+    <dl class="catalog-spec">${row(tr('类别','Category'),nm(FurnishProducts.kind(c)))}${c.brand?row(tr('品牌','Brand'),c.brand):''}${c.model?row(tr('型号','Model'),c.model):''}${row(tr('初始宽 × 深 × 高','Initial width × depth × height'),dimensions)}${fabric?row(tr('帘体参考价','Fabric estimate'),P.purchaseMoney(fabric.rate)+'/m × '+fabric.meters+' m = '+P.purchaseMoney(fabric.amount,2)):row(tr('参考单价','Reference price'),price)}${uses.length?row(tr('用途','Uses'),uses.join(' · ')):''}${row(tr('条目来源','Source'),it[7]?tr('我的家具','My items'):tr('内置产品库','Built-in library'))}</dl>
     ${memberDetails||`<p class="hint">${tr(isArea?'包含地柜、吊柜、开放格、水槽及独立洗衣机。默认洗衣机居左，可在柜体设计中选择居左或居右。':isLaundry?'仅包含地柜与设备空位，不含水槽、洗衣机及吊柜。默认洗衣机空位居左，可在柜体设计中选择居左或居右。':'此处显示初始参数尺寸，柜体高度为柜身高。安装标高、整体包络和开启预留请查看添加后的属性。',isArea?'Includes base and upper cabinets, open storage, a sink and a separate washer. Washer starts on the left; choose either side in the cabinet designer.':isLaundry?'Base cabinet and appliance bay only; sink, washer and upper cabinets are separate. The bay starts on the left; choose either side in the cabinet designer.':'These are initial parameter dimensions; cabinet height refers to its body. See the placed item’s Properties for mounting elevation, overall bounds and opening clearances.')}</p>`}`;
   if(accessory){
    openDialog({title:c.name,body:`<dl class="catalog-spec">${row(tr('类别','Category'),FurnishProducts.kind(c))}${row(tr('型号','Model'),c.model)}${row(tr('宽 × 深 × 高','Width × depth × height'),dimensions)}${row(tr('硬件参考价','Hardware reference price'),price)}</dl>
@@ -148,7 +148,11 @@
    const issues=P.spaceCheck(P.effectivePlan(PLAN,work),work.furniture,{focusId:f.id,scanPassages:false});
    const affected=work.furniture.filter(v=>v.id!==f.id&&JSON.stringify(v)!==JSON.stringify(state.furniture.find(o=>o.id===v.id))).length;
    const detached=['counterLink','laundryHostId'].some(k=>f[k]&&!next[k]);
-   const oldPrice=priceOf(f),price=session.candidate.price,known=Number.isFinite(price)&&(price>0||session.candidate.id),delta=known&&P.furniturePriceBasis(f,oldPrice)!=='missing'?price-oldPrice:null;
+   const curtainParts=P.curtainPurchaseParts(next),oldCurtainParts=P.curtainPurchaseParts(f);
+   const oldPrice=P.furnitureAmount(f,priceOf),price=curtainParts.length?P.furnitureAmount(next,priceOf):session.candidate.price;
+   const known=Number.isFinite(price)&&(price>0||session.candidate.id);
+   const oldKnown=oldCurtainParts.length?oldCurtainParts.some(part=>part.basis!=='missing'):P.furniturePriceBasis(f,oldPrice)!=='missing';
+   const delta=known&&oldKnown?price-oldPrice:null;
    const format=v=>Number.isFinite(v)?Number(v.toFixed(2)):'未知';
    const rows=[['宽',f.w,next.w],['深',f.d,next.d],['高',FurnishProducts.height(f),FurnishProducts.height(next)]];
    info.innerHTML=`<div class="replacement-pair">${productCard(f,'原家具','original')}${productCard(next,'新家具','candidate')}</div><details class="replacement-specs" ${specsOpen?'open':''}><summary>尺寸与参考价</summary><table class="replacement-dimensions"><caption>尺寸对比 <span>mm</span></caption><thead><tr><th scope="col">尺寸</th><th scope="col">原家具</th><th scope="col">增减</th><th scope="col">新家具</th></tr></thead><tbody>${rows.map(([label,old,value])=>`<tr><th scope="row">${label}</th><td>${format(old)}</td><td class="replacement-delta">${Number.isFinite(old)&&Number.isFinite(value)?(value===old?'—':(value>old?'+':'')+format(value-old)):'未知'}</td><td class="${old!==value?'replacement-changed':''}">${format(value)}</td></tr>`).join('')}</tbody></table><div class="replacement-price"><span>新参考价<strong>${known?P.purchaseMoney(price):'未录入'}</strong></span>${delta!==null?`<span class="replacement-price-delta">${delta===0?'价格不变':(delta>0?'+':'')+P.purchaseMoney(delta)}</span>`:''}</div></details><div class="replacement-checks">${affected?`<p class="replacement-notice">关联规则将同步调整 ${affected} 件家具，一并撤销。</p>`:''}${detached?'<p class="replacement-notice">原安装关联将解除，请重新核对位置。</p>':''}${issues.length?`<details open><summary>有 ${issues.length} 项需要留意</summary>${issues.map(v=>`<p class="${v.pending?'project-note':'project-error'}">${esc(v.message)}</p>`).join('')}</details>`:'<div class="replacement-check-ok"><span aria-hidden="true">✓</span>本次空间检查未发现问题</div>'}</div>`;

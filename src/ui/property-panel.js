@@ -292,8 +292,8 @@ function bindRoomPanel(){
 
 const SWATCHES = ['#ffffff','#efe6d8','#e2cfb4','#d6b99a','#a57c56','#c9d6df','#c3cbd6','#d8c7dc','#b7c4b0','#9dbb8c','#cfc6b8','#8a7a5e','#4a4f55','#1f1d1b'];
 function furniturePriceField(f,disabled=false){
-  const parts=FurnishProject.curtainPurchaseParts(f,priceOf);
-  if(parts.length)return `<section class="property-group"><h3>${tr('窗帘分项单价（元／套）','Curtain prices (¥ per set)')}</h3><div class="form">${parts.map(part=>`<label>${esc(part.kind)}${part.basis==='reference'?' · '+tr('参考价','Reference'):''}<input data-curtain-price="${part.component}" type="number" min="0" max="10000000" step="any" value="${part.basis==='missing'?'':part.price}" placeholder="${tr('待填写','Not entered')}" ${disabled?'disabled':''}></label>`).join('')}</div></section>`;
+  const parts=FurnishProject.curtainPurchaseParts(f);
+  if(parts.length)return `<section class="property-group"><h3>${tr('窗帘分项单价（元／套）','Curtain prices (¥ per set)')}</h3><div class="form">${parts.map(part=>`<label>${esc(part.kind)}${part.basis==='reference'?' · '+tr('参考价','Reference'):''}<input data-curtain-price="${part.component}" type="number" min="0" max="10000000" step="any" value="${part.basis==='missing'?'':part.price}" placeholder="${tr('待填写','Not entered')}" ${disabled?'disabled':''}>${part.fabricEstimate?`<small class="muted">${FurnishProject.purchaseMoney(part.fabricEstimate.rate)}/m × ${part.fabricEstimate.meters} m</small>`:''}</label>`).join('')}</div></section>`;
   const archive=FurnishProject.archivedFurniturePrice(f);
   const value=priceOf(f,archive),basis=FurnishProject.furniturePriceBasis(f,value);
   const status=basis==='confirmed'?tr('已确认价','Confirmed price'):basis==='reference'?tr('参考价','Reference price'):'';
