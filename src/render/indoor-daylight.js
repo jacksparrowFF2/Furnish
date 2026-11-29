@@ -343,7 +343,7 @@ const windowFragmentCode=grainAxis=>`
   return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
  }
 `;
-const indirectCode=(glossy,contact,grainAxis,woodCoat)=>`
+const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  ${grainAxis?`
  vec3 furnishGrain=vec3(0.0);
  #ifdef USE_MAP
@@ -370,7 +370,27 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat)=>`
     vec3 e=furnishIrradianceFace(p,n.x>=0.0?0.0:1.0,room)*weight.x
           +furnishIrradianceFace(p,n.y>=0.0?2.0:3.0,room)*weight.y
           +furnishIrradianceFace(p,n.z>=0.0?4.0:5.0,room)*weight.z;
+    ${sheer?`
+    // The covered part of a voile sheet scatters some light through its
+    // fibers. The transparent part continues to show the backdrop directly.
+    vec3 clothBehind=furnishIrradiancePosition-worldNormal*0.14;
+    vec2 clothUV=(clothBehind.xz-furnishIrradianceBounds.xy)*furnishIrradianceBounds.zw;
+    vec3 clothProbe=p;
+    if(all(greaterThanEqual(clothUV,vec2(0.0)))&&all(lessThan(clothUV,vec2(1.0)))&&
+       floor(texture2D(furnishIrradianceRooms,clothUV).r*255.0+0.5)-1.0==room){
+     clothProbe=clamp((clothBehind-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
+    }
+    vec3 clothReturn=furnishIrradianceFace(clothProbe,n.x>=0.0?1.0:0.0,room)*weight.x
+                    +furnishIrradianceFace(clothProbe,n.y>=0.0?3.0:2.0,room)*weight.y
+                    +furnishIrradianceFace(clothProbe,n.z>=0.0?5.0:4.0,room)*weight.z;
+    e=mix(e,clothReturn,0.32);
+    `:''}
     reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);
+    ${sheen?`
+    #ifdef USE_SHEEN
+     sheenSpecularIndirect=e*material.sheenColor*IBLSheenBRDF(geometryNormal,geometryViewDir,material.sheenRoughness);
+    #endif
+    `:''}
     ${glossy?`
     vec3 reflectedRay=normalize((vec4(reflect(-geometryViewDir,normal),0.0)*viewMatrix).xyz);
     reflectedLight.indirectSpecular+=furnishGlossyWindowLight(p,room,reflectedRay,material.roughness${grainAxis?',furnishGrain':''})
@@ -455,6 +475,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   if(cabinetSurface==='walnut')return 'v';
   return root.FurnishProducts?.cabinetAppearance.veneer(cabinetSurface)?.grainAxis;
  }
+ const sheerCurtain=(mesh,material)=>material.transparent&&
+  (mesh.userData.coveringPart==='sheer-panel'||mesh.userData.coveringPart==='fabric-panel');
  function applyMaterials(groups){
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
@@ -462,7 +484,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
    // production castShadow on rugs so they do not occlude themselves.
    const contact=!!(o.userData.floor||o.userData.doorway||o.userData.floorContactReceiver);
    for(const material of [o.material].flat()){
-    if(!material?.isMeshStandardMaterial||material.transparent)continue;
+    if(!material?.isMeshStandardMaterial)continue;
+    const sheer=sheerCurtain(o,material);
+    if(material.transparent&&!sheer)continue;
     const previous=patched.get(material);
     if(previous){
      if(contact&&!previous.contact){previous.contact=true;material.needsUpdate=true;}
@@ -472,28 +496,30 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
+    const sheen=material.sheen>0;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
     material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
-     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'');
+     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
      Object.assign(shader.uniforms,uniform);
      shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
      shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis):'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
-      shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat));
+      shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer));
     };
     patched.set(material,state);
     material.needsUpdate=true;
    }
   });
  }
- function warmWoodShaders(groups){
+ function warmMaterialShaders(groups){
   if(warmup||texture||!compileScene||!compileCamera||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
   const staging=new T.Group(),copies=new Map();
   for(const group of groups)group.traverseVisible(o=>{
    const m=o.material;
-   if(!o.isMesh||o.isInstancedMesh||!m?.isMeshStandardMaterial||m.transparent||patched.has(m)||copies.has(m)||!woodGrain(m))return;
+   if(!o.isMesh||o.isInstancedMesh||!m?.isMeshStandardMaterial||patched.has(m)||copies.has(m))return;
+   if(m.transparent?!sheerCurtain(o,m):!(m.sheen>0||woodGrain(m)))return;
    const copy=m.clone(),mesh=new T.Mesh(o.geometry,copy);
    copy.onBeforeCompile=m.onBeforeCompile;
    copy.customProgramCacheKey=m.customProgramCacheKey;
@@ -634,7 +660,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     flight=job;
     if(local)runLocal(data);
     else worker.postMessage(data,geometry?[geometry.geometry.buffer]:[]);
-    warmWoodShaders(job.groups);
+    warmMaterialShaders(job.groups);
    }catch(error){
     flight=job;receive({id:job.id,error:error.message});
    }
