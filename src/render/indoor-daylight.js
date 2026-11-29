@@ -987,11 +987,15 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   return materials;
  }
  const stagedPrograms=new WeakSet();
+ function shaderView(){
+  compileCamera.updateWorldMatrix(true,false);
+  return compileCamera.matrixWorld.elements.join(',')+'|'+compileCamera.projectionMatrix.elements.join(',');
+ }
  function warmMaterialShaders(job,fixtureBounce){
   if(texture||!compileScene||!compileCamera||!withCompileLights||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
   clearTimeout(shaderTimer);
   const staged=new T.Group(),meshes=[];
-  compileCamera.updateWorldMatrix(true,false);
+  job.shaderView=shaderView();
   const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(compileCamera.projectionMatrix,compileCamera.matrixWorldInverse));
   // compile() visits this list without drawing or moving the production meshes.
   compileScene.traverseVisible(o=>{
@@ -1028,7 +1032,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   }finally{
    for(const material of materials)setDaylightProgram(material,false);
   }
-  if(job.programs?.length)prepareNextProgram(job);
+  if(job.programs?.length)shaderTimer=setTimeout(()=>prepareNextProgram(job),0);
  }
  function prepareNextProgram(job){
   if(next!==job)return;
@@ -1061,6 +1065,15 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   else if(job.field)finishPreparedJob(job);
  }
  function finishPreparedJob(job){
+  if(next!==job)return;
+  if(!texture&&interacting?.()){
+   shaderTimer=setTimeout(()=>finishPreparedJob(job),20);
+   return;
+  }
+  if(!texture&&job.shaderView&&job.shaderView!==shaderView()){
+   warmMaterialShaders(job,!!job.field.fixtureVolume);
+   if(job.programs?.length)return;
+  }
   const {field,ms}=job;
   job.field=job.programs=null;
   install(field,job,ms);
@@ -1185,8 +1198,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(next?.id===id){
    if(field){
     if(job.shaderFixtureBounce!==!!field.fixtureVolume)warmMaterialShaders(job,!!field.fixtureVolume);
-    if(job.programs?.length){job.field=field;job.ms=ms;}
-    else install(field,job,ms);
+    job.field=field;job.ms=ms;
+    if(!job.programs?.length)finishPreparedJob(job);
    }
    else{
     clearTimeout(shaderTimer);

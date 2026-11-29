@@ -296,6 +296,21 @@ require('../src/render/indoor-daylight.js');
    await new Promise(resolve=>setTimeout(resolve,30));
    assert.equal(warming.status().state,'ready');
    assert.equal(changed,1);
+   warming.reset();
+   queued=new Promise(resolve=>{requested=resolve;});
+   warming.request(job);
+   const finishWorker=await queued;
+   const originalPasses=passes.length;
+   dragging=true;
+   compileCamera.position.z=.2;
+   finishWorker();
+   await new Promise(resolve=>setTimeout(resolve,30));
+   assert.equal(warming.status().state,'preparing','an empty shader queue does not install a field mid-drag');
+   assert.equal(passes.length,originalPasses,'the viewport keeps its existing shaders while moving');
+   dragging=false;
+   await new Promise(resolve=>setTimeout(resolve,40));
+   assert.deepEqual(passes.slice(originalPasses),['screen','linear'],'the final camera prepares both color passes');
+   assert.equal(warming.status().state,'ready');
   }finally{warming.reset();}
  }finally{
   materialDaylight.reset();
