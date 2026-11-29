@@ -95,7 +95,7 @@ function boundedBodiesOverlap(a,b,left,right){
     polygonOverlap(M.section(A,B.vertical),M.section(B,A.vertical),A.actualBoard||B.actualBoard?1e-6:5)));
 }
 // 不参与碰撞检查：地毯、墙挂 / 吊装、台面上的设备、绿植（枝叶可伸到家具上方）；椅子推进桌下也属正常
-const NOCOLLIDE = new Set(['rug','pendant','acwall','wallart','curtain','mirror','tv','stove','ksink','plant']);
+const NOCOLLIDE = new Set(['rug','pendant','acwall','wallart','mirror','tv','stove','ksink','plant']);
 const SEATS = new Set(['chair','barstool','officechair','armchair']), TABLES = new Set(['table','roundtable','desk','island']);
 // Shared with project review: seats may be tucked under a tabletop.
   const tuckedSeatUnder = (a,b) => SEATS.has(a.type)&&(TABLES.has(b.type)||(root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null)).family(b,'folding-table'));

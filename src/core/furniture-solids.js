@@ -5,7 +5,7 @@
  'use strict';
  const adapter=()=>root.FurnishModelSolidRecorder||(typeof require==='function'?require('./model-solid-recorder.js'):null);
  const labels={'motor-housing':'窗帘电机','curtain-rail':'窗帘导轨',leg:'凳腿','seat-apron':'座框','seat-end':'端框','shelf-end':'层架端撑','shoe-rod':'鞋架横杆',cushion:'软包',piping:'包边',strap:'织带','strap-top':'上织带','top-substrate':'木台面','white-stone':'岩板','leg-wing':'弯曲腿板','side-inlay':'桌腿中脊','leg-inner-cleat':'内侧横撑','leg-mount-block':'固定块','leg-fastener':'连接件',shelf:'层板','drawer-front':'抽屉前板','drawer-back':'抽屉背板','drawer-bottom':'抽屉底板','drawer-side':'抽屉侧板','finger-rebate':'指扣','shelf-seam':'拼缝'};
- const rule=f=>(root.FurnishProducts||require('./product-rules.js')).definition(f)?.solidModel;
+ const rule=f=>(root.FurnishProducts||require('./product-rules.js')).solidModel(f);
  const supported=f=>!!f&&!f.obj&&!!rule(f);
  // Dense meshes vary widely in size. Limit both retained records and their
  // estimated array storage. Per-instance reuse must not pin evicted meshes.

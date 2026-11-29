@@ -73,7 +73,8 @@ if(f?.cabinet?.sideClosures){
  const base=render(t,w,d,c,PAL,{...f,cabinet},context);
  return base+C.sideClosureParts(f).map(p=>rc(p.x-p.w/2,p.z-p.d/2,p.w,p.d,C.sideClosureColor({...f,color:f.color||c},p.column),`data-side-closure="${p.side}"`)).join('');
 }
-if(products.family({type:t},'window-covering')&&(t!=='curtain'||f?.curtainOpen!==undefined)){
+if(t==='accessory_curtain_mijia_3_pro')return rc(-w/2,-d/2,w,d,c,'rx="5"');
+if(products.family({type:t},'window-covering')&&(t!=='curtain'||f?.curtainOpen!==undefined||products.curtainMotor(f))){
  const item=f||{type:t,w,d},l=products.coveringLayout(item),left=-w/2,back=-d/2;
  let s=ln(left,l.motor?0:back,w/2,l.motor?0:back,'data-covering-track="true"');
  if(l.soft){for(let panel=0;panel<l.count;panel++){const fabric=l.fabric?.[panel],width=fabric?.width??w/l.count,open=fabric?.open??l.open,packed=width*(1-.84*open),closed=fabric?.closed??(-w/2+width*(panel+.5)),opened=fabric?.opened??((panel===0?-1:1)*(w/2-width*.16/2)),x=closed+(opened-closed)*open-packed/2;s+=rc(x,back,packed,d,c,`opacity="${l.kind==='sheer'?.38:1}" data-covering-panel="true"`);for(let i=1;i<7;i++)s+=ln(x+packed*i/7,back,x+packed*i/7,d/2);}}

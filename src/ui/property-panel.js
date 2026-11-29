@@ -297,7 +297,7 @@ function furniturePriceField(f,disabled=false){
   const status=basis==='confirmed'?tr('已确认价','Confirmed price'):basis==='reference'?tr('参考价','Reference price'):'';
   const specification=archive?.fields?.panelVariant?archive.model+' · '+archive.variant:archive?.variant;
   return `<section class="property-group" aria-labelledby="f-price-label"><div class="form property-price-field">
-    <div><label id="f-price-label" for="fP">${tr('单价（元）','Unit price (¥)')}</label>${status?`<small id="f-price-basis" class="muted" data-furniture-price>${status}</small>`:''}</div>
+    <div><label id="f-price-label" for="fP">${archive&&FurnishProducts.curtainMotor(f)&&f.price===undefined?tr('硬件参考单价（元）','Hardware reference unit price (¥)'):tr('单价（元）','Unit price (¥)')}</label>${status?`<small id="f-price-basis" class="muted" data-furniture-price>${status}</small>`:''}</div>
     <input id="fP" type="number" value="${basis==='missing'?'':value}" placeholder="${tr('待填写','Not entered')}" min="0" max="10000000" step="any" ${status?'aria-describedby="f-price-basis"':''} ${disabled?'disabled':''}>
   </div>${archive?`<p class="property-hint" data-archived-price>
     ${basis==='confirmed'?`<strong>${tr('归档参考价','Archived reference price')} ¥${(archive.priceFen/100).toFixed(2)}</strong><br>`:''}
@@ -375,6 +375,23 @@ function paperArrayPanel(f,lk){
  const labels={upright:roll?'竖放':'平放',turn:'平放 · 转90°','side-x':'横放 · 轴沿左右','side-z':'横放 · 轴沿前后','edge-x':'侧立 · 原高度沿左右','edge-z':'侧立 · 原高度沿前后'};
  return `<fieldset class="full"><legend>纸品阵列</legend><div class="form">${inputs.map(([key,label,min,max])=>`<label>${label}<input data-paper-array="${key}" type="number" min="${min}" max="${max}" step="${['count','layers','rows','columns'].includes(key)?1:.1}" value="${key==='layers'?layout.layers:Number(a[key].toFixed(3))}" ${lk}></label>`).join('')}<label>排列方式<select data-paper-array="pattern" ${lk}>${[['grid','整齐排列'],['stagger','隔排错位半格']].map(([v,n])=>`<option value="${v}" ${a.pattern===v?'selected':''}>${n}</option>`).join('')}</select></label><label>单件朝向<select data-paper-array="orientation" ${lk}>${rule.orientations.map(v=>`<option value="${v}" ${a.orientation===v?'selected':''}>${labels[v]}</option>`).join('')}</select></label></div><p><strong>${a.count} 件 · ${layout.layers} 层 × ${a.rows} 排 × ${a.columns} 列 · ${[layout.w,layout.d,layout.h].map(v=>Number(v.toFixed(1))).join(' × ')} mm</strong></p><p class="muted">层、排、列沿阵列自身的上下、前后、左右，整体旋转后随之转动。改排或列保留总数，改层数按满层更新总数；末层可不满。按列→排→层填充；错位不代表实物堆放稳定。整体尺寸随参数计算，整组旋转和底部离地仍可调整。${f.paperArray?'':'当前保留原排布；修改任一阵列参数后开始参数化生成。'}</p></fieldset>`;
 }
+function curtainDriveControls(f,lk){
+ const P=FurnishProducts,drive=P.curtainDrive(f);
+ if(!drive)return '';
+ const electric=drive.mode==='electric',motor=P.mijiaCurtainMotor,selected=P.curtainMotor(f);
+ const compatible=P.value(f,'curtainStyle')===motor.style;
+ const offer=selected&&!FurnishProject.archivedFurniturePrice(f)&&FurnishCatalogData.curtainMotorOffer();
+ return `<div class="form"><label>${tr('操控方式','Control mode')}<select id="curtain-drive" ${lk}>
+  <option value="manual" ${!electric?'selected':''}>${tr('手动','Manual')}</option>
+  <option value="electric" ${electric?'selected':''}>${tr('电动','Electric')}</option>
+ </select></label>${electric?`<label>${tr('窗帘电机','Curtain motor')}<select id="curtain-motor" ${lk}>
+  <option value="pending" ${drive.motor==='pending'?'selected':''}>${tr('待选型号','Model pending')}</option>
+  <option value="${motor.id}" ${selected?'selected':''} ${!compatible?'disabled':''}>${tr('米家 3 Pro','Mijia 3 Pro')}${!compatible?tr('（双开）',' (double opening)'):''}</option>
+  <option value="other" ${drive.motor==='other'?'selected':''}>${tr('其他品牌或型号','Other brand or model')}</option>
+ </select></label>${drive.motor==='other'?`<label class="full">${tr('品牌及型号','Brand and model')}<input id="curtain-motor-label" maxlength="120" value="${esc(drive.label??'')}" ${lk}></label>`:''}
+ ${selected?`<p class="muted full">${tr('米家 3 Pro 使用双开布局。','The Mijia 3 Pro uses a double-opening layout.')} ${offer?`${tr('硬件参考价','Hardware reference price')} ${'¥'+(offer.priceFen/100).toFixed(2)} · ${esc(offer.detail)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a>`:''}</p>`:
+ `<p class="muted full">${tr('电机尺寸与安装净空待确认。','Motor dimensions and installation clearance are pending.')}</p>`}`:''}</div>`;
+}
 function curtainOpeningInputs(f){
  const sides=FurnishProducts.curtainOpening.sideFields;
  return ['curtainOpen',...(f.flip?[...sides].reverse():sides)];
@@ -431,7 +448,8 @@ function furnPanel(f){
     ${FurnishProducts.family(f,'stack-stool')?`<div class="form"><label>${tr('叠放数量','Stack count')}<input id="stool-count" type="number" min="${FurnishProducts.fields.stoolCount.min}" max="${FurnishProducts.fields.stoolCount.max}" step="1" value="${FurnishProducts.value(f,'stoolCount')}" ${lk}></label><label>${tr('每把叠放增高','Stacking pitch')} (mm)<input id="stool-pitch" type="number" min="${FurnishProducts.fields.stoolPitch.min}" max="${FurnishProducts.fields.stoolPitch.max}" step="1" value="${FurnishProducts.value(f,'stoolPitch')}" ${lk}></label><label class="full">${tr('整叠底部离地','Stack bottom above floor')} (mm)<input id="stool-bottom" type="number" min="${FurnishProducts.fields.mountHeight.min}" max="${FurnishProducts.fields.mountHeight.max}" step="1" value="${FurnishProducts.value(f,'mountHeight')}" ${lk}></label></div><p><strong>${tr('叠放总尺寸','Stack dimensions')}：${f.w} × ${f.d} × ${FurnishProducts.stoolStack(f).height} mm</strong></p><p class="muted">${tr('单把高467 mm；默认增高70 mm为图片估算，请按实物修正。总高=单把高度+(数量−1)×增高。柜体请比较内部净宽、净深、净高，另留取放余量；本模型不验证实物叠放稳定性。','Single stool 467 mm; default 70 mm pitch is an image estimate. Adjust after measuring. Compare internal cabinet clearance and allow room for handling; stacking stability is not verified.')}</p>`:''}
     ${FurnishProducts.family(f,'window-covering')?`<div class="form">${curtainOpeningControls(f,lk)}<label>${tr('完全放下时底部离地','Bottom when fully lowered')} (mm)<input id="covering-bottom" type="number" min="0" max="20000" value="${FurnishProducts.value(f,'mountHeight')}" ${lk}></label>${liftControl}${FurnishProducts.supports(f,'blindAngle')?`<label>${tr('百叶角度','Slat angle')} (°)<input id="covering-angle" type="number" min="0" max="85" value="${FurnishProducts.value(f,'blindAngle')}" ${lk}></label>`:''}${FurnishProducts.supports(f,'shadeMode')?`<label>${tr('日夜调光','Light control')}<select id="covering-mode" ${lk}><option value="day" ${FurnishProducts.value(f,'shadeMode')==='day'?'selected':''}>${tr('日间 · 条纹对齐','Day · aligned')}</option><option value="night" ${FurnishProducts.value(f,'shadeMode')==='night'?'selected':''}>${tr('夜间 · 条纹错位','Night · staggered')}</option></select></label>`:''}</div><p class="muted">${FurnishProducts.supports(f,FurnishProducts.curtainOpening.sideFields[0])?tr('0% 合拢，100% 收到两端。左右以站在室内面对窗帘为准。3D 中点击帘片可单独开关。','0% closed, 100% stacked at the ends. Left and right are as seen from inside the room. Click a panel in 3D to toggle it independently.'):tr('0%完全展开，100%收起。高度指完全展开的外包高度；升降时顶部固定，底部上移。百叶0°水平、85°近闭合，收起时自动转平。通用模型尺寸为布局假设，纱帘半透为视觉近似；遮光等级、边缝漏光及安装预留需按实物核对。','0% deployed, 100% gathered. Height is the fully deployed envelope; lifting keeps the top fixed. Slats: 0° horizontal, 85° nearly closed; flatten on lifting. Generic layout models; transparency is visual. Verify light blocking, edge gaps and installation with the actual product.')}</p>`:''}
     ${fridge&&fridgeCabinets.length?`<div class="form"><label class="full">${tr('目标餐边柜','Target sideboard')}<select id="fridge-bay-target" ${lk}>${fridgeCabinets.map(g=>`<option value="${esc(g.id)}">${esc(nm(g.name))} · ${g.w}×${g.d} mm</option>`).join('')}</select></label></div><button class="btn" id="fridge-center-bay" ${lk}>${tr('在冰箱位左右居中','Center within fridge bay')}</button><p class="muted">${tr('只沿柜体宽度方向移动冰箱，前后位置及朝向保持不变。调整柜体后可再次点击对齐。','Moves only across the cabinet width; front/back position and orientation stay unchanged. Click again after moving or resizing the cabinet.')}</p>`:''}
-    ${FurnishProducts.supports(f,'curtainStyle')?`<div class="form"><label class="full">${tr('窗帘样式','Curtain style')}<select id="curtainStyle" ${lk}><option value="single" ${f.curtainStyle==='single'?'selected':''}>${tr('单开 · 向一侧收拢','Single · stack to one side')}</option><option value="double" ${f.curtainStyle!=='single'?'selected':''}>${tr('双开 · 向两侧收拢','Double · stack to both sides')}</option></select></label></div><p class="muted">${tr('3D 点击布幔开启／关闭；单开窗帘可用镜像改变收拢侧。','Click cloth in 3D to open or close; mirror a single curtain to switch sides.')}</p>`:''}
+    ${FurnishProducts.supports(f,'curtainStyle')?`<div class="form"><label class="full">${tr('开合方式','Opening style')}<select id="curtainStyle" ${lk}><option value="single" ${FurnishProducts.curtainMotor(f)?'disabled':''} ${f.curtainStyle==='single'?'selected':''}>${tr('单开 · 向一侧收拢','Single · stack to one side')}</option><option value="double" ${f.curtainStyle!=='single'?'selected':''}>${tr('双开 · 向两侧收拢','Double · stack to both sides')}</option></select></label></div><p class="muted">${tr('3D 点击布幔开启／关闭；单开窗帘可用镜像改变收拢侧。','Click cloth in 3D to open or close; mirror a single curtain to switch sides.')}</p>`:''}
+    ${curtainDriveControls(f,lk)}
     ${FurnishDesign.products().supports(f,'floorTrack')?`<div class="form"><label class="full">${telescopicSpec?tr('轨道形式','Track system'):tr('下轨道','Bottom track')}<select id="fFloorTrack" ${lk}><option value="false" ${(FurnishDesign.products().value(f,'floorTrack'))===false?'selected':''}>${telescopicSpec?tr('吊轨（默认）','Hanging track (default)'):tr('无地轨 · 吊轨','No floor track')}</option><option value="true" ${(FurnishDesign.products().value(f,'floorTrack'))===true?'selected':''}>${telescopicSpec?tr('地轨 · '+movingTracks+' 条','Floor tracks · '+movingTracks):tr('有下轨道','With bottom track')}</option></select></label></div><p class="muted">${telescopicSpec?.allMoving?tr('独立门组按家具摆放；3D 点击门扇或在下方设置开合，状态同步保存。','Place as an independent door group. Click a panel in 3D or set the position below; both views save the same position.'):tr('进入 3D 点击门窗扇开关；镜像可改变叠合侧。独立门窗按家具摆放；墙体洞口请在「编辑户型」中添加门窗，再选中洞口设置扇型。','Click panels in 3D to open or close; mirror to change the stacking side. For a wall opening, add a door or window in the floor-plan editor and then select its panel style.')}</p>`:''}
     ${telescopicSpec&&!telescopicSpec.allMoving?`<p class="muted">${tr('吊轨不设贯穿地面的轨道；地轨一条对应一扇移动门，停靠扇不计入。双联动 1 条，三联动 2 条。','Hanging doors have no full-width floor rails. Floor rails match the moving leaves: one for two-panel telescopic doors, two for three-panel doors.')}</p>`:''}
     ${pocketSpec?.panels===3?`<div class="form"><label>墙袋收纳侧<select id="fSlidingStackSide" ${lk}><option value="left" ${FurnishProducts.value(f,'slidingStackSide')==='left'?'selected':''}>向左入袋</option><option value="right" ${FurnishProducts.value(f,'slidingStackSide')==='right'?'selected':''}>向右入袋</option></select></label></div>`:''}${pocketSpec?`<div class="form"><label>口袋门状态<select id="fSlidingOpen" ${lk}><option value="true" ${FurnishProducts.value(f,'slidingOpen')?'selected':''}>${pocketSpec.panels===3?'打开 · 单侧三扇入袋':'打开 · 两侧入袋'}</option><option value="false" ${!FurnishProducts.value(f,'slidingOpen')?'selected':''}>${pocketSpec.panels===3?'关闭 · 三扇实芯门':'关闭 · 实芯双门'}</option></select></label></div><p class="muted">总宽${pocketSpec.panels===3?'含单侧墙袋':'含左右墙袋'}；开口 ${Math.round(FurnishProducts.pocketLayout(f).opening)} mm，开口高 ${Math.round(FurnishProducts.pocketLayout(f).clearHeight)} mm。18mm墙袋面板、40mm门扇、300mm门头均为布局假设；不代表五金、承重或隔声性能。无贯通地轨；检修、密封与吊顶连接待深化。</p>`:''}
@@ -606,6 +624,19 @@ function bindFurnPanel(f){
     else delete current.coveringMotorized;
    },{appearanceEdit:true});
   };
+  for(const id of ['curtain-drive','curtain-motor','curtain-motor-label']){
+   const input=$('#'+id);
+   if(input)input.onchange=()=>{
+    try{
+     const current=getF(f.id);
+     if(furnitureLocked(current))throw Error('家具已锁定，请先解锁');
+     const v=input.value.trim();
+     const config=id==='curtain-drive'?v==='manual'?{mode:'manual'}:{mode:'electric',motor:'pending'}:
+      id==='curtain-motor'?{mode:'electric',motor:v}:{mode:'electric',motor:'other',...(v?{label:v}:{})};
+     upd(g=>FurnishProducts.editCurtainDrive(g,config));
+    }catch(error){toast(error.message);renderPanel();}
+   };
+  }
   const curtainInputIds=['covering-open','covering-left-open','covering-right-open'];
   for(const [i,key] of curtainOpeningInputs(f).entries()){
    const id=curtainInputIds[i];
