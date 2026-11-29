@@ -320,7 +320,7 @@ function create(T,scene,{wx,wz,inside}){
   // Keep source PBR values and pre-existing shaders. Export strips these
   // raster hooks and keeps the source values.
   const cacheKey=source.customProgramCacheKey();
-  material.customProgramCacheKey=()=>cacheKey+'|room-daylight-v19|'+smoothReflection+'|'+satinTile+'|'+(floorSheen!==undefined)+'|'+profile+'|'+easedEdge+'|'+replacePaintColor+'|'+upperReceiver+'|'+kitchenReceiver+'|'+finishKind+'|'+grainAxis+'|'+sunReceiver+'|'+nicheReceiver+'|'+seatReceiver;
+  material.customProgramCacheKey=()=>cacheKey+'|room-daylight-v20|'+smoothReflection+'|'+satinTile+'|'+(floorSheen!==undefined)+'|'+profile+'|'+easedEdge+'|'+replacePaintColor+'|'+upperReceiver+'|'+kitchenReceiver+'|'+finishKind+'|'+grainAxis+'|'+sunReceiver+'|'+nicheReceiver+'|'+seatReceiver;
   material.onBeforeCompile=function(shader,renderer){
    source.onBeforeCompile.call(this,shader,renderer);
    Object.assign(shader.uniforms,uniforms);
@@ -712,16 +712,22 @@ function create(T,scene,{wx,wz,inside}){
       (vec3(0.88,0.94,1.0)*skyReturn+vec3(1.0,0.94,0.84)*furnishCeilingAmbient);
     `:''}
     ${profile==='floor'?`
-     vec3 floorProximity=texture2D(furnishFinishField,furnishFinishUV(furnishInteriorPosition.xz)).rgb;
-     float floorContact=floorProximity.r*furnishWallContact;
-     reflectedLight.indirectDiffuse*=1.0-0.30*floorProximity.b*furnishWallContact;
-     reflectedLight.indirectDiffuse*=1.0-0.64*floorContact;
-     reflectedLight.directDiffuse*=1.0-0.26*floorContact;
-     reflectedLight.indirectSpecular*=1.0-0.48*floorContact;
+     // The transport field and the local footprint already resolve the broad
+     // occlusion of the walls and furniture in realtime daylight.
+     if(furnishDaylightTransportActive<0.5){
+      vec3 floorProximity=texture2D(furnishFinishField,furnishFinishUV(furnishInteriorPosition.xz)).rgb;
+      float floorContact=floorProximity.r*furnishWallContact;
+      reflectedLight.indirectDiffuse*=1.0-0.30*floorProximity.b*furnishWallContact;
+      reflectedLight.indirectDiffuse*=1.0-0.64*floorContact;
+      reflectedLight.directDiffuse*=1.0-0.26*floorContact;
+      reflectedLight.indirectSpecular*=1.0-0.48*floorContact;
+     }
     `:''}
     ${paintDetail?`
      if(hasPaint>0.0){
       reflectedLight.indirectSpecular*=1.0-0.58*hasPaint;
+     }
+     if(hasPaint>0.0&&furnishDaylightTransportActive<0.5){
       float localCorner=paintAndCorner.y;
       float nearFloor=1.0-smoothstep(0.23,1.48,furnishInteriorPosition.y);
       vec2 toSofa=furnishInteriorPosition.xz-furnishSofaPose.xy;

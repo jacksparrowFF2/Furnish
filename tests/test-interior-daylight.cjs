@@ -70,6 +70,8 @@ require('../src/render/interior-daylight.js');
  floor.material.onBeforeCompile(floorShader);
  assert.notEqual(floor.material,foot.material,'Surface-specific hooks never replace generic shared materials');
  assert.match(floorShader.fragmentShader,/floorContact/);
+ assert.match(floorShader.fragmentShader,/if\(furnishDaylightTransportActive<0\.5\)\{\s*vec3 floorProximity/,
+  'the floor fallback does not attenuate solved wall and furniture shadows a second time');
  assert.match(floorShader.fragmentShader,/finishTileUV/,'Saved layouts receive actual tile shading');
  assert.match(floorShader.fragmentShader,/#include <shadowmap_pars_fragment>/,'Decorated materials share the production shadow filter');
  assert.match(floorShader.fragmentShader,/-furnishReceiverSpread/);
@@ -94,6 +96,13 @@ require('../src/render/interior-daylight.js');
  assert.match(wallShader.fragmentShader,/verticalFalloff,paintCoverage\*emitter.w/);
  assert.doesNotMatch(wallShader.fragmentShader,/furnishSoftWindowReflection/);
  assert.match(wallShader.fragmentShader,/float interior=hasPaint/,'A room-facing finish mask limits wall lighting');
+ assert.match(wallShader.fragmentShader,/if\(hasPaint>0\.0&&furnishDaylightTransportActive<0\.5\)\{\s*float localCorner/);
+ pilot.setTransport(true);
+ assert.equal(floorShader.uniforms.furnishDaylightTransportActive.value,1);
+ assert.equal(wallShader.uniforms.furnishDaylightTransportActive.value,1);
+ assert.equal(patch.visible,false,'physical daylight owns the corresponding floor contact');
+ pilot.setTransport(false);
+ assert.equal(patch.visible,true,'leaving the mode restores the fallback contact');
  const {width,height,data}=shader.uniforms.furnishDaylightMap.value.image;
  const bounds=shader.uniforms.furnishDaylightBounds.value;
  const sample=(x,y)=>{
