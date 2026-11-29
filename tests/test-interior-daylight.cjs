@@ -161,6 +161,16 @@ require('../src/render/indoor-daylight.js');
   assert(materialDaylight.active());
   assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,1);
   assert.match(shaderFor(original).fragmentShader,/sampler3D furnishIrradiance/);
+  const {data:frameData,width:frameWidth,height:frameHeight}=shaderFor(original).uniforms.furnishFloorWindowFrames.value.image;
+  const floorReflection=landscape.floorReflection;
+  assert.equal(frameWidth,floorReflection.width);
+  assert.equal(frameHeight,3+floorReflection.height);
+  assert.deepEqual(Array.from(frameData.slice(0,4)),Array.from(new Float32Array(framedOpening.frame.edges)));
+  assert.equal(frameData[4*(frameWidth-1)+2],Math.fround(landscape.horizonOffset));
+  const radiance=Buffer.from(floorReflection.rgb16,'base64');
+  assert.equal(radiance.length,6*floorReflection.width*floorReflection.height);
+  assert.deepEqual(Array.from(frameData.slice(12*frameWidth,12*frameWidth+3)),
+   [0,2,4].map(i=>T.DataUtils.fromHalfFloat(radiance.readUInt16LE(i))));
   assert.notEqual(original.customProgramCacheKey(),defaultKey);
   const cutaway=require('../src/render/scene-observation.js').create(T);
   cutaway.update(new T.PerspectiveCamera(),new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1)),activeGroups[2]);

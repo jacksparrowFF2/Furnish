@@ -514,6 +514,31 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
  }
  ${floorProjection?`
  uniform sampler2D furnishFloorWindowFrames;
+ vec3 furnishFloorReflection(vec3 source,vec3 ray,float roughness){
+  ivec2 atlas=textureSize(furnishFloorWindowFrames,0);
+  int rows=atlas.y-3;
+  if(rows<=0)return source;
+  float elevation=asin(clamp(ray.y,-1.0,1.0));
+  float weight=(1.0-smoothstep(0.60,0.76,abs(elevation)))*(1.0-smoothstep(0.17,0.25,roughness));
+  if(weight<=0.0)return source;
+  vec4 a=texelFetch(furnishFloorWindowFrames,ivec2(atlas.x-2,0),0);
+  vec4 b=texelFetch(furnishFloorWindowFrames,ivec2(atlas.x-1,0),0);
+  vec2 at=vec2(fract(b.z+atan(ray.z,ray.x)/6.28318530718),0.5-elevation/1.57079632679)*vec2(atlas.x,rows)-0.5;
+  ivec2 cell=ivec2(floor(at));
+  int left=(cell.x+atlas.x)%atlas.x,right=(left+1)%atlas.x;
+  int low=3+clamp(cell.y,0,rows-1),high=3+clamp(cell.y+1,0,rows-1);
+  vec2 blend=fract(at);
+  vec3 photo=mix(mix(texelFetch(furnishFloorWindowFrames,ivec2(left,low),0).rgb,
+                    texelFetch(furnishFloorWindowFrames,ivec2(right,low),0).rgb,blend.x),
+                mix(texelFetch(furnishFloorWindowFrames,ivec2(left,high),0).rgb,
+                    texelFetch(furnishFloorWindowFrames,ivec2(right,high),0).rgb,blend.x),blend.y);
+  // The stored window visibility already includes the analytic sky's
+  // relative azimuth gain. Remove it when the HDR supplies that direction.
+  float horizontal=max(0.000001,length(ray.xz));
+  float gain=ray.y<0.0?1.0:dot(a,vec4(1.0,horizontal,ray.xz))+
+   dot(b.xy,vec2(ray.x*ray.z,ray.x*ray.x-ray.z*ray.z))/horizontal;
+  return mix(source,photo*furnishWindowGround*(1.65/max(0.1,gain)),weight);
+ }
  vec2 furnishWindowOpenIntegral(float position,vec2 bounds,float spread){
   vec3 edge=vec3(bounds.x,clamp(0.0,bounds.x,bounds.y),bounds.y)-position;
   vec3 cdf=edge*inversesqrt(edge*edge+spread*spread);
@@ -603,6 +628,7 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
   float horizonSpread=max(0.015,roughness*roughness);
   vec3 source=mix(furnishWindowGround,sky,
    smoothstep(-horizonSpread,horizonSpread,ray.y));
+  ${floorProjection?'if(response>0.0)source=furnishFloorReflection(source,ray,roughness);':''}
   return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
  }
 `;
@@ -745,6 +771,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const footprints=contactFootprints(T);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
+ let floorReflectionPixels;
  function background(light){
   const sceneSky=skyBackdrop(light);
   if(light)horizonBackdrop.prepare();
@@ -1025,9 +1052,24 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   uniform.furnishWindowVisibility.value=windowTexture;
   uniform.furnishWindowVisibilitySize.value.set(field.windowWidth,field.depth,field.height);
   uniform.furnishGlossyWindowCount.value=field.windows.length;
-  const frameWidth=field.windows.length;
-  // Rows hold the clear rectangle, then the left and right mullion edges.
-  const frames=new Float32Array(frameWidth*3*4);
+  const landscape=root.FurnishWindowLandscape,reflection=landscape?.floorReflection;
+  if(reflection&&!floorReflectionPixels){
+   const data=Uint8Array.from(atob(reflection.rgb16),character=>character.charCodeAt(0));
+   const half=new DataView(data.buffer),count=reflection.width*reflection.height;
+   floorReflectionPixels=new Float32Array(count*4);
+   for(let i=0;i<count;i++)for(let channel=0;channel<3;channel++){
+    floorReflectionPixels[4*i+channel]=T.DataUtils.fromHalfFloat(half.getUint16(6*i+2*channel,true));
+   }
+  }
+  const frameWidth=reflection?.width??field.windows.length,frameHeight=3+(reflection?.height??0);
+  // The first rows contain the opening, mullions and sky calibration. The
+  // lower rows carry HDR radiance without consuming another texture unit.
+  const frames=new Float32Array(frameWidth*frameHeight*4);
+  if(reflection){
+   const gain=light.skyAzimuth?.glossy??[1,0,0,0,0,0];
+   frames.set([gain[0],gain[1],gain[2],gain[3],gain[4],gain[5],landscape.horizonOffset,0],4*(frameWidth-2));
+   frames.set(floorReflectionPixels,frameWidth*3*4);
+  }
   for(const [i,{axis,plane,u,U,v,V,frame}] of field.windows.entries()){
    const side=(u+U)/2,y=(v+V)/2;
    uniform.furnishGlossyWindows.value[i].set(axis===0?plane:side,y,axis===0?side:plane,axis===0?1:0);
@@ -1040,7 +1082,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     }
    }
   }
-  const frameTexture=new T.DataTexture(frames,frameWidth,3,T.RGBAFormat,T.FloatType);
+  const frameTexture=new T.DataTexture(frames,frameWidth,frameHeight,T.RGBAFormat,T.FloatType);
   frameTexture.needsUpdate=true;
   uniform.furnishFloorWindowFrames.value=frameTexture;
   const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
@@ -1179,6 +1221,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   clearTimeout(timer);clearTimeout(shaderTimer);next=flight=null;geometryKey=localScene=null;
   worker?.terminate();worker=null;
   horizonBackdrop.dispose();
+  floorReflectionPixels=null;
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
