@@ -1339,6 +1339,6 @@ HDR 数据写入原窗框纹理下方的 64 行。窗口、上下框和竖梃继
 | 光照纹理 / CPU 光路缓存 | 5.36 / 8.00 MiB | 5.49 / 8.00 MiB |
 | 出图后桌面进程工作集 | 4,218 MiB | 4,211 MiB |
 
-两套独立桌面切入前的工作集为 4,052 和 4,032 MiB。第一次运行的最长单帧绘制提交为 60 ms → 906 ms。交换复测后，长绘制提交出现在旧版，分别为 829 ms 与 58 ms。同一进程内部复测的最高提交为 27 ms 与 27 ms。两版进程启动前的驱动缓存状态未统一。逐帧记录、数值积分及两种帘位的同机位对照位于 `verification.noindex/desktop-verification/living-webgl-daylight-filtered-floor-hdr-cBGtvY.noindex/`。
+两套独立桌面切入前的工作集为 4,052 和 4,032 MiB。第一次运行的最长单帧绘制提交为 60 ms → 906 ms。重新启动两版分别复测时，长绘制提交出现在旧版，分别为 829 ms 与 58 ms。同一进程后续三次切入的最高提交均约 27 ms。两版进程启动前的驱动缓存状态未统一。逐帧记录、数值积分及两种帘位的同机位对照位于 `verification.noindex/desktop-verification/living-webgl-daylight-filtered-floor-hdr-cBGtvY.noindex/`。
 
 桌面核对了转镜、家具拖动和撤销、日照往返、关帘和恢复、地砖材质往返。开主灯时实际使用最多 16 个片元纹理槽。断网 `file://` 内置户型完成 WebGL 2 出图，五项增量光照回归通过。未执行强制显卡冷缓存、其他 GPU、窄屏和全量验证。
