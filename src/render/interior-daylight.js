@@ -1319,10 +1319,10 @@ function create(T,scene,{wx,wz,inside}){
  // Keep the production pane material identity for picking and export.
  function prepareGlass(material){
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+'|interior-window-raster';
+  material.customProgramCacheKey=()=>key+'|interior-window-raster-v2';
   material.onBeforeCompile=function(shader,renderer){
    before.call(this,shader,renderer);
-   for(const name of ['furnishWindowRaster','furnishWindowEmitter','furnishWindowPanel','furnishWindowTint','furnishWindowZone']){
+   for(const name of ['furnishWindowRaster','furnishWindowEmitter','furnishWindowPanel','furnishWindowTint','furnishWindowZone','furnishDaylightTransportActive']){
     shader.uniforms[name]=uniforms[name];
    }
    shader.vertexShader='varying vec3 furnishWindowPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`
@@ -1332,6 +1332,7 @@ function create(T,scene,{wx,wz,inside}){
    shader.fragmentShader=`
     varying vec3 furnishWindowPosition;
     uniform float furnishWindowRaster;
+    uniform float furnishDaylightTransportActive;
     uniform vec4 furnishWindowEmitter;
     uniform vec4 furnishWindowPanel;
     uniform vec3 furnishWindowTint;
@@ -1341,13 +1342,17 @@ function create(T,scene,{wx,wz,inside}){
      // Discrete spot samples approximate broad emitters in the viewport.
      roughnessFactor=mix(roughnessFactor,max(roughnessFactor,0.20),furnishWindowRaster);
     `).replace('#include <opaque_fragment>',`
-     if(furnishWindowRaster>0.0){
+     if(furnishWindowRaster>0.0||furnishDaylightTransportActive>0.0){
       vec3 windowView=normalize(vViewPosition);
       float glassFacing=abs(dot(windowView,normal));
       float windowFresnel=pow(1.0-clamp(glassFacing,0.0,1.0),5.0);
-      diffuseColor.a=mix(diffuseColor.a,1.0,0.33*windowFresnel);
+      if(furnishDaylightTransportActive>0.0){
+       // A closed pane is drawn twice. At normal incidence the two layers
+       // must pass the same total fraction as the daylight transport pane.
+       diffuseColor.a=1.0-sqrt(max(0.0,1.0-opacity))*(1.0-windowFresnel);
+      }else diffuseColor.a=mix(diffuseColor.a,1.0,0.33*windowFresnel);
       vec2 pane=furnishWindowPosition.xz;
-      if(gl_FrontFacing&&furnishWindowEmitter.w>0.0&&all(greaterThanEqual(pane,furnishWindowZone.xy))
+      if(furnishWindowRaster>0.0&&gl_FrontFacing&&furnishWindowEmitter.w>0.0&&all(greaterThanEqual(pane,furnishWindowZone.xy))
        &&all(lessThanEqual(pane,furnishWindowZone.zw))){
        vec3 reflectedRay=(vec4(reflect(-windowView,normal),0.0)*viewMatrix).xyz;
        if(reflectedRay.y>0.015){

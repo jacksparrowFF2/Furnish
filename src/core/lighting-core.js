@@ -14,6 +14,13 @@ function skyGain(up,towardSun,daylight){
  const sky=up>0?1.95-.70*Math.sqrt(up)+.30*Math.max(0,towardSun)**4:0;
  return 1+daylight*(sky-1);
 }
+function skyRadiance({world,sky,sunColor,diffuseSky=0},up,towardSun){
+ const gain=skyGain(up,towardSun,sky),scatter=up>0?diffuseSky:0;
+ return world.map((value,i)=>value*gain+sunColor[i]*scatter);
+}
+function groundRadiance(skyIrradiance,sunIrradiance){
+ return exteriorGroundColor.map((value,i)=>value*(skyIrradiance[i]+sunIrradiance[i])/Math.PI);
+}
 function panel(candela,width,height){if(!(width>0&&height>0&&candela>=0))throw Error('Invalid luminous face');return radiometric(candela)/(width*height);}
 function environment(night,hour=12,solarDaylight){
  const daylight=solarDaylight??Math.max(0,Math.sin(Math.PI*(hour-6)/12));
@@ -108,6 +115,6 @@ function collect(T,groups){
  });}
  return {version:VERSION,unit:'RGB radiometric equivalent; photometric / 683',rects,spots};
 }
-const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
+const api={VERSION,PHOTOMETRIC,radiometric,photometric,panel,environment,solarEnvironment,softDaylight,calibratedDaylight,horizontalSkyIrradiance,skyGain,skyRadiance,groundRadiance,exteriorGroundColor,cabinetContours,isPreviewLight,isFill,requested,prioritize,collect};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishLighting=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

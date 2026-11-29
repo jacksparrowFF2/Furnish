@@ -1,7 +1,7 @@
 /* Camera-independent diffuse illumination for the interactive WebGL view. */
 (function(root){
 'use strict';
-const {skyGain,horizontalSkyIrradiance,exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
+const {skyRadiance,horizontalSkyIrradiance,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
@@ -247,11 +247,8 @@ function fixtureEnergy(scene,sources,p,n){
  return energy;
 }
 function evaluator(scene,light,sources){
- const sun=unit(light.direction),rgb=light.world,amount=light.sky;
- const sky=d=>{
-  const gain=skyGain(d[1],dot(d,sun),amount),diffuse=d[1]>0?(light.diffuseSky??0):0;
-  return rgb.map((v,i)=>v*gain+light.sunColor[i]*diffuse);
- };
+ const sun=unit(light.direction);
+ const sky=d=>skyRadiance(light,d[1],dot(d,sun));
  const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
  const sunEnergy=(p,n)=>{
   const incidence=Math.max(0,dot(n,sun));
@@ -266,7 +263,7 @@ function evaluator(scene,light,sources){
   // Beyond the modeled surroundings the ground still covers the lower
   // hemisphere. The far field has an unobstructed view of the solar beam.
   const solar=t>120?light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])):sunEnergy(add(p,d,t),axes[2]);
-  return exteriorGroundColor.map((color,i)=>color*(skyAtGround[i]+solar[i])/pi);
+  return groundRadiance(skyAtGround,solar);
  }
  function windowCell(sample,p,n,deposit,tally,section){
   const d=unit(sub(sample.point,p));

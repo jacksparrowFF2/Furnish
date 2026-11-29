@@ -19,6 +19,17 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
   const field=L.calibratedDaylight(midday,direction,1,solarTint),up=direction[1]/Math.hypot(...direction);
   const irradiance=L.horizontalSkyIrradiance(field);
   irradiance.forEach((value,i)=>near(value,field.skyIrradiance[i]));
+  const ground=L.groundRadiance(irradiance,solarTint.map(value=>value*field.sun*up));
+  ground.forEach((value,i)=>near(value*Math.PI/L.exteriorGroundColor[i],irradiance[i]+field.sun*up*solarTint[i]));
+  const toward=L.skyRadiance(field,.35,.8),away=L.skyRadiance(field,.35,-.8);
+  toward.forEach((value,i)=>near(value-away[i],field.world[i]*.30*.8**4));
+  const integrated=[0,0,0];
+  for(let i=0;i<24;i++){
+   const y=1-2*(i+.5)/48,angle=Math.PI*(3-Math.sqrt(5))*i,r=Math.sqrt(1-y*y);
+   const alignment=(r*(Math.cos(angle)*direction[0]+Math.sin(angle)*direction[2])+y*direction[1])/Math.hypot(...direction);
+   L.skyRadiance(field,y,alignment).forEach((value,j)=>integrated[j]+=value*y*4*Math.PI/48);
+  }
+  integrated.forEach((value,i)=>near(value,irradiance[i]));
   const lux=L.photometric([.2126,.7152,.0722].reduce((sum,weight,i)=>sum+weight*(irradiance[i]+field.sun*up*solarTint[i]),0));
   near(lux,10000);
  }

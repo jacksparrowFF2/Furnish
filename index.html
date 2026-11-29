@@ -2318,7 +2318,7 @@ function applyLight(){
   hemi.intensity = ambient;
   hemi.color.setHex(materialDay?0xfffcf8:0xfff8ee);
   hemi.groundColor.setHex(materialDay?0xbab2aa:0xb9a88f);
-  scene.background = new THREE.Color(0x1c2130).lerp(new THREE.Color(DK()?0x121110:materialDay?0xdce1e7:0xf5f2ea),sky);
+  scene.background = indoorDaylight?.background(daylight)??new THREE.Color(0x1c2130).lerp(new THREE.Color(DK()?0x121110:materialDay?0xdce1e7:0xf5f2ea),sky);
   ground.material.color.set(0x2a2e38).lerp(new THREE.Color(DK()?0x26231e:materialDay?0xc5cbd2:0xf2eee7),sky);
   indoorDaylight?.exteriorGround(ground.material,daylight);
   renderer.toneMappingExposure = lighting.exposure;

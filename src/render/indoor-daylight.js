@@ -2,9 +2,46 @@
 (function(root){
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
-const {exteriorGroundColor,horizontalSkyIrradiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
+const {exteriorGroundColor,horizontalSkyIrradiance,skyRadiance,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
+const skyFaceSize=32;
+// Three.js flips X when sampling a data cubemap as scene background. These
+// directions follow WebGL's face and row order, with that flip reversed.
+const skyFaceDirections=[(u,v)=>[-1,-v,-u],(u,v)=>[1,-v,u],(u,v)=>[-u,1,v],
+ (u,v)=>[-u,-1,-v],(u,v)=>[-u,-v,1],(u,v)=>[u,-v,-1]];
+function exteriorSky(T){
+ let texture,key;
+ return light=>{
+  if(!light){texture?.dispose();texture=key=null;return null;}
+  const next=JSON.stringify([light.direction,light.world,light.sky,light.sun,light.sunColor,light.diffuseSky,light.skyIrradiance]);
+  if(next===key)return texture;
+  if(!texture){
+   const faces=skyFaceDirections.map(()=>new T.DataTexture(new Uint16Array(skyFaceSize**2*4),skyFaceSize,skyFaceSize,T.RGBAFormat,T.HalfFloatType));
+   texture=new T.CubeTexture(faces);
+   texture.type=T.HalfFloatType;
+   texture.minFilter=texture.magFilter=T.LinearFilter;
+   texture.generateMipmaps=false;
+  }
+  const sun=new T.Vector3().fromArray(light.direction).normalize();
+  const sky=light.skyIrradiance??horizontalSkyIrradiance(light);
+  const ground=groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)));
+  for(const [face,direction] of skyFaceDirections.entries()){
+   const data=texture.image[face].image.data;
+   for(let row=0;row<skyFaceSize;row++)for(let col=0;col<skyFaceSize;col++){
+    const [x,y,z]=direction(2*(col+.5)/skyFaceSize-1,2*(row+.5)/skyFaceSize-1),length=Math.hypot(x,y,z);
+    const upper=skyRadiance(light,Math.max(.001,y/length),(x*sun.x+y*sun.y+z*sun.z)/length);
+    const t=Math.max(0,Math.min(1,(y/length+.028)/.056)),mix=t*t*(3-2*t);
+    const at=4*(col+row*skyFaceSize);
+    for(let channel=0;channel<3;channel++)data[at+channel]=T.DataUtils.toHalfFloat(ground[channel]+mix*(upper[channel]-ground[channel]));
+    data[at+3]=0x3c00;
+   }
+  }
+  texture.needsUpdate=true;
+  key=next;
+  return texture;
+ };
+}
 const contactRange=.20;
 function contactTexture(T,field,footprints){
  const {mask,mw,mh,bounds:[minX,minZ,maxX,maxZ],origin,step,ny}=field;
@@ -342,6 +379,7 @@ function create(T,renderer,{invalidate,onChange}){
  const groundMaterials=new WeakSet();
  const groundSky={value:new T.Vector3()},groundActive={value:0};
  const footprints=contactFootprints(T);
+ const background=exteriorSky(T);
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishFloorContact:{value:null},
@@ -447,8 +485,7 @@ function create(T,renderer,{invalidate,onChange}){
   uniform.furnishWindowSun.value.copy(sun);
   uniform.furnishWindowSky.value.set(...light.world,light.sky);
   uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar(light.diffuseSky??0);
-  uniform.furnishWindowGround.value.fromArray(exteriorGroundColor).multiply(new T.Vector3().fromArray(sky)
-   .addScaledVector(new T.Vector3().fromArray(light.sunColor),Math.max(0,sun.y)*light.sun)).divideScalar(Math.PI);
+  uniform.furnishWindowGround.value.fromArray(groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y))));
  }
  function install(field,job,ms){
   clearTextures();
@@ -556,7 +593,7 @@ function create(T,renderer,{invalidate,onChange}){
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,exteriorGround,updateContacts:group=>floorContact?.update(group),active:()=>uniform.furnishIrradianceActive.value>0,
+ return {request,reset,background,exteriorGround,updateContacts:group=>floorContact?.update(group),active:()=>uniform.furnishIrradianceActive.value>0,
   fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,status:()=>status};
 }
 root.FurnishIndoorDaylight={create,snapshot};
