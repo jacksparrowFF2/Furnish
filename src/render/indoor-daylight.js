@@ -129,8 +129,7 @@ const fragmentCode=`
  vec3 furnishIrradianceFace(vec3 p,float face,float room){
   vec3 at=vec3(p.x+face*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
   vec4 packedValue=texture(furnishIrradiance,(at+0.5)/furnishIrradianceSize);
-  vec3 value=packedValue.rgb/max(packedValue.a,0.08);
-  return value*value*${core.energyScale.toFixed(1)};
+  return packedValue.rgb/max(packedValue.a,0.08);
  }
 `;
 const indirectCode=`
@@ -169,7 +168,7 @@ function create(T,renderer,{invalidate,onChange}){
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial||material.transparent||patched.has(material))continue;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v1';
+    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v2';
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
@@ -191,6 +190,7 @@ function create(T,renderer,{invalidate,onChange}){
   clearTextures();
   texture=new T.Data3DTexture(field.volume,field.width,field.depth,field.height);
   texture.format=T.RGBAFormat;
+  texture.type=T.HalfFloatType;
   texture.minFilter=texture.magFilter=T.LinearFilter;
   texture.needsUpdate=true;
   rooms=new T.DataTexture(field.mask,field.mw,field.mh);

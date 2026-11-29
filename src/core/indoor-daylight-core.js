@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const {skyGain,exteriorGroundColor}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
-const stride=13, energyScale=8, pi=Math.PI, epsilon=.006;
+const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -179,7 +179,10 @@ function prepare({rooms,openings,geometry,solids=[],bounds,ground,maxTextureSize
   }
   return {room,points,nearest};
  });
- return {bvh:tree(triangles(geometry)),solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+ const surfaces=triangles(geometry);
+ const byId=[];
+ for(const surface of surfaces)byId[surface.id]=surface;
+ return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   portals:portalSamples(exteriorOpenings(rooms,openings))};
 }
 function evaluator(scene,light){
@@ -213,8 +216,7 @@ function evaluator(scene,light){
   }
  }
  const surfaces=new Map();
- function firstBounce(triangle,p,arriving){
-  const n=dot(triangle.normal,arriving)>0?triangle.normal.map(v=>-v):triangle.normal;
+ function firstBounce(triangle,p,n){
   const key=[triangle.id,dot(n,triangle.normal)>0?1:0,...p.map(v=>Math.floor(v/.26))].join(',');
   if(surfaces.has(key))return surfaces.get(key);
   const energy=[...sunEnergy(p,n)];
@@ -223,22 +225,83 @@ function evaluator(scene,light){
   surfaces.set(key,radiance);
   return radiance;
  }
- return point=>{
-  const colors=axes.map(()=>[0,0,0]);
-  const deposit=(color,d,weight)=>{
-   for(let i=0;i<6;i++)emit(colors[i],color,Math.max(0,dot(axes[i],d))*weight);
-  };
-  windows(point,null,deposit);
-  for(const d of bounceRays){
+ return (point,direct,reflected,offset,contacts)=>{
+  windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight));
+  for(let i=0;i<bounceRays.length;i++){
+   const d=bounceRays[i];
    const hit=trace(scene.bvh,point,d);
    if(hit.triangle&&hit.transmission>0){
-    deposit(firstBounce(hit.triangle,hit.point,d),d,4*pi/bounceRays.length*hit.transmission);
+    const {triangle,point:surface,transmission}=hit;
+    const side=dot(triangle.normal,d)>0?-1:1;
+    const normal=side<0?triangle.normal.map(v=>-v):triangle.normal;
+    deposit(reflected,offset,firstBounce(triangle,surface,normal),d,4*pi/bounceRays.length*transmission);
+    if(contacts)contacts.set([side*(triangle.id+1),...surface,transmission],(offset/18*bounceRays.length+i)*5);
    }
   }
-  return colors;
  };
 }
 function emit(to,from,weight){for(let i=0;i<3;i++)to[i]+=from[i]*weight;}
+function deposit(to,offset,color,direction,weight){
+ for(let axis=0;axis<3;axis++){
+  const value=direction[axis],base=offset+(2*axis+(value<0?1:0))*3;
+  for(let channel=0;channel<3;channel++)to[base+channel]+=color[channel]*Math.abs(value)*weight;
+ }
+}
+function probeY(room,origin,step,level){
+ return clamp(origin[1]+level*step[1],room.bottom+.07,room.top-.07);
+}
+function reflectedAtSurface(scene,probes,field,point,normal){
+ const {origin,step,bounds,grids,nx,ny,nz,mw,mh,mask}=scene;
+ const [minX,minZ,maxX,maxZ]=bounds;
+ const indoor=add(point,normal,.055);
+ const mx=Math.floor((indoor[0]-minX)/(maxX-minX)*mw),mz=Math.floor((indoor[2]-minZ)/(maxZ-minZ)*mh);
+ const grid=mx>=0&&mx<mw&&mz>=0&&mz<mh?grids[mask[4*(mx+mz*mw)]-1]:null;
+ if(!grid)return black;
+ const {room,points,nearest,offset}=grid;
+ if(indoor[1]<room.bottom-.02||indoor[1]>room.top+.02||!points.length)return black;
+ const fractional=indoor.map((value,axis)=>clamp((value-origin[axis])/step[axis],0,[nx,ny,nz][axis]-1));
+ const base=fractional.map((value,axis)=>Math.min(Math.floor(value),[nx,ny,nz][axis]-2));
+ const delta=sub(fractional,base),energy=[0,0,0],limit=Math.hypot(...step)*1.25;
+ const faces=normal.map((value,axis)=>3*(2*axis+(value<0?1:0)));
+ const weights=normal.map(value=>value*value);
+ let total=0;
+ for(let y=0;y<2;y++)for(let z=0;z<2;z++)for(let x=0;x<2;x++){
+  const level=base[1]+y,index=nearest[base[0]+x+(base[2]+z)*nx];
+  const probe=offset+level*points.length+index;
+  if(!probes[probe])continue;
+  const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
+  if(w<1e-6)continue;
+  const at=[points[index].px,probeY(room,origin,step,level),points[index].pz];
+  const path=sub(at,point),distance=Math.hypot(...path);
+  if(dot(path,normal)<epsilon||distance>limit)continue;
+  const direction=path.map(value=>value/distance);
+  if(closest(scene.bvh,add(point,direction,epsilon),direction,distance-epsilon))continue;
+  total+=w;
+  for(let channel=0;channel<3;channel++)for(let axis=0;axis<3;axis++){
+   energy[channel]+=field[probe*18+faces[axis]+channel]*weights[axis]*w;
+  }
+ }
+ return total>1e-6?energy.map(value=>value/total):black;
+}
+function* addReflection(scene,probes,contacts,reflected,direct){
+ const radiance=new Map();
+ for(let probe=0;probe<probes.length;probe++){
+  if(probes[probe])for(let i=0;i<bounceRays.length;i++){
+   const base=(probe*bounceRays.length+i)*5,signed=contacts[base];
+   if(!signed)continue;
+   const triangle=scene.byId[Math.abs(signed)-1],point=[contacts[base+1],contacts[base+2],contacts[base+3]];
+   const normal=signed<0?triangle.normal.map(value=>-value):triangle.normal;
+   const key=[signed,...point.map(value=>Math.round(value/.12))].join(',');
+   let color=radiance.get(key);
+   if(!color){
+    color=mul(reflectedAtSurface(scene,probes,reflected,point,normal),triangle.color,1/pi);
+    radiance.set(key,color);
+   }
+   deposit(direct,probe*18,color,bounceRays[i],4*pi/bounceRays.length*contacts[base+4]);
+  }
+  if(probe%12===11)yield;
+ }
+}
 function enclosed(p,solids){
  for(const {lo,hi,inverse:m} of solids){
   if(p.some((v,i)=>v<=lo[i]||v>=hi[i]))continue;
@@ -247,36 +310,58 @@ function enclosed(p,solids){
  }
  return false;
 }
-function* bake(scene,light){
+function halfIrradiance(value){
+ if(!(value>=2**-25))return 0;
+ value=Math.min(value,65504);
+ const exponent=Math.max(-14,Math.floor(Math.log2(value)));
+ return ((exponent+14)<<10)+Math.round(value*2**(10-exponent));
+}
+function* bake(scene,light,{secondBounce=true}={}){
  if(!scene)return null;
  const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds}=scene;
- const height=ny*grids.length,width=nx*6,volume=new Uint8Array(width*nz*height*4);
+ const height=ny*grids.length,width=nx*6,volume=new Uint16Array(width*nz*height*4);
  const estimate=evaluator(scene,light);
  let samples=0;
+ for(const grid of grids){
+  grid.offset=samples;
+  samples+=ny*grid.points.length;
+ }
+ const probes=new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
+ // Reuse the first hit of each diffuse ray. Only the first reflected field is sampled by the next bounce.
+ const contacts=secondBounce?new Float32Array(samples*bounceRays.length*5):null;
+ for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
+  const y=probeY(room,origin,step,level);
+  for(let i=0;i<points.length;i++){
+   const {px,pz}=points[i],p=[px,y,pz],probe=offset+level*points.length+i;
+   if(!enclosed(p,scene.solids)){
+    probes[probe]=1;
+    estimate(p,direct,reflected,probe*18,contacts);
+   }
+   if(probe%12===11)yield;
+  }
+ }
+ if(contacts)yield* addReflection(scene,probes,contacts,reflected,direct);
+ // Store linear values so WebGL blends irradiance before dividing by probe coverage.
+ const encoded=new Uint16Array(direct.length);
+ for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]+reflected[i]);
  for(let r=0;r<grids.length;r++){
-  const {room,points,nearest}=grids[r];
+  const {points,nearest,offset}=grids[r];
   if(!points.length)continue;
   for(let level=0;level<ny;level++){
-   const y=clamp(origin[1]+level*step[1],room.bottom+.07,room.top-.07);
-   const colors=[];
-   for(const point of points){
-    const p=[point.px,y,point.pz];
-    colors.push(enclosed(p,scene.solids)?null:estimate(p));
-    if(++samples%12===0)yield;
-   }
    for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
-    const color=colors[nearest[x+z*nx]];
-    if(!color)continue;
+    const probe=offset+level*points.length+nearest[x+z*nx];
+    if(!probes[probe])continue;
     for(let face=0;face<6;face++){
      const at=4*(x+face*nx+width*(z+nz*(level+r*ny)));
-     for(let channel=0;channel<3;channel++)volume[at+channel]=Math.round(255*Math.sqrt(clamp(color[face][channel]/energyScale,0,1)));
-     volume[at+3]=255;
+     const index=probe*18+face*3;
+     for(let channel=0;channel<3;channel++)volume[at+channel]=encoded[index+channel];
+     volume[at+3]=halfOne;
     }
    }
   }
  }
  return {volume,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length/9};
 }
-const api={stride,energyScale,prepare,bake,exteriorOpenings};
+const api={stride,prepare,bake,exteriorOpenings};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
 })(globalThis);
