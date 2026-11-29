@@ -1,7 +1,7 @@
 /* Camera-independent diffuse illumination for the interactive WebGL view. */
 (function(root){
 'use strict';
-const {directionalSkyRadiance,skyReflectionFactor,horizontalSkyIrradiance,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
+const {directionalSkyRadiance,skyReflectionFactor,horizontalSkyIrradiance,groundRadiance,luminance}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
@@ -220,7 +220,13 @@ function solidAngle(sample,point){
  const {axis,other,plane,u,U,v,V}=sample,d=Math.abs(plane-point[axis]);
  return d<.012?0:rectangleSolidAngle(d,u-point[other],U-point[other],v-point[1],V-point[1]);
 }
-function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,maxTextureSize=256,receivers}){
+function decodeGroundProfile(profile){
+ if(!profile)return null;
+ const {width,height,offset,range,rgb8}=profile;
+ const data=Uint8Array.from(atob(rgb8),c=>c.charCodeAt(0));
+ return data.length===3*width*height?{width,height,offset,range,data}:null;
+}
+function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,groundProfile,maxTextureSize=256,receivers}){
  const [minX,minZ,maxX,maxZ]=bounds;
  const minY=Math.min(...rooms.map(r=>r.bottom)),maxY=Math.max(...rooms.map(r=>r.top));
  const maxRoomCount=Math.min(254,Math.floor(maxTextureSize/2));
@@ -278,7 +284,8 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,ma
  const area=o=>(o.U-o.u)*(o.V-o.v);
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
- return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,portals,glossyWindows,receivers};
+ return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+  groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers};
 }
 function fixtureSamples({rects=[],spots=[]}={}){
  const cells=span=>span<.05?1:clamp(Math.ceil(span/.30),2,16);
@@ -342,10 +349,23 @@ function windowPathCache(cached,keep){
   }
  };
 }
+function sampleGroundProfile({width,height,offset,range,data},direction,gain){
+ // The HDR uses the same wrapped azimuth as the WebGL horizon panorama.
+ const azimuth=offset+Math.atan2(direction[2],direction[0])/(2*Math.PI);
+ const x=(azimuth-Math.floor(azimuth))*width-.5;
+ const y=clamp(height*Math.asin(-direction[1])*2/Math.PI-.5,0,height-1);
+ const col=Math.floor(x),row=Math.floor(y);
+ const left=(col+width)%width,right=(left+1)%width,bottom=Math.min(row+1,height-1);
+ const u=x-col,v=y-row,scale=gain*range/255;
+ const a=3*(row*width+left),b=3*(row*width+right),c=3*(bottom*width+left),d=3*(bottom*width+right);
+ return [0,1,2].map(i=>scale*((data[a+i]*(1-u)+data[b+i]*u)*(1-v)+(data[c+i]*(1-u)+data[d+i]*u)*v));
+}
 function evaluator(scene,light,sources,windowPaths){
  const sun=unit(light.direction);
  const sky=d=>directionalSkyRadiance(light,d[0],d[1],d[2],dot(d,sun));
  const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
+ const openGround=groundRadiance(skyAtGround,light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])));
+ const groundGain=luminance(openGround),[minX,minZ,maxX,maxZ]=scene.bounds;
  const sunEnergy=(p,n)=>{
   const incidence=Math.max(0,dot(n,sun));
   if(!incidence||!light.sun||sun[1]<=0)return black;
@@ -356,10 +376,22 @@ function evaluator(scene,light,sources,windowPaths){
   if(d[1]>=0)return sky(d);
   const t=(scene.ground-p[1])/d[1];
   if(t<=toOpening)return black;
+  const point=add(p,d,t);
+  let distant=0;
+  if(scene.groundProfile&&light.sky>0){
+   // Match the transition between the shadow-receiving ground and the
+   // photographed surroundings in the viewport.
+   const outside=Math.hypot(Math.max(0,minX-point[0],point[0]-maxX),Math.max(0,minZ-point[2],point[2]-maxZ));
+   const fade=clamp((outside-4)/9,0,1);
+   distant=fade*fade*(3-2*fade)*light.sky;
+  }
+  if(distant>=1)return sampleGroundProfile(scene.groundProfile,d,groundGain);
   // Beyond the modeled surroundings the ground still covers the lower
   // hemisphere. The far field has an unobstructed view of the solar beam.
-  const solar=t>120?light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])):sunEnergy(add(p,d,t),axes[2]);
-  return groundRadiance(skyAtGround,solar);
+  const local=t>120?openGround:groundRadiance(skyAtGround,sunEnergy(point,axes[2]));
+  if(!distant)return local;
+  const far=sampleGroundProfile(scene.groundProfile,d,groundGain);
+  return local.map((value,i)=>value+(far[i]-value)*distant);
  }
  function windowCell(sample,p,n,deposit,tally){
   const d=unit(sub(sample.point,p));

@@ -234,13 +234,32 @@ const softSource={...light,...softDaylight(light.sun,light.direction,light.sky)}
 const softOpen=bake({},undefined,softSource),softSealed=bake({windowOpen:false},undefined,softSource);
 assert(sample(softOpen,0,at,towardLeft)>sample(open,0,at,towardLeft)*1.1,'the broader source reaches the room through its own aperture');
 assert.equal(sample(softSealed,0,at,towardLeft),0,'diffusing the beam does not light a sealed room');
-const horizonScene=C.prepare({rooms:[rooms[0]],openings:[{...outside,bottom:1.058,top:1.074}],
- geometry:new Float32Array(),bounds,ground:-.055});
-const horizonJob=C.bake(horizonScene,light,{bounces:1});
-let horizonField=horizonJob.next();
-while(!horizonField.done)horizonField=horizonJob.next();
-assert(sample(horizonField.value,0,[-.30,1.08,.19],towardLeft)>.0005,
+const horizonGeometry={rooms:[rooms[0]],openings:[{...outside,bottom:1.058,top:1.074}],
+ geometry:new Float32Array(),bounds,ground:-.055};
+const windowGround=(geometry,source=light)=>finish(C.bake(C.prepare(geometry),source,{bounces:1}));
+const horizonField=windowGround(horizonGeometry),belowHorizon=[-.30,1.08,.19];
+assert(sample(horizonField,0,belowHorizon,towardLeft)>.0005,
  'a nearly horizontal ray below the horizon still sees sunlit ground outside the aperture');
+const red=[255,0,0],blue=[0,0,255];
+const groundProfile={width:4,height:1,offset:0,range:2,
+ rgb8:Buffer.from([...blue,...red,...red,...blue]).toString('base64')};
+const measuredGeometry={...horizonGeometry,groundProfile};
+const measuredGround=windowGround(measuredGeometry);
+const rotatedGround=windowGround({...horizonGeometry,groundProfile:{...groundProfile,offset:.5}});
+assert(sample(measuredGround,0,belowHorizon,towardLeft)>sample(rotatedGround,0,belowHorizon,towardLeft)+.001,
+ 'the HDR ground direction and color reach the interior through the window');
+assert.deepEqual(measuredGround.windowVolume,horizonField.windowVolume,
+ 'ground radiance does not change the window transmission texture');
+const noOpening=windowGround({...measuredGeometry,openings:[]});
+assert.equal(sample(noOpening,0,belowHorizon,towardLeft),0,'the outdoor profile only lights visible openings');
+const nearbyGroundGeometry={...horizonGeometry,rooms:[{...rooms[0],bottom:.24}],openings:[{...outside,bottom:.08,top:.12}]};
+const nearbyGround=windowGround(nearbyGroundGeometry);
+assert(sample(nearbyGround,0,[-.30,.24,.19],towardLeft)>.0005);
+assert.deepEqual(windowGround({...nearbyGroundGeometry,groundProfile}).volume,nearbyGround.volume,
+ 'nearby ground continues to use scene illumination regardless of the HDR profile');
+const noProfileAtDusk=windowGround(horizonGeometry,{...light,sky:0});
+assert.deepEqual(windowGround(measuredGeometry,{...light,sky:0}).volume,noProfileAtDusk.volume,
+ 'a faded-out daytime HDR keeps the analytic dusk ground');
 const stepped=C.prepare({rooms:[{...rooms[0],bottom:-.035},{...rooms[1],bottom:.045}],
  openings:[],geometry:new Float32Array(),bounds,ground:-.08});
 for(const [id,expected] of [[1,-.035],[2,.045]]){

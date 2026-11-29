@@ -178,6 +178,7 @@ require('../src/render/indoor-daylight.js');
  const frameScene=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,wins:[plan.wins[0]],rooms:[plan.rooms[0]],walls:[],doors:[],slides:[]},
   floor:receiverFloor,walls:framedWall,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  const framedOpening=frameScene.openings[0],round=n=>Number(n.toFixed(5));
+ assert.deepEqual(frameScene.groundProfile,{...landscape.groundDiffuse,offset:landscape.horizonOffset});
  assert.deepEqual(framedOpening.frame.edges.map(round),[-1.43,1.43,-.785,.785]);
  assert.deepEqual(framedOpening.frame.mullions.map(interval=>interval.map(round)).sort((a,b)=>a[0]-b[0]),[[-.49,-.45],[.63,.67]]);
  const solveFrame=geometry=>{

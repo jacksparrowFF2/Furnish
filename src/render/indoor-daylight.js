@@ -528,7 +528,9 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  if(!xy.length)return null;
  const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
  const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize);
- return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,maxTextureSize,receivers};
+ const landscape=root.FurnishWindowLandscape;
+ const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
+ return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers};
 }
 const vertexCode=`
  #include <project_vertex>

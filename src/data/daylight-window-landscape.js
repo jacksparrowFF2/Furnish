@@ -10,6 +10,20 @@ globalThis.FurnishWindowLandscape=Object.freeze({width:2048,height:256,name:'Sun
   [-0.411364, -0.512347, -0.523223],
   [0.351407, 0.458195, 0.498866],
   [-0.071560, -0.117384, -0.127867]],
+ // Diffuse ground lighting, 64 × 64 solid-angle averages over the lower hemisphere.
+ groundDiffuse:{width:32,height:8,range:2,rgb8:`
+d4U7W1wvWVwyZmk8VV8xVlkxWFcva2xDWV03TVMtTlcuSlAtP0QmUVUucYQ5j5hAYHAyX2o9SVcwTFwyT104WWFAWWI9Z2VC
+YV41VlM5RU4tSkwrWl0xWmQxd5A9prFPkrRGrsZQy7VbjX1Ff20/SEUiaF0yREsngXdAWFYwOD0eWV0san4xbY0vlJVDsp9V
+hJs4f5k4aoA4W2sxT1cvSkwvXWM0b3E9XGUxTFkmXWwsXHEqYYQpgqQ6sLBQubhTqqxJjKhCh7E/oaxLraFRo5RNpJFOoo1L
+ho4+b3E4d3k5eoA7ZXswXm4uc3k4rZxWmYtKjZM5e5IvcpIuXH4kVnUjVHElUHAiVHUkTWwfTW0gdI40gpc7h5k/rpJNo6lH
+lahBmKNClatKgqk/hqk+lK5Ei6RBh5s/ipZAe4s6aoMzYXkwYWwyZWsyanc3iIhFpo5MfYI3bX4sY3gmboQvZX4rbIIxZYEt
+c4o0Z38vZ30vYncvbIEynJhEy6NUpqRKk6RAhpw7kp1Ag5Q7eJY4aYwycZE2cI40dIs2fo08en89fXw/enw+ZXI1dHs8iIVE
+uJxVloVIbHI0Xm0tWWsoWGsmT2IjU2glUmgkXXMoYHcsa38xg4w6rJxItZ5OmqFHcIgybooxdI41eo42hZE8hI46gIs4iIo7
+h4M8nJBKioVAd384bHw0cH44fIQ+h4NCno1IuZ9PpZNIkYlCeX04cnk0dH43ZnYuanguc3owg4Y7m41FsphMtJ5Nm5VGf5A8
+cYg1b4M1b4cyb4syeJA3eI41eY00eIwye440eIozZnoscYMycoI1gIo7f4g8gYZAhX88lIhDoZNIuKJRt59Ps5xOsZxNo5JH
+r5pLt5xOuZ9Pv6VSp5hLnZtJlZlJeog8eIA7e4U6cII1eoM6c4A3d4c2iZc+hpE8fos3fo81kZtAm5xFmJpFh5M+jZdIg4Y/
+gYI9lZBFj4U/jIhBko5CnpRHopBGnpNIsp5Np5ZIn5RInJRMi45FjJFHi45FhYdB
+`},
  // Same scene-linear HDR, 8 × 8 linear averages over ±45° elevation.
  floorReflection:{width:256,height:64,rgb16:`
 vDopOw48jDvXO108Hjt9OzQ8qzlMOmA76DfrODI6jzZeOLc5SzZEOKA5aDXDN1E5VDTBNuE4DDR+NsI4NDKMNU84uTFHNS44kjKrNVk4ZTMMNoQ4QjSNNr84
