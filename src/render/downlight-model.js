@@ -84,13 +84,13 @@ function withPreviewLights(group,overrides,draw){
 }
 // WebGL forward lighting compiles every enabled light into each material. Keep
 // a bounded local preview; emissive faces and all production geometry remain.
-function limitLights(scene,camera,{lights=24,shadows=6,maxFragmentUniforms=1024,maxTextures=16}={},panelRoom){
+function limitLights(scene,camera,{lights=24,shadows=6,maxFragmentUniforms=1024,maxTextures=16}={},panelRoom,{fixtureBounce=false}={}){
  lights=Math.min(lights,Math.max(1,Math.floor((maxFragmentUniforms-128)/16)));shadows=Math.min(shadows,Math.max(0,maxTextures-8));
  const candidates=[];scene.updateMatrixWorld(true);const eye=camera.getWorldPosition(camera.position.clone());
  scene.traverse(o=>{if(!o.isLight||!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight))return;
   o.userData.previewShadowRequested??=o.castShadow;let visible=o.userData.previewLightEnabled!==false,owner=o.parent;
   for(let p=o.parent;p;p=p.parent){if(!p.visible)visible=false;if(p.userData.fid||p.userData.ceiling)owner=p;}
-  if(visible&&o.intensity>0)candidates.push({o,owner,hadShadow:o.castShadow,distance:o.getWorldPosition(eye.clone()).distanceToSquared(eye)});
+  if(visible&&o.intensity>0&&(!fixtureBounce||!lighting().isFill(o)))candidates.push({o,owner,hadShadow:o.castShadow,distance:o.getWorldPosition(eye.clone()).distanceToSquared(eye)});
   o.visible=false;o.castShadow=false;
  });
  const ordered=lighting().prioritize(candidates);

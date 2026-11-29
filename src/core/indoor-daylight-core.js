@@ -143,7 +143,7 @@ function solidAngle(sample,point){
  const x=u-point[other],X=U-point[other],y=v-point[1],Y=V-point[1];
  return Math.abs(corner(X,Y)-corner(x,Y)-corner(X,y)+corner(x,y));
 }
-function prepare({rooms,openings,geometry,solids=[],bounds,ground,maxTextureSize=256}){
+function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,maxTextureSize=256}){
  const [minX,minZ,maxX,maxZ]=bounds;
  const minY=Math.min(...rooms.map(r=>r.bottom)),maxY=Math.max(...rooms.map(r=>r.top));
  const maxRoomCount=Math.min(254,Math.floor(maxTextureSize/2));
@@ -184,10 +184,46 @@ function prepare({rooms,openings,geometry,solids=[],bounds,ground,maxTextureSize
  const surfaces=triangles(geometry);
  const byId=[];
  for(const surface of surfaces)byId[surface.id]=surface;
+ // Sample on the occupied side of dropped ceilings. The nominal room height
+ // can still describe the structural slab and leave the highest probe above the panel.
+ const roof=tree(ceilings.flatMap(([start,end])=>byId.slice(start,end).filter(surface=>surface&&!surface.transmit)));
+ if(roof)for(const {room,points} of grids)for(const point of points){
+  const base=room.bottom+.07;
+  const hit=closest(roof,[point.px,base,point.pz],axes[2],room.top-base+.001);
+  if(hit)point.ceiling=base+hit.distance;
+ }
  return {bvh:tree(surfaces),byId,solids,grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   portals:exteriorOpenings(rooms,openings).map(portal)};
 }
-function evaluator(scene,light){
+function fixtureSamples({rects=[],spots=[]}={}){
+ const panels=rects.flatMap(({position,u,v,normal,width,height,radiance,color})=>{
+  const area=width*height/4;
+  return [-.25,.25].flatMap(x=>[-.25,.25].map(y=>({position:add(add(position,u,width*x),v,height*y),normal,color,area,radiance,power:radiance*area})));
+ });
+ return panels.concat(spots.map(({position,target,color,intensity,angle,penumbra,distance})=>({position,
+  normal:unit(sub(target,position)),color,power:intensity,cutoff:Math.cos(angle),full:Math.cos(angle*(1-penumbra)),distance})));
+}
+function fixtureEnergy(scene,sources,p,n){
+ const energy=[0,0,0];
+ for(const source of sources){
+  const offset=sub(source.position,p),length2=dot(offset,offset);
+  if(length2<.0004||source.power<.0015*length2||dot(n,offset)<=0)continue;
+  const distance=Math.sqrt(length2),direction=offset.map(value=>value/distance);
+  const facing=-dot(source.normal,direction);
+  let irradiance;
+  if(source.cutoff!==undefined){
+   if(facing<=source.cutoff||source.distance>0&&distance>=source.distance)continue;
+   const fade=source.full===source.cutoff?1:clamp((facing-source.cutoff)/(source.full-source.cutoff),0,1);
+   const range=source.distance>0?Math.max(0,1-(distance/source.distance)**4):1;
+   irradiance=source.power*fade*fade*(3-2*fade)*range*range/length2;
+  }else irradiance=source.radiance*Math.min(pi/2,source.area*Math.max(0,facing)/length2);
+  if(irradiance<=0)continue;
+  const hit=trace(scene.bvh,p,direction,distance-epsilon);
+  if(!hit.triangle)emit(energy,source.color,dot(n,direction)*hit.transmission*irradiance);
+ }
+ return energy;
+}
+function evaluator(scene,light,sources){
  const sun=unit(light.direction),rgb=light.world,amount=light.sky;
  const sky=d=>rgb.map(v=>v*skyGain(d[1],dot(d,sun),amount));
  const skyAtGround=[0,0,0];
@@ -228,11 +264,12 @@ function evaluator(scene,light){
   if(surfaces.has(key))return surfaces.get(key);
   const energy=[...sunEnergy(p,n)];
   windows(add(p,n,epsilon),n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w));
-  const radiance=mul(energy,triangle.color,1/pi);
+  const radiance={day:mul(energy,triangle.color,1/pi),fixture:sources.length?
+   mul(fixtureEnergy(scene,sources,add(p,n,epsilon),n),triangle.color,1/pi):black};
   surfaces.set(key,radiance);
   return radiance;
  }
- return (point,direct,reflected,offset,contacts)=>{
+ return (point,direct,reflected,fixture,offset,contacts)=>{
   windows(point,null,(color,direction,weight)=>deposit(direct,offset,color,direction,weight));
   for(let i=0;i<bounceRays.length;i++){
    const d=bounceRays[i];
@@ -241,7 +278,9 @@ function evaluator(scene,light){
     const {triangle,point:surface,transmission}=hit;
     const side=dot(triangle.normal,d)>0?-1:1;
     const normal=side<0?triangle.normal.map(v=>-v):triangle.normal;
-    deposit(reflected,offset,firstBounce(triangle,surface,normal),d,4*pi/bounceRays.length*transmission);
+    const radiance=firstBounce(triangle,surface,normal),weight=4*pi/bounceRays.length*transmission;
+    deposit(reflected,offset,radiance.day,d,weight);
+    if(fixture)deposit(fixture,offset,radiance.fixture,d,weight);
     if(contacts)contacts.set([side*(triangle.id+1),...surface,transmission],(offset/18*bounceRays.length+i)*5);
    }
   }
@@ -254,8 +293,9 @@ function deposit(to,offset,color,direction,weight){
   for(let channel=0;channel<3;channel++)to[base+channel]+=color[channel]*Math.abs(value)*weight;
  }
 }
-function probeY(room,origin,step,level){
- return clamp(origin[1]+level*step[1],room.bottom+.07,room.top-.07);
+function probeY(room,point,origin,step,level){
+ const bottom=room.bottom+.07,top=Math.max(bottom,Math.min(room.top,point.ceiling??room.top)-.07);
+ return clamp(origin[1]+level*step[1],bottom,top);
 }
 function surfaceProbes(scene,probes,point,normal){
  const {origin,step,bounds,grids,nx,ny,nz,mw,mh,mask}=scene;
@@ -276,7 +316,7 @@ function surfaceProbes(scene,probes,point,normal){
   if(!probes[probe])continue;
   const w=(x?delta[0]:1-delta[0])*(y?delta[1]:1-delta[1])*(z?delta[2]:1-delta[2]);
   if(w<1e-6)continue;
-  const at=[points[index].px,probeY(room,origin,step,level),points[index].pz];
+  const at=[points[index].px,probeY(room,points[index],origin,step,level),points[index].pz];
   const path=sub(at,point),distance=Math.hypot(...path);
   if(dot(path,normal)<epsilon||distance>limit)continue;
   const direction=path.map(value=>value/distance);
@@ -346,46 +386,51 @@ function halfIrradiance(value){
  const exponent=Math.max(-14,Math.floor(Math.log2(value)));
  return ((exponent+14)<<10)+Math.round(value*2**(10-exponent));
 }
+function* accumulateReflections(probes,contacts,surfaces,incident,total,bounces){
+ let next=contacts?new Float32Array(incident.length):null;
+ for(let bounce=1;bounce<bounces;bounce++){
+  next.fill(0);
+  yield* addReflection(probes,contacts,surfaces,incident,next);
+  for(let i=0;i<total.length;i++)total[i]+=incident[i];
+  [incident,next]=[next,incident];
+ }
+ for(let i=0;i<total.length;i++)total[i]+=incident[i];
+}
 function* bake(scene,light,{bounces=4}={}){
  if(!scene)return null;
  const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds}=scene;
  const height=ny*grids.length,width=nx*6,volume=new Uint16Array(width*nz*height*4);
- const estimate=evaluator(scene,light);
+ const sources=fixtureSamples(light.fixtures),estimate=evaluator(scene,light,sources);
  let samples=0;
  for(const grid of grids){
   grid.offset=samples;
   samples+=ny*grid.points.length;
  }
  const probes=new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
+ const fixture=sources.length?new Float32Array(reflected.length):null;
  // Keep each diffuse ray's first hit for the higher reflection orders.
  const contacts=bounces>1?new Float32Array(samples*bounceRays.length*5):null;
  for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
-  const y=probeY(room,origin,step,level);
   for(let i=0;i<points.length;i++){
-   const {px,pz}=points[i],p=[px,y,pz],probe=offset+level*points.length+i;
+   const point=points[i],p=[point.px,probeY(room,point,origin,step,level),point.pz],probe=offset+level*points.length+i;
    if(!enclosed(p,scene.solids)){
     probes[probe]=1;
-    estimate(p,direct,reflected,probe*18,contacts);
+    estimate(p,direct,reflected,fixture,probe*18,contacts);
    }
    if(probe%12===11)yield;
   }
  }
- if(contacts){
-  // Rays and visibility are fixed for this bake. Propagate each bounce once
-  // through the same links so the next order never adds direct window light again.
-  const surfaces=yield* reflectionSurfaces(scene,probes,contacts);
-  let incident=reflected,next=new Float32Array(reflected.length);
-  for(let bounce=1;bounce<bounces;bounce++){
-   next.fill(0);
-   yield* addReflection(probes,contacts,surfaces,incident,next);
-   for(let i=0;i<direct.length;i++)direct[i]+=incident[i];
-   [incident,next]=[next,incident];
-  }
-  for(let i=0;i<direct.length;i++)direct[i]+=incident[i];
- }else for(let i=0;i<direct.length;i++)direct[i]+=reflected[i];
+ // Both source families share the same visibility. The fixture field starts
+ // at the first bounce since raster lights already supply direct illumination.
+ const surfaces=contacts?yield* reflectionSurfaces(scene,probes,contacts):null;
+ yield* accumulateReflections(probes,contacts,surfaces,reflected,direct,bounces);
+ const fixtureTotal=fixture?new Float32Array(fixture.length):null;
+ if(fixture)yield* accumulateReflections(probes,contacts,surfaces,fixture,fixtureTotal,bounces);
  // Store linear values so WebGL blends irradiance before dividing by probe coverage.
  const encoded=new Uint16Array(direct.length);
  for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]);
+ const fixtureVolume=fixture?new Uint16Array(volume.length):null;
+ const encodedFixture=fixture?Uint16Array.from(fixtureTotal,halfIrradiance):null;
  for(let r=0;r<grids.length;r++){
   const {points,nearest,offset}=grids[r];
   if(!points.length)continue;
@@ -398,11 +443,12 @@ function* bake(scene,light,{bounces=4}={}){
      const index=probe*18+face*3;
      for(let channel=0;channel<3;channel++)volume[at+channel]=encoded[index+channel];
      volume[at+3]=halfOne;
+     if(fixtureVolume)for(let channel=0;channel<3;channel++)fixtureVolume[at+channel]=encodedFixture[index+channel];
     }
    }
   }
  }
- return {volume,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length};
+ return {volume,fixtureVolume,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length};
 }
 const api={stride,prepare,bake,exteriorOpenings};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;

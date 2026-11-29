@@ -10,7 +10,7 @@ function aperture(rect,bottom,top,wx,wz){
  return {axis:alongX?2:0,plane:(near+far)/2,near,far,start,end,bottom,top};
 }
 function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown}){
- const values=[],solids=[],color=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
+ const values=[],solids=[],ceilings=[],color=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
  const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
  const cube=new T.BoxGeometry(1,1,1);
  function add(geometry,transform,material){
@@ -89,8 +89,12 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  floor.traverse(o=>{if(o.isMesh&&(o.userData.floor||o.userData.doorway))mesh(o,false);});
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
-  const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:');
-  if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||d.ceiling?.part==='flat'||d.ceiling?.part==='panel'||o.castShadow||o.material?.transparent)mesh(o,o.isInstancedMesh||o.geometry.attributes.position.count>320);
+  const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||d.ceiling?.part==='flat'||d.ceiling?.part==='panel';
+  if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||o.castShadow||o.material?.transparent){
+   const first=values.length/core.stride;
+   mesh(o,o.isInstancedMesh||o.geometry.attributes.position.count>320);
+   if(ceiling&&values.length/core.stride>first)ceilings.push([first,values.length/core.stride]);
+  }
  });
  if(shown)furniture.traverseVisible(o=>{if(o.isMesh)mesh(o,true);});
  cube.dispose();
@@ -109,7 +113,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  for(const [x,z,X,Z] of [...plan.walls,...plan.wins.map(w=>w.rect)])xy.push([wx(x),wz(z)],[wx(X),wz(Z)]);
  if(!xy.length)return null;
  const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
- return {rooms,openings,geometry:new Float32Array(values),solids,bounds,ground,maxTextureSize};
+ return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,maxTextureSize};
 }
 const vertexCode=`
  #include <project_vertex>
@@ -122,13 +126,17 @@ const vertexCode=`
 const fragmentCode=`
  varying vec3 furnishIrradiancePosition;
  uniform highp sampler3D furnishIrradiance;
+ uniform highp sampler3D furnishFixtureIrradiance;
  uniform sampler2D furnishIrradianceRooms;
  uniform vec4 furnishIrradianceBounds;
  uniform vec3 furnishIrradianceOrigin, furnishIrradianceStep, furnishIrradianceGrid, furnishIrradianceSize;
  uniform float furnishIrradianceActive;
+ uniform float furnishFixtureIrradianceActive;
  vec3 furnishIrradianceFace(vec3 p,float face,float room){
   vec3 at=vec3(p.x+face*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
-  vec4 packedValue=texture(furnishIrradiance,(at+0.5)/furnishIrradianceSize);
+  vec3 uv=(at+0.5)/furnishIrradianceSize;
+  vec4 packedValue=texture(furnishIrradiance,uv);
+  if(furnishFixtureIrradianceActive>0.0)packedValue.rgb+=texture(furnishFixtureIrradiance,uv).rgb;
   return packedValue.rgb/max(packedValue.a,0.08);
  }
 `;
@@ -156,19 +164,20 @@ function create(T,renderer,{invalidate,onChange}){
  const patched=new WeakSet();
  const uniform={
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
+  furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0;
- let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms;
+ let status={state:maxTextureSize>=16?'off':'unsupported'},texture,rooms,fixtureTexture,fixtureKey;
  function applyMaterials(groups){
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial||material.transparent||patched.has(material))continue;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v2';
+    material.customProgramCacheKey=()=>key+'|indoor-irradiance-v3';
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer||shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;'))return;
@@ -183,16 +192,29 @@ function create(T,renderer,{invalidate,onChange}){
  }
  function clearTextures(){
   uniform.furnishIrradianceActive.value=0;
-  texture?.dispose();rooms?.dispose();texture=rooms=null;
+  uniform.furnishFixtureIrradianceActive.value=0;
+  texture?.dispose();rooms?.dispose();fixtureTexture?.dispose();texture=rooms=fixtureTexture=null;
+  fixtureKey=null;
+  uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
+ }
+ function volumeTexture(data,field){
+  const map=new T.Data3DTexture(data,field.width,field.depth,field.height);
+  map.format=T.RGBAFormat;
+  map.type=T.HalfFloatType;
+  map.minFilter=map.magFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  return map;
  }
  function install(field,job,ms){
   clearTextures();
-  texture=new T.Data3DTexture(field.volume,field.width,field.depth,field.height);
-  texture.format=T.RGBAFormat;
-  texture.type=T.HalfFloatType;
-  texture.minFilter=texture.magFilter=T.LinearFilter;
-  texture.needsUpdate=true;
+  texture=volumeTexture(field.volume,field);
+  if(field.fixtureVolume){
+   fixtureTexture=volumeTexture(field.fixtureVolume,field);
+   fixtureKey=job.fixtureKey;
+   uniform.furnishFixtureIrradiance.value=fixtureTexture;
+   uniform.furnishFixtureIrradianceActive.value=1;
+  }
   rooms=new T.DataTexture(field.mask,field.mw,field.mh);
   rooms.needsUpdate=true;
   uniform.furnishIrradiance.value=texture;
@@ -205,7 +227,8 @@ function create(T,renderer,{invalidate,onChange}){
   uniform.furnishIrradianceSize.value.set(field.width,field.depth,field.height);
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
-  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local};
+  const fixtureBytes=field.fixtureVolume?.byteLength??0;
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes,fixtureBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local};
   onChange();invalidate();
  }
  function receive({id,field,ms,error}){
@@ -272,6 +295,7 @@ function create(T,renderer,{invalidate,onChange}){
  }
  function request(job){
   if(!maxTextureSize||next?.key===job.key)return;
+  uniform.furnishFixtureIrradianceActive.value=fixtureTexture&&fixtureKey===job.fixtureKey?1:0;
   next={...job,id:++sequence,started:performance.now()};
   status={state:'preparing'};
   if(texture)applyMaterials(job.groups);
@@ -285,7 +309,8 @@ function create(T,renderer,{invalidate,onChange}){
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,active:()=>uniform.furnishIrradianceActive.value>0,status:()=>status};
+ return {request,reset,active:()=>uniform.furnishIrradianceActive.value>0,
+  fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,status:()=>status};
 }
 root.FurnishIndoorDaylight={create,snapshot};
 })(globalThis);

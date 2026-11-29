@@ -7,7 +7,7 @@ const rooms=[room(-2,0),room(.10,2.1)];
 const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
 const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
 const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
-function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet}={}){
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false}={}){
  const values=[];
  function box(x,y,z,X,Y,Z,color=.55,transmit=0){
   const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
@@ -35,19 +35,22 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet}={}
   box(0,0,.48,.1,2.1,1);
   box(0,2.1,-1,.1,2.7,1);
  }else box(0,0,-1,.1,2.7,1);
+ if(dropped)box(-2.10,2.35,-1.10,0,2.4,1.10);
  return new Float32Array(values);
 }
-function bake(settings,bounces){
- const scene=C.prepare({rooms,openings:[outside,indoors],geometry:geometry(settings),bounds,ground:-.055});
- const run=C.bake(scene,light,{bounces});
+function bake(settings,bounces,source=light){
+ const triangles=geometry(settings),count=triangles.length/C.stride;
+ const ceilings=settings?.dropped==='marked'?[[count-12,count]]:[];
+ const scene=C.prepare({rooms,openings:[outside,indoors],geometry:triangles,ceilings,bounds,ground:-.055});
+ const run=C.bake(scene,source,{bounces});
  let result=run.next();
  while(!result.done)result=run.next();
  return result.value;
 }
-function sample(field,roomIndex,p,direction){
+function sample(field,roomIndex,p,direction,volume=field.volume){
  const [x,y,z]=p.map((value,i)=>Math.round((value-field.origin[i])/field.step[i]));
  const at=4*(x+direction*field.nx+field.width*(z+field.depth*(y+roomIndex*field.ny)));
- const bits=field.volume[at],exponent=bits>>10,fraction=bits&1023;
+ const bits=volume[at],exponent=bits>>10,fraction=bits&1023;
  return exponent?(1+fraction/1024)*2**(exponent-15):fraction*2**-24;
 }
 assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
@@ -72,4 +75,17 @@ assert(sample(halfCurtain,0,at,towardLeft)>sample(closedCurtain,0,at,towardLeft)
  sample(halfCurtain,0,at,towardLeft)<sample(open,0,at,towardLeft)-.05,'a partly covered aperture integrates the remaining window light');
 assert(sample(cabinetAtWindow,0,at,towardLeft)<sample(cabinetAway,0,at,towardLeft)*.5,'moving a high cabinet into the light path blocks the aperture');
 assert(open.volume instanceof Uint16Array&&open.volume.byteLength<1e6&&open.samples>50);
-console.log('PASS partial aperture visibility, sealed rooms, curtain and cabinet shadows, floor reflectance and higher-order diffuse bounce');
+const lamp={...light,fixtures:{rects:[{position:[-1.2,2.6,0],u:[1,0,0],v:[0,0,1],normal:[0,-1,0],
+ width:.5,height:.5,radiance:15,color:[1,.65,.3]}]}};
+const lit=bake({},4,lamp),litDark=bake({floor:0},4,lamp),isolated=bake({open:false},4,lamp);
+assert.deepEqual(lit.volume,open.volume,'enabling fixtures does not re-scale daylight');
+assert.equal(open.fixtureVolume,null,'off fixtures do not allocate a second texture');
+assert(sample(lit,0,at,down,lit.fixtureVolume)>sample(litDark,0,at,down,litDark.fixtureVolume)+.02,'local light returns from the floor');
+assert.equal(sample(isolated,1,next,towardLeft,isolated.fixtureVolume),0,'an opaque partition blocks fixture bounce');
+const absorption=bake({floor:0,open:false,windowOpen:false},1,{...lamp,fixtures:{spots:[{position:[-1.2,2.6,0],
+ target:[-1.2,0,0],color:[1,1,1],intensity:2,angle:.1,penumbra:.2,distance:0}]}});
+assert(absorption.fixtureVolume.every(value=>value===0),'the field does not include direct fixture light');
+const high=[-1.25,2.69,.19],voidAbove=bake({dropped:'unmarked',open:false},4),belowPanel=bake({dropped:'marked',open:false},4);
+assert(sample(voidAbove,0,high,down)<.005,'a probe in the ceiling void is nearly black');
+assert(sample(belowPanel,0,high,down)>.025,'the ceiling receives light from the occupied side');
+console.log('PASS openings and occlusion, diffuse and fixture bounce, and dropped-ceiling probe placement');

@@ -2258,6 +2258,7 @@ function sceneSun({hour=opt.hour,night:nightMode=opt.night}=materialLighting||{}
 let lightSwitches;
 function viewAmbient({night,environment}){return environment.ambient*(materialLook&&!night?.76:1);}
 function wantsIndoorDaylight(){return active&&opt.cut===2.8&&globalThis.FurnishProgressiveView?.mode()==='raster-daylight';}
+let daylightFixtureKey,daylightFixtures;
 function updateIndoorDaylight(){
  if(!indoorDaylight)return;
  if(!wantsIndoorDaylight()||sceneSun().night){
@@ -2267,11 +2268,20 @@ function updateIndoorDaylight(){
  if(opt.sunPreview||!floorScenePlan||daylightMotion||productionMotionPending())return;
  const {position,warm,environment,sky=1}=sceneSun();
  const geometryKey=daylightGeometryRevision+':'+Boolean(furnG.visible);
+ const fixtureKey=opt.lamps?geometryKey:null;
+ if(fixtureKey!==daylightFixtureKey){
+  daylightFixtureKey=fixtureKey;
+  daylightFixtures=fixtureKey?FurnishLighting.collect(THREE,[archFloor,archUp,furnG,lampG]):undefined;
+ }
  const light={direction:position,world:environment.world,sky,sun:environment.sun,sunColor:new THREE.Color().setHSL(.09,.5+warm*.4,.92-warm*.12).toArray()};
- const key=JSON.stringify([geometryKey,light]);
- indoorDaylight.request({key,geometryKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>FurnishIndoorDaylight.snapshot(THREE,{
-  plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible
- })});
+ const key=JSON.stringify([geometryKey,fixtureKey,light]);
+ light.fixtures=daylightFixtures;
+ indoorDaylight.request({key,geometryKey,fixtureKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>{
+  ceilingDisplay.restore();
+  try{return FurnishIndoorDaylight.snapshot(THREE,{
+   plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible
+  });}finally{applyObservationLayers();}
+ }});
 }
 function indoorDaylightStatus(){return indoorDaylight?.status();}
 function applyLight(){
@@ -2784,7 +2794,12 @@ function applyObservationLayers(){
  FurnishObservationLayers.applyScene({furnG,archFloor,archUp,clearanceG,elevationG,issueG,wallLabelG,lampG,hiddenElectrical});
  if(ceilingDisplay.update(archUp,camera,ui.ceilingMode))invalidate(true);
 }
-function refreshObservationLayers(){if(!inited)return;selKey=null;clearSceneIssue();applyObservationLayers();materialEntries=null;globalThis.FurnishMaterialUI?.refreshCurrent();invalidate(true);}
+function refreshObservationLayers(){
+ if(!inited)return;
+ selKey=null;clearSceneIssue();applyObservationLayers();materialEntries=null;
+ daylightGeometryRevision++;updateIndoorDaylight();
+ globalThis.FurnishMaterialUI?.refreshCurrent();invalidate(true);
+}
 function sceneObjectShown(o){for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;}
 function refreshTileInspection(){if(!inited)return;const visible=opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting();furnG.visible=visible;clearanceG.visible=visible&&opt.clearances;for(const group of [elevationG,issueG]){group.visible=visible&&opt.mode==='orbit'&&!anim;group.traverse(o=>{if(o.isCSS2DObject)o.visible=group.visible;});}clearanceG.traverse(o=>{if(o.isCSS2DObject)o.visible=visible&&opt.clearances&&!anim;});selKey=null;invalidate(true);}
 function refreshFloorStepLabels(){for(const o of archFloor?.children??[])if(o.userData.floorStepLabel)o.visible=ui.layers.floorSteps;invalidate();}
@@ -3209,7 +3224,8 @@ function applyPendingSun(){
 }
 function prepareRasterScene(){
   interiorDaylight?.contacts();
-  const budget=FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position));
+  const budget=FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),
+    {fixtureBounce:indoorDaylight?.fixturesActive()});
   if(budget.coveShadowAdded||budget.panelShadowAdded)renderer.shadowMap.needsUpdate=true;
 }
 function collectSunPreviewDetails(){

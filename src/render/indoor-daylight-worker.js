@@ -8,6 +8,8 @@ onmessage=({data})=>{
   let step=job.next();
   while(!step.done)step=job.next();
   const field=step.value,ms=performance.now()-started;
-  postMessage({id:data.id,field,ms},field?[field.volume.buffer]:[]);
+  const transfer=field?[field.volume.buffer]:[];
+  if(field?.fixtureVolume)transfer.push(field.fixtureVolume.buffer);
+  postMessage({id:data.id,field,ms},transfer);
  }catch(error){postMessage({id:data.id,error:error.message});}
 };
