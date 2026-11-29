@@ -144,6 +144,23 @@ assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x3c00],'surface samplin
 const shiftedReceiver=finish(C.bake(withReceivers,shifted)),freshReceiver=finish(C.bake(prepare({},receivers),shifted));
 assert(shiftedReceiver.reusedTransport);
 assert.deepEqual(shiftedReceiver.receiverField,freshReceiver.receiverField,'cached wall and ceiling visibility agrees with a fresh solve');
+const floorReceivers={width:14,height:11,charts:[
+ {face:2,axis:1,uAxis:0,vAxis:2,plane:0,floorRoom:0,u:-1.88,v:-.84,step:.24,x:1,y:1,cols:11,rows:8}
+]};
+const floorScene=prepare({},floorReceivers),floorWindow=finish(C.bake(floorScene,light));
+const floorBehindWall=finish(C.bake(prepare({windowOpen:false},floorReceivers),light));
+const floorUnderFurniture=finish(C.bake(prepare({cabinet:'at-window'},floorReceivers),light));
+const floorTexel=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*floorReceivers.width),4*(x+y*floorReceivers.width)+4)];
+assert.deepEqual(floorWindow.volume,open.volume,'floor corrections share the original probe field');
+assert.equal(floorWindow.receiverField.gathered,0,'floor window shadows add no reflected-ray gathers');
+assert.equal(floorScene.reflectionTransport.receiverHits.length,0);
+assert(floorTexel(floorWindow,3,4)[0]&0x7fff,'the actual floor height changes the window term');
+assert.notDeepEqual(floorTexel(floorUnderFurniture,3,4),floorTexel(floorWindow,3,4),'solid furniture changes the window correction on the floor behind it');
+assert.deepEqual(floorTexel(floorBehindWall,3,4),[0,0,0,0x3c00],'a covered window gives the floor no direct light');
+assert.deepEqual(floorTexel(floorWindow,10,4),[0,0,0,0],'a floor chart cannot sample an adjacent room');
+const floorCached=finish(C.bake(floorScene,shifted)),floorFresh=finish(C.bake(prepare({},floorReceivers),shifted));
+assert(floorCached.reusedTransport);
+assert.deepEqual(floorCached.receiverField,floorFresh.receiverField,'the floor window paths are reusable without retaining extra bounce rays');
 const glassScene=prepare({insidePane:.74}),glazed=finish(C.bake(glassScene,light)),partitioned=bake({insidePane:0});
 const {offsets,linkWeights}=glassScene.reflectionTransport;
 const partiallyVisible=offsets.subarray(0,-1).some((start,i)=>{

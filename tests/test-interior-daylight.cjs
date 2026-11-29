@@ -3,6 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {inPoly}=require('../src/core/layout-geometry.js');
 require('../src/render/interior-daylight.js');
+globalThis.FurnishIndoorDaylightCore=require('../src/core/indoor-daylight-core.js');
+require('../src/render/indoor-daylight.js');
 
 (async()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
@@ -34,6 +36,30 @@ require('../src/render/interior-daylight.js');
  floor.position.set(1.9,.06,2.5);
  floor.userData={floor:true,room:id};
  archFloor.add(floor);
+ const receiverFloor=new T.Group(),receiverWalls=new T.Group(),receiverFurniture=new T.Group();
+ const floors=[id,plan.rooms[2].id].map((room,i)=>{
+  const mesh=floor.clone();
+  mesh.geometry=floor.geometry.clone();
+  mesh.position.x+=4*i;
+  mesh.userData={floor:true,room};
+  receiverFloor.add(mesh);
+  return mesh;
+ });
+ const threshold=floors[0].clone();
+ threshold.geometry=floor.geometry.clone();
+ threshold.userData.doorway='threshold';
+ receiverFloor.add(threshold);
+ const gl={MAX_3D_TEXTURE_SIZE:1,getParameter:()=>256};
+ const daylight=FurnishIndoorDaylight.create(T,{capabilities:{isWebGL2:true},getContext:()=>gl},{invalidate(){},onChange(){}});
+ daylight.request({key:'room floors',geometryKey:'room floors',groups:[receiverFloor,receiverWalls,receiverFurniture]});
+ assert.equal(daylight.status().state,'preparing');
+ assert(floors.every(mesh=>mesh.geometry.hasAttribute('furnishReceiverUv')),'floor buffers are present before the next draw');
+ assert(!threshold.geometry.hasAttribute('furnishReceiverUv'),'a separate doorway surface continues to use nearby probes');
+ daylight.reset();
+ const floorSnapshot=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
+  furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
+ assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
+ assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every(value=>value>0)));
  const paint=new T.MeshStandardMaterial({color:'#f4f0e8',roughness:.92});
  const wall=new T.Mesh(new T.BoxGeometry(1.2,2.8,.2),[paint,paint,paint,paint,paint,paint]);
  wall.position.set(.6,1.4,-.1);wall.userData.recessWall=true;archUp.add(wall);
