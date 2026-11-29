@@ -112,8 +112,7 @@
   const P=design().products(),drive=P.curtainDrive(f);
   if(!drive)return [];
   const leg=P.legacyCurtain(f),motor=P.curtainMotor(f),offer=motor&&curtainMotorOffer();
-  const keys=drive.mode==='electric'?['fabric','track','motor']:['fabric','track'];
-  return keys.map(component=>{
+  return P.curtainPurchaseKeys(f).map(component=>{
    const primary=P.curtainPriceKey(f,component)==='price';
    const manual=primary?f.price:f.curtainPrices?.[component];
    const fabricEstimate=component==='fabric'&&manual===undefined?P.curtainFabricEstimate(f):null;

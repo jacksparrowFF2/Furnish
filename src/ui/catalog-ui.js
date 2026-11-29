@@ -44,8 +44,8 @@
     ${memberDetails||`<p class="hint">${tr(isArea?'包含地柜、吊柜、开放格、水槽及独立洗衣机。默认洗衣机居左，可在柜体设计中选择居左或居右。':isLaundry?'仅包含地柜与设备空位，不含水槽、洗衣机及吊柜。默认洗衣机空位居左，可在柜体设计中选择居左或居右。':'此处显示初始参数尺寸，柜体高度为柜身高。安装标高、整体包络和开启预留请查看添加后的属性。',isArea?'Includes base and upper cabinets, open storage, a sink and a separate washer. Washer starts on the left; choose either side in the cabinet designer.':isLaundry?'Base cabinet and appliance bay only; sink, washer and upper cabinets are separate. The bay starts on the left; choose either side in the cabinet designer.':'These are initial parameter dimensions; cabinet height refers to its body. See the placed item’s Properties for mounting elevation, overall bounds and opening clearances.')}</p>`}`;
   if(accessory){
    openDialog({title:c.name,body:`<dl class="catalog-spec">${row(tr('类别','Category'),FurnishProducts.kind(c))}${row(tr('型号','Model'),c.model)}${row(tr('宽 × 深 × 高','Width × depth × height'),dimensions)}${row(tr('硬件参考价','Hardware reference price'),price)}</dl>
-    <p>${tr('先放置布帘或纱帘并设为双开，再在「专属设置」中选电动和这款电机。帘布与定制轨道另计。','Place a cloth or sheer curtain, set it to double opening, then select this motor in Item settings. Fabric and custom tracks are priced separately.')}</p>
-    ${offer?`<p>${esc(offer.variant)} · ${esc(offer.capturedOn)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a></p>`:''}`,actions:[{label:tr('关闭','Close')}]});
+    <p>${tr('先放置布帘或纱帘并设为双开，再在「专属设置」中选电动和这款电机。预算将电机和轨道作为一套计价，帘布另计。','Place a cloth or sheer curtain, set it to double opening, then select this motor in Item settings. The budget treats motor and track as one set and prices fabric separately.')}</p>
+    ${offer?`<p>${esc(offer.variant)} · ${esc(offer.detail)} · ${esc(offer.capturedOn)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a></p>`:''}`,actions:[{label:tr('关闭','Close')}]});
    return;
   }
   openDialog({title:catalogDisplayName(c.name,it[7]?null:c.model),body,actions:[{label:tr('关闭','Close')},{label:active()?tr('预览替换','Preview replacement'):tr('添加到方案','Add to plan'),cls:'primary',fn:()=>{

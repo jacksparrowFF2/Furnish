@@ -396,7 +396,7 @@ function curtainDriveControls(f,lk){
   <option value="${motor.id}" ${selected?'selected':''} ${!compatible?'disabled':''}>${tr('米家 3 Pro','Mijia 3 Pro')}${!compatible?tr('（双开）',' (double opening)'):''}</option>
   <option value="other" ${drive.motor==='other'?'selected':''}>${tr('其他品牌或型号','Other brand or model')}</option>
  </select></label>${drive.motor==='other'?`<label class="full">${tr('品牌及型号','Brand and model')}<input id="curtain-motor-label" maxlength="120" value="${esc(drive.label??'')}" ${lk}></label>`:''}
- ${selected?`<p class="muted full">${tr('米家 3 Pro 使用双开布局。','The Mijia 3 Pro uses a double-opening layout.')} ${offer?`${tr('硬件参考价','Hardware reference price')} ${'¥'+(offer.priceFen/100).toFixed(2)} · ${esc(offer.detail)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a>`:''}</p>`:
+ ${selected?`<p class="muted full">${tr('米家 3 Pro 使用双开布局。','The Mijia 3 Pro uses a double-opening layout.')} ${offer?`${tr('硬件参考价','Hardware reference price')} ${'¥'+(offer.priceFen/100).toFixed(2)} · ${tr('归档商品说明','Archived listing notes')} · ${esc(offer.detail)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a>`:''}</p>`:
  `<p class="muted full">${tr('电机尺寸与安装净空待确认。','Motor dimensions and installation clearance are pending.')}</p>`}`:''}</div>`;
 }
 function curtainOpeningInputs(f){
