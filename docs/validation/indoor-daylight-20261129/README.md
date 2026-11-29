@@ -844,3 +844,24 @@ CPU 窗洞积分、室外地面、WebGL 镜面窗光及背景立方体使用同�
 | 桌面进程就绪工作集 | 4,178 MiB | 4,128 MiB |
 
 桌面进程独立启动。切入前工作集为 4,052 与 3,946 MiB，进程读数的波动大于本次资源差异。两轮实际拖动及撤销、观察模式切换和 09:00 返回 12:00 后恢复原窗景均已核对。照明、室内光照和渐进日光增量回归及断网 `file://` 验证通过。主灯开启时的首次绘制、其他 GPU、窄屏与全量检查本轮未复验。前后截图、三张同机位窗景、区域读数、独立积分和性能数据位于 `verification.noindex/desktop-verification/living-webgl-daylight-bright-hdr-IGM17g.noindex/`。
+
+## 1601 多灯绘制
+
+2026-11-30。Three.js r160 原程序会为每盏聚光灯展开整段材质着色。没有投影贴图、且至少有八盏聚光灯时，WebGL 2 先按固定索引读取需投影的灯影，再以一个循环按原顺序累加各灯的材质响应。圆形筒灯、矩形面灯、带阴影的灯槽保持各自方向和遮挡计算；含投影贴图时沿用原索引路径。 [Three.js r160 聚光灯着色](https://raw.githubusercontent.com/mrdoob/three.js/r160/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js#L71)
+
+同一套 1601 隔离方案采用 308 件物品、81° 固定客餐厅机位、12:00、主灯开及曝光 1.05。两版在绘制时均使用 21 个实时灯光样本及六张人工灯阴影图，另有太阳阴影。正式桌面前后对照中，1,116,024 个像素里有 14 个差 1 个色阶。Chrome 的八灯像素测试覆盖投影贴图、有阴影和无阴影，三组相对展开版的最大像素差均为 0。
+
+冷缓存追踪两版均使用独立桌面配置、关闭 Chromium 的 GPU 着色器磁盘缓存、对同一光照着色器变量作同样的测试重命名。旧版首次完整帧里，`getProgramInfoLog` 调用累计 68.65 秒，光照任务约 6.88 秒。Three.js 在程序第一次使用时等待 WebGL 链接状态及诊断信息。 [Chromium 缓存开关](https://chromium.googlesource.com/chromium/src/%2B/HEAD/gpu/config/gpu_switches.cc) · [Three.js r160 首次使用程序](https://raw.githubusercontent.com/mrdoob/three.js/r160/src/renderers/webgl/WebGLProgram.js#L854)
+
+| 桌面实测 | 展开着色 | 共用循环 |
+| --- | ---: | ---: |
+| 冷缓存切入至完整画面 | 75.87 s | 49.94 s |
+| 冷缓存首次完整帧提交 | 68.91 s | 43.08 s |
+| 冷缓存主线程最长间隔 | 68.93 s | 43.10 s |
+| 冷缓存光照任务启动至就绪 | 6.88 s | 6.77 s |
+| 冷缓存桌面进程就绪工作集 | 3,520 MiB | 3,396 MiB |
+| 两轮旋转视角 P95 帧间隔 | 26.5–27.4 ms | 22.4–22.6 ms |
+| 两轮拖动茶几 P95 帧间隔 | 51.4–52.6 ms | 44.3–44.5 ms |
+| 室内光照纹理 / CPU 光路缓存 | 4.79 / 7.38 MiB | 4.79 / 7.38 MiB |
+
+暖机拖动与冷缓存追踪来自独立运行。进程工作集在切入前分别为 3,795 和 4,245 MiB，进程差值包含独立运行的波动。冷缓存下新程序仍会在首帧等待，等待集中于 `getProgramInfoLog` 的 42.79 秒。正午依次切换观察模式、09:00，再恢复 12:00 的画面逐像素复现。两版本的另一次拖动、撤销与日照往返组合试验中，面板灯亮度与初始画面不同，单独模式往返未复现。断网 `file://`、Chrome WebGL 及增量灯光回归通过。旧的场景阴影缓存测试缺 `wantsIndoorDaylight` 依赖，原提交同样失败。未复验其他 GPU、窄屏和全量检查。对照截图、拖动记录与 WebGL 追踪位于 `verification.noindex/desktop-verification/living-webgl-daylight-spot-loop-VyAJYF.noindex/`。

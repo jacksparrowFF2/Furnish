@@ -116,9 +116,53 @@ function install(T){
   return getShadow(map,size,bias,radius,coord,vec2(0.0));
  }
  ${following}`);
- chunks.lights_fragment_begin=withSpot;
+ chunks.lights_fragment_begin=spotLightLoop(withSpot);
  installed.add(chunks);
  return true;
+}
+function spotLightLoop(shader){
+ const start=shader.indexOf('#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )');
+ const end=shader.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )',start);
+ if(start<0||end<0)return shader;
+ const spot=shader.slice(start,end);
+ const incident=spot.match(/spotLight = spotLights\[ i \];([\s\S]*?)#if \( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS_WITH_MAPS \)/);
+ const shadow=spot.match(/#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS \)([\s\S]*?)#endif\s*RE_Direct\(/);
+ const direct=spot.match(/RE_Direct\( directLight,[^;]*;/);
+ if(!incident||!shadow||!direct)return shader;
+ const shadowPass=shadow[1].replace('directLight.color *=','furnishSpotVisibility[ i ] =');
+ if(shadowPass===shadow[1])return shader;
+ const loopIncident=incident[1].replace(/#if defined\(USE_SHADOWMAP\) && \(UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS\)([\s\S]*?)#else([\s\S]*?)#endif/,
+  '#ifdef USE_SHADOWMAP\n if(i<NUM_SPOT_LIGHT_SHADOWS){$1}else\n #endif\n {$2}');
+ if(loopIncident.includes('UNROLLED_LOOP_INDEX'))return shader;
+ // The ES 3 sampler array must still use constant indices. Compute visibility
+ // for the shadow-casting spots first, then reuse one BRDF loop for all spots.
+ // Keep the renderer's original projected-texture indexing when maps are used.
+ return shader.slice(0,start)+`
+ #if __VERSION__ >= 300 && NUM_SPOT_LIGHTS >= 8 && NUM_SPOT_LIGHT_MAPS == 0 && defined( RE_Direct )
+  SpotLight spotLight;
+  #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+   float furnishSpotVisibility[NUM_SPOT_LIGHT_SHADOWS];
+   SpotLightShadow spotLightShadow;
+   #pragma unroll_loop_start
+   for ( int i = 0; i < NUM_SPOT_LIGHT_SHADOWS; i ++ ) {
+    spotLight = spotLights[ i ];
+    ${incident[1]}
+    ${shadowPass}
+   }
+   #pragma unroll_loop_end
+  #endif
+  for (int i=0;i<NUM_SPOT_LIGHTS;i++) {
+   spotLight=spotLights[i];
+   ${loopIncident}
+   #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+    if(i<NUM_SPOT_LIGHT_SHADOWS)directLight.color*=furnishSpotVisibility[i];
+   #endif
+   ${direct[0]}
+  }
+ #else
+ ${spot}
+ #endif
+ `+shader.slice(end);
 }
 function withPlaneSlope(shader,light,coord,edgeCoord=coord){
  const props=light+'LightShadow';

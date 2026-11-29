@@ -21,6 +21,7 @@ async function checkComposition(){
  assert.match(lights,/getPointShadow\(/);
  assert.match(lights,/furnishCeilingArea\(/);
  assert.match(lights,/furnishCoveLight\(/);
+ assert.match(lights,/for \(int i=0;i<NUM_SPOT_LIGHTS;i\+\+\)/,'WebGL 2 shares the BRDF across untextured spots');
  assert.match(source,/return furnishWideShadow\(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,-shadowRadius\)/);
  assert.match(source,/if\(shadowRadius < -16.0\)/,'solar PCSS uses a separate range from fixture filters');
  const camera={near:1,far:60,left:-11,right:11};
@@ -106,12 +107,12 @@ async function checkWebGL(){
    spot.target.position.y=.04;
    spot.castShadow=true;
    spot.shadow.bias=-.0001;
-   const render=(chunks,blocked,cast=true)=>{
+   const render=(chunks,blocked,cast=true,key=chunks===old?'before':'after')=>{
     Object.assign(T.ShaderChunk,chunks);
     panel.traverse(part=>{
      if(!part.isMesh)return;
      part.castShadow=cast;
-     part.material.customProgramCacheKey=()=>chunks===old?'before':'after';
+     part.material.customProgramCacheKey=()=>key;
      part.material.needsUpdate=true;
     });
     blocker.visible=blocked;
@@ -135,6 +136,27 @@ async function checkWebGL(){
      projectedShadow:changed(after,shadow,8)});
     scene.remove(light,light.target);
    }
+   const unrolled={...fixed,lights_fragment_begin:fixed.lights_fragment_begin.replace('NUM_SPOT_LIGHTS >= 8','NUM_SPOT_LIGHTS >= 100')};
+   const spots=[spot,...Array.from({length:7},(_,i)=>{
+    const light=spot.clone();
+    light.intensity=.12;
+    light.position.x+=.07*(i-3);
+    light.castShadow=i===1;
+    return light;
+   })];
+   for(const light of spots)scene.add(light,light.target);
+   const texture=new T.DataTexture(Uint8Array.of(70,125,185,255),1,1);
+   texture.needsUpdate=true;
+   const manySpots=[];
+   for(const mode of ['shadows','projected map','without shadows']){
+    spot.map=mode==='projected map'?texture:null;
+    renderer.shadowMap.enabled=mode!=='without shadows';
+    const usual=render(unrolled,true,true,'unrolled spots '+mode);
+    const compact=render(fixed,true,true,'compact spots '+mode);
+    manySpots.push({mode,difference:Math.max(...usual.map((value,i)=>Math.abs(value-compact[i])))});
+   }
+   for(const light of spots){scene.remove(light,light.target);light.shadow.map?.dispose();}
+   texture.dispose();renderer.shadowMap.enabled=true;
    // A single straight, oblique caster edge should darken monotonically
    // along each column. The old sparse taps jump at individual texel boundaries.
    const edgeScene=new T.Scene(),edgeCamera=new T.OrthographicCamera(-.5,.5,.5,-.5,.01,10);
@@ -216,7 +238,7 @@ async function checkWebGL(){
    const daylightSamples={low,overheadOnly};
    renderer.dispose();
    target.dispose();
-   return {results,edges,daylightSamples,solarNear,solarFar};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -224,6 +246,7 @@ async function checkWebGL(){
    assert(sample.after<=2,'The corrected receiver remains smooth: '+JSON.stringify(sample));
    assert(sample.projectedShadow>=100,'A nearby independent caster still darkens the panel: '+JSON.stringify(sample));
   }
+  for(const sample of results.manySpots)assert(sample.difference<=1,'Many-spot shading matches the expanded shader: '+JSON.stringify(sample));
   const {sparse,wide,standard}=results.edges;
   assert(sparse.reverse>100,'The stretched taps must reproduce edge shimmer: '+JSON.stringify(results.edges));
   assert.equal(wide.reverse,0,'The wide penumbra darkens smoothly across texel boundaries');
