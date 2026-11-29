@@ -588,6 +588,30 @@ const fragmentCode=`
   if(furnishFixtureIrradianceActive>0.0)packedValue.rgb+=texture(furnishFixtureIrradiance,uv).rgb;
   return packedValue.rgb/max(packedValue.a,0.08);
  }
+ vec3 furnishDirectionalIrradiance(vec3 p,vec3 n,float room){
+  vec3 face=vec3(n.x<0.0?1.0:0.0,n.y<0.0?3.0:2.0,n.z<0.0?5.0:4.0);
+  vec3 weight=n*n;
+  vec3 x=furnishIrradianceFace(p,face.x,room);
+  vec3 y=furnishIrradianceFace(p,face.y,room);
+  vec3 z=furnishIrradianceFace(p,face.z,room);
+  vec3 cube=x*weight.x+y*weight.y+z*weight.z;
+  vec3 magnitude=abs(n);
+  float oblique=1.0-smoothstep(0.98,0.9995,max(magnitude.x,max(magnitude.y,magnitude.z)));
+  if(oblique<=0.0)return cube;
+  vec3 backX=furnishIrradianceFace(p,1.0-face.x,room);
+  vec3 backY=furnishIrradianceFace(p,5.0-face.y,room);
+  vec3 backZ=furnishIrradianceFace(p,9.0-face.z,room);
+  vec3 dx=x-backX,dy=y-backY,dz=z-backZ;
+  vec3 firstMoment=dx*magnitude.x+dy*magnitude.y+dz*magnitude.z;
+  // The difference between opposing cosine integrals is their exact first
+  // angular moment. A narrow lobe also correlates the three axes on one side.
+  vec3 diffuse=0.5*(cube+backX*weight.x+backY*weight.y+backZ*weight.z+firstMoment);
+  vec3 directional=min(x,backX)*weight.x+min(y,backY)*weight.y+min(z,backZ)*weight.z
+                   +max(vec3(0.0),firstMoment);
+  const vec3 luma=vec3(0.2126,0.7152,0.0722);
+  float dominance=dot(abs(dx)+abs(dy)+abs(dz),luma)/max(0.0001,dot(x+y+z+backX+backY+backZ,luma));
+  return mix(cube,max(vec3(0.0),mix(diffuse,directional,clamp(dominance,0.0,1.0))),oblique);
+ }
 `;
 const windowFragmentCode=(grainAxis,floorProjection)=>`
  uniform highp sampler3D furnishWindowVisibility;
@@ -827,9 +851,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
     vec3 p=clamp((receiver+worldNormal*0.10-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
     vec3 n=normalize((vec4(normal,0.0)*viewMatrix).xyz);
     vec3 weight=n*n;
-    vec3 e=furnishIrradianceFace(p,n.x>=0.0?0.0:1.0,room)*weight.x
-          +furnishIrradianceFace(p,n.y>=0.0?2.0:3.0,room)*weight.y
-          +furnishIrradianceFace(p,n.z>=0.0?4.0:5.0,room)*weight.z;
+    vec3 e=furnishDirectionalIrradiance(p,n,room);
     ${sheer?`
     // The covered part of a voile sheet scatters some light through its
     // fibers. The transparent part continues to show the backdrop directly.
@@ -840,9 +862,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
        floor(texture2D(furnishIrradianceRooms,clothUV).r*255.0+0.5)-1.0==room){
      clothProbe=clamp((clothBehind-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
     }
-    vec3 clothReturn=furnishIrradianceFace(clothProbe,n.x>=0.0?1.0:0.0,room)*weight.x
-                    +furnishIrradianceFace(clothProbe,n.y>=0.0?3.0:2.0,room)*weight.y
-                    +furnishIrradianceFace(clothProbe,n.z>=0.0?5.0:4.0,room)*weight.z;
+    vec3 clothReturn=furnishDirectionalIrradiance(clothProbe,-n,room);
     e=mix(e,clothReturn,0.32);
     `:''}
     ${indirectDiffuse}
