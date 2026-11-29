@@ -62,7 +62,9 @@ function collect(T,groups){
  for(const group of groups){group.updateWorldMatrix(true,true);group.traverse(o=>{
   let shown=true;for(let p=o;p;p=p.parent)if(!p.visible)shown=false;
   if(shown)for(const r of o.userData.lightingRects||[]){
-   if(r.enabled===false||r.material?.emissiveIntensity===0)continue;
+   const emitter=r.emitterName?o.getObjectByName(r.emitterName):null;
+   if(r.enabled===false||r.emitterName&&(!emitter||!requested(emitter)||!emitter.visible)||
+      (emitter?.material??r.material)?.emissiveIntensity===0)continue;
    const center=new T.Vector3().fromArray(r.position).applyMatrix4(o.matrixWorld),u=new T.Vector3().fromArray(r.u).transformDirection(o.matrixWorld),n=new T.Vector3().fromArray(r.normal).applyMatrix3(new T.Matrix3().getNormalMatrix(o.matrixWorld)).normalize(),v=new T.Vector3().crossVectors(n.clone().negate(),u).normalize();
    const size=axis=>new T.Vector3().fromArray(axis).applyMatrix3(new T.Matrix3().setFromMatrix4(o.matrixWorld)).length();
    const color=new T.Color(r.color),owner=(()=>{for(let p=o;p;p=p.parent)if(p.userData.fid)return p.userData.fid;return null;})();

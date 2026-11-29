@@ -3,6 +3,7 @@
 'use strict';
 const core=root.FurnishIndoorDaylightCore;
 const workerUrl='src/render/indoor-daylight-worker.js';
+const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 function aperture(rect,bottom,top,wx,wz){
  const [x,z,X,Z]=rect;
  const alongX=X-x>=Z-z;
@@ -89,10 +90,12 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  floor.traverse(o=>{if(o.isMesh&&(o.userData.floor||o.userData.doorway))mesh(o,false);});
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
-  const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||d.ceiling?.part==='flat'||d.ceiling?.part==='panel';
+  const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||ceilingStructure.has(d.ceiling?.part);
   if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||o.castShadow||o.material?.transparent){
    const first=values.length/core.stride;
-   mesh(o,o.isInstancedMesh||o.geometry.attributes.position.count>320);
+   // Closed cove rings and ceiling cutouts need their actual openings. A box
+   // proxy across a ring seals its center and can isolate a working luminaire.
+   mesh(o,o.isInstancedMesh||!ceiling&&o.geometry.attributes.position.count>320);
    if(ceiling&&values.length/core.stride>first)ceilings.push([first,values.length/core.stride]);
   }
  });

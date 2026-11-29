@@ -4,10 +4,10 @@
 const products=()=>root.FurnishProducts||require('../core/product-rules.js');
 const lighting=()=>root.FurnishLighting||require('../core/lighting-core.js');
 const rasterInstalled=new WeakSet();
-function area(g,{position,width,height,candela,color,material}){
+function area(g,{position,width,height,candela,color,material,emitterName}){
  const radiance=lighting().panel(candela,width,height);
  if(material){material.emissiveIntensity=radiance;material.userData.emissionOn=radiance;}
- (g.userData.lightingRects||=[]).push({position,width,height,u:[1,0,0],v:[0,0,-1],normal:[0,-1,0],radiance,color,material});
+ (g.userData.lightingRects||=[]).push({position,width,height,u:[1,0,0],v:[0,0,-1],normal:[0,-1,0],radiance,color,material,emitterName});
 }
 // The renderer's spot slots carry a view-space position, orientation and
 // an optional shadow map. The material shader integrates the emitting area.
@@ -150,7 +150,7 @@ function assetArea(T,group,mesh,{candela,color,round=false}){
  const size=box.getSize(new T.Vector3());
  const position=[center.x,box.min.y-.001,center.z],width=size.x,height=size.z;
  const extent=round?Math.sqrt(Math.PI)/2:1;
- area(group,{position,width:width*extent,height:height*extent,candela,color,material:mesh.material});
+ area(group,{position,width:width*extent,height:height*extent,candela,color,material:mesh.material,emitterName:mesh.name});
  if(installRaster(T))areaSample(T,group,{position,width,height,candela,color,round,name:'Ceiling diffuser area'});
 }
 const supported=f=>!!(products().definition(f)?.ceilingPanel||products().definition(f)?.panelLight)&&!f.obj;
@@ -194,7 +194,7 @@ function build(T,f){
  if(light){
   const edge=Math.min(light.frame/1000,w/4,d/4),glow=new T.MeshStandardMaterial({color:'#fafbf8',emissive:light.color,emissiveIntensity:1.5,roughness:.65});
   (glow.userData||={}).ceilingPanelEmitter=true;
-  area(g,{position:[0,base-.001,0],width:w-2*edge,height:d-2*edge,candela:light.previewCandela*energy,color:light.color,material:glow});
+  area(g,{position:[0,base-.001,0],width:w-2*edge,height:d-2*edge,candela:light.previewCandela*energy,color:light.color,material:glow,emitterName:'light-diffuser'});
   for(const side of [-1,1]){
    box('light-frame-x-'+side,edge,rim,d,side*(w-edge)/2,rim/2,0,white);
    box('light-frame-z-'+side,w-2*edge,rim,edge,0,rim/2,side*(d-edge)/2,white);

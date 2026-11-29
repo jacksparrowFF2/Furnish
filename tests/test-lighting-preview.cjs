@@ -20,7 +20,12 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
   assert.deepEqual(lamp.children.filter(o=>o.isMesh).map(o=>o.name).sort(),[...spec.parts].sort());
   const box=new T.Box3().setFromObject(lamp),size=box.getSize(new T.Vector3());for(const [actual,mm] of [[size.x,w],[size.y,h],[size.z,d]])assert(Math.abs(actual*1000-mm)<.1);
   D.setLights(lamp,true);const [face]=L.collect(T,[lamp]).rects;assert(face?.radiance>0&&face.position[1]<2.45&&face.normal[1]<-.999);
-  D.setLights(lamp,false);assert.equal(L.collect(T,[lamp]).rects.length,0);
+  const diffuser=lamp.getObjectByName('diffuser'),original=diffuser.material;
+  diffuser.material=original.clone();
+  D.setLights(lamp,false);assert(original.emissiveIntensity>0);assert.equal(L.collect(T,[lamp]).rects.length,0);
+  D.setLights(lamp,true);assert.equal(L.collect(T,[lamp]).rects.length,1);
+  diffuser.visible=false;assert.equal(L.collect(T,[lamp]).rects.length,0);
+  lamp.remove(diffuser);assert.equal(L.collect(T,[lamp]).rects.length,0);
  }
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),items=[];
  for(let i=0;i<28;i++){
@@ -31,6 +36,8 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  const canonical=L.collect(T,[scene]);assert.equal(canonical.rects.length,28,'HD sources ignore the raster budget');assert.equal(canonical.spots.length,0,'no punctual area surrogates or virtual bounces');
  for(const r of canonical.rects){near(r.position[1],2.649);near(r.width,.59);near(r.height,.39);near(new T.Vector3().fromArray(r.u).dot(new T.Vector3().fromArray(r.normal)),0);const normal=new T.Vector3().crossVectors(new T.Vector3().fromArray(r.u),new T.Vector3().fromArray(r.v));near(normal.dot(new T.Vector3().fromArray(r.normal)),-1);}
  D.setLights(items[0],false);items[1].visible=false;assert.equal(L.collect(T,[scene]).rects.length,26,'off and hidden fixture negatives');
+ const bath=D.build(T,{type:'downlight_labot_ip65_7w',w:85,d:85,h:45,mountHeight:2450});D.setLights(bath,true);
+ const bathSources=L.collect(T,[bath]);assert.equal(bathSources.rects.length,1);assert.equal(bathSources.spots.length,0,'the same light is not injected as both a face and a cone');
  const C=require('../src/core/ceiling-core.js'),M=require('../src/render/ceiling-model.js'),c={id:'arc',kind:'profile',name:'Arc emitter',roomId:'r',height:2700,path:C.joinedPath({a:[0,0],b:[4800,0],normal:[0,1]},{a:[4800,0],b:[4800,4800],normal:[-1,0]}),section:C.lowCove()};c.section.light.corner={mode:'arc',radius:200};c.section.light.angle=0;
  const strip=M.build(T,{items:[c]},{wash:false}),rectangles=L.collect(T,[strip]).rects;assert(rectangles.length>2,'curved emitting faces are sampled');for(const r of rectangles){near(new T.Vector3().fromArray(r.u).dot(new T.Vector3().fromArray(r.normal)),0);assert(r.width>0&&r.height>0);}
  assert.equal(L.collect(T,[M.build(T,{items:[c]},{wash:false,lamps:false})]).rects.length,0);
@@ -39,5 +46,15 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
  const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../vendor/lighting-preview/manifest.json')));
  for(const f of manifest.files){assert(!/(^|\/)(aux|con|prn|nul|com[1-9]|lpt[1-9])(?=\.|\/|$)/i.test(f.path),'portable Windows filename: '+f.path);const buffer=fs.readFileSync(path.resolve(__dirname,'../vendor/lighting-preview',f.path));assert.equal(crypto.createHash('sha256').update(buffer).digest('hex'),f.sha256,f.path);}
  assert(manifest.files.some(f=>f.path.endsWith('generateMeshBVH.worker.js')));assert(manifest.files.some(f=>f.path.endsWith('.tza')));
- console.log('PASS light-unit roundtrip, real area radiance, primary/shadow budget, rotated/mirrored/floor-datum HD sources, off/hidden negatives, uncapped photometric export, offline dependencies and weights hashes');
+ const indoor=require('../src/core/indoor-daylight-core.js');globalThis.FurnishIndoorDaylightCore=indoor;
+ require('../src/render/indoor-daylight.js');
+ const walls=new T.Group(),ring=new T.Mesh(new T.RingGeometry(.43,1.15,128,3),new T.MeshStandardMaterial());
+ ring.rotation.x=-Math.PI/2;ring.position.y=2.5;ring.castShadow=true;ring.userData.ceiling={part:'section'};walls.add(ring);
+ assert(ring.geometry.attributes.position.count>320);
+ const plan={rooms:[{poly:[[-1050,-1050],[1050,-1050],[1050,1050],[-1050,1050]],ceilingHeight:2700}],walls:[],wins:[],doors:[],slides:[]};
+ const snapshot=globalThis.FurnishIndoorDaylight.snapshot(T,{plan,floor:new T.Group(),walls,furniture:new T.Group(),wx:mm=>mm/1000,wz:mm=>mm/1000,ground:0,maxTextureSize:256});
+ const points=indoor.prepare(snapshot).grids[0].points;
+ assert(points.some(p=>Math.hypot(p.px,p.pz)<.4&&p.ceiling===undefined),'a ring ceiling keeps the open center');
+ assert(points.some(p=>Math.hypot(p.px,p.pz)>.5&&Math.abs(p.ceiling-2.5)<1e-5),'the physical cove still occludes light and relocates probes along its edges');
+ console.log('PASS light units, emitter visibility and material replacement, light budgets, photometric export, exact cove openings and offline dependency hashes');
 })().catch(e=>{console.error(e);process.exitCode=1;});

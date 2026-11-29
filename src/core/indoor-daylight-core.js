@@ -136,12 +136,13 @@ function portal({axis,plane,start,end,bottom,top}){
  }
  return {axis,other,plane,u:start,U:end,v:bottom,V:top,coarse:cells(3),fine:cells(5)};
 }
+function rectangleSolidAngle(d,x,X,y,Y){
+ const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
+ return Math.abs(corner(X,Y)-corner(x,Y)-corner(X,y)+corner(x,y));
+}
 function solidAngle(sample,point){
  const {axis,other,plane,u,U,v,V}=sample,d=Math.abs(plane-point[axis]);
- if(d<.012)return 0;
- const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
- const x=u-point[other],X=U-point[other],y=v-point[1],Y=V-point[1];
- return Math.abs(corner(X,Y)-corner(x,Y)-corner(X,y)+corner(x,y));
+ return d<.012?0:rectangleSolidAngle(d,u-point[other],U-point[other],v-point[1],V-point[1]);
 }
 function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,maxTextureSize=256}){
  const [minX,minZ,maxX,maxZ]=bounds;
@@ -196,9 +197,12 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,ma
   portals:exteriorOpenings(rooms,openings).map(portal)};
 }
 function fixtureSamples({rects=[],spots=[]}={}){
+ const cells=span=>span<.05?1:clamp(Math.ceil(span/.30),2,16);
  const panels=rects.flatMap(({position,u,v,normal,width,height,radiance,color})=>{
-  const area=width*height/4;
-  return [-.25,.25].flatMap(x=>[-.25,.25].map(y=>({position:add(add(position,u,width*x),v,height*y),normal,color,area,radiance,power:radiance*area})));
+  const nx=cells(width),ny=cells(height),dx=width/nx,dy=height/ny,patches=[];
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)patches.push({position:add(add(position,u,dx*(x+.5)-width/2),v,dy*(y+.5)-height/2),
+   normal,color,u,v,radiance,halfWidth:dx/2,halfHeight:dy/2,power:radiance*width*height});
+  return patches;
  });
  return panels.concat(spots.map(({position,target,color,intensity,angle,penumbra,distance})=>({position,
   normal:unit(sub(target,position)),color,power:intensity,cutoff:Math.cos(angle),full:Math.cos(angle*(1-penumbra)),distance})));
@@ -216,7 +220,12 @@ function fixtureEnergy(scene,sources,p,n){
    const fade=source.full===source.cutoff?1:clamp((facing-source.cutoff)/(source.full-source.cutoff),0,1);
    const range=source.distance>0?Math.max(0,1-(distance/source.distance)**4):1;
    irradiance=source.power*fade*fade*(3-2*fade)*range*range/length2;
-  }else irradiance=source.radiance*Math.min(pi/2,source.area*Math.max(0,facing)/length2);
+  }else{
+   const depth=-dot(source.normal,offset);
+   if(depth<=0)continue;
+   const x=dot(source.u,offset),y=dot(source.v,offset);
+   irradiance=source.radiance*rectangleSolidAngle(depth,x-source.halfWidth,x+source.halfWidth,y-source.halfHeight,y+source.halfHeight);
+  }
   if(irradiance<=0)continue;
   const hit=trace(scene.bvh,p,direction,distance-epsilon);
   if(!hit.triangle)emit(energy,source.color,dot(n,direction)*hit.transmission*irradiance);

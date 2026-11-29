@@ -40,8 +40,8 @@ function buildAsset(T,f){
  const mesh=g.children.find(o=>o.name==='diffuser'),radius=def.emitterRadius*f.w/85/1000,base=P.value(f,'mountHeight')/1000,emitter=base+def.emitterHeight*P.height(f)/45/1000;
  const angle=spec.beam*Math.PI/360,intensity=spec.previewLumens/(2*Math.PI*(1-Math.cos(angle))),radiance=lighting().panel(intensity,2*radius,2*radius);
  mesh.material.emissive.set(spec.color);mesh.material.emissiveIntensity=radiance;Object.assign(mesh.material.userData,{downlightEmitter:true,emissionOn:radiance});
- (g.userData.lightingRects||=[]).push({name:'diffuser',position:[0,emitter,0],width:2*radius,height:2*radius,u:[1,0,0],v:[0,0,-1],normal:[0,-1,0],radiance,color:spec.color,material:mesh.material});
- const lamp=new T.SpotLight(spec.color,lighting().radiometric(intensity),12,angle,.3,2),target=new T.Object3D();lamp.position.set(0,emitter-.0005,0);target.position.set(0,emitter-1,0);lamp.target=target;Object.assign(lamp.userData,{downlightLight:true,radiometricLight:true});lamp.castShadow=true;lamp.shadow.mapSize.set(512,512);lamp.shadow.bias=-.0001;g.add(lamp,target);return g;
+ (g.userData.lightingRects||=[]).push({name:'diffuser',emitterName:mesh.name,position:[0,emitter,0],width:2*radius,height:2*radius,u:[1,0,0],v:[0,0,-1],normal:[0,-1,0],radiance,color:spec.color,material:mesh.material});
+ const lamp=new T.SpotLight(spec.color,lighting().radiometric(intensity),12,angle,.3,2),target=new T.Object3D();lamp.position.set(0,emitter-.0005,0);target.position.set(0,emitter-1,0);lamp.target=target;Object.assign(lamp.userData,{downlightLight:true,radiometricLight:true,areaSurrogate:true});lamp.castShadow=true;lamp.shadow.mapSize.set(512,512);lamp.shadow.bias=-.0001;g.add(lamp,target);return g;
 }
 function setLights(group,on,{night=false,nightLights=on}={}){
  const pathOn=nightLights&&night;
