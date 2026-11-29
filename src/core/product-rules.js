@@ -221,6 +221,7 @@ const fields={
  showerMixerHeight:numeric(0,40000,'混水器中心离地高度须为 0–40000 mm'),
  showerRise:numeric(100,500,'花洒顶部调节段须为 100–500 mm'),
  showerHandAngle:numeric(0,35,'手持花洒角度须为 0–35°'),
+ curtainPrices:{formatVersion:117,message:'窗帘分项单价须为 0–10000000 元'},
  curtainDrive:{formatVersion:116,message:'窗帘驱动配置无效'},
  curtainStyle:{values:['single','double'],message:'窗帘样式须为单开或双开'},
  curtainOpen:numeric(0,1,'窗帘收起比例须为 0–1'),
@@ -264,12 +265,40 @@ function curtainMotor(f){
  const drive=curtainDrive(f);
  return drive?.mode==='electric'&&drive.motor===mijiaCurtainMotor.id?mijiaCurtainMotor:null;
 }
+const curtainPriceLabels=Object.freeze({fabric:'帘体',track:'轨道',motor:'电机'});
+const legacyCurtain=f=>!!definition(f)?.covering?.motor;
+function curtainPriceKey(f,component){
+ return component==='fabric'&&!legacyCurtain(f)||component==='motor'&&legacyCurtain(f)&&curtainMotor(f)?'price':component;
+}
+function editCurtainPrice(f,component,price){
+ if(!curtainDrive(f)||!Object.hasOwn(curtainPriceLabels,component)||component==='motor'&&curtainDrive(f).mode!=='electric')throw Error('该窗帘采购分项已变更');
+ const key=curtainPriceKey(f,component);
+ if(price!==null&&(!Number.isFinite(price)||price<0||price>1e7))throw Error(fields.curtainPrices.message);
+ if(key==='price'){
+  if(price===null)delete f.price;
+  else f.price=price;
+  return;
+ }
+ const prices={...f.curtainPrices};
+ if(price===null)delete prices[key];
+ else prices[key]=price;
+ if(Object.keys(prices).length)f.curtainPrices=prices;
+ else delete f.curtainPrices;
+}
 function editCurtainDrive(f,drive){
  const next={...f,curtainDrive:validateField(f,'curtainDrive',drive)};
  if(!curtainMotor(next))for(const key of curtainOpening.sideFields)delete next[key];
+ const previous=curtainDrive(f);
+ if(previous.motor!==next.curtainDrive.motor||previous.label!==next.curtainDrive.label){
+  const {motor,...prices}=next.curtainPrices||{};
+  if(Object.keys(prices).length)next.curtainPrices=prices;
+  else delete next.curtainPrices;
+ }
  validate(next);
  if(!curtainMotor(next))for(const key of curtainOpening.sideFields)delete f[key];
  f.curtainDrive=next.curtainDrive;
+ if(next.curtainPrices)f.curtainPrices=next.curtainPrices;
+ else delete f.curtainPrices;
 }
 function mijiaCurtain(kind,fabric){
  return {
@@ -662,7 +691,7 @@ function coveringLayout(f){
  }
  return {...spec,open,h,head,hem,drop,bottom,parts};
 }
-const supports=(f,key)=>curtainOpening.sideFields.includes(key)?!!curtainMotor(f):key==='curtainDrive'?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
+const supports=(f,key)=>curtainOpening.sideFields.includes(key)?!!curtainMotor(f):(key==='curtainDrive'||key==='curtainPrices')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
 const family=(f,name)=>definition(f)?.family===name;
 function value(f,key){
  if(f[key]!=null)return f[key];
@@ -762,6 +791,12 @@ const cabinetBase=f=>f.type==='kitchenwall'?value(f,'mountHeight'):cabinetSpec(f
 const catalogMinimum=(f,key)=>curtainMotor(f)?curtainMotor(f).footprintMin[key]:!f.obj&&definition(f)?.footprintMin?.[key]!==undefined?definition(f).footprintMin[key]:!f.obj&&definition(f)?.glass?footprintMinimum(f,key):50;
 function validateField(f,key,v){
  const rule=fields[key];if(!rule||!supports(f,key))throw Error(rule?.message||'不支持的产品参数：'+key);
+ if(key==='curtainPrices'){
+  if(!v||typeof v!=='object'||Array.isArray(v)||!Object.keys(v).length||
+    Object.entries(v).some(([part,price])=>!Object.hasOwn(curtainPriceLabels,part)||curtainPriceKey(f,part)==='price'||!Number.isFinite(price)||price<0||price>1e7||
+      part==='motor'&&curtainDrive(f).mode!=='electric'))throw Error(rule.message);
+  return {...v};
+ }
  if(key==='curtainDrive'){
   if(!v||typeof v!=='object'||Array.isArray(v))throw Error(rule.message);
   if(v.mode==='manual'&&Object.keys(v).length===1)return {mode:'manual'};
@@ -1114,7 +1149,7 @@ function coveringRetrofit(previous,candidate){
 const softCoveringOnly=f=>!!definition(f)?.covering?.soft&&!curtainMotor(f);
 const solidModel=f=>definition(f)?.covering?.soft?(curtainMotor(f)?covering.solidModel:null):definition(f)?.solidModel;
 const clearanceReview=f=>curtainMotor(f)?'missing':definition(f)?.covering?.soft?null:definition(f)?.clearanceReview;
-function retainReplacementField(previous,next,key){return key==='groupId'||supports(next,key)&&supports(previous,key)&&(key==='floorTrack'||key==='slidingTrackOrder'||key==='panelLinks'||previous.type===next.type||family(previous,'laundry')&&family(next,'laundry')||key==='mountHeight'&&definition(previous)?.dryingRack&&definition(next)?.dryingRack);}
+function retainReplacementField(previous,next,key){return key!=='curtainPrices'&&(key==='groupId'||supports(next,key)&&supports(previous,key)&&(key==='floorTrack'||key==='slidingTrackOrder'||key==='panelLinks'||previous.type===next.type||family(previous,'laundry')&&family(next,'laundry')||key==='mountHeight'&&definition(previous)?.dryingRack&&definition(next)?.dryingRack));}
 // Remove incompatible parameters before checking the replacement's outer size.
 function customSinkCandidate(next,candidate){
  if(next.type!=='ksink')return;
@@ -1261,6 +1296,6 @@ function coveLightLayout(f){
  const w=f.w,d=f.d,h=height(f),t=P.wall;if(![w,d,h].every(Number.isFinite)||w<100||d<25||h<P.minHeight)throw Error('反射灯槽至少100×25×20mm');
  return {w,d,h,t,base:value(f,'mountHeight'),innerWidth:w-2*t,stripWidth:P.stripWidth,emitterHeight:P.emitterHeight,emitterZ:0,level:value(f,'lightPreviewLevel')/100,color:P.colors[value(f,'lightKelvin')],candela:w/1000*P.previewCandelaPerM*value(f,'lightPreviewLevel')/100};
 }
-const api={curtainDrive,curtainMotor,mijiaCurtainMotor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
+const api={curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishProducts=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

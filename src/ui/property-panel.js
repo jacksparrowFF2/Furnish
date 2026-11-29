@@ -273,7 +273,7 @@ function roomPanel(r){
   ${window.FurnishRoomMeasure?.panel(r)||''}
   ${window.FurnishWorkflowTools?.surfacePanel(r.counted===false?'bay':'floor',r.id)||''}<section><h3>${tr('地面材料','Flooring')}</h3><div class="mats">${mats}</div>
     <div class="total"><span>${tr('材料估价','Estimated cost')}</span><b>${yen(a*(state.pricing?.materials?.[st.mat]??MATS[st.mat].price)*(1+FurnishProject.pricing(state.pricing).floorWaste/100))}</b></div></section>
-  <section><h3>${tr('房间内家具','Furniture in room')} <small>${tr(`${inside.length} 件 · ${yen(inside.reduce((s,f) => s + priceOf(f), 0))}`, `${inside.length} items · ${yen(inside.reduce((s,f) => s + priceOf(f), 0))}`)}</small></h3>
+  <section><h3>${tr('房间内家具','Furniture in room')} <small>${tr(`${inside.length} 件 · ${yen(inside.reduce((s,f) => s + FurnishProject.furnitureAmount(f,priceOf), 0))}`, `${inside.length} items · ${yen(inside.reduce((s,f) => s + FurnishProject.furnitureAmount(f,priceOf), 0))}`)}</small></h3>
     ${inside.map(f => `<div class="irow ${clashIds.has(f.id) ? 'clash' : ''}" data-focus="${f.id}"><span class="sw" style="background:${esc(f.color)}"></span><span class="nm">${esc(nm(propertyFurnitureName(f)))}</span><small>${Number(FurnishProducts.dimensions(f).w.toFixed(2))}×${Number(FurnishProducts.dimensions(f).d.toFixed(2))}</small></div>`).join('') || `<div class="muted">${tr('暂无','None')}</div>`}
     <div class="actions">
       <button class="btn" data-act="roomReset">${ico('reset')}${tr('恢复默认名称与地面','Reset name & floor')}</button></div></section>`;
@@ -292,12 +292,14 @@ function bindRoomPanel(){
 
 const SWATCHES = ['#ffffff','#efe6d8','#e2cfb4','#d6b99a','#a57c56','#c9d6df','#c3cbd6','#d8c7dc','#b7c4b0','#9dbb8c','#cfc6b8','#8a7a5e','#4a4f55','#1f1d1b'];
 function furniturePriceField(f,disabled=false){
+  const parts=FurnishProject.curtainPurchaseParts(f,priceOf);
+  if(parts.length)return `<section class="property-group"><h3>${tr('窗帘分项单价（元／套）','Curtain prices (¥ per set)')}</h3><div class="form">${parts.map(part=>`<label>${esc(part.kind)}${part.basis==='reference'?' · '+tr('参考价','Reference'):''}<input data-curtain-price="${part.component}" type="number" min="0" max="10000000" step="any" value="${part.basis==='missing'?'':part.price}" placeholder="${tr('待填写','Not entered')}" ${disabled?'disabled':''}></label>`).join('')}</div></section>`;
   const archive=FurnishProject.archivedFurniturePrice(f);
   const value=priceOf(f,archive),basis=FurnishProject.furniturePriceBasis(f,value);
   const status=basis==='confirmed'?tr('已确认价','Confirmed price'):basis==='reference'?tr('参考价','Reference price'):'';
   const specification=archive?.fields?.panelVariant?archive.model+' · '+archive.variant:archive?.variant;
   return `<section class="property-group" aria-labelledby="f-price-label"><div class="form property-price-field">
-    <div><label id="f-price-label" for="fP">${archive&&FurnishProducts.curtainMotor(f)&&f.price===undefined?tr('硬件参考单价（元）','Hardware reference unit price (¥)'):tr('单价（元）','Unit price (¥)')}</label>${status?`<small id="f-price-basis" class="muted" data-furniture-price>${status}</small>`:''}</div>
+    <div><label id="f-price-label" for="fP">${tr('单价（元）','Unit price (¥)')}</label>${status?`<small id="f-price-basis" class="muted" data-furniture-price>${status}</small>`:''}</div>
     <input id="fP" type="number" value="${basis==='missing'?'':value}" placeholder="${tr('待填写','Not entered')}" min="0" max="10000000" step="any" ${status?'aria-describedby="f-price-basis"':''} ${disabled?'disabled':''}>
   </div>${archive?`<p class="property-hint" data-archived-price>
     ${basis==='confirmed'?`<strong>${tr('归档参考价','Archived reference price')} ¥${(archive.priceFen/100).toFixed(2)}</strong><br>`:''}
@@ -380,7 +382,7 @@ function curtainDriveControls(f,lk){
  if(!drive)return '';
  const electric=drive.mode==='electric',motor=P.mijiaCurtainMotor,selected=P.curtainMotor(f);
  const compatible=P.value(f,'curtainStyle')===motor.style;
- const offer=selected&&!FurnishProject.archivedFurniturePrice(f)&&FurnishCatalogData.curtainMotorOffer();
+ const offer=selected&&FurnishProject.curtainMotorOffer();
  return `<div class="form"><label>${tr('操控方式','Control mode')}<select id="curtain-drive" ${lk}>
   <option value="manual" ${!electric?'selected':''}>${tr('手动','Manual')}</option>
   <option value="electric" ${electric?'selected':''}>${tr('电动','Electric')}</option>
@@ -440,7 +442,7 @@ function furnPanel(f){
     ${isOutside(f) ? `<div class="alert">${ico('warn')}<span>${tr('这件家具在户型外','This item is outside the plan')}</span><button class="btn" data-act="rescueOne">${tr('移回','Bring back')}</button></div>` : ''}
     ${clashWith.length ? `<div class="alert">${ico('warn')}<span>${tr('与以下家具重叠：','Overlaps: ')}${clashWith.map(g => esc(nm(g.name))).join('、')}</span></div>` : ''}
     ${fridgeConflictDetails.length?`<div class="alert" id="fridge-bay-conflict-details"><span>${fridgeConflictDetails.map(message=>esc(message)).join('<br>')}</span></div>`:''}
-    ${furniturePriceField(f)}
+    ${furniturePriceField(f,!!lk)}
     ${furnitureSizePanel(f,cabinetDesign)}
     <section class="property-group" data-model-adjustments><h3>${FurnishProducts.family(f,'side-table')?tr('抽屉开合','Drawer operation'):tr('专属设置','Item settings')}</h3>
     ${inventoryArrayPanel([f])}
@@ -661,6 +663,13 @@ function bindFurnPanel(f){
   num('#fManifoldLeft',(g,v)=>{if(furnitureLocked(g))throw Error('家具已锁定，请先解锁');Object.assign(g,FurnishProducts.editManifold(g,{leftLength:v}));});
   num('#fManifoldLower',(g,v)=>{if(furnitureLocked(g))throw Error('家具已锁定，请先解锁');Object.assign(g,FurnishProducts.editManifold(g,{lower:v}));});
   num('#fX', (g,v) => g.cx = v); num('#fY', (g,v) => g.cy = v); num('#fR', (g,v) => g.rot = norm(v));
+  document.querySelectorAll('#panel [data-curtain-price]').forEach(input=>input.onchange=()=>{
+    try{
+     if(furnitureLocked(getF(f.id)))throw Error('家具已锁定，请先解锁');
+     const value=readFurniturePrice(input);
+     upd(g=>FurnishProducts.editCurtainPrice(g,input.dataset.curtainPrice,value??null));
+    }catch(error){toast(error.message);renderPanel();}
+  });
   const priceField=$('#fP');if(priceField)priceField.onchange=e=>{
     try{const value=readFurniturePrice(e.target);upd(g=>setFurniturePrice(g,value));}
     catch(error){toast(error.message);renderPanel();}
@@ -707,7 +716,7 @@ function multiPanel(items){
   const [x0,y0,x1,y1] = groupBox(items), btn = (act, icon, label) => `<button class="btn" data-act="${act}" title="${label}" aria-label="${label}">${ico(icon)}</button>`;
   const plan=canvasEffectivePlan(),vertical=items.map(f=>FurnishDesign.furnitureVerticalBounds(f,plan,state.furniture));
   const height=vertical.every(v=>v&&Number.isFinite(v.bottom)&&Number.isFinite(v.top))?Math.round(Math.max(...vertical.map(v=>v.top))-Math.min(...vertical.map(v=>v.bottom))):tr('待核对','Unknown');
-  const cost = items.reduce((a, f) => a + priceOf(f), 0);
+  const cost = items.reduce((a, f) => a + FurnishProject.furnitureAmount(f,priceOf), 0);
   return `${propertyObjectHeader('',panelSelectionName())}<section><h3>${tr('整体尺寸与估价','Overall size and estimate')}</h3>
     <div class="group-dimensions">${propertyMetrics([[tr('宽','Width'),Math.round(x1-x0),'mm'],[tr('深','Depth'),Math.round(y1-y0),'mm'],[tr('高度','Height'),height,typeof height==='number'?'mm':'']])}</div>
     <div class="total"><span>${tr('参考价合计','Reference total')}</span><b>${yen(cost)}</b></div></section>

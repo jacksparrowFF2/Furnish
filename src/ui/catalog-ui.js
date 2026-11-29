@@ -34,7 +34,7 @@
  function details(it){
   const replacementSession=session,c=source(it),h=FurnishCatalogData.itemHeight(it),uses=FurnishCatalogData.itemUses(it).map(id=>{const u=FurnishCatalogData.uses.find(u=>u[0]===id);return tr(u[1],u[2]);}),isArea=FurnishKitchen.isLaundryAreaItem(it),isLaundry=!!c.kitchen?.laundry;
   const row=(label,value)=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
-  const accessory=FurnishCatalogData.isAccessory(it),offer=accessory?FurnishCatalogData.curtainMotorOffer():null,amount=FurnishCatalogData.itemPrice(it);
+  const accessory=FurnishCatalogData.isAccessory(it),offer=accessory?P.curtainMotorOffer():null,amount=FurnishCatalogData.itemPrice(it);
   const price=Number.isFinite(amount)&&(it[7]||amount>0)?(accessory?'¥'+amount.toFixed(2):P.purchaseMoney(amount)):tr('未录入','Not recorded');
   const dimensions=`${c.w} × ${c.d} × ${Number.isFinite(h)?h:tr('未录入','Unknown')} mm`;
   const members=FurnishCatalogData.assemblyMembers(it);

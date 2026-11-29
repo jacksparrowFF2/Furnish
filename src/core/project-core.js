@@ -103,9 +103,38 @@
  function materialBreakdown(plan,work,materials,priceOf){
   return estimate(plan,work,materials,priceOf).mats.map(m=>({...m,surplusArea:m.procurement.purchased-m.procurement.required,surplusPieces:m.procurement.packs===null||m.procurement.packs===undefined?0:m.procurement.packs*m.procurement.spec.pack-m.procurement.pieces,rooms:plan.rooms.filter(r=>(work.rooms?.[r.id]?.mat||r.mat)===m.m).map(r=>{const a=area(r.poly),required=a*(1+m.procurement.waste/100);return {id:r.id,name:work.rooms?.[r.id]?.name||r.name,area:a,required,...(m.procurement.pieceArea?{pieces:Math.ceil(required/m.procurement.pieceArea-1e-9)}:{})};})}));
  }
+ const archivedPrices=()=>root.FurnishArchivedProductPrices||(typeof require==='function'?require('../data/archived-product-prices.js'):null);
+ function curtainMotorOffer(){
+  const model=design().products().mijiaCurtainMotor.model;
+  return archivedPrices()?.curtain_mijia_3_pro?.find(offer=>offer.model===model)??null;
+ }
+ function curtainPurchaseParts(f,priceOf=f=>f.price??f.referencePrice??0){
+  const P=design().products(),drive=P.curtainDrive(f);
+  if(!drive)return [];
+  const leg=P.legacyCurtain(f),motor=P.curtainMotor(f),offer=motor&&curtainMotorOffer();
+  const keys=drive.mode==='electric'?['fabric','track','motor']:['fabric','track'];
+  return keys.map(component=>{
+   const primary=P.curtainPriceKey(f,component)==='price';
+   const manual=primary?f.price:f.curtainPrices?.[component];
+   const fallback=component==='fabric'&&!leg?priceOf(f):component==='motor'&&motor?(leg?f.referencePrice:undefined)??(offer?offer.priceFen/100:undefined):undefined;
+   const basis=manual!==undefined?'confirmed':component==='fabric'&&!leg?furniturePriceBasis(f,fallback):fallback!==undefined?'reference':'missing';
+   const model=component==='motor'?(motor?.model??drive.label??(drive.motor==='other'?'其他品牌或型号':'待选型号')):component==='fabric'&&!leg?f.model||'':'';
+   const kind=P.curtainPriceLabels[component],name=f.name+' · '+kind;
+   const dimensions=component==='motor'?(motor?[motor.size[0],motor.size[2],motor.size[1]]:[]):component==='track'?[f.w]:[f.w,f.d,P.height(f)];
+   return {component,primary,name,kind,model,w:dimensions[0]??null,d:dimensions[1]??null,h:dimensions[2]??null,
+    brand:component==='motor'?(motor?.brand||''):component==='fabric'&&!leg?f.brand||'':'',
+    price:manual??fallback??0,basis,
+    priceDate:(primary&&f.priceDate)||(basis==='reference'&&component==='motor'?offer?.capturedOn:'')||'',
+    sourceUrl:(primary&&f.sourceUrl)||(component==='motor'?offer?.sourceUrl:'')||''};
+  });
+ }
+ function furnitureAmount(f,priceOf){
+  const parts=curtainPurchaseParts(f,priceOf);
+  return parts.length?parts.reduce((n,p)=>n+p.price,0):priceOf(f);
+ }
  function archivedFurniturePrice(f){
   if(!f||f.obj||f.catalogId)return null;
-  const index=root.FurnishArchivedProductPrices||(typeof require==='function'?require('../data/archived-product-prices.js'):null);
+  const index=archivedPrices();
   if(!index||!Object.hasOwn(index,f.type)||design().products().curtainDrive(f)&&!design().products().curtainMotor(f))return null;
   const products=design().products(),size=[f.w,f.d,products.height(f)];
   const matches=index[f.type].filter(offer=>{
@@ -123,7 +152,11 @@
  const furniturePriceBasis=(f,value)=>f.price!==undefined?'confirmed':f.referencePrice!==undefined||value>0||value===0&&archivedFurniturePrice(f)?.priceFen===0?'reference':'missing';
  function priceBasis(plan,work,materials,priceOf=f=>f.price??f.referencePrice??0){
   const stats=estimate(plan,work,materials,priceOf),items=[];
-  for(const f of work.furniture){const value=priceOf(f),status=furniturePriceBasis(f,value);items.push({kind:'furniture',id:f.id,name:f.name,status,amount:value});}
+  for(const f of work.furniture){
+   const parts=curtainPurchaseParts(f,priceOf);
+   if(parts.length){for(const part of parts)items.push({kind:'furniture',id:f.id,component:part.component,name:part.name,status:part.basis,amount:part.price});}
+   else{const value=priceOf(f);items.push({kind:'furniture',id:f.id,name:f.name,status:furniturePriceBasis(f,value),amount:value});}
+  }
   for(const r of stats.mats)items.push({kind:'material',id:r.m,name:materials[r.m].name,status:Object.hasOwn(stats.settings.materials,r.m)?'confirmed':'reference',amount:r.c});
   items.push({kind:'paint',id:'paint',name:'乳胶漆',status:work.pricing?.paintPrice!==undefined?'confirmed':'reference',amount:stats.paintCost});
   stats.extra.forEach((r,i)=>items.push({kind:'renovation',id:String(i),name:r.name,status:'confirmed',amount:r.total}));
@@ -134,7 +167,7 @@
   const settings=pricing(work.pricing),q=quantities({...plan,ceilingHeight:ceilingHeight(work)},work.architecture),counted=plan.rooms.filter(r=>r.counted!==false),byMat=new Map();
   for(const r of plan.rooms){const m=work.rooms?.[r.id]?.mat||r.mat;if(!materials[m])fail('地面材料不存在：'+m);byMat.set(m,(byMat.get(m)||0)+area(r.poly));}
   const mats=[...byMat].map(([m,a])=>{const procurement=materialQuantity(a,settings,m),price=settings.materials[m]??materials[m].price;if(procurement.unit!=='m2'&&!Object.hasOwn(settings.materials,m))fail('按片／箱计价须录入对应单价');return {m,a,price,quantity:procurement.quantity,c:procurement.quantity*price,procurement};});
-  const floor=mats.reduce((n,r)=>n+r.c,0),paintQuantity=q.paint*(1+settings.paintWaste/100),paintCost=paintQuantity*settings.paintPrice,furniture=work.furniture.reduce((n,f)=>n+priceOf(f),0),extra=extraCosts(work.renovation||[],q);
+  const floor=mats.reduce((n,r)=>n+r.c,0),paintQuantity=q.paint*(1+settings.paintWaste/100),paintCost=paintQuantity*settings.paintPrice,furniture=work.furniture.reduce((n,f)=>n+furnitureAmount(f,priceOf),0),extra=extraCosts(work.renovation||[],q);
   return {...q,settings,counted,tot:q.net,mats,floor,wallArea:q.wall,paintArea:q.paint,paintQuantity,paint:paintCost,paintCost,furniture,furn:furniture,extra:extra.items,renovation:extra.total,total:floor+paintCost+furniture+extra.total};
  }
  // Draft topology is independent of furniture positions. Keep one value-based
@@ -222,22 +255,43 @@
   return rows;
  }
  const purchaseStates={planned:'待选型',confirmed:'已确认',ordered:'已下单',received:'已到货'};
- const purchaseMoney=value=>'¥'+Math.round(Number(value)).toLocaleString('zh-CN');
+ const purchaseMoney=(value,digits=0)=>'¥'+(digits?Number(value).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits}):Math.round(Number(value)).toLocaleString('zh-CN'));
  function procurement(plan,work,priceOf=f=>f.price??0){
   const groups=new Map(),totals=Object.fromEntries(Object.keys(purchaseStates).map(k=>[k,0]));
-  for(const f of work.furniture){const light=design().products().downlightSpec(f),price=priceOf(f),basis=furniturePriceBasis(f,price),status=Object.hasOwn(purchaseStates,f.purchaseStatus)?f.purchaseStatus:'planned',note=f.purchaseNote||'',key=JSON.stringify([f.type,...(design().products().family(f,'wall-panel')?[design().products().value(f,'panelVariant')]:[]),design().products().family(f,'art-glass')?design().products().value(f,'artGlassPattern'):null,light,f.manifoldLoops??null,f.manifoldLengths??null,f.name,f.brand||'',f.model||'',f.w,f.d,f.h??null,price,basis,f.priceDate||'',f.sourceUrl||'',status,note,design().products().family(f,'window-lining')?design().products().windowLining(f):null,design().products().family(f,'pipe-box')?[design().products().value(f,'pipeBoxThickness'),design().products().pipeBoxSignature(f)]:null,f.type==='ksink'&&(design().products().vesselSink(f)||f.sinkNotch||f.sinkBowlHeight!==undefined)?[design().products().value(f,'sinkStyle'),design().products().vesselSink(f)?design().products().value(f,'sinkBowlHeight'):design().products().sinkBodyDepth(f)]:null,f.kitchen||f.cabinet?(f.kitchen?(root.FurnishKitchen||require('./kitchen-core.js')).specification(f):(design().products().modelError(f)?f.cabinet:(root.FurnishCabinet||require('./cabinet-core.js')).specification(f))):null]);
-   const item=groups.get(key)||{name:f.name,kind:design().products().kind(f),brand:f.brand||'',model:(f.model||'')+(design().products().family(f,'wall-panel')?' · '+design().products().panelProductLabel(design().products().panelSpec(f)):'')+(design().products().family(f,'art-glass')?' · '+design().products().artGlassPatterns[design().products().value(f,'artGlassPattern')].label:'')+(light?` · ${light.watts}W / ${light.kelvin}K / ${light.lumens===null?'光通量待核':light.lumens+' lm'}`:''),...(light?{downlight:light}:{}),w:f.w,d:f.d,h:f.h??null,price,basis,estimated:f.price===undefined,priceDate:f.priceDate||'',sourceUrl:f.sourceUrl||'',status,note,ids:[],rooms:[]};item.ids.push(f.id);
-   const room=plan.rooms.find(r=>inside([f.cx,f.cy],r.poly)),name=room?.name||'未分配房间';if(!item.rooms.includes(name))item.rooms.push(name);groups.set(key,item);totals[status]+=price;
+  for(const f of work.furniture){
+   const room=plan.rooms.find(r=>inside([f.cx,f.cy],r.poly)),name=room?.name||'未分配房间';
+   const status=Object.hasOwn(purchaseStates,f.purchaseStatus)?f.purchaseStatus:'planned',note=f.purchaseNote||'';
+   const parts=curtainPurchaseParts(f,priceOf);
+   if(parts.length){
+    for(const part of parts){
+     const key=JSON.stringify(['curtain',f.type,part,status,note]);
+     const item=groups.get(key)||{...part,status,note,estimated:part.basis!=='confirmed',ids:[],rooms:[]};
+     add(key,item,f.id,name);
+    }
+    continue;
+   }
+   const light=design().products().downlightSpec(f),price=priceOf(f),basis=furniturePriceBasis(f,price),key=JSON.stringify([f.type,...(design().products().family(f,'wall-panel')?[design().products().value(f,'panelVariant')]:[]),design().products().family(f,'art-glass')?design().products().value(f,'artGlassPattern'):null,light,f.manifoldLoops??null,f.manifoldLengths??null,f.name,f.brand||'',f.model||'',f.w,f.d,f.h??null,price,basis,f.priceDate||'',f.sourceUrl||'',status,note,design().products().family(f,'window-lining')?design().products().windowLining(f):null,design().products().family(f,'pipe-box')?[design().products().value(f,'pipeBoxThickness'),design().products().pipeBoxSignature(f)]:null,f.type==='ksink'&&(design().products().vesselSink(f)||f.sinkNotch||f.sinkBowlHeight!==undefined)?[design().products().value(f,'sinkStyle'),design().products().vesselSink(f)?design().products().value(f,'sinkBowlHeight'):design().products().sinkBodyDepth(f)]:null,f.kitchen||f.cabinet?(f.kitchen?(root.FurnishKitchen||require('./kitchen-core.js')).specification(f):(design().products().modelError(f)?f.cabinet:(root.FurnishCabinet||require('./cabinet-core.js')).specification(f))):null]);
+   const item=groups.get(key)||{name:f.name,kind:design().products().kind(f),brand:f.brand||'',model:(f.model||'')+(design().products().family(f,'wall-panel')?' · '+design().products().panelProductLabel(design().products().panelSpec(f)):'')+(design().products().family(f,'art-glass')?' · '+design().products().artGlassPatterns[design().products().value(f,'artGlassPattern')].label:'')+(light?` · ${light.watts}W / ${light.kelvin}K / ${light.lumens===null?'光通量待核':light.lumens+' lm'}`:''),...(light?{downlight:light}:{}),w:f.w,d:f.d,h:f.h??null,price,basis,estimated:f.price===undefined,priceDate:f.priceDate||'',sourceUrl:f.sourceUrl||'',status,note,ids:[],rooms:[]};add(key,item,f.id,name);
+  }
+  function add(key,item,id,room){
+   item.ids.push(id);if(!item.rooms.includes(room))item.rooms.push(room);
+   groups.set(key,item);totals[item.status]+=item.price;
   }
   const items=[...groups.values()].map(v=>({...v,quantity:v.ids.length,total:v.price*v.ids.length}));
-  return {items,totals,total:Object.values(totals).reduce((a,b)=>a+b,0),estimated:items.filter(v=>v.estimated).reduce((n,v)=>n+v.quantity,0),missingHeight:items.filter(v=>v.h===null).reduce((n,v)=>n+v.quantity,0)};
+  return {items,totals,total:Object.values(totals).reduce((a,b)=>a+b,0),estimated:items.filter(v=>v.basis==='reference').reduce((n,v)=>n+v.quantity,0),missingHeight:items.filter(v=>v.h===null&&!v.component).reduce((n,v)=>n+v.quantity,0)};
  }
- function updatePurchaseGroup(work,ids,values){
+ function updatePurchaseGroup(work,ids,values,component){
   const allowed=['brand','model','sourceUrl','priceDate','price','purchaseStatus','purchaseNote'];if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).some(k=>!allowed.includes(k)))fail('本组采购资料更新无效');
   for(const key of ['brand','model','sourceUrl','priceDate','purchaseStatus','purchaseNote'])if(Object.hasOwn(values,key)&&typeof values[key]!=='string')fail('采购资料须为文字');
   if(Object.hasOwn(values,'price')&&values.price!==null&&(!num(values.price)||values.price<0||values.price>1e7))fail('单价须为 0–10000000 元');
   const next=clone(work),selected=new Set(ids);if(next.furniture.filter(f=>selected.has(f.id)).length!==ids.length)fail('本组家具已变更，请重新打开采购清单');
-  for(const f of next.furniture)if(selected.has(f.id)){Object.assign(f,values);if(values.price===null)delete f.price;}
+  for(const f of next.furniture)if(selected.has(f.id)){
+   if(component&&Object.hasOwn(values,'price')){
+    const {price,...rest}=values;
+    design().products().editCurtainPrice(f,component,price);
+    Object.assign(f,rest);
+   }else{Object.assign(f,values);if(values.price===null)delete f.price;}
+  }
   return validateWork(next);
  }
  function csv(rows){return '\ufeff'+rows.map(row=>row.map(value=>{let text=String(value??'');if(typeof value!=='number'&&/^\s*[=+@-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');}
@@ -606,6 +660,7 @@
  function formatVersion(works,catalog=[]){
   const products=design().products(),opening=products.curtainOpening;
   const productItems=[...catalog,...works.flatMap(w=>w?.furniture||[])];
+  if(productItems.some(f=>f.curtainPrices!==undefined)||works.some(w=>w?.purchaseOrders?.some(o=>o.lines?.some(l=>l.kind==='curtain'))))return products.fields.curtainPrices.formatVersion;
   if(productItems.some(f=>f.curtainDrive!==undefined))return products.fields.curtainDrive.formatVersion;
   if(productItems.some(f=>f.panelLinks!==undefined))return products.fields.panelLinks.formatVersion;
   if(productItems.some(f=>f.coveringMotorized!==undefined))return products.fields.coveringMotorized.formatVersion;
@@ -622,7 +677,7 @@
  }
  function mergeDesigns(existing,incoming,planId){const result=clone(existing);for(const entry of incoming){const key=JSON.stringify(canonical(entry.work));if(result.some(d=>d.planId===planId&&(d.editable===true)===(entry.editable===true)&&(d.name===entry.name||d.name.startsWith(entry.name.slice(0,65)+' · 导入 '))&&JSON.stringify(canonical(d.work))===key))continue;let name=entry.name,n=1;while(result.some(d=>d.planId===planId&&d.name===name))name=entry.name.slice(0,65)+' · 导入 '+n++;if(result.filter(d=>d.planId===planId).length>=100)fail('合并后命名方案超过 100 份，请先精简已有方案');result.push({...clone(entry),name,planId});}return result;}
  function copyProject(input,id){const p=clone(input);if(!/^custom_[a-z0-9_]+$/.test(id)||!p.current.architecture)fail('只能复制自定义户型');p.planId=id;for(const w of [p.current,...p.designs.map(d=>d.work)]){w.plan=id;const a=w.architecture;if(!a)fail('方案缺少自定义户型');a.draft.id=id;if(a.baseline)a.baseline.id=id;for(const d of a.originalRevisions||[])d.id=id;}for(const d of p.designs)d.planId=id;return p;}
- function unpack(input){let data=clone(input);if(data?.format==='furnish-workspace')fail('这是自动保存的整个工作区文件，不能作为单个项目导入。请在旧电脑打开“导入／导出 → 导出完整项目”，再将导出的文件带到新电脑，通过“导入项目”加载。原工作区文件仍可保留作完整备份。');if(data.format==='furnish-project'){if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,floors().doorJointVersion,109,design().products().styleAppearance.interiorDoorAppearance.formatVersion,design().products().curtainOpening.formatVersion,design().products().panelActions.formatVersion,design().products().panelActions.cycleFormatVersion,design().products().fields.coveringMotorized.formatVersion,design().products().fields.panelLinks.formatVersion,design().products().fields.curtainDrive.formatVersion].includes(data.version))fail('不支持的项目版本');if(checksum(data.payload)!==data.checksum)fail('项目完整性校验失败，文件可能被修改或损坏');data=data.payload;}else if(Array.isArray(data.furniture)){data={planId:data.plan,current:data,designs:[],catalog:[]};}else fail('不是 Furnish 项目文件');
+ function unpack(input){let data=clone(input);if(data?.format==='furnish-workspace')fail('这是自动保存的整个工作区文件，不能作为单个项目导入。请在旧电脑打开“导入／导出 → 导出完整项目”，再将导出的文件带到新电脑，通过“导入项目”加载。原工作区文件仍可保留作完整备份。');if(data.format==='furnish-project'){if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,floors().doorJointVersion,109,design().products().styleAppearance.interiorDoorAppearance.formatVersion,design().products().curtainOpening.formatVersion,design().products().panelActions.formatVersion,design().products().panelActions.cycleFormatVersion,design().products().fields.coveringMotorized.formatVersion,design().products().fields.panelLinks.formatVersion,design().products().fields.curtainDrive.formatVersion,design().products().fields.curtainPrices.formatVersion].includes(data.version))fail('不支持的项目版本');if(checksum(data.payload)!==data.checksum)fail('项目完整性校验失败，文件可能被修改或损坏');data=data.payload;}else if(Array.isArray(data.furniture)){data={planId:data.plan,current:data,designs:[],catalog:[]};}else fail('不是 Furnish 项目文件');
   return validatePayload(data);
  }
  // The repository already owns its parsed workspace copy. Other callers
@@ -633,7 +688,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,readiness,pricing,materialQuantity,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,readiness,pricing,materialQuantity,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

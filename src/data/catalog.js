@@ -311,11 +311,7 @@ const petTypes=new Set(['pet_feeding_insert','pet_bowl_petstar_180','cat_litter_
 const motor=products.mijiaCurtainMotor;
 const motorAccessory=['accessory_curtain_mijia_3_pro','米家智能窗帘 3 Pro 电机',motor.size[0],motor.size[2],'#f1f0ed',null,motor.size[1],null,null,null,null,{brand:motor.brand,model:motor.model,sourceUrl:motor.sourceUrl}];
 const isAccessory=it=>it?.[0]===motorAccessory[0];
-const curtainMotorOffer=()=>{
- const archive=root.FurnishArchivedProductPrices||(typeof require==='function'?require('./archived-product-prices.js'):null);
- return archive?.curtain_mijia_3_pro?.find(offer=>offer.model===motor.model)??null;
-};
-const itemPrice=it=>isAccessory(it)?(curtainMotorOffer()?.priceFen??NaN)/100:it[5];
+const itemPrice=it=>isAccessory(it)?((root.FurnishProject||require('../core/project-core.js')).curtainMotorOffer()?.priceFen??NaN)/100:it[5];
 function browseLibrary(){
  const groups=new Map();
  for(const c of LIB)for(const it of c.items){
@@ -392,7 +388,7 @@ function matches(it,{query='',maxWidth=0,maxDepth=0,use='all'}={},extra={}){
  const fields=[products.kind(it[0]),it[1],products.curtainDrive({type:it[0]})?'窗帘 帘体 curtain':null,...itemUse.map(id=>uses.find(u=>u[0]===id).slice(1).join(' ')),identity.brand,identity.model,extra.name,extra.brand,extra.model];
  return products.matchesSearch(fields,query)&&(!maxWidth||it[2]<=maxWidth)&&(!maxDepth||it[3]<=maxDepth)&&(use==='all'||itemUse.includes(use));
 }
-const api={isAccessory,curtainMotorOffer,itemPrice,materials:MATS,library:LIB,typePrices:TYPE_PRICE,findItem,browseLibrary,navigation,uses,itemUses,itemKey,itemHeight,itemIdentity,matches,isAssemblyItem,assemblyMembers};
+const api={isAccessory,itemPrice,materials:MATS,library:LIB,typePrices:TYPE_PRICE,findItem,browseLibrary,navigation,uses,itemUses,itemKey,itemHeight,itemIdentity,matches,isAssemblyItem,assemblyMembers};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishCatalogData=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
