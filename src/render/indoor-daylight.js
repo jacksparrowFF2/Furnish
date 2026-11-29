@@ -4,6 +4,7 @@
 const core=root.FurnishIndoorDaylightCore;
 const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudSkyModel,groundRadiance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
+const daylightDefine='FURNISH_BAKED_DAYLIGHT';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32;
 // Three.js flips X when sampling a data cubemap as scene background. These
@@ -821,7 +822,26 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
  }
  const sheerCurtain=(mesh,material)=>material.transparent&&
   (mesh.userData.coveringPart==='sheer-panel'||mesh.userData.coveringPart==='fabric-panel');
- function applyMaterials(groups){
+ const daylightPrograms=new WeakSet();
+ const usesDaylightProgram=material=>daylightPrograms.has(material)||!!material.defines?.[daylightDefine];
+ function setDaylightProgram(material,enabled){
+  if(usesDaylightProgram(material)===enabled)return;
+  if(enabled){
+   daylightPrograms.add(material);
+   if(material.onBeforeCompile.furnishRoomDaylight)(material.defines??={})[daylightDefine]=1;
+  }else{
+   daylightPrograms.delete(material);
+   if(material.defines)delete material.defines[daylightDefine];
+  }
+  material.needsUpdate=true;
+ }
+ let activeMaterials=new Set();
+ function replaceActiveMaterials(materials){
+  for(const material of activeMaterials)if(!materials.has(material))setDaylightProgram(material,false);
+  activeMaterials=materials;
+ }
+ function applyMaterials(groups,staging=false){
+  const materials=staging?null:new Set();
   for(const group of groups)group.traverse(o=>{
    if(!o.isMesh)return;
    // Floors and thin decorative receivers can receive contacts. Respect
@@ -833,6 +853,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
     if(material.transparent&&!sheer)continue;
+    materials?.add(material);
+    setDaylightProgram(material,true);
     const floor=!!roomFloorReceiver(o.userData)&&(material.roughness<.23||!!material.roughnessMap||
      material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
     const previous=patched.get(material);
@@ -847,15 +869,24 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
     const sheen=material.sheen>0;
-    const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+    const compile=material.onBeforeCompile,key=material.customProgramCacheKey(),beforeRender=material.onBeforeRender;
     material.defaultAttributeValues={...material.defaultAttributeValues,furnishReceiverUv:[0,0]};
-    material.customProgramCacheKey=()=>key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
+    material.onBeforeRender=function(activeRenderer,...args){
+     if(activeRenderer===renderer)setDaylightProgram(this,uniform.furnishIrradianceActive.value>0);
+     beforeRender.call(this,activeRenderer,...args);
+    };
+    material.customProgramCacheKey=function(){
+     if(!usesDaylightProgram(this))return key;
+     return key+(state.contact?'|indoor-irradiance-v5-contact|':'|indoor-irradiance-v4|')+glossy+
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
+    };
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
      if(activeRenderer!==renderer)return;
+     // r160 shares a material's uniform table across its cached programs.
      Object.assign(shader.uniforms,uniform);
+     if(!usesDaylightProgram(this))return;
      if(!shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;')){
       shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
       shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis,state.floor):'')+(state.contact?'uniform sampler2D furnishFloorContact;\n':'')+
@@ -873,10 +904,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
       shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,wallField+volumeAnchor).replace(receiverCorrection,wallDiffuse);
      }
     };
+    if(compile.furnishRoomDaylight)material.onBeforeCompile.furnishRoomDaylight=true;
     patched.set(material,state);
     material.needsUpdate=true;
    }
   });
+  if(materials)replaceActiveMaterials(materials);
  }
  function warmMaterialShaders(groups){
   if(warmup||texture||!compileScene||!compileCamera||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
@@ -895,7 +928,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
    }
   });
   if(!copies.size)return;
-  applyMaterials([staging]);
+  applyMaterials([staging],true);
   // Warm the programs without changing the currently drawn materials. Keep
   // the program references until this daylight mode is left.
   const dispose=()=>{for(const material of copies.values())material.dispose();};
@@ -1008,6 +1041,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
   if(next?.id===id){
    if(field)install(field,job,ms);
    else{
+    replaceActiveMaterials(new Set());
     clearTextures();status={state:'unavailable',...(error?{error}:{})};
     onChange();invalidate();
    }
@@ -1078,6 +1112,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera}){
  function reset(){
   if(!next&&!texture&&!flight)return;
   const wasActive=!!texture;
+  if(wasActive)replaceActiveMaterials(new Set());
   clearTimeout(timer);next=flight=null;geometryKey=localScene=null;
   warmup?.();warmup=null;
   worker?.terminate();worker=null;

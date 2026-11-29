@@ -361,16 +361,22 @@ function create(T,scene,{wx,wz,inside}){
     uniform vec4 furnishDaylightBounds;
     uniform vec4 furnishDaylightSources[${maxApertures}];
     uniform vec4 furnishWindowShapes[${maxApertures}];
-    uniform float furnishDaylightStrength;
+    #ifdef FURNISH_BAKED_DAYLIGHT
+     #define furnishDaylightStrength 0.0
+     #define furnishDaylightTransportActive 1.0
+     #define furnishNightActive 0.0
+    #else
+     uniform float furnishDaylightStrength;
+     uniform float furnishDaylightTransportActive;
+     ${nightReceiver||finishResponse||upperReceiver||kitchenReceiver?'uniform float furnishNightActive;':''}
+    #endif
     uniform vec3 furnishSkyTint;
     uniform vec4 furnishInteriorSun;
-    uniform float furnishDaylightTransportActive;
     ${replacePaintColor?'uniform vec3 furnishPaintColor;':''}
     ${ceiling?'uniform float furnishCeilingAmbient;':''}
     ${nightReceiver||finishResponse||upperReceiver||kitchenReceiver?`
      uniform sampler2D furnishNightMap;
      uniform vec4 furnishNightBounds;
-     uniform float furnishNightActive;
     `:''}
     ${upperReceiver?'uniform sampler2D furnishUpperReturn;':''}
     ${finishResponse?'uniform vec4 furnishFinishLights[2];':''}
@@ -704,9 +710,13 @@ function create(T,scene,{wx,wz,inside}){
     `:''}
     #include <aomap_fragment>
     ${ceiling?`
-     vec2 openingUV=(furnishInteriorPosition.xz-furnishDaylightBounds.xy)*furnishDaylightBounds.zw;
-     vec2 openings=texture2D(furnishDaylightMap,openingUV).rg;
-     float skyReturn=min(1.0,openings.x+openings.y)*furnishDaylightStrength*0.045;
+     #ifdef FURNISH_BAKED_DAYLIGHT
+      float skyReturn=0.0;
+     #else
+      vec2 openingUV=(furnishInteriorPosition.xz-furnishDaylightBounds.xy)*furnishDaylightBounds.zw;
+      vec2 openings=texture2D(furnishDaylightMap,openingUV).rg;
+      float skyReturn=min(1.0,openings.x+openings.y)*furnishDaylightStrength*0.045;
+     #endif
      float facingDown=0.28+0.72*max(0.0,-wallNormal.y);
      reflectedLight.indirectDiffuse+=diffuseColor.rgb*hasPaint*facingDown*
       (vec3(0.88,0.94,1.0)*skyReturn+vec3(1.0,0.94,0.84)*furnishCeilingAmbient);
@@ -840,6 +850,7 @@ function create(T,scene,{wx,wz,inside}){
    `);
    if(profile&&!ceiling||apertureReceiver)applySun(shader,profile&&!ceiling,apertureReceiver);
   };
+  material.onBeforeCompile.furnishRoomDaylight=true;
   if(source.userData.floorTileSheen)root.FurnishFloorFinishModel?.copyTileReflection(T,source,material,{alreadyWrapped:true});
   pool.set(variantKey,material);variants.set(source,pool);
   return material;

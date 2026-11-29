@@ -132,6 +132,60 @@ require('../src/render/indoor-daylight.js');
  assert.deepEqual(withFrame.windows[0].frame,framedOpening.frame);
  assert.deepEqual(withFrame.volume,withoutFrame.volume,'frame silhouettes leave the diffuse light field intact');
  assert.deepEqual(withFrame.windowVolume,withoutFrame.windowVolume,'frame silhouettes reuse the original window visibility');
+ const workerBefore=globalThis.Worker,locationBefore=globalThis.location;
+ const activeGroups=[new T.Group(),new T.Group(),new T.Group()];
+ const activeMesh=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial());
+ activeGroups[2].add(activeMesh);
+ const original=activeMesh.material;
+ original.onBeforeCompile=()=>{};
+ original.onBeforeCompile.furnishRoomDaylight=true;
+ const defaultKey=original.customProgramCacheKey();
+ let notify;
+ const materialDaylight=FurnishIndoorDaylight.create(T,renderer,{invalidate(){},onChange(){notify?.();}});
+ const shaderFor=mat=>{
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <aomap_fragment>'};
+  mat.onBeforeCompile(shader,renderer);return shader;
+ };
+ try{
+  globalThis.location={protocol:'https:'};
+  globalThis.Worker=class{
+   postMessage({id}){this.onmessage({data:{id,field:withFrame,ms:0}});}
+   terminate(){}
+  };
+  const ready=new Promise(resolve=>{notify=resolve;});
+  const job={key:'day',geometryKey:'geometry',light:skyLight,groups:activeGroups,readGeometry:()=>frameScene};
+  materialDaylight.request(job);
+  await ready;
+  assert(materialDaylight.active());
+  assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,1);
+  assert.match(shaderFor(original).fragmentShader,/sampler3D furnishIrradiance/);
+  assert.notEqual(original.customProgramCacheKey(),defaultKey);
+  const cutaway=require('../src/render/scene-observation.js').create(T);
+  cutaway.update(new T.PerspectiveCamera(),new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1)),activeGroups[2]);
+  const clipped=activeMesh.material;
+  assert.notEqual(clipped,original);
+  assert.equal(clipped.defines.FURNISH_BAKED_DAYLIGHT,1);
+  assert.match(shaderFor(clipped).fragmentShader,/sampler3D furnishIrradiance/);
+  cutaway.clear();
+  activeMesh.material=new T.MeshStandardMaterial();
+  materialDaylight.request({...job,key:'updated'});
+  assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,undefined,'detached variants restore their legacy program');
+  assert.equal(original.customProgramCacheKey(),defaultKey);
+  assert.doesNotMatch(shaderFor(original).fragmentShader,/sampler3D furnishIrradiance/);
+  assert.equal(activeMesh.material.defines.FURNISH_BAKED_DAYLIGHT,undefined,'plain materials keep the same active shader defines');
+  assert.match(shaderFor(activeMesh.material).fragmentShader,/sampler3D furnishIrradiance/);
+  materialDaylight.reset();
+  assert.equal(activeMesh.material.defines.FURNISH_BAKED_DAYLIGHT,undefined);
+  const idleShader=shaderFor(activeMesh.material);
+  assert.doesNotMatch(idleShader.fragmentShader,/sampler3D furnishIrradiance/);
+  assert(idleShader.uniforms.furnishIrradiance,'cached realtime programs retain the shared uniform table on return');
+  clipped.onBeforeRender(renderer);
+  assert.equal(clipped.defines.FURNISH_BAKED_DAYLIGHT,undefined,'an inherited draw hook drops dormant textures on a cached copy');
+ }finally{
+  materialDaylight.reset();
+  if(workerBefore===undefined)delete globalThis.Worker;else globalThis.Worker=workerBefore;
+  if(locationBefore===undefined)delete globalThis.location;else globalThis.location=locationBefore;
+ }
  const paint=new T.MeshStandardMaterial({color:'#f4f0e8',roughness:.92});
  const wall=new T.Mesh(new T.BoxGeometry(1.2,2.8,.2),[paint,paint,paint,paint,paint,paint]);
  wall.position.set(.6,1.4,-.1);wall.userData.recessWall=true;archUp.add(wall);
