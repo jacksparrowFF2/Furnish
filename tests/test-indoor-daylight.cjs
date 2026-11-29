@@ -55,7 +55,7 @@ function sample(field,roomIndex,p,direction,volume=field.volume){
 }
 assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
 const open=bake(),walled=bake({open:false}),sealed=bake({windowOpen:false}),dark=bake({floor:.04}),closedCurtain=bake({curtain:true});
-const first=bake({},1),firstDark=bake({floor:.04},1),second=bake({},2);
+const first=bake({},1),firstDark=bake({floor:.04},1),second=bake({},2),fourth=bake({},4);
 const halfCurtain=bake({curtain:'half'});
 const cabinetAtWindow=bake({cabinet:'at-window'}),cabinetAway=bake({cabinet:'away'});
 const at=[-1.25,.9,.19],next=[.63,.9,.19];
@@ -68,6 +68,10 @@ assert.equal(sample(sealed,0,at,down),0,'secondary light cannot appear in a seal
 assert(sample(first,0,at,down)>sample(firstDark,0,at,down)+.025,'light floor gives a stronger first bounce');
 assert(sample(second,0,at,down)>sample(first,0,at,down)+.01,'surfaces reflect light already reflected indoors');
 assert(sample(open,1,next,towardLeft)>sample(second,1,next,towardLeft)+.005,'later reflections contribute without adding window light again');
+assert.equal(sealed.dayOrders,4,'a sealed dark room reaches the minimum order without adding flux');
+assert(open.dayOrders>fourth.dayOrders&&open.dayOrders<=16,'reflective rooms can continue past four orders');
+const deep=[1.5,.8,0];
+assert(sample(open,1,deep,down)>sample(fourth,1,deep,down)*1.15,'the remaining energy reaches farther into the interior');
 assert(sample(open,0,at,down)-sample(first,0,at,down)>sample(dark,0,at,down)-sample(firstDark,0,at,down),'extra reflection responds to floor reflectance');
 assert(sample(open,1,next,towardLeft)>sample(first,1,next,towardLeft)+.01,'secondary light follows the open passage');
 assert(sample(closedCurtain,0,at,towardLeft)<sample(open,0,at,towardLeft)*.5,'the covered aperture gives less light');
@@ -77,8 +81,9 @@ assert(sample(cabinetAtWindow,0,at,towardLeft)<sample(cabinetAway,0,at,towardLef
 assert(open.volume instanceof Uint16Array&&open.volume.byteLength<1e6&&open.samples>50);
 const lamp={...light,fixtures:{rects:[{position:[-1.2,2.6,0],u:[1,0,0],v:[0,0,1],normal:[0,-1,0],
  width:.5,height:.5,radiance:15,color:[1,.65,.3]}]}};
-const lit=bake({},4,lamp),litDark=bake({floor:0},4,lamp),isolated=bake({open:false},4,lamp);
+const lit=bake({},undefined,lamp),litDark=bake({floor:0},undefined,lamp),isolated=bake({open:false},undefined,lamp);
 assert.deepEqual(lit.volume,open.volume,'enabling fixtures does not re-scale daylight');
+assert.equal(lit.dayOrders,open.dayOrders,'lighting families stop independently');
 assert.equal(open.fixtureVolume,null,'off fixtures do not allocate a second texture');
 assert(sample(lit,0,at,down,lit.fixtureVolume)>sample(litDark,0,at,down,litDark.fixtureVolume)+.02,'local light returns from the floor');
 assert.equal(sample(isolated,1,next,towardLeft,isolated.fixtureVolume),0,'an opaque partition blocks fixture bounce');
@@ -88,4 +93,4 @@ assert(absorption.fixtureVolume.every(value=>value===0),'the field does not incl
 const high=[-1.25,2.69,.19],voidAbove=bake({dropped:'unmarked',open:false},4),belowPanel=bake({dropped:'marked',open:false},4);
 assert(sample(voidAbove,0,high,down)<.005,'a probe in the ceiling void is nearly black');
 assert(sample(belowPanel,0,high,down)>.025,'the ceiling receives light from the occupied side');
-console.log('PASS openings and occlusion, diffuse and fixture bounce, and dropped-ceiling probe placement');
+console.log('PASS openings and occlusion, adaptive diffuse and fixture bounce, and dropped-ceiling probe placement');

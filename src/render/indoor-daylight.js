@@ -231,7 +231,7 @@ function create(T,renderer,{invalidate,onChange}){
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
   const fixtureBytes=field.fixtureVolume?.byteLength??0;
-  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes,fixtureBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local};
+  status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes,fixtureBytes,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
   onChange();invalidate();
  }
  function receive({id,field,ms,error}){
