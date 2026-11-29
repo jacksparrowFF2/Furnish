@@ -289,17 +289,27 @@ require('../src/render/indoor-daylight.js');
   testDiningTable.position.x=0;
   materialDaylight.updateContacts(activeGroups[2]);
   assert.equal(tableUniforms.furnishTableContactCount.value,3,'restoring both poses restores their contacts');
-  const {data:frameData,width:frameWidth,height:frameHeight}=shaderFor(original).uniforms.furnishFloorWindowFrames.value.image;
+  const floorUniforms=shaderFor(original).uniforms;
+  const {data:frameData,width:frameWidth,height:frameHeight}=floorUniforms.furnishFloorWindowFrames.value.image;
   assert.equal(shaderFor(original).uniforms.furnishWindowVisibility.value.image.depth,withFrame.height*2,'both visibility blocks share one WebGL texture');
   const floorReflection=landscape.floorReflection;
   assert.equal(frameWidth,floorReflection.width);
-  assert.equal(frameHeight,3+floorReflection.height);
+  assert.equal(floorUniforms.furnishFloorPhotoRows.value,floorReflection.height);
+  assert.equal(frameHeight,3+floorReflection.height+floorReflection.height/2);
   assert.deepEqual(Array.from(frameData.slice(0,4)),Array.from(new Float32Array(framedOpening.frame.edges)));
   assert.equal(frameData[4*(frameWidth-1)+2],Math.fround(landscape.horizonOffset));
   const radiance=Buffer.from(floorReflection.rgb16,'base64');
   assert.equal(radiance.length,6*floorReflection.width*floorReflection.height);
   assert.deepEqual(Array.from(frameData.slice(12*frameWidth,12*frameWidth+3)),
    [0,2,4].map(i=>T.DataUtils.fromHalfFloat(radiance.readUInt16LE(i))));
+  const filteredAt=4*(3+floorReflection.height)*frameWidth;
+  const filtered=frameData.subarray(filteredAt);
+  assert(filtered.every(value=>Number.isFinite(value)&&value>=0));
+  assert(filtered.some((value,i)=>{
+   const channel=i%4,left=12*frameWidth+2*i-channel;
+   return channel!==3&&Math.abs(value-(frameData[left]+frameData[left+4])/2)>.02;
+  }),
+   'the shared atlas carries a distinct, roughness-filtered HDR level');
   const supportGroup=new T.Group(),support=new T.Group(),legGeometry=new T.BoxGeometry(.045,.5,.045).translate(0,.25,0);
   const position=legGeometry.attributes.position;
   for(let i=0;i<position.count;i++)position.setX(i,position.getX(i)-position.getY(i)*.8);

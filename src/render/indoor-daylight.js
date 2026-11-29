@@ -8,6 +8,52 @@ const daylightDefine='FURNISH_BAKED_DAYLIGHT';
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32;
 const hdrRadianceGain=ground=>1.65*luminance(ground);
+const floorReflectionRoughness=.15;
+// Preintegrate the rough HDR reflection of a horizontal floor. The window
+// response still limits how much of this radiance is visible in the room.
+function filterFloorReflection(source,width,height){
+ const columns=width/2,result=new Float32Array(columns*height*4);
+ const alpha=floorReflectionRoughness**2,alpha2=alpha**2,turn=2*Math.PI,band=Math.PI/2;
+ // Sample the GGX projected slope density once for every view elevation.
+ const directions=Array.from({length:48},(_,i)=>{
+  const u=(i+.5)/48,phi=i*Math.PI*(3-Math.sqrt(5));
+  const slope=alpha*Math.sqrt(u/(1-u)),length=Math.hypot(1,slope);
+  return [Math.cos(phi)*slope/length,1/length,Math.sin(phi)*slope/length];
+ });
+ for(let row=0;row<height;row++){
+  const elevation=(.5-(row+.5)/height)*band,up=Math.sin(elevation),horizontal=Math.cos(elevation);
+  const taps=[];
+  if(up>0){
+   const viewMask=Math.sqrt(1+alpha2*(1/(up*up)-1));
+   for(const [x,y,z] of directions){
+    const halfView=up*y-horizontal*x;
+    const lightUp=2*halfView*y-up;
+    if(halfView<=0||lightUp<=0)continue;
+    const sourceX=Math.atan2(2*halfView*z,horizontal+2*halfView*x)*width/turn+.5;
+    const sourceY=Math.max(0,Math.min(height-1,(.5-Math.asin(Math.min(1,lightUp))/band)*height-.5));
+    const lightMask=Math.sqrt(1+alpha2*(1/(lightUp*lightUp)-1));
+    // Smith masking and the half-vector Jacobian supply the relative weight.
+    const weight=2*halfView/(y*(viewMask+lightMask));
+    const column=Math.floor(sourceX),low=Math.floor(sourceY);
+    taps.push([column,low,Math.min(height-1,low+1),sourceX-column,sourceY-low,weight]);
+   }
+  }
+  if(!taps.length)taps.push([0,row,row,.5,0,1]);
+  const total=taps.reduce((sum,tap)=>sum+tap[5],0);
+  for(const [offset,low,high,u,v,weight] of taps){
+   const gain=weight/total;
+   for(let col=0;col<columns;col++){
+    const left=(2*col+offset+width)%width,right=(left+1)%width;
+    const at=4*(col+row*columns),a=4*(left+low*width),b=4*(right+low*width),c=4*(left+high*width),d=4*(right+high*width);
+    for(let channel=0;channel<3;channel++){
+     const lower=source[a+channel]*(1-u)+source[b+channel]*u,upper=source[c+channel]*(1-u)+source[d+channel]*u;
+     result[at+channel]+=(lower*(1-v)+upper*v)*gain;
+    }
+   }
+  }
+ }
+ return result;
+}
 // Three.js flips X when sampling a data cubemap as scene background. These
 // directions follow WebGL's face and row order, with that flip reversed.
 const skyFaceDirections=[(u,v)=>[-1,-v,-u],(u,v)=>[1,-v,u],(u,v)=>[-u,1,v],
@@ -726,24 +772,39 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
  }
  ${floorProjection?`
  uniform sampler2D furnishFloorWindowFrames;
+ uniform int furnishFloorPhotoRows;
+ vec3 furnishFloorPhotoBilinear(vec2 uv,ivec2 size,int rowOffset,bool packed){
+  vec2 at=uv*vec2(size)-0.5;
+  ivec2 cell=ivec2(floor(at));
+  int left=(cell.x+size.x)%size.x,right=(left+1)%size.x;
+  int low=clamp(cell.y,0,size.y-1),high=clamp(cell.y+1,0,size.y-1);
+  vec2 blend=fract(at);
+  ivec2 a=ivec2(left,low),b=ivec2(right,low),c=ivec2(left,high),d=ivec2(right,high);
+  if(packed){
+   a=ivec2(a.x+(a.y%2)*size.x,a.y/2);
+   b=ivec2(b.x+(b.y%2)*size.x,b.y/2);
+   c=ivec2(c.x+(c.y%2)*size.x,c.y/2);
+   d=ivec2(d.x+(d.y%2)*size.x,d.y/2);
+  }
+  ivec2 offset=ivec2(0,rowOffset);
+  return mix(mix(texelFetch(furnishFloorWindowFrames,a+offset,0).rgb,texelFetch(furnishFloorWindowFrames,b+offset,0).rgb,blend.x),
+             mix(texelFetch(furnishFloorWindowFrames,c+offset,0).rgb,texelFetch(furnishFloorWindowFrames,d+offset,0).rgb,blend.x),blend.y);
+ }
  vec3 furnishFloorReflection(vec3 source,vec3 ray,float roughness){
   ivec2 atlas=textureSize(furnishFloorWindowFrames,0);
-  int rows=atlas.y-3;
+  int rows=furnishFloorPhotoRows;
   if(rows<=0)return source;
   float elevation=asin(clamp(ray.y,-1.0,1.0));
   float weight=(1.0-smoothstep(0.60,0.76,abs(elevation)))*(1.0-smoothstep(0.17,0.25,roughness));
   if(weight<=0.0)return source;
   vec4 a=texelFetch(furnishFloorWindowFrames,ivec2(atlas.x-2,0),0);
   vec4 b=texelFetch(furnishFloorWindowFrames,ivec2(atlas.x-1,0),0);
-  vec2 at=vec2(fract(b.z+atan(ray.z,ray.x)/6.28318530718),0.5-elevation/1.57079632679)*vec2(atlas.x,rows)-0.5;
-  ivec2 cell=ivec2(floor(at));
-  int left=(cell.x+atlas.x)%atlas.x,right=(left+1)%atlas.x;
-  int low=3+clamp(cell.y,0,rows-1),high=3+clamp(cell.y+1,0,rows-1);
-  vec2 blend=fract(at);
-  vec3 photo=mix(mix(texelFetch(furnishFloorWindowFrames,ivec2(left,low),0).rgb,
-                    texelFetch(furnishFloorWindowFrames,ivec2(right,low),0).rgb,blend.x),
-                mix(texelFetch(furnishFloorWindowFrames,ivec2(left,high),0).rgb,
-                    texelFetch(furnishFloorWindowFrames,ivec2(right,high),0).rgb,blend.x),blend.y);
+  vec2 uv=vec2(fract(b.z+atan(ray.z,ray.x)/6.28318530718),0.5-elevation/1.57079632679);
+  float blur=0.0;
+  if(atlas.y>3+rows)blur=clamp(pow(roughness/${floorReflectionRoughness.toFixed(2)},2.0),0.0,1.0)*smoothstep(0.0,0.055,elevation);
+  vec3 photo=vec3(0.0);
+  if(blur<1.0)photo=furnishFloorPhotoBilinear(uv,ivec2(atlas.x,rows),3,false)*(1.0-blur);
+  if(blur>0.0)photo+=furnishFloorPhotoBilinear(uv,ivec2(atlas.x/2,rows),3+rows,true)*blur;
   // The stored window visibility already includes the analytic sky's
   // relative azimuth gain. Remove it when the HDR supplies that direction.
   float horizontal=max(0.000001,length(ray.xz));
@@ -1034,7 +1095,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const tabletop=tabletopContacts(T);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
- let floorReflectionPixels;
+ let floorReflectionPixels,filteredFloorPixels;
  function background(light){
   const sceneSky=skyBackdrop(light);
   if(light)horizonBackdrop.prepare();
@@ -1053,7 +1114,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   furnishGlossyWindowCount:{value:0},
   furnishGlossyWindows:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector4())},
   furnishGlossyWindowHalfSize:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector2())},
-  furnishFloorWindowFrames:{value:null},
+  furnishFloorWindowFrames:{value:null},furnishFloorPhotoRows:{value:0},
   furnishWindowSky:{value:new T.Vector4()},furnishWindowSun:{value:new T.Vector3()},
   furnishWindowDiffuse:{value:new T.Vector3()},furnishWindowCloud:{value:new T.Vector3()},furnishWindowGround:{value:new T.Vector3()},
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
@@ -1369,8 +1430,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    for(let i=0;i<count;i++)for(let channel=0;channel<3;channel++){
     floorReflectionPixels[4*i+channel]=T.DataUtils.fromHalfFloat(half.getUint16(6*i+2*channel,true));
    }
+   if(reflection.width%2===0&&reflection.height%2===0)filteredFloorPixels=filterFloorReflection(floorReflectionPixels,reflection.width,reflection.height);
   }
-  const frameWidth=reflection?.width??field.windows.length,frameHeight=3+(reflection?.height??0);
+  const photoRows=reflection?.height??0,frameWidth=reflection?.width??field.windows.length;
+  const frameHeight=3+photoRows+(filteredFloorPixels?photoRows/2:0);
   const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   const ground=groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)));
   const reflectionScale=light.skyAzimuth?.glossyScale??1;
@@ -1381,6 +1444,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const gain=light.skyAzimuth?.glossy??[1,0,0,0,0,0];
    frames.set([gain[0],gain[1],gain[2],gain[3],gain[4],gain[5],landscape.horizonOffset,hdrRadianceGain(ground)*reflectionScale],4*(frameWidth-2));
    frames.set(floorReflectionPixels,frameWidth*3*4);
+   if(filteredFloorPixels)frames.set(filteredFloorPixels,frameWidth*(3+photoRows)*4);
   }
   for(const [i,{axis,plane,u,U,v,V,frame}] of field.windows.entries()){
    const side=(u+U)/2,y=(v+V)/2;
@@ -1397,6 +1461,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   const frameTexture=new T.DataTexture(frames,frameWidth,frameHeight,T.RGBAFormat,T.FloatType);
   frameTexture.needsUpdate=true;
   uniform.furnishFloorWindowFrames.value=frameTexture;
+  uniform.furnishFloorPhotoRows.value=photoRows;
   uniform.furnishWindowSun.value.copy(sun);
   uniform.furnishWindowSky.value.set(...light.world.map(value=>value*reflectionScale),light.sky);
   uniform.furnishWindowDiffuse.value.fromArray(light.sunColor).multiplyScalar((light.diffuseSky??0)*reflectionScale);
@@ -1534,7 +1599,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   clearTimeout(timer);clearTimeout(shaderTimer);next=flight=null;geometryKey=localScene=null;
   worker?.terminate();worker=null;
   horizonBackdrop.dispose();
-  floorReflectionPixels=null;
+  floorReflectionPixels=filteredFloorPixels=null;
   tabletop.scan(null);
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
