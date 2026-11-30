@@ -852,9 +852,12 @@ function* receiverWindows(scene,probes,legacy,windows){
  }
  return {exact,width,height,rayCount};
 }
+const reflectedKernel=[1,4,6,4,1];
 function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,receiver,gather,cache){
  const {exact,width,height}=receiver,data=new Uint16Array(exact.length);
  const correction=gather?new Float32Array(exact.length):null;
+ const nearbyGeometry=gather?new Float32Array(exact.length/4):null;
+ const probeLight=gather?new Float32Array(exact.length/4):null;
  const primary=new Float32Array(exact.length);
  const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
@@ -898,9 +901,19 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      const keep=cursor+count<=cache.hits.length,buffer=keep?cache.hits:scratch,start=keep?cursor:0;
      if(!cache.reuse||!keep)recordHits(scene,origin,rays,buffer,start);
      cursor+=count;
+     let proximity=0;
      for(let k=0;k<rays.length;k++){
       const index=start+k*hitStride,signed=buffer[index];
-      if(signed)emit(flux,outgoing(signed,add(origin,rays[k],buffer[index+1]),absolute),buffer[index+2]/rays.length);
+      if(!signed)continue;
+      const distance=buffer[index+1],weight=buffer[index+2]/rays.length;
+      emit(flux,outgoing(signed,add(origin,rays[k],distance),absolute),weight);
+      if(absolute)proximity+=weight/(1+distance/.45);
+     }
+     if(absolute){
+      // Reuse the actual gather hits as a geometry guide without tracing
+      // another hemisphere. Short transmitted paths distinguish recesses.
+      nearbyGeometry[at/4]=proximity;
+      probeLight[at/4]=luminance(sum)-luminance(window);
      }
      for(let i=0;i<3;i++)correction[at+i]=flux[i]-(sum[i]-window[i]);
      gathered++;
@@ -913,13 +926,23 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     const at=4*(x+c+(y+r)*width),room=exact[at+3];
     if(!room)continue;
     const flux=[0,0,0];let coverage=0;
+    const guided=absolute&&(axis!==1||c>=2&&r>=2&&c+2<cols&&r+2<rows);
+    const radius=guided?2:1;
     // Smooth only the reflected correction along the same receiving plane.
-    // Preserve the actual window penumbra and avoid filtering across rooms.
-    if(gather&&room>0)for(let v=Math.max(0,r-1);v<=Math.min(rows-1,r+1);v++)for(let u=Math.max(0,c-1);u<=Math.min(cols-1,c+1);u++){
+    // Keep the narrower kernel near the edge of a ceiling chart.
+    if(gather&&room>0)for(let v=Math.max(0,r-radius);v<=Math.min(rows-1,r+radius);v++)for(let u=Math.max(0,c-radius);u<=Math.min(cols-1,c+radius);u++){
      const index=4*(x+u+(y+v)*width);
      if(room!==exact[index+3])continue;
      const windowEdge=Math.abs(exact[at+1]-exact[index+1]);
-     const weight=(u===c?2:1)*(v===r?2:1)/(1+windowEdge/(.02+.15*exact[at+1]));
+     const windowWeight=1+windowEdge/(.02+.15*exact[at+1]);
+     let weight;
+     if(guided){
+      const difference=Math.abs(nearbyGeometry[at/4]-nearbyGeometry[index/4]);
+      const geometryWeight=1+10*Math.max(0,difference-.035);
+      const reflectedEdge=Math.abs(probeLight[at/4]-probeLight[index/4]);
+      const reflectedWeight=1+1.5*reflectedEdge/(.03+Math.max(0,probeLight[at/4]));
+      weight=reflectedKernel[u-c+2]*reflectedKernel[v-r+2]/(windowWeight*geometryWeight*reflectedWeight);
+     }else weight=(u===c?2:1)*(v===r?2:1)/windowWeight;
      for(let i=0;i<3;i++)flux[i]+=correction[index+i]*weight;
      coverage+=weight;
     }
