@@ -591,6 +591,19 @@ assert.deepEqual(windowGround({...nearbyGroundGeometry,groundProfile}).volume,ne
 const noProfileAtDusk=windowGround(horizonGeometry,{...light,sky:0});
 assert.deepEqual(windowGround(measuredGeometry,{...light,sky:0}).volume,noProfileAtDusk.volume,
  'a faded-out daytime HDR keeps the analytic dusk ground');
+{
+ const plane=(x,z,X,Z,y)=>Float32Array.from([
+  x,y,z,x,y,Z,X,y,Z,0,0,0,0,
+  x,y,z,X,y,Z,X,y,z,0,0,0,0
+ ]);
+ const seat=plane(-.3,-.3,.3,.4,.46),pillow=plane(-.19,-.15,.19,-.04,.54);
+ const mask=C.seatContactMask(seat,pillow,[-.3,-.3,.3,.4],.46,60,70);
+ const at=(x,z)=>mask[Math.round((x+.3)*100-.5)+60*Math.round((z+.3)*100-.5)];
+ assert(at(0,-.10)>70&&at(0,-.10)>at(0,.02)&&at(0,.02)>at(0,.13),
+  'a nearby physical blocker shades the upholstery and tapers away from the contact');
+ assert.equal(at(0,.31),0,'the near contact leaves the far seat unshaded');
+ assert.equal(C.seatContactMask(seat,new Float32Array(),[-.3,-.3,.3,.4],.46,60,70),null);
+}
 const stepped=C.prepare({rooms:[{...rooms[0],bottom:-.035},{...rooms[1],bottom:.045}],
  openings:[],geometry:new Float32Array(),bounds,ground:-.08});
 for(const [id,expected] of [[1,-.035],[2,.045]]){

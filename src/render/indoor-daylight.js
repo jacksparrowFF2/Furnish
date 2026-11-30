@@ -643,6 +643,58 @@ function cabinetReceiverAxis(mesh){
  return thin<=.08&&Math.min(...sides)>=.18?axis:-1;
 }
 const maxTabletopContacts=24,tabletopReach=.045;
+function seatContacts(T){
+ const records=new WeakMap();
+ const local=new T.Matrix4(),relative=new T.Matrix4(),point=new T.Vector3();
+ let active=new Set();
+ function triangles(geometry,transform){
+  const {position}=geometry.attributes,index=geometry.index,count=index?.count??position.count;
+  const data=new Float32Array(Math.floor(count/3)*core.stride);
+  for(let i=0;i+2<count;i+=3)for(let k=0;k<3;k++){
+   point.fromBufferAttribute(position,index?index.getX(i+k):i+k).applyMatrix4(transform);
+   point.toArray(data,i/3*core.stride+3*k);
+  }
+  return data;
+ }
+ function scan(group){
+  const retained=new Set();
+  group?.traverseVisible(seat=>{
+   if(!seat.isMesh||seat.userData.furnishPartSource!=='armchair-berlin-v1:seat-cushion')return;
+   const pillow=seat.parent?.children.find(mesh=>mesh.isMesh&&mesh.visible&&
+    mesh.userData.furnishPartSource==='armchair-berlin-v1:waist-pillow');
+   if(!pillow)return;
+   let row=records.get(seat);
+   // The siblings' relative transform is independent of scene translation,
+   // rotation or mirror. Use their local matrices to avoid roundoff churn.
+   if(seat.matrixAutoUpdate)seat.updateMatrix();
+   if(pillow.matrixAutoUpdate)pillow.updateMatrix();
+   relative.copy(seat.matrix).invert().multiply(pillow.matrix);
+   if(row?.mask.value&&row.seat===seat.geometry&&row.pillow===pillow.geometry&&row.pose.equals(relative)){
+    retained.add(seat);return;
+   }
+   if(!seat.geometry.boundingBox)seat.geometry.computeBoundingBox();
+   const {min,max}=seat.geometry.boundingBox,bounds=[min.x,min.z,max.x,max.z];
+   if(max.x<=min.x||max.z<=min.z)return;
+   const width=Math.min(80,Math.ceil((max.x-min.x)/.012)),height=Math.min(80,Math.ceil((max.z-min.z)/.012));
+   const mask=core.seatContactMask(triangles(seat.geometry,local),triangles(pillow.geometry,relative),bounds,max.y,width,height);
+   if(!mask)return;
+   const texture=new T.DataTexture(mask,width,height,T.RedFormat,T.UnsignedByteType);
+   texture.magFilter=texture.minFilter=T.LinearFilter;
+   texture.needsUpdate=true;
+   row??={mask:{value:null},bounds:{value:new T.Vector4()},active:{value:0}};
+   row.mask.value?.dispose();row.mask.value=texture;row.active.value=1;
+   row.bounds.value.set(min.x,min.z,1/(max.x-min.x),1/(max.z-min.z));
+   row.seat=seat.geometry;row.pillow=pillow.geometry;row.pose=relative.clone();
+   records.set(seat,row);retained.add(seat);
+  });
+  for(const seat of active)if(!retained.has(seat)){
+   const row=records.get(seat);
+   row.mask.value.dispose();row.mask.value=null;row.active.value=0;
+  }
+  active=retained;
+ }
+ return {scan,get:mesh=>active.has(mesh)?records.get(mesh):null};
+}
 function tabletopContacts(T){
  const boxes={value:Array.from({length:maxTabletopContacts},()=>new T.Vector4())};
  const shapes={value:Array.from({length:maxTabletopContacts},()=>new T.Vector4())},count={value:0};
@@ -1764,6 +1816,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
  const tabletop=tabletopContacts(T);
+ const seats=seatContacts(T);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
  let floorReflectionPixels,filteredFloorPixels,floorPhotoSky;
@@ -1883,6 +1936,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const floorReceiver=receiver&&roomFloorReceiver(o.userData);
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    const tabletopContact=tabletop.receives(o);
+   const seatContact=seats.get(o);
    for(const material of [o.material].flat()){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
@@ -1892,6 +1946,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     const floor=floorWindowProjection(o.userData,material);
     const previous=patched.get(material);
     if(previous){
+     if(seatContact&&previous.seatContact!==seatContact){
+      previous.seatContact=seatContact;material.needsUpdate=true;
+     }
      if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
         wall&&!previous.wall||fixedWallRoom&&!previous.fixedWallRoom||ceiling&&!previous.ceiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
       previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;
@@ -1901,7 +1958,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      }
      continue;
     }
-    const state={contact,receiver,floor,wall,fixedWallRoom,ceiling,floorReceiver,anchored,tabletopContact};
+    const state={contact,receiver,floor,wall,fixedWallRoom,ceiling,floorReceiver,anchored,tabletopContact,seatContact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -1920,6 +1977,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.floorReceiver?'|daylight-floor-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
+     (state.seatContact?'|daylight-seat-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v3':'');
     };
@@ -1986,6 +2044,24 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
         #ifdef USE_CLEARCOAT
          clearcoatSpecularIndirect*=1.0-0.36*occlusion;
         #endif
+       }
+       #include <aomap_fragment>
+      `);
+     }
+     if(state.seatContact&&!shader.vertexShader.includes('varying vec3 furnishSeatPosition;')){
+      const varying='varying vec3 furnishSeatPosition;\n';
+      shader.uniforms.furnishSeatContact=state.seatContact.mask;
+      shader.uniforms.furnishSeatBounds=state.seatContact.bounds;
+      shader.uniforms.furnishSeatActive=state.seatContact.active;
+      shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',
+       'furnishSeatPosition=vec3(position.xz,normal.y);\n#include <project_vertex>');
+      shader.fragmentShader=varying+`uniform sampler2D furnishSeatContact;
+       uniform vec4 furnishSeatBounds;
+       uniform float furnishSeatActive;
+      `+shader.fragmentShader.replace('#include <aomap_fragment>',`
+       if(furnishSeatActive>0.0&&furnishSeatPosition.z>0.75){
+        vec2 seatUv=(furnishSeatPosition.xy-furnishSeatBounds.xy)*furnishSeatBounds.zw;
+        reflectedLight.indirectDiffuse*=1.0-texture2D(furnishSeatContact,seatUv).r;
        }
        #include <aomap_fragment>
       `);
@@ -2337,6 +2413,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    reflection.hide();
    prepareReceiverGeometry(T,job.groups);
    tabletop.scan(job.groups.at(-1));
+   seats.scan(job.groups.at(-1));
   }
   const fixtureActive=fixtureTexture&&fixtureKey===job.fixtureKey?1:0;
   if(uniform.furnishFixtureIrradianceActive.value!==fixtureActive)reflection.invalidateLighting();
@@ -2358,6 +2435,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   horizonBackdrop.dispose();
   floorReflectionPixels=filteredFloorPixels=null;
   tabletop.scan(null);
+  seats.scan(null);
   reflection.reset();
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();

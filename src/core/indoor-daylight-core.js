@@ -338,6 +338,30 @@ const receiverRays=axes.map(normal=>{
   });
  });
 });
+function seatContactMask(receiver,blocker,bounds,receiverTop,width,height){
+ const seat=tree(triangles(receiver)),pillow=tree(triangles(blocker));
+ if(!seat||!pillow)return null;
+ const [x0,z0,x1,z1]=bounds,data=new Uint8Array(width*height),rays=receiverRays[2][0],box=pillow.bounds;
+ for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+  const point=[x0+(x1-x0)*(col+.5)/width,receiverTop+epsilon,z0+(z1-z0)*(row+.5)/height];
+  const seatHit=closest(seat,point,axes[3],receiverTop-seat.bounds[1]+2*epsilon);
+  if(!seatHit||seatHit.triangle.normal[1]<.75)continue;
+  point[1]-=seatHit.distance-epsilon;
+  const gap=Math.hypot(Math.max(0,box[0]-point[0],point[0]-box[3]),Math.max(0,box[2]-point[2],point[2]-box[5]));
+  // Only the nearby part of the blocker belongs in this contact term.
+  // The room light field already accounts for broad shadows.
+  const fade=clamp((.22-gap)/.11,0,1);
+  if(!fade)continue;
+  let blocked=0,total=0;
+  for(const ray of rays){
+   const weight=Math.max(0,dot(seatHit.triangle.normal,ray))/ray[1];
+   total+=weight;
+   if(weight&&closest(pillow,point,ray,.35))blocked+=weight;
+  }
+  data[col+row*width]=Math.round(255*(blocked/total)*fade*fade*(3-2*fade));
+ }
+ return data;
+}
 const hitStride=3,probeHitStride=bounceRays.length*hitStride;
 function recordHits(scene,point,rays,hits,start){
  for(let i=0;i<rays.length;i++){
@@ -1451,6 +1475,6 @@ function* bake(scene,light,{bounces,fixturesOnly=false}={}){
  return {volume,fixtureVolume,windowVolume,windowWidth,windowHeight,windows,receiverField,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
   transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};
 }
-const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings,openingInteriorSide,openingAdjacentRoom,wallSpanRoom};
+const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings,openingInteriorSide,openingAdjacentRoom,wallSpanRoom,seatContactMask};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
 })(globalThis);
