@@ -7,6 +7,16 @@ function fixture(){let i=0;const f=K.createLaundryCabinet({id:'basin-joins',cx:2
  const imports=JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports,T=await import(imports.three),ctx=vm.createContext(Object.assign({FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{FurnishKitchen:K,FurnishProducts:R,FurnishCabinet:C}));
  for(const name of ['solid-cut','cabinet-model','sink-model','kitchen-model'])vm.runInContext(fs.readFileSync(require.resolve('../src/render/'+name+'.js'),'utf8'),ctx);
  const box=(w,h,d,color,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}));m.position.set(x,y+h/2,z);return m;};
+ const laundry=fixture(),sinkInput=K.laundryParts(laundry)[0].furniture;
+ const standalone=ctx.FurnishSinkModel.buildNotched(T,sinkInput);
+ const installed=ctx.FurnishKitchenModel.build(T,laundry,box).children.find(o=>o.userData.cabinetAssembly==='sink');
+ for(const basin of [standalone,installed]){
+  assert(basin,'the production model contains the inset sink');
+  const receivers=basin.children.filter(o=>o.isMesh);
+  assert(receivers.some(o=>o.userData.sinkPart==='notched-walls'));
+  assert(receivers.some(o=>o.userData.sinkPart==='notched-floor'));
+  assert(receivers.every(o=>o.receiveShadow),'the opaque basin and faucet meshes receive production shadows');
+ }
  for(const flip of [false,true])for(const rot of [0,37,90,270]){
   const f=fixture();Object.assign(f,{flip,rot});K.validate(f);const a=f.kitchen.laundry.assembly.sink;
   const centered=structuredClone(f);centered.kitchen.laundry.assembly.sink.y=0;assert.throws(()=>K.validate(centered),/缺口|缺角/);

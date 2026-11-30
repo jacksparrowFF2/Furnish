@@ -71,11 +71,16 @@ function buildNotched(T,f){
  const g=new T.Group(),material=new T.MeshStandardMaterial({color:f.color||'#e8e6df',roughness:.28,side:T.DoubleSide}),n=f.sinkNotch,r=P.definition(f).notch;
  const ring=(w,d)=>K.notchedRing(w,d,n),shape=points=>{const s=new T.Shape();points.forEach(([x,y],i)=>i?s.lineTo(x/1000,y/1000):s.moveTo(x/1000,y/1000));s.closePath();return s;};
  const outer=shape(syncIdentity.produce("sink-model:site-15",()=>ring(f.w,f.d))),inner=syncIdentity.produce("sink-model:site-16",()=>ring(f.w-2*r.rim,f.d-2*r.rim)),hole=new T.Path();inner.slice().reverse().forEach(([x,y],i)=>i?hole.lineTo(x/1000,y/1000):hole.moveTo(x/1000,y/1000));hole.closePath();outer.holes.push(hole);
- const add=(s,depth,top,name)=>{const geo=new T.ExtrudeGeometry(s,{depth,bevelEnabled:false});geo.rotateX(Math.PI/2);geo.translate(0,top,0);const mesh=syncIdentity.produce("sink-model:site-17",()=>new T.Mesh(geo,material));mesh.userData.sinkPart=name;g.add(mesh);};
+ const receiver=(geometry,finish)=>{
+  const mesh=new T.Mesh(geometry,finish);
+  mesh.receiveShadow=true;
+  return mesh;
+ };
+ const add=(s,depth,top,name)=>{const geo=new T.ExtrudeGeometry(s,{depth,bevelEnabled:false});geo.rotateX(Math.PI/2);geo.translate(0,top,0);const mesh=syncIdentity.produce("sink-model:site-17",()=>receiver(geo,material));mesh.userData.sinkPart=name;g.add(mesh);};
  const depth=P.sinkBodyDepth(f);syncIdentity.produce("sink-model:site-18",()=>add(outer,depth/1000,.862,'notched-walls'));syncIdentity.produce("sink-model:site-19",()=>add(shape(inner),r.floor/1000,.862-(depth-r.floor)/1000,'notched-floor'));
  const chrome=new T.MeshStandardMaterial({color:'#abb2b8',metalness:.8,roughness:.22}),x=(n?.side==='left'?1:-1)*f.w*.32/1000,z=-f.d/2000+.035;
- const pipe=syncIdentity.produce("sink-model:site-20",()=>new T.Mesh(new T.CylinderGeometry(.012,.012,.28,16),chrome));pipe.position.set(x,1.002,z);g.add(pipe);
- const spout=syncIdentity.produce("sink-model:site-21",()=>new T.Mesh(new T.CylinderGeometry(.012,.012,.15,16),chrome));spout.rotation.x=Math.PI/2;spout.position.set(x,1.142,z+.075);g.add(spout);return g;
+ const pipe=syncIdentity.produce("sink-model:site-20",()=>receiver(new T.CylinderGeometry(.012,.012,.28,16),chrome));pipe.position.set(x,1.002,z);g.add(pipe);
+ const spout=syncIdentity.produce("sink-model:site-21",()=>receiver(new T.CylinderGeometry(.012,.012,.15,16),chrome));spout.rotation.x=Math.PI/2;spout.position.set(x,1.142,z+.075);g.add(spout);return g;
 }
 // Photo-based rectangular ceramic vessel. The underside rests on the top;
 // only the drain penetrates it. Dimensions are editable layout assumptions.
