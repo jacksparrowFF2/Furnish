@@ -643,6 +643,71 @@ function cabinetReceiverAxis(mesh){
  return thin<=.08&&Math.min(...sides)>=.18?axis:-1;
 }
 const maxTabletopContacts=24,tabletopReach=.045;
+const maxRugContacts=12;
+function rugContacts(T){
+ const count={value:0};
+ const boxes={value:Array.from({length:maxRugContacts},()=>new T.Vector4())};
+ const edges={value:Array.from({length:maxRugContacts},()=>new T.Vector4())};
+ const center=new T.Vector3(),size=new T.Vector3();
+ let rugs=[];
+ function scan(group){
+  rugs=[];
+  for(const model of group?.children??[]){
+   // The outer layer defines the visible edge. Inner bands sit farther in.
+   const mesh=model.children.find(child=>child.isMesh&&rugReceiver(child.userData));
+   if(mesh&&model.userData.floorBase?.known){
+    mesh.geometry.boundingBox??mesh.geometry.computeBoundingBox();
+    if(mesh.geometry.boundingBox)rugs.push({model,mesh});
+   }
+  }
+  count.value=0;
+ }
+ function update(group){
+  let used=0;
+  if(group.visible&&group.scale.y>=.99)for(const {model,mesh} of rugs){
+   if(used===maxRugContacts)break;
+   if(model.parent!==group||!model.visible||!mesh.visible)continue;
+   mesh.updateWorldMatrix(true,false);
+   const m=mesh.matrixWorld.elements,sx=Math.hypot(m[0],m[2]),sz=Math.hypot(m[8],m[10]);
+   if(sx===0||sz===0||m[5]<=0||Math.abs(m[1])+Math.abs(m[9])>.001)continue;
+   const box=mesh.geometry.boundingBox;
+   box.getCenter(center).applyMatrix4(mesh.matrixWorld);
+   box.getSize(size);
+   const height=size.y*m[5],bottom=center.y-height*.5;
+   if(height<=0||height>.030)continue;
+   boxes.value[used].set(center.x,center.z,size.x*sx*.5,size.z*sz*.5);
+   edges.value[used].set(m[0]/sx,-m[2]/sx,bottom,height);
+   used++;
+  }
+  count.value=used;
+ }
+ return {scan,update,uniforms:{furnishRugCount:count,furnishRugBoxes:boxes,furnishRugEdges:edges}};
+}
+const rugContactShader=`
+ uniform int furnishRugCount;
+ uniform vec4 furnishRugBoxes[${maxRugContacts}];
+ uniform vec4 furnishRugEdges[${maxRugContacts}];
+ float furnishRugContact(vec3 point){
+  float blocked=0.0;
+  for(int i=0;i<${maxRugContacts};i++){
+   if(i>=furnishRugCount)break;
+   vec4 box=furnishRugBoxes[i],edge=furnishRugEdges[i];
+   float gap=edge.z-point.y;
+   if(gap< -0.003||gap>0.012)continue;
+   vec2 delta=point.xz-box.xy;
+   vec2 outside=abs(vec2(dot(delta,vec2(edge.x,-edge.y)),dot(delta,edge.yx)))-box.zw;
+   if(max(outside.x,outside.y)<0.0)continue;
+   float distance=length(max(outside,vec2(0.0)));
+   if(distance>=0.035)continue;
+   // The elevation angle to the rug edge bounds the blocked hemisphere.
+   // Only add the near edge that is too fine for the receiver texture.
+   float horizon=1.0-distance*inversesqrt(distance*distance+edge.w*edge.w);
+   float visibleEdge=1.0-smoothstep(0.003,0.012,gap);
+   blocked=max(blocked,horizon*visibleEdge*(1.0-smoothstep(0.020,0.035,distance)));
+  }
+  return 0.21*blocked;
+ }
+`;
 function seatContacts(T){
  const records=new WeakMap();
  const local=new T.Matrix4(),relative=new T.Matrix4(),point=new T.Vector3();
@@ -1852,6 +1917,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdropActive={value:0};
  const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
+ const rugs=rugContacts(T);
  const tabletop=tabletopContacts(T);
  const seats=seatContacts(T);
  const skyBackdrop=exteriorSky(T);
@@ -1866,7 +1932,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   return hasHorizon?null:sceneSky;
  }
  const uniform={
-  ...tabletop.uniforms,
+  ...tabletop.uniforms,...rugs.uniforms,
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
   furnishFloorSeamCount:{value:0},
@@ -1968,7 +2034,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    if(!o.isMesh)return;
    // Floors and thin decorative receivers can receive contacts. Respect
    // production castShadow on rugs so they do not occlude themselves.
-   const contact=!!(o.userData.floor||o.userData.doorway||rugReceiver(o.userData));
+   const rugContact=!!(o.userData.floor||o.userData.doorway);
+   const contact=rugContact||rugReceiver(o.userData);
    const receiver=!!o.geometry.attributes.furnishReceiverUv;
    const wall=receiver&&(wallReceiver(o.userData)||!!o.userData.beam);
    const fixedWallRoom=wall&&fixedWallRoomGeometry.has(o.geometry);
@@ -1989,16 +2056,16 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if(seatContact&&previous.seatContact!==seatContact){
       previous.seatContact=seatContact;material.needsUpdate=true;
      }
-     if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
+     if(contact&&!previous.contact||rugContact&&!previous.rugContact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
         wall&&!previous.wall||fixedWallRoom&&!previous.fixedWallRoom||ceiling&&!previous.ceiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
-      previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;
+      previous.contact||=contact;previous.rugContact||=rugContact;previous.receiver||=receiver;previous.floor||=floor;
       previous.wall||=wall;previous.ceiling||=ceiling;previous.floorReceiver||=floorReceiver;
       previous.fixedWallRoom||=fixedWallRoom;
       previous.anchored||=anchored;previous.tabletopContact||=tabletopContact;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver,floor,wall,fixedWallRoom,ceiling,floorReceiver,anchored,tabletopContact,seatContact};
+    const state={contact,rugContact,receiver,floor,wall,fixedWallRoom,ceiling,floorReceiver,anchored,tabletopContact,seatContact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -2016,7 +2083,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.fixedWallRoom?'|daylight-fixed-wall-room':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.floorReceiver?'|daylight-floor-field-v2':'')+
-     (state.tabletopContact?'|daylight-tabletop-contact':'')+
+     (state.tabletopContact?'|daylight-tabletop-contact':'')+(state.rugContact?'|daylight-rug-edge':'')+
      (state.seatContact?'|daylight-seat-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v3':'');
@@ -2081,6 +2148,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.fragmentShader=varying+shader.fragmentShader.replace(roomLookup,roomLookup+`
        float fixedRoom=floor(furnishFixedWallRoom+0.5)-1.0;
        if(furnishReceiverAtlasActive>0.0&&fixedRoom>=0.0)room=fixedRoom;`);
+     }
+     if(state.rugContact&&!shader.fragmentShader.includes('float furnishRugContact(')){
+      shader.fragmentShader=rugContactShader+shader.fragmentShader.replace('#include <aomap_fragment>',`
+       if(furnishIrradianceActive>0.0&&dot(geometryNormal,viewMatrix[1].xyz)>0.82){
+        reflectedLight.indirectDiffuse*=1.0-furnishRugContact(furnishIrradiancePosition);
+       }
+       #include <aomap_fragment>
+      `);
      }
      if(state.tabletopContact&&!shader.fragmentShader.includes('float furnishTableContact(')){
       shader.fragmentShader=tabletopContactShader+shader.fragmentShader.replace('#include <aomap_fragment>',`
@@ -2465,6 +2540,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(job.geometryKey!==next?.geometryKey){
    reflection.hide();
    prepareReceiverGeometry(T,job.groups);
+   rugs.scan(job.groups.at(-1));
    tabletop.scan(job.groups.at(-1));
    seats.scan(job.groups.at(-1));
   }
@@ -2487,6 +2563,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   worker?.terminate();worker=null;
   horizonBackdrop.dispose();
   floorReflectionPixels=filteredFloorPixels=null;
+  rugs.scan(null);
   tabletop.scan(null);
   seats.scan(null);
   reflection.reset();
@@ -2497,11 +2574,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   refreshMaterials:groups=>{if(texture)applyMaterials(groups);},
   lightCapabilities:()=>{
    const caps=renderer.capabilities;
-   return solar?{...caps,maxFragmentUniforms:caps.maxFragmentUniforms-root.FurnishRasterShadows.solarPaneUniforms}:caps;
+   const solarUniforms=solar?root.FurnishRasterShadows.solarPaneUniforms:0;
+   return {...caps,maxFragmentUniforms:caps.maxFragmentUniforms-solarUniforms-(2*maxRugContacts+1)};
   },
   setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
   roomContact?.update(group);
-  if(texture)tabletop.update(group);
+  if(texture){rugs.update(group);tabletop.update(group);}
  },updateReflection:moving=>{
   if(windowTexture&&windowLayout===geometryLayout)reflection.update(next?.geometryKey,moving);
   else reflection.hide();
