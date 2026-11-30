@@ -883,6 +883,23 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   vec4 middle=clamp(vec4(center),lower,upper);
   return 0.5*vec2(dot(middle-lower,vec4(1.0)),dot(upper-middle,vec4(1.0)));
  }
+ vec3 furnishWindowJointCorner(float x,vec3 y,vec3 inverseY){
+  float x2=x*x;
+  vec3 y2=y*y;
+  vec3 inverseArea=inversesqrt(1.0+x2)*inverseY;
+  // Rational fit of the projected GGX boundary flux above the independent
+  // marginals. It avoids evaluating two arctangents at every glass corner.
+  return 0.125*x*y*inverseArea*inverseArea/
+         (0.818+inverseArea*(1.012+x2+y2-0.084*min(vec3(x2),y2)));
+ }
+ vec4 furnishWindowJointStrip(vec2 x,float split,vec3 y,vec3 inverseY){
+  vec3 low=furnishWindowJointCorner(x.x,y,inverseY);
+  vec3 middle=furnishWindowJointCorner(clamp(split,x.x,x.y),y,inverseY);
+  vec3 high=furnishWindowJointCorner(x.y,y,inverseY);
+  vec2 left=middle.yz-middle.xy-(low.yz-low.xy);
+  vec2 right=high.yz-high.xy-(middle.yz-middle.xy);
+  return vec4(left.x,right.x,left.y,right.y);
+ }
  `:''}
  ${grainAxis?`
  vec2 furnishWindowGrainWidth(vec2 axis){
@@ -945,6 +962,7 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
    vec2 x=furnishWindowHalfIntegral(hit.x,halfSize.x,${floorProjection||grainAxis?'widths.x':'spread'});
    vec2 y=furnishWindowHalfIntegral(hit.y,halfSize.y,${floorProjection||grainAxis?'widths.y':'spread'});
    ${floorProjection?`
+   vec4 joint=vec4(0.0);
    if(roughness<0.25){
     vec4 frame=texelFetch(furnishFloorWindowFrames,ivec2(i,0),0);
     if(frame.x<frame.y){
@@ -953,10 +971,22 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
      vec2 glass=furnishWindowOpenIntegral(hit.x,frame.xy,widths.x);
      x=mix(x,max(vec2(0.0),glass-furnishWindowMullionIntegral(hit.x,lo,hi,widths.x)),frameWeight);
      y=mix(y,furnishWindowOpenIntegral(hit.y,frame.zw,widths.y),frameWeight);
+     float jointWeight=1.0-smoothstep(0.16,0.20,roughness);
+     if(jointWeight>0.0){
+      vec3 vertical=(vec3(frame.z,clamp(0.0,frame.z,frame.w),frame.w)-hit.y)/widths.y;
+      vec3 inverseY=inversesqrt(1.0+vertical*vertical);
+      float split=-hit.x/widths.x;
+      joint=furnishWindowJointStrip((frame.xy-hit.x)/widths.x,split,vertical,inverseY);
+      for(int j=0;j<${maxWindowMullions};j++){
+       if(lo[j]<hi[j])joint-=furnishWindowJointStrip((vec2(lo[j],hi[j])-hit.x)/widths.x,split,vertical,inverseY);
+      }
+      joint*=jointWeight;
+     }
     }
    }
    `:''}
-   response+=dot(visibility,vec4(x*y.x,x*y.y))*(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
+   response+=dot(visibility,${floorProjection?'max(vec4(0.0),vec4(x*y.x,x*y.y)+joint)':'vec4(x*y.x,x*y.y)'})
+            *(1.0-smoothstep(4.0,5.0,max(edge.x,edge.y)));
   }
   float alignment=dot(ray,furnishWindowSun);
   float sunward=max(0.0,alignment),sunward2=sunward*sunward;
@@ -1290,7 +1320,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
-     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection':'')+
+     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v2':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
