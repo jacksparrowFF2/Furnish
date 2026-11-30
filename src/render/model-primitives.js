@@ -44,12 +44,40 @@ const legacyClothMeshes=new Map([
  ['002.811.37',[37440,0xf0fd14e7]],
  ['103.522.71',[171072,0x45efc3de]]
 ]);
-function legacyCloth(obj,article){
- const known=legacyClothMeshes.get(article);
- if(obj.smooth!==undefined||!known||obj.positions.length!==known[0])return false;
+function matchesObjMesh(positions,known){
+ if(!known||positions.length!==known[0])return false;
  let hash=2166136261;
- for(const coordinate of obj.positions)hash=Math.imul(hash^Math.round(coordinate*1e6),16777619);
+ for(const coordinate of positions)hash=Math.imul(hash^Math.round(coordinate*1e6),16777619);
  return (hash>>>0)===known[1];
+}
+function legacyCloth(obj,article){
+ return obj.smooth===undefined&&matchesObjMesh(obj.positions,legacyClothMeshes.get(article));
+}
+const svartsenapTile=.016,svartsenapMesh=[50670,0x3d35a294],svartsenapMaterials=new WeakMap();
+function svartsenapTextures(T){
+ if(svartsenapMaterials.has(T))return svartsenapMaterials.get(T);
+ const size=64,color=new Uint8Array(size*size*4),normal=new Uint8Array(color.length),turn=2*Math.PI/size;
+ const weave=(x,y)=>{
+  const u=x*turn,v=y*turn,thread=12*u+.12*Math.sin(2*v+u);
+  return Math.cos(thread)*(.74+.15*Math.cos(7*v+thread/12))+
+    .16*Math.cos(9*v+3*u);
+ };
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=4*(y*size+x),shade=Math.min(255,Math.round(248+7*weave(x,y)+2*Math.sin(2*x*turn+7*y*turn)));
+  color.set([shade,shade,shade,255],i);
+  const dx=.29*(weave(x+1,y)-weave(x-1,y)),dy=.29*(weave(x,y+1)-weave(x,y-1)),n=Math.hypot(dx,dy,1);
+  normal.set([Math.round(127.5*(1-dx/n)),Math.round(127.5*(1-dy/n)),Math.round(127.5*(1+1/n)),255],i);
+ }
+ const map=new T.DataTexture(color,size,size),normalMap=new T.DataTexture(normal,size,size);
+ map.colorSpace=T.SRGBColorSpace;
+ for(const texture of [map,normalMap]){
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;
+  texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
+ }
+ const maps={map,normalMap};
+ svartsenapMaterials.set(T,maps);
+ return maps;
 }
 const velvetTile=.046,velvetTextures=new WeakMap();
 function sanelaTextures(T){
@@ -91,6 +119,8 @@ function sanelaTextures(T){
 }
 function objMaterial(T,geometry,color){
  const surface={color:color||'#d9d2c5',roughness:.75,side:T.DoubleSide};
+ if(geometry.userData.svartsenapCotton)
+  return new T.MeshStandardMaterial({...surface,...svartsenapTextures(T),roughness:.91,normalScale:new T.Vector2(.35,.35)});
  if(!geometry.userData.sanelaVelvet)return new T.MeshStandardMaterial(surface);
  // glTF stores the effective sheen color, so fold the lobe weight into it.
  const pileTint=new T.Color(surface.color).lerp(new T.Color('#efe2cc'),.28).multiplyScalar(.76);
@@ -155,6 +185,7 @@ function splitClothCreases(T,{positions,indices}){
 }
 function objGeometry(THREE,obj,article){
  const geometry=new THREE.BufferGeometry(),cloth=legacyCloth(obj,article);
+ const placeMat=article==='505.279.62'&&matchesObjMesh(obj.positions,svartsenapMesh);
  let {positions}=obj;
  if(cloth||obj.smooth===true){
   const indexed=indexObj(positions),mesh=cloth?splitClothCreases(THREE,indexed):indexed;
@@ -173,6 +204,15 @@ function objGeometry(THREE,obj,article){
   }
   geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   geometry.userData.sanelaVelvet=true;
+ }
+ if(placeMat){
+  const uv=new Float32Array(positions.length/3*2);
+  for(let i=0,j=0;i<positions.length;i+=3){
+   uv[j++]=positions[i]/svartsenapTile;
+   uv[j++]=positions[i+2]/svartsenapTile;
+  }
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geometry.userData.svartsenapCotton=true;
  }
  return geometry;
 }
