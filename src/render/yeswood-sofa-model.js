@@ -5,7 +5,8 @@
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
 
 const type='sofa_yeswood_cherry',spec=[2160,892,895];
-const corduroyColor='#53634b',corduroyTileMetres=.036;
+const corduroyColor='#53634b',corduroyTileMetres=.036,linenTileMetres=.008;
+const pipingRadius=.0013,pipingInset=.0007;
 const modelTextures=new WeakMap();
 function textures(THREE){
  if(modelTextures.has(THREE))return modelTextures.get(THREE);
@@ -20,8 +21,15 @@ function textures(THREE){
   return map;
  }
  function gray(v){return [v,v,v];}
- const weave=texture(64,(x,y)=>gray(Math.round(120+40*Math.sin(x*Math.PI/2)*Math.sin(y*Math.PI/2)+12*Math.sin(x*17+y*23))));
- weave.repeat.set(35,22);
+ function linenHeight(x,y){
+  const u=x*Math.PI/8,v=y*Math.PI/8;
+  return Math.cos(u)*(.72+.28*Math.sin(v/2))+Math.cos(v)*(.55-.25*Math.sin(u/2));
+ }
+ const weave=texture(64,(x,y)=>{
+  const dx=.42*(linenHeight(x+1,y)-linenHeight(x-1,y)),dy=.42*(linenHeight(x,y+1)-linenHeight(x,y-1));
+  const length=Math.hypot(dx,dy,1);
+  return [Math.round(127.5*(1-dx/length)),Math.round(127.5*(1-dy/length)),Math.round(127.5*(1+1/length))];
+ });
  const grain=texture(128,(x,y)=>gray(Math.round(223+12*Math.sin(y*.32+3*Math.sin(x*.032))+7*Math.sin(y*1.7+Math.sin(x*.085)))));
  grain.colorSpace=THREE.SRGBColorSpace;
  // Six rounded wales per tile. A small periodic waviness breaks perfectly straight ridges.
@@ -65,6 +73,41 @@ function smoothCushionNormals(THREE,geometry){
   if(sum.lengthSq()>0)normal.setXYZ(i,sum.x,sum.y,sum.z);
  }
 }
+function pipingGeometry(THREE,cushion){
+ const position=cushion.attributes.position,triangles=[];
+ function triangle(a,b,c){
+  const x=position.getX(a),y=position.getY(a),z=position.getZ(a);
+  const bx=position.getX(b)-x,by=position.getY(b)-y,bz=position.getZ(b)-z;
+  const cx=position.getX(c)-x,cy=position.getY(c)-y,cz=position.getZ(c)-z;
+  const area=bx*cy-by*cx;
+  if(Math.abs(area)>1e-10&&z+Math.max(0,bz,cz)>0)triangles.push({x,y,z,bx,by,bz,cx,cy,cz,area});
+ }
+ // The numeric solid adapter exposes quads. Three.js has the equivalent
+ // front surface as consecutive non-indexed triangles.
+ if(cushion.faces){
+  for(const [a,b,c,d] of cushion.faces){triangle(a,b,d);triangle(b,c,d);}
+ }else for(let i=0;i<position.count;i+=3)triangle(i,i+1,i+2);
+ const path=new THREE.Shape(),hw=.846/2-.024,hh=.470/2-.024,r=.035;
+ path.moveTo(-hw+r,-hh);path.lineTo(hw-r,-hh);path.quadraticCurveTo(hw,-hh,hw,-hh+r);
+ path.lineTo(hw,hh-r);path.quadraticCurveTo(hw,hh,hw-r,hh);
+ path.lineTo(-hw+r,hh);path.quadraticCurveTo(-hw,hh,-hw,hh-r);
+ path.lineTo(-hw,-hh+r);path.quadraticCurveTo(-hw,-hh,-hw+r,-hh);
+ const contour=path.getPoints(8),points=[];
+ for(let i=1;i<contour.length;i++){
+  const a=contour[i-1],b=contour[i],steps=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/.012);
+  for(let j=0;j<steps;j++){
+   const t=j/steps,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+   let front=-Infinity;
+   for(const f of triangles){
+    const dx=x-f.x,dy=y-f.y,u=(dx*f.cy-dy*f.cx)/f.area,v=(f.bx*dy-f.by*dx)/f.area;
+    if(u>=-1e-6&&v>=-1e-6&&u+v<=1+1e-6)front=Math.max(front,f.z+u*f.bz+v*f.cz);
+   }
+   if(!Number.isFinite(front))throw Error('沙发靠包缝线超出布面');
+   points.push(new THREE.Vector3(x,y,front-pipingInset));
+  }
+ }
+ return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,true),96,pipingRadius,5,true);
+}
 function build(THREE,f,RoundedBoxGeometry,materials={}){
  const g=new THREE.Group();
  const color=f.color||'#eee9df',corduroy=typeof color==='string'&&color.toLowerCase()===corduroyColor;
@@ -80,7 +123,7 @@ function build(THREE,f,RoundedBoxGeometry,materials={}){
    sheen:.52,sheenColor:'#919982',sheenRoughness:.72});
  }else{
   cloth=materials.fabric?materials.fabric(color).clone():new THREE.MeshStandardMaterial({color,roughness:.94});
-  cloth.bumpMap=maps.weave;cloth.bumpScale=.0006;
+  cloth.normalMap=maps.weave;cloth.normalScale=new THREE.Vector2(.32,.32);
  }
  const seam=new THREE.MeshStandardMaterial({color:f.color||'#eee9df',roughness:1});
  function add(geo,material,x,y,z){const mesh=syncIdentity.produce("yeswood-sofa-model:site-1",()=>new THREE.Mesh(geo,material));mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);return mesh;}
@@ -97,12 +140,12 @@ function build(THREE,f,RoundedBoxGeometry,materials={}){
    const puff=.017*Math.max(0,1-u**4)*Math.max(0,1-v**4)*Math.abs(n.getZ(i))+.013*Math.max(0,1-u**4)*Math.max(0,1-t**4)*Math.abs(n.getY(i))+gather;
    p.setXYZ(i,px+n.getX(i)*puff,py+n.getY(i)*puff,pz+n.getZ(i)*puff);
   }
-  if(corduroy&&geo.attributes.uv){
+  if(geo.attributes.uv){
    smoothCushionNormals(THREE,geo);
-   const uv=geo.attributes.uv,faceSize=uv.count/6;
+   const uv=geo.attributes.uv,faceSize=uv.count/6,tile=corduroy?corduroyTileMetres:linenTileMetres;
    for(let i=0;i<uv.count;i++){
     const face=Math.floor(i/faceSize);
-    uv.setXY(i,uv.getX(i)*(face<2?d:w)/corduroyTileMetres,uv.getY(i)*(face===2||face===3?d:h)/corduroyTileMetres);
+    uv.setXY(i,uv.getX(i)*(face<2?d:w)/tile,uv.getY(i)*(face===2||face===3?d:h)/tile);
    }
   }else geo.computeVertexNormals();
   const mesh=syncIdentity.produce("yeswood-sofa-model:site-3",()=>add(geo,cloth,x,y+h/2,z));
@@ -128,17 +171,13 @@ function build(THREE,f,RoundedBoxGeometry,materials={}){
  // Rear wood support is approximate: the supplied photos do not expose the back.
  syncIdentity.produce("yeswood-sofa-model.js:generator-call-7",()=>block(2.04,.115,.042,wood,0,.520,-.425,.012));
  for(const x of syncIdentity.items("yeswood-sofa-model.js:generator-4",[["item-a",-.975],["item-b",0],["item-c",.975]]))syncIdentity.produce("yeswood-sofa-model.js:generator-call-8",()=>block(.035,.430,.035,wood,x,.245,-.418,.009));
+ let seamGeometry;
  for(const side of syncIdentity.items("yeswood-sofa-model.js:generator-5",[["item-a",-1],["item-b",1]])){
   syncIdentity.produce("yeswood-sofa-model.js:generator-call-9",()=>cushion(.846,.190,.722,side*.432,.265,.046,0,'seat'));
   const back=syncIdentity.produce("yeswood-sofa-model.js:generator-call-10",()=>cushion(.846,.470,.180,side*.432,.430,-.302,-.125,'back'));
-  // Fine perimeter piping on the visible cushion face, in its local coordinates.
-  const path=new THREE.Shape(),hw=.846/2-.024,hh=.470/2-.024,r=.035;
-  path.moveTo(-hw+r,-hh);path.lineTo(hw-r,-hh);path.quadraticCurveTo(hw,-hh,hw,-hh+r);
-  path.lineTo(hw,hh-r);path.quadraticCurveTo(hw,hh,hw-r,hh);path.lineTo(-hw+r,hh);
-  path.quadraticCurveTo(-hw,hh,-hw,hh-r);path.lineTo(-hw,-hh+r);path.quadraticCurveTo(-hw,-hh,-hw+r,-hh);
-  const points=path.getPoints(64).map(p=>new THREE.Vector3(p.x,p.y,.087));
-  const piping=syncIdentity.produce("yeswood-sofa-model:site-6",()=>new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,true),80,.0013,5,true),seam));
-  piping.castShadow=true;back.add(piping);
+  seamGeometry??=pipingGeometry(THREE,back.geometry);
+  const piping=syncIdentity.produce("yeswood-sofa-model:site-6",()=>new THREE.Mesh(seamGeometry,seam));
+  piping.castShadow=piping.receiveShadow=true;back.add(piping);
  }
  // Fit the whole exterior, including feet and upholstery, to the stated envelope.
  g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(g),size=bounds.getSize(new THREE.Vector3());

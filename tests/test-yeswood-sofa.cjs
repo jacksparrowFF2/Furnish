@@ -24,6 +24,9 @@ const model=require('../src/render/yeswood-sofa-model.js'),catalog=require('../s
  const fabric=upholstery[0].material,second=model.build(THREE,green,RoundedBoxGeometry);
  assert.ok(fabric.sheen>0&&fabric.normalMap.isDataTexture&&fabric.normalMap.generateMipmaps);
  assert.equal(fabric.normalMap,second.children.find(mesh=>mesh.material.isMeshPhysicalMaterial).material.normalMap);
+ const linen=original.children.find(mesh=>mesh.userData.yeswoodUpholstery).material;
+ assert.ok(linen.normalMap.isDataTexture&&linen.normalMap.generateMipmaps);
+ assert.equal(linen.bumpMap,null,'the pale upholstery uses one exportable tangent normal texture');
  for(const [i,mesh] of refined.children.entries()){
   const {position,normal}=mesh.geometry.attributes;
   assert.deepEqual(position.array,original.children[i].geometry.attributes.position.array,'Appearance keeps contact geometry');
@@ -37,6 +40,22 @@ const model=require('../src/render/yeswood-sofa-model.js'),catalog=require('../s
    else byPoint.set(key,n);
   }
  }
+ for(const [i,mesh] of original.children.entries()){
+  if(mesh.material!==linen)continue;
+  assert.deepEqual(mesh.geometry.attributes.normal.array,refined.children[i].geometry.attributes.normal.array,
+   'upholstery shading is continuous across the same geometric vertices in both finishes');
+ }
+ for(const back of original.children.filter(mesh=>mesh.userData.yeswoodUpholstery==='back')){
+  const {path,radius}=back.children[0].geometry.parameters;
+  const surface=new THREE.Mesh(back.geometry,linen);
+  const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
+  for(let i=0;i<96;i++){
+   const center=path.getPointAt(i/96);
+   ray.ray.origin.set(center.x,center.y,.3);
+   const hit=ray.intersectObject(surface)[0],depth=hit?.point.z-center.z;
+   assert(depth>0&&depth<radius,'the seam intersects the actual deformed cloth within its radius');
+  }
+ }
  assert.deepEqual(P.unpack(P.pack({planId:'p1',current:{furniture:[f]},designs:[],catalog:[]})).current.furniture[0],f);
  assert.ok(!/NaN|undefined/.test(svg.render(f.type,f.w,f.d,f.color,{ink:'#333'})));
  assert.equal(D.furnitureVerticalBounds({...f,h:undefined}).top,895);
@@ -45,7 +64,7 @@ const model=require('../src/render/yeswood-sofa-model.js'),catalog=require('../s
   near(size.x,(rot===90?dims[1]:dims[0])/1000);near(size.z,(rot===90?dims[0]:dims[1])/1000);near(size.y,dims[2]/1000);near(bounds.min.y,0);
   object.traverse(o=>{if(o.isMesh)for(const key of ['position','normal'])assert.ok(o.geometry.attributes[key].array.every(Number.isFinite));});
  }
- ctx.state={furniture:[f]};ctx.furnG=new THREE.Group();ctx.clearGroup=g=>g.clear();ctx.opt={furn:true,hour:10,night:false};ctx.materialLighting=null;ctx.materialLook=false;ctx.continuousCove=false;ctx.applyGrow=()=>{};ctx.furnitureError=require('../src/core/product-rules.js').modelError;ctx.furnitureRenderErrors=new Map();ctx.syncModelErrors=()=>{};
+ ctx.state={furniture:[f]};ctx.furnG=new THREE.Group();ctx.clearGroup=g=>g.clear();ctx.opt={furn:true,hour:10,night:false};ctx.materialLighting=null;ctx.materialLook=false;ctx.interiorDaylight=null;ctx.continuousCove=false;ctx.applyGrow=()=>{};ctx.furnitureError=require('../src/core/product-rules.js').modelError;ctx.furnitureRenderErrors=new Map();ctx.syncModelErrors=()=>{};
  vm.runInContext('buildFurn()',ctx);assert.deepEqual([...ctx.furnitureRenderErrors],[]);const first=ctx.furnG.children[0];vm.runInContext('buildFurn()',ctx);assert.equal(ctx.furnG.children[0],first);
  ctx.state.furniture[0]={...f,h:1000};vm.runInContext('buildFurn()',ctx);assert.notEqual(ctx.furnG.children[0],first);near(new THREE.Box3().setFromObject(ctx.furnG.children[0]).getSize(new THREE.Vector3()).y,1);
  const replaced=D.replaceFurniture({...f,type:'sofa'},{type:model.type,name:item[1],w:2160,d:892,h:895,color:item[4],price:0});assert.equal(replaced.type,model.type);assert.equal(replaced.h,895);
