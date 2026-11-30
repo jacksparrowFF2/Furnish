@@ -27,6 +27,46 @@
       }
     }
   },
+  "pale_matte_oak": {
+    "name": "Pale Matte Oak",
+    "authors": {
+      "Dimitrios Savva": "Source scan",
+      "Furnish": "Derived finish"
+    },
+    "dimensions": [
+      1200,
+      1200
+    ],
+    "source": "https://polyhaven.com/a/oak_wood_planks",
+    "license": "CC0",
+    "derivedFrom": "oak_wood_planks",
+    "description": "Pale matte treatment of the source scan. Color and tangent normals downsampled from 1K to 512 px. Uniform matte roughness is set by the material.",
+    "colorProcessing": {
+      "targetMean": "#b68d63",
+      "linearContrast": 0.84
+    },
+    "maps": {
+      "color.jpg": {
+        "sourceSha256": "f715ed3e4346e94f971ef8dd61221ff6cc774886c20f65381e01e1dc0bb0a634",
+        "sha256": "ee438f23d7a7a33b9b15ca67c609034145aca9129f4889b683fc0221a638e9b4",
+        "size": 87338,
+        "width": 512,
+        "height": 512,
+        "linearMean": [
+          0.4662817230245997,
+          0.26430805536717716,
+          0.12442768590945992
+        ]
+      },
+      "normal.jpg": {
+        "sourceSha256": "b4272cb2818f8f33f2620a2dc093c962f34920e9d485a4e132eb6d69de1ba950",
+        "sha256": "4b4d8bbafaf4701e39041c533758e4507d8e063a20cd2646b61aed10cfe3742a",
+        "size": 10758,
+        "width": 512,
+        "height": 512
+      }
+    }
+  },
   "herringbone_parquet": {
     "name": "Herringbone Parquet",
     "authors": {

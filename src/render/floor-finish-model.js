@@ -87,6 +87,7 @@ function copyTileReflection(THREE,from,to,{alreadyWrapped=false}={}){
 // the linear mean of each color map after tint, encoded as sRGB for the solver.
 const floorCoats=Object.freeze({
  oak_wood_planks:{tint:'#f4f8ff',reflectance:'#9b7354',normal:.38,roughness:.94,coat:.19,coatRoughness:.36,windowSheen:.75,grainAxis:'u'},
+ pale_matte_oak:{tint:'#ffffff',reflectance:'#b68d63',normal:.28,roughness:.72,coat:0,coatRoughness:.72,windowSheen:.3,grainAxis:'u'},
  plank_flooring_04:{tint:'#f8f9ff',reflectance:'#402417',normal:.46,roughness:.95,coat:.18,coatRoughness:.40,windowSheen:.65,grainAxis:'v'},
  herringbone_parquet:{tint:'#f0f6ff',reflectance:'#8b6c4e',normal:.37,roughness:.9,coat:.28,coatRoughness:.31,windowSheen:1},
  interior_tiles:{tint:'#f6faff',reflectance:'#a69686',normal:.54,roughness:.96,coat:.32,coatRoughness:.32,windowSheen:1.15}
@@ -148,7 +149,8 @@ function sampleMaterial(THREE,work,roomId){
  if(!profile)return null;
  let entry=floorImages.get(id);
  if(!entry){
-  const roles={map:'color.jpg',normalMap:'normal.jpg',roughnessMap:'roughness.jpg'},folder=`assets/materials/floors/${id}/`;
+  const roles={map:'color.jpg',normalMap:'normal.jpg'},folder=`assets/materials/floors/${id}/`;
+  if(profile.roughnessTexture!==false)roles.roughnessMap='roughness.jpg';
   const loads=[],sources=sampleSources(id,folder);entry={maps:{},profile,ready:null};
   for(const [role,file]of Object.entries(roles)){
    const image=new Image(),map=new THREE.Texture(image);

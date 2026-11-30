@@ -27,15 +27,18 @@
 | Furnish 样片 | Poly Haven 素材 | 贴图完整重复宽度 |
 | --- | --- | --- |
 | 自然橡木直铺 | [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) | 1.2 m |
+| 浅哑光橡木 | [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) 的浅哑光衍生样片 | 1.2 m |
 | 深棕木直铺 | [Plank Flooring 04](https://polyhaven.com/a/plank_flooring_04) | 2.0 m |
 | 木地板人字拼 | [Herringbone Parquet](https://polyhaven.com/a/herringbone_parquet) | 3.4 m |
 | 米色方砖 | [Interior Tiles](https://polyhaven.com/a/interior_tiles) | 1.9 m |
 
-每款随软件分发 Poly Haven 原始 1K JPG 颜色、OpenGL 法线和粗糙度贴图，使用 [CC0](https://polyhaven.com/license)。[下载来源、作者和哈希](../assets/materials/floors/sources.json)由官方 API 核对。米色砖照片自带缝纹，程序地砖面色仍可以和实际毫米网格一起使用。人字拼样片为直角搭接。木地板拼法的施工排版暂沿项目已有能力。
+原始扫描样片随软件分发 1K JPG 颜色、OpenGL 法线和粗糙度贴图。浅哑光橡木使用同一橡木扫描派生的两张 512 px 贴图及固定粗糙度。米色砖照片自带缝纹，程序地砖面色可以和实际毫米网格一起使用。人字拼样片为直角搭接。木地板拼法的施工排版沿项目已有能力。[CC0](https://polyhaven.com/license) · [来源、作者和哈希](../assets/materials/floors/sources.json)
 
 ## 项目与渲染
 
-可选 `styleAppearance.floorSamples` 保存房间 ID 到内置样片 ID，`styleAppearance.wallPaint` 保存墙来源 ID 与侧向到六位颜色。显式设置最低 v105，旧项目无需迁移。内置户型创建编辑副本时，墙面沿既有墙段映射。材质样片从绝对平面坐标采样，房间和所属门洞连续。生产 GLB 读取同源材质与 UV。未应用的草稿停留在主三维。
+选中地面后可从样片中挑选「浅哑光橡木」。它使用 0.72 的感知粗糙度和 1.2 m 贴图重复尺度，适合保留木纹与柔和窗光。显式选择该样片的项目、命名方案和恢复缓存使用 v121，施工数据仍经铺砖工作区管理。
+
+可选 `styleAppearance.floorSamples` 保存房间 ID 到内置样片 ID，`styleAppearance.wallPaint` 保存墙来源 ID 与侧向到六位颜色。原四款样片及墙漆覆盖最低 v105。内置户型创建编辑副本时，墙面沿既有墙段映射。材质样片从绝对平面坐标采样，房间和所属门洞连续。生产 GLB 读取同源材质与 UV。未应用的草稿停留在主三维。
 
 本机服务直接读取 JPG。离线 `file://` 按需加载由 `scripts/build-floor-samples.cjs` 生成的经典脚本，GLB 导出可读取同源像素。桌面以 1601 正式方案的隔离副本验收试铺、取消、一次撤销重做及刷新。离线浏览器验收实际点选地面、裸墙和柜门，一次应用三处、拖放后取消及生产 GLB。十五项相关核心及保存回归通过。本次验收使用桌面宽度。
 

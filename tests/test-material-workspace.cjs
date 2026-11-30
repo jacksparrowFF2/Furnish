@@ -8,7 +8,10 @@ for(const sample of Products.styleAppearance.floorSamples){
  const record=sources[sample.id];
  assert.deepEqual(record.dimensions.map(Math.round),[sample.repeatMm,sample.repeatMm]);
  const scope={};vm.runInNewContext(fs.readFileSync(path.join(assetRoot,sample.id,'offline.js'),'utf8'),scope);
- for(const name of ['color.jpg','normal.jpg','roughness.jpg']){
+ const maps=['color.jpg','normal.jpg',...(sample.roughnessTexture===false?[]:['roughness.jpg'])];
+ assert.deepEqual(Object.keys(record.maps).sort(),maps.slice().sort());
+ assert.deepEqual(Object.keys(scope.FurnishFloorSampleImages[sample.id]).sort(),maps.slice().sort());
+ for(const name of maps){
   const source=fs.readFileSync(path.join(assetRoot,sample.id,name));
   assert.equal(source.at(0),255);assert.equal(source.at(1),216);
   assert.equal(createHash('sha256').update(source).digest('hex'),record.maps[name].sha256);
@@ -54,6 +57,21 @@ assert.deepEqual(R.parse(file).work[plan.id].styleAppearance,coated.styleAppeara
 const cache=require('../src/io/workspace-cache.js');
 const legacy={'huxing-design-v105':JSON.stringify(workspace)};
 assert.equal(cache.load({read:k=>legacy[k],key:'huxing-design-v106',firstPlan:plan}).v,105);
+const paleOak=structuredClone(baseTile);
+S.editMaterial(paleOak,'floorSamples',room,'pale_matte_oak');
+assert.equal(P.formatVersion([paleOak]),121);
+assert.deepEqual(P.effectivePlan(plan,paleOak),P.effectivePlan(plan,baseTile));
+const paleProject=P.pack({...payload,current:baseTile,designs:[{name:'浅哑光橡木',work:paleOak}]});
+assert.equal(paleProject.version,121);
+assert.deepEqual(P.unpack(paleProject).designs[0].work.styleAppearance,paleOak.styleAppearance);
+const paleWorkspace={...workspace,v:121,work:{[plan.id]:paleOak}};
+const paleFile=JSON.parse(R.text(paleWorkspace));
+assert.equal(paleFile.version,121);
+assert.deepEqual(R.parse(paleFile).work[plan.id].styleAppearance,paleOak.styleAppearance);
+assert.equal(cache.load({read:k=>k==='huxing-design-v121'?JSON.stringify(paleWorkspace):legacy[k],key:'huxing-design-v121',firstPlan:plan}).v,121);
+assert.equal(cache.load({read:k=>legacy[k],key:'huxing-design-v121',firstPlan:plan}).v,105);
+S.editMaterial(paleOak,'floorSamples',room,undefined);
+assert.deepEqual(paleOak,baseTile);
 const lockedTile=L.update(baseTile,'0',{locked:true});
 const sheenOnly=structuredClone(lockedTile);S.editMaterial(sheenOnly,'floorTileSheens',room,'matte');
 assert.throws(()=>L.assertEditable(lockedTile,sheenOnly),/锁定/);
@@ -78,4 +96,4 @@ const workspaceWall={...workspace,v:107,work:{[plan.id]:finished}};
 assert.deepEqual(R.parse(JSON.parse(R.text(workspaceWall))).work[plan.id].styleAppearance,finished.styleAppearance);
 assert.equal(cache.load({read:k=>k==='huxing-design-v107'?JSON.stringify(workspaceWall):legacy[k],key:'huxing-design-v107',firstPlan:plan}).v,107);
 S.editMaterial(finished,'wallTileMaterials',faceKey,undefined);assert.deepEqual(finished,tiled);
-console.log('PASS floor and wall tile materials, locks, format versions 105–107 and project/workspace/cache round trips');
+console.log('PASS floor and wall materials, locks, format versions 105–107 and 121, and project/workspace/cache round trips');

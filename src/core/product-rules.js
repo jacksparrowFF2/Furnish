@@ -930,6 +930,7 @@ const kindGroups={
 const kinds=Object.freeze(Object.fromEntries(Object.entries(kindGroups).flatMap(([kind,ids])=>ids.split(' ').map(id=>[id,kind]))));
 const floorSamples=Object.freeze([
  Object.freeze({id:'oak_wood_planks',name:'自然橡木直铺',repeatMm:1200}),
+ Object.freeze({id:'pale_matte_oak',name:'浅哑光橡木',repeatMm:1200,roughnessTexture:false,formatVersion:121}),
  Object.freeze({id:'plank_flooring_04',name:'深棕木直铺',repeatMm:2000}),
  Object.freeze({id:'herringbone_parquet',name:'木地板人字拼',repeatMm:3400}),
  Object.freeze({id:'interior_tiles',name:'米色方砖',repeatMm:1900})
