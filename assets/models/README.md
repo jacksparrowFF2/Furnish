@@ -6,7 +6,7 @@
 
 更新：`node scripts/index-model-assets.cjs --write`；核对：`node scripts/index-model-assets.cjs --check`。
 
-102份产品／设计档案，401张参考图，22张历史原图待补；74组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
+103份产品／设计档案，404张参考图，23张历史原图待补；74组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
 
 | 产品／设计资料 | 参考图 | 输出／构造 | 待补原图 |
 |---|---|---|---|
@@ -78,6 +78,7 @@
 | [亚朵星球 深睡枕 Pro 4.0 · 岩溪蓝 10 cm](pillow-atour-pro4/README.md) | 2 | [BLEND](pillow-atour-pro4/v1/pillow-atour-pro4-v1.blend) · [GLB](pillow-atour-pro4/v1/pillow-atour-pro4-v1.glb) | 0 |
 | [Y83B33 搭配枕头 · 米白](pillow-y83b33/README.md) | 0 | [BLEND](pillow-y83b33/v1/pillow-y83b33-v1.blend) · [GLB](pillow-y83b33/v1/pillow-y83b33-v1.glb) | 0 |
 | [石头-P20Max-扫拖机器人](robot-p20max/README.md) | 6 | 参数化 | 0 |
+| [宜家 SANELA 桑尼拉垫套 · 黄褐色 50×50 cm](sanela-70635989/README.md) | 3 | 参数化 | 1 |
 | [奥普-SE2-风暖浴霸](se2/README.md) | 3 | [BLEND](se2/se2-v1.blend) · [GLB](se2/se2-v1.glb) | 0 |
 | [定制次卧挂衣柜](secondary-wardrobe/README.md) | 1 | 参考资料 | 0 |
 | [源氏木语-橡木软包换鞋凳-80厘米](shoe-bench/README.md) | 4 | 参数化 | 0 |

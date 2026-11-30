@@ -314,7 +314,7 @@ function create(T,scene,{wx,wz,inside}){
   const veneer=profile==='veneer';
   const wood=profile==='wood'||veneer;
   const grainAxis=veneer&&root.FurnishProducts?.cabinetAppearance?.veneer(source.userData.cabinetSurface)?.grainAxis;
-  const pillow=profile==='pillow'&&!!finishTexture;
+  const pillow=profile==='pillow'&&!!finishTexture&&!source.normalMap;
   const finishKind=veneer?'veneer':stone?'stone':profile==='matte'?'matte':'';
   const finishSurface=finishSurfaces[finishKind];
   const localFinish=finishSurface&&!veneer;

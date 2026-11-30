@@ -51,6 +51,52 @@ function legacyCloth(obj,article){
  for(const coordinate of obj.positions)hash=Math.imul(hash^Math.round(coordinate*1e6),16777619);
  return (hash>>>0)===known[1];
 }
+const velvetTile=.046,velvetTextures=new WeakMap();
+function sanelaTextures(T){
+ if(velvetTextures.has(T))return velvetTextures.get(T);
+ const size=64,span=size*size*4,grain=new Uint8Array(span),normals=new Uint8Array(span);
+ // Wrap each noise band independently so fine pile minifies without stripes.
+ function noise(cells,seed){
+  const values=Float32Array.from({length:cells*cells},()=>{
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   return seed/4294967296-.5;
+  });
+  const at=(x,y)=>values[(x+cells)%cells+(y+cells)%cells*cells];
+  const blend=(a,b,t)=>a+(b-a)*t*t*(3-2*t);
+  return (x,y)=>{
+   const u=x*cells/size,v=y*cells/size,i=Math.floor(u),j=Math.floor(v);
+   return blend(blend(at(i,j),at(i+1,j),u-i),blend(at(i,j+1),at(i+1,j+1),u-i),v-j);
+  };
+ }
+ const fine=noise(37,731),loft=noise(17,1847),nap=noise(6,9059);
+ const height=(x,y)=>fine(x,y)*.78+loft(x,y)*.22;
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=4*(y*size+x),shade=Math.round(248+4*height(x,y)+9*nap(x,y));
+  grain.set([shade,shade,shade,255],i);
+  const dx=height(x+1,y)-height(x-1,y),dy=height(x,y+1)-height(x,y-1),length=Math.hypot(dx,dy,1);
+  normals.set([127.5*(1-dx/length),127.5*(1-dy/length),127.5*(1+1/length),255],i);
+ }
+ function texture(pixels,name){
+  const map=new T.DataTexture(pixels,size,size);
+  map.name=name;map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+  map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;
+  return map;
+ }
+ const map=texture(grain,'SANELA cotton velvet color'),normalMap=texture(normals,'SANELA cotton velvet normal');
+ map.colorSpace=T.SRGBColorSpace;
+ const finish={map,normalMap};
+ velvetTextures.set(T,finish);
+ return finish;
+}
+function objMaterial(T,geometry,color){
+ const surface={color:color||'#d9d2c5',roughness:.75,side:T.DoubleSide};
+ if(!geometry.userData.sanelaVelvet)return new T.MeshStandardMaterial(surface);
+ // glTF stores the effective sheen color, so fold the lobe weight into it.
+ const pileTint=new T.Color(surface.color).lerp(new T.Color('#efe2cc'),.28).multiplyScalar(.76);
+ return new T.MeshPhysicalMaterial({...surface,...sanelaTextures(T),roughness:.87,specularIntensity:.36,
+  normalScale:new T.Vector2(.26,.26),sheen:1,sheenColor:pileTint,sheenRoughness:.66});
+}
 function indexObj(positions){
  const vertices=new Map(),indices=[],indexed=[];
  for(let i=0;i<positions.length;i+=3){
@@ -117,6 +163,17 @@ function objGeometry(THREE,obj,article){
  }
  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  geometry.computeVertexNormals();
+ if(cloth&&article==='706.359.89'){
+  // The two wide fabric panels face ±X in this saved mesh. Project the
+  // sub-millimetre pile in their plane, using the original local metres.
+  const uv=new Float32Array(positions.length/3*2);
+  for(let i=0,j=0;i<positions.length;i+=3){
+   uv[j++]=positions[i+2]/velvetTile;
+   uv[j++]=positions[i+1]/velvetTile;
+  }
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geometry.userData.sanelaVelvet=true;
+ }
  return geometry;
 }
 function create(THREE,RoundedBoxGeometry,mat=(color,options={})=>createMaterial(THREE,color,options)){
@@ -283,5 +340,5 @@ function tableLamp(g, x, y, z, s = 1){
 const plate = (g, r, x, y, z) => g.add(syncIdentity.produce("model-primitives:site-33",()=>lathe([[0, 0], [r*.6, 0], [r*.72, .008], [r, .02]], ceramic({side:THREE.DoubleSide}), x, y, z, 32)));
 return {mat,asMat,sh,mesh,rot,box,rbox,cyl,lathe,rod,tube,blob,ring,rrect,shell,darker,lighter,legs,metal,chrome,hwMat,blackMetal,mirror,ceramic,fabric,woodM,screenMat,tvScreenMat,glowMat,pull,knob,fronts,vasePts,vase,tableLamp,plate,applyRugPile};
 }
-const api={create,objGeometry,createMaterial};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishModelPrimitives=api;
+const api={create,objGeometry,objMaterial,createMaterial};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishModelPrimitives=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
