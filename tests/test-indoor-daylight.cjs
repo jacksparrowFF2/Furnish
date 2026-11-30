@@ -293,7 +293,8 @@ function ceilingUnderSoffit(top){
  const x=(ceilingPoint[0]+outside.plane)/2,y=(ceilingPoint[1]+top)/2;
  const a=[x,y,-1],b=[x,y,1],c=[x,2.8,1],d=[x,2.8,-1],opaqueBlack=[0,0,0,0];
  const geometry=new Float32Array(top===undefined?[]:[...a,...b,...c,...opaqueBlack,...a,...c,...d,...opaqueBlack]);
- const scene=C.prepare({rooms:[rooms[0]],openings:[outside],bounds,ground:-.055,receivers:closeCeiling,geometry});
+ // The analytic aperture reference assumes a uniform source below the horizon.
+ const scene=C.prepare({rooms:[rooms[0]],openings:[outside],bounds,ground:-64,receivers:closeCeiling,geometry});
  return halfValue(finish(C.bake(scene,{...light,sun:0},{bounces:1})).receiverField.data[16]);
 }
 function visibleCeilingFlux(top){
@@ -575,6 +576,18 @@ const nearbyGround=windowGround(nearbyGroundGeometry);
 assert(sample(nearbyGround,0,[-.30,.24,.19],towardLeft)>.0005);
 assert.deepEqual(windowGround({...nearbyGroundGeometry,groundProfile}).volume,nearbyGround.volume,
  'nearby ground continues to use scene illumination regardless of the HDR profile');
+{
+ const source={...light,sun:0};
+ const shade=transmit=>Float32Array.from([
+  -8,.8,-4,-2.22,.8,-4,-2.22,.8,4,0,0,0,transmit,
+  -8,.8,-4,-2.22,.8,4,-8,.8,4,0,0,0,transmit
+ ]);
+ const scene={...horizonGeometry,openings:[{...outside,bottom:.24,top:.28}]};
+ const outsideReturn=geometry=>sample(windowGround({...scene,geometry},source),0,[-.90,.54,.19],towardLeft);
+ const clear=outsideReturn(scene.geometry),underGlass=outsideReturn(shade(.5)),underShade=outsideReturn(shade(0));
+ assert(clear>.005&&underShade<.7*clear&&underGlass>underShade&&underGlass<.9*clear,
+  'nearby ground receives less sky light beneath a solid or translucent overhang outside the window rays');
+}
 const noProfileAtDusk=windowGround(horizonGeometry,{...light,sky:0});
 assert.deepEqual(windowGround(measuredGeometry,{...light,sky:0}).volume,noProfileAtDusk.volume,
  'a faded-out daytime HDR keeps the analytic dusk ground');

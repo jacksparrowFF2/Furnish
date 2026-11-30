@@ -618,10 +618,50 @@ function sampleGroundProfile({width,height,offset,range,data},direction,gain){
  const a=3*(row*width+left),b=3*(row*width+right),c=3*(bottom*width+left),d=3*(bottom*width+right);
  return [0,1,2].map(i=>scale*((data[a+i]*(1-u)+data[b+i]*u)*(1-v)+(data[c+i]*(1-u)+data[d+i]*u)*v));
 }
+const groundSkyRays=Array.from({length:48},(_,i)=>{
+ const y=Math.sqrt((i+.5)/48),r=Math.sqrt(1-y*y),angle=pi*(3-Math.sqrt(5))*i;
+ return [r*Math.cos(angle),y,r*Math.sin(angle)];
+});
+const localGroundReach=13;
+function groundSkySampler(scene,sky,fullSky){
+ const spacing=.30,[minX,minZ,maxX]=scene.bounds;
+ const x0=minX-spacing/2,z0=minZ-spacing/2;
+ const width=Math.ceil((maxX-minX+2*localGroundReach)/spacing)+6;
+ const losses=new Map();
+ let weights;
+ function node(col,row){
+  const key=row*width+col,cached=losses.get(key);
+  if(cached)return cached;
+  const point=[x0+col*spacing,scene.ground+epsilon,z0+row*spacing],loss=[0,0,0];
+  for(let i=0;i<groundSkyRays.length;i++){
+   const hit=trace(scene.bvh,point,groundSkyRays[i]),blocked=hit.triangle?1:1-hit.transmission;
+   if(blocked)for(let c=0;c<3;c++)loss[c]+=blocked*weights[i][c];
+  }
+  losses.set(key,loss);
+  return loss;
+ }
+ return (point,outside)=>{
+  if(!scene.bvh||outside>=localGroundReach)return fullSky;
+  if(!weights){
+   const incoming=groundSkyRays.map(sky),total=[0,0,0];
+   for(const rgb of incoming)for(let c=0;c<3;c++)total[c]+=rgb[c];
+   // Equal cosine-weighted directions preserve the calibrated unobstructed irradiance.
+   weights=incoming.map(rgb=>rgb.map((value,c)=>total[c]?value*fullSky[c]/total[c]:0));
+  }
+  const x=(point[0]-x0)/spacing,z=(point[2]-z0)/spacing,col=Math.floor(x),row=Math.floor(z),u=x-col,v=z-row;
+  const lowerLeft=node(col,row),lowerRight=node(col+1,row),upperLeft=node(col,row+1),upperRight=node(col+1,row+1);
+  const fade=clamp((localGroundReach-outside)/4,0,1),gain=fade*fade*(3-2*fade);
+  return fullSky.map((value,c)=>{
+   const a=lowerLeft[c]*(1-u)+lowerRight[c]*u,b=upperLeft[c]*(1-u)+upperRight[c]*u;
+   return Math.max(0,value-gain*(a*(1-v)+b*v));
+  });
+ };
+}
 function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0,onlyFixtures=false){
  const sun=unit(light.direction);
  const sky=d=>directionalSkyRadiance(light,d[0],d[1],d[2],dot(d,sun));
  const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
+ const visibleGroundSky=groundSkySampler(scene,sky,skyAtGround);
  const openGround=groundRadiance(skyAtGround,light.sunColor.map(c=>c*light.sun*Math.max(0,sun[1])));
  const groundGain=luminance(openGround),[minX,minZ,maxX,maxZ]=scene.bounds;
  const sunEnergy=(p,n)=>{
@@ -635,18 +675,18 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0,onlyFixt
   const t=(scene.ground-p[1])/d[1];
   if(t<=toOpening)return black;
   const point=add(p,d,t);
+  const outside=Math.hypot(Math.max(0,minX-point[0],point[0]-maxX),Math.max(0,minZ-point[2],point[2]-maxZ));
   let distant=0;
   if(scene.groundProfile&&light.sky>0){
    // Match the transition between the shadow-receiving ground and the
    // photographed surroundings in the viewport.
-   const outside=Math.hypot(Math.max(0,minX-point[0],point[0]-maxX),Math.max(0,minZ-point[2],point[2]-maxZ));
-   const fade=clamp((outside-4)/9,0,1);
+   const fade=clamp((outside-4)/(localGroundReach-4),0,1);
    distant=fade*fade*(3-2*fade)*light.sky;
   }
   if(distant>=1)return sampleGroundProfile(scene.groundProfile,d,groundGain);
   // Beyond the modeled surroundings the ground still covers the lower
   // hemisphere. The far field has an unobstructed view of the solar beam.
-  const local=t>120?openGround:groundRadiance(skyAtGround,sunEnergy(point,axes[2]));
+  const local=t>120?openGround:groundRadiance(visibleGroundSky(point,outside),sunEnergy(point,axes[2]));
   if(!distant)return local;
   const far=sampleGroundProfile(scene.groundProfile,d,groundGain);
   return local.map((value,i)=>value+(far[i]-value)*distant);
