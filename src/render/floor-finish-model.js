@@ -31,6 +31,9 @@ function roomWindows(windows,room,{wx,wz,inside}){
 function tileReflection(THREE,material,windows,daylight,joint='0.0'){
  const coat=tileCoat(material.userData.floorTileSheen);
  if(!coat||!windows?.length)return;
+ // Layout gloss attenuates all base specular after lighting, including this fallback.
+ const finish=material.userData.tileFinish;
+ const windowJoint=finish?.layout&&finish.sheen==='gloss'?'0.0':joint;
  const prior=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
  const centers={value:Array.from({length:maxWindows},(_,i)=>new THREE.Vector4(...(windows[i]?.center||[0,0,0]),windows[i]?.divisions||1))};
  const shapes={value:Array.from({length:maxWindows},(_,i)=>new THREE.Vector4(...(windows[i]?.shape||[0,0,0,0])))};
@@ -71,7 +74,7 @@ function tileReflection(THREE,material,windows,daylight,joint='0.0'){
      sheen=max(sheen,panes*falloff.x*falloff.y/(1.0+0.025*travel*travel));
     }
     reflectedLight.indirectSpecular+=furnishTileSky.rgb*furnishTileSky.a*furnishTileCoat.x
-     *sheen*(0.11+0.34*edge*edge)*(1.0-${joint});
+     *sheen*(0.11+0.34*edge*edge)*(1.0-${windowJoint});
    }
   `);
  };
@@ -179,6 +182,31 @@ function pendingSamples(group){
  const pending=[...ids].map(id=>floorImages.get(id)).filter(item=>!item.done||item.failed);
  return pending.length?Promise.all(pending.map(async item=>{await item.ready;if(item.failed)throw Error('地板样片载入失败：'+item.profile.name);})):null;
 }
+const glossJointCoverage=`
+ uniform vec3 furnishTileColor;
+ // Project the pixel square onto each grid axis. Its density has a flat
+ // center and a linear taper from the smaller of the two pixel derivatives.
+ float furnishJointCDF(float x,float wide,float narrow){
+  float tail=max(0.0,0.5*(wide+narrow)-abs(x));
+  float tip=min(tail,narrow);
+  float area=(max(0.0,tail-narrow)+0.5*tip*(tip/max(narrow,1e-7)))/wide;
+  return 0.5+sign(x)*(0.5-area);
+ }
+ float furnishJointCoverage(float uv,float gap,float dx,float dy){
+  if(gap<=0.0)return 0.0;
+  float wide=max(dx,dy),narrow=min(dx,dy),span=wide+narrow;
+  if(span>=1.0)return gap;
+  float distance=abs(fract(uv+0.5*gap+0.5)-0.5),halfGap=0.5*gap;
+  if(2.0*distance>=span+gap)return 0.0;
+  if(wide<1e-7)return 1.0;
+  float coverage=furnishJointCDF(distance+halfGap,wide,narrow)-furnishJointCDF(distance-halfGap,wide,narrow);
+  float adjacent=1.0-distance;
+  if(2.0*adjacent<span+gap){
+   coverage+=furnishJointCDF(adjacent+halfGap,wide,narrow)-furnishJointCDF(adjacent-halfGap,wide,narrow);
+  }
+  return clamp(coverage,0.0,1.0);
+ }
+`;
 function material(THREE,layout,{color='#e8e2d8',groutColor:custom,floorKind,sheen}={}){
  const tileColor=/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)?color:'#e8e2d8',groutColor=custom?new THREE.Color(custom):new THREE.Color(tileColor).multiplyScalar(.9);
  const detailed=ceramic(floorKind),size=detailed?512:1024,pitch=detailed?size/2:size;
@@ -200,32 +228,47 @@ function material(THREE,layout,{color='#e8e2d8',groutColor:custom,floorKind,shee
   new THREE.MeshStandardMaterial({map,roughness:detailed?ceramics[floorKind]:.72});
  if(coat)material.userData.floorTileSheen=sheen;else if(glazed)material.userData.floorWindowSheen=.95;
  material.userData.tileFinish={color:tileColor,layout:{width:layout.width,height:layout.height,gap:layout.gap},...(custom?{groutColor:custom}:{}),...(detailed?{floorKind}:{}),...(coat?{sheen}:{})};
- // Preserve the true grid pitch. A subpixel joint gets a modest screen-space
- // coverage floor instead of disappearing into texture mipmaps at room scale.
  material.onBeforeCompile=shader=>{
   shader.uniforms.furnishJoint={value:new THREE.Vector2(layout.gap/(layout.width+layout.gap),layout.gap/(layout.height+layout.gap))};
   shader.uniforms.furnishGroutColor={value:groutColor};
-  shader.fragmentShader='uniform vec2 furnishJoint;\nuniform vec3 furnishGroutColor;\n'+shader.fragmentShader;
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  shader.fragmentShader='uniform vec2 furnishJoint;\nuniform vec3 furnishGroutColor;\n'+(solidGloss?glossJointCoverage:'')+shader.fragmentShader;
+  if(solidGloss)shader.uniforms.furnishTileColor={value:new THREE.Color(tileColor)};
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`${solidGloss?'':'#include <map_fragment>'}
    vec2 tileUV=${detailed?'vMapUv*2.0':'vMapUv'};
+   ${solidGloss?`
+   vec2 dx=abs(dFdx(tileUV)),dy=abs(dFdy(tileUV));
+   float u=furnishJointCoverage(tileUV.x,furnishJoint.x,dx.x,dy.x);
+   float v=furnishJointCoverage(tileUV.y,furnishJoint.y,dx.y,dy.y);
+   float tileJoint=u+v-u*v;
+   diffuseColor.rgb=mix(diffuseColor.rgb*furnishTileColor,furnishGroutColor,tileJoint);
+   `:`
+   // Keep the illustrative coverage floor on lower-sheen finishes.
    vec2 pixel=max(fwidth(tileUV),vec2(0.000001));
    vec2 halfJoint=max(furnishJoint*0.5,pixel*${detailed?'0.21':'0.32'});
    vec2 distanceToJoint=abs(fract(tileUV+furnishJoint*0.5+0.5)-0.5);
    vec2 joint=vec2(1.0)-smoothstep(max(vec2(0.0),halfJoint-pixel*0.4),halfJoint+pixel*0.4,distanceToJoint);
    joint*=step(vec2(0.0000001),furnishJoint);
-   ${solidGloss?'':`float tone=fract(sin(dot(floor(tileUV),vec2(12.9898,78.233)))*43758.5453);
-   diffuseColor.rgb*=${detailed?'0.988+0.024*tone':'0.965+0.045*tone'};`}
+   float tone=fract(sin(dot(floor(tileUV),vec2(12.9898,78.233)))*43758.5453);
+   diffuseColor.rgb*=${detailed?'0.988+0.024*tone':'0.965+0.045*tone'};
    float tileJoint=max(joint.x,joint.y);
    diffuseColor.rgb=mix(diffuseColor.rgb,furnishGroutColor,tileJoint*${detailed?'0.55':'0.9'});
+   `}
   `);
-  if(glazed)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   // A grout line interrupts the coat even when its colour is close to the tile.
-   roughnessFactor=mix(${solidGloss?'roughnessFactor':'roughnessFactor+0.035*(tone-.5)'},0.82,tileJoint);
-  `).replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+  if(solidGloss){
+   // Preserve the export texture while shading the two diffuse colors only once.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_fragment>',`
+   // Cover part of the shaded tile with matte grout without broadening its lobe.
+   totalSpecular*=1.0-tileJoint;
+   #include <transmission_fragment>
+   `);
+  }else if(glazed)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+   roughnessFactor=mix(roughnessFactor+0.035*(tone-.5),0.82,tileJoint);
+  `);
+  if(glazed)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
    material.clearcoat*=1.0-tileJoint;
   `);
  };
- material.customProgramCacheKey=()=> `furnish-tile-grid-v4|${detailed}|${glazed}|${solidGloss}`;return material;
+ material.customProgramCacheKey=()=> `furnish-tile-grid-v5|${detailed}|${glazed}|${solidGloss}`;return material;
 }
 // Old room textures have illustrative pixel joints and metre UVs, without a
 // saved layout or known layer heights. Recolour only those existing pixels.
