@@ -35,6 +35,22 @@ for(const dimensions of [{},{w:f.w*1.2,d:f.d*1.2,h:f.h*1.2}]){
     if(area>1e-10)assert((r.x*s.y-r.y*s.x)*.008**2>=.57*area,'UVs cannot collapse on side panels or flip the weave normals');
    }
   }
+  const rail=model.getObjectByName('seat-front-rail');
+  const {position,uv}=rail.geometry.attributes;
+  assert(rail.material.map.generateMipmaps&&rail.material.map.minFilter===T.LinearMipmapLinearFilter);
+  let frontFaces=0;
+  for(let i=0;i<position.count;i+=3){
+   a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1).sub(a);c.fromBufferAttribute(position,i+2).sub(a);
+   b.cross(c);
+   const area=b.length();
+   if(area<=1e-10||Math.abs(b.z)<.9*area)continue;
+   frontFaces++;
+   q.fromBufferAttribute(uv,i);r.fromBufferAttribute(uv,i+1).sub(q);s.fromBufferAttribute(uv,i+2).sub(q);
+   assert(Math.abs(r.cross(s))>=12*area,'Wood grain must cover the forward and rearward faces of the front rail');
+  }
+  assert(frontFaces>0);
+  for(const name of ['straight-arm--1','straight-arm-1'])assert.equal(model.getObjectByName(name).material.roughness,.64);
+  assert.equal(rail.material.roughness,A.parts.find(p=>p.name===rail.name).material.roughness);
  }
 }
 for(const rot of [0,37,90])for(const flip of [false,true]){

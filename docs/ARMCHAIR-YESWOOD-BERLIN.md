@@ -48,3 +48,7 @@ node scripts/verify/verify-armchair.cjs --berlin
 在同一份隔离 1601 上使用正式桌面 WebGL 2，固定客餐厅 81° 宽景与两处单椅机位，保持 Sunny Rose Garden HDR、12:00、关闭室内灯和曝光 1.05。正面坐垫前缘的相邻像素亮度差标准差从 0.119 到 0.474 个显示色阶，靠背从 0.147 到 0.377。坐垫前缘平均亮度降低约 4 个显示色阶。81° 宽景室内样区的平均绝对变化为 0.029 色阶，邻近洗衣机样区逐像素一致。正面与斜视近景可见细布纹。
 
 生产 GLB 同组回读保持 28 个部件键和对应顶点数，六块布面及包边均有 UV、共享的内嵌底色与法线，法线强度为 0.32。柏林款与原款增量测试、JavaScript 语法和差异检查通过。未重建原始 Blender 工程，未执行窄屏、其他 GPU 或全量验证。实拍、GLB 回读与逐像素统计位于本机 `verification.noindex/desktop-verification/living-webgl-daylight-berlin-weave-YTRT2x.noindex/`。
+
+## 1601 日光下的木架
+
+2026-11-30。在原生产几何上重铺前横梁 `seat-front-rail` 的 UV，木纹沿梁长延伸并绕过圆角。图片中可辨识的细纹和深浅变化用可离线生成的 sRGB 底色近似。扶手在关闭实时太阳后仍保留原亮带，固定灯光只提高粗糙度时亮带减弱。两只直扶手的 PBR 粗糙度由 0.46 调到 0.64。前横梁和直扶手继续使用原保存木色，并复用家具组和生产 GLB 入口。验收条件、表面取样和读回结果见[木材与窗光复核](validation/armchair-berlin-wood-20261130/README.md)。

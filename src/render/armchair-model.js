@@ -4,6 +4,7 @@
 const products=()=>root.FurnishProducts||require('../core/product-rules.js');
 const supported=f=>!!products().definition(f)?.armchairProfile&&!f.obj;
 const berlinWeaves=new WeakMap(),berlinWeaveTile=.008;
+const berlinRailGrains=new WeakMap();
 function berlinWeave(T){
  if(berlinWeaves.has(T))return berlinWeaves.get(T);
  const size=64,normals=new Uint8Array(size*size*4),colors=new Uint8Array(normals.length),period=2*Math.PI/size;
@@ -51,6 +52,28 @@ function berlinFabricUV(positions){
  }
  return uv;
 }
+function berlinFrontRailUV(geometry){
+ geometry.computeBoundingBox();
+ const {min,max}=geometry.boundingBox;
+ const centerY=(min.y+max.y)/2,centerZ=(min.z+max.z)/2;
+ const radiusY=(max.y-min.y)/2,radiusZ=(max.z-min.z)/2;
+ const positions=geometry.attributes.position.array,uv=new Float32Array(positions.length/3*2);
+ // Unwrap around the rounded Y/Z section, with the join on the back.
+ // An integer number of repeats lets adjacent triangles cross the join.
+ const repeats=Math.max(1,Math.round(4*(radiusY+radiusZ)*16));
+ for(let i=0;i<positions.length;i+=9){
+  let start;
+  for(let j=0;j<3;j++){
+   const vertex=i+3*j,at=2*(i/3+j);
+   const y=(positions[vertex+1]-centerY)/radiusY,z=(positions[vertex+2]-centerZ)/radiusZ;
+   const turn=Math.atan2(y,z)/(2*Math.PI);
+   if(j===0)start=turn;
+   uv[at]=repeats*(turn-Math.round(turn-start));
+   uv[at+1]=positions[vertex]*1.5;
+  }
+ }
+ return uv;
+}
 function build(T,f){
  const P=products(),profile=P.definition(f).armchairProfile,A=profile==='s05118'?(root.FurnishS05118BlenderAsset||require('../data/chair-s05118-blender-asset.js')):profile==='berlin'?(root.FurnishBerlinArmchairBlenderAsset||require('../data/armchair-berlin-blender-asset.js')):(root.FurnishArmchairBlenderAsset||require('../data/armchair-blender-asset.js')),M=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const g=M.build(T,A,{...f,h:P.height(f)},0);
@@ -65,6 +88,24 @@ function build(T,f){
   const lengths=hoop?[0]:null;if(hoop)for(let i=1;i<hoop.length;i++)lengths[i]=lengths[i-1]+hoop[i].distanceTo(hoop[i-1]);
   function hoopUV(x,z){let distance=Infinity,result;for(let i=1;i<hoop.length;i++){const a=hoop[i-1],b=hoop[i],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz),t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(l*l))),px=x-a.x-t*dx,pz=z-a.z-t*dz,d=px*px+pz*pz;if(d<distance){distance=d;result=[(px*-dz+pz*dx)/l*18,(lengths[i-1]+t*l)*1.5];}}return result;}
   for(const m of g.children){const part=A.parts.find(p=>p.name===m.name),a=m.geometry.attributes.position.array,uv=[],back=m.name.startsWith('back-')||m.name.startsWith('waist-');
+   if(profile==='berlin'&&m.name.startsWith('straight-arm-'))m.material.roughness=.64;
+   if(profile==='berlin'&&m.name==='seat-front-rail'){
+    if(!berlinRailGrains.has(T)){
+     const filtered=texture(128,(x,y)=>{
+      const across=x*Math.PI/64,along=y*Math.PI/64;
+      const bands=8*across+1.4*Math.sin(2*across+.35*Math.sin(along))+.5*Math.sin(along);
+      const fibers=21*across+.8*Math.sin(3*across+along);
+      return Math.round(234+4*Math.sin(3*across+.32*Math.cos(along))+5*Math.sin(bands)-7*(.5+.5*Math.cos(fibers))**5);
+     });
+     filtered.colorSpace=T.SRGBColorSpace;
+     filtered.magFilter=T.LinearFilter;filtered.minFilter=T.LinearMipmapLinearFilter;
+     filtered.generateMipmaps=true;filtered.needsUpdate=true;
+     berlinRailGrains.set(T,filtered);
+    }
+    m.geometry.setAttribute('uv',new T.Float32BufferAttribute(berlinFrontRailUV(m.geometry),2));
+    m.material.map=berlinRailGrains.get(T);
+    continue;
+   }
    if(profile==='berlin'&&!part.recolor&&!m.name.includes('seam')){
     m.geometry.setAttribute('uv',new T.Float32BufferAttribute(berlinFabricUV(a),2));
     m.material.map=weave.color;m.material.normalMap=weave.normal;m.material.normalScale.set(.32,.32);
