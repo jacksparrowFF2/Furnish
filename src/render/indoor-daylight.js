@@ -1036,7 +1036,22 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  if(!ordered.length)return null;
  const packed=new Set(ordered);
  for(const [chart,faces] of surfaces)if(packed.has(chart))receiverSurfacePoints(T,chart,faces);
- for(const chart of ordered)if(chart.floorRoom!==undefined&&refinedSpacing.has(chart))chart.windowFloor=true;
+ const floors=ordered.filter(chart=>chart.floorRoom!==undefined);
+ for(const chart of floors)if(refinedSpacing.has(chart))chart.windowFloor=true;
+ // Keep the normal receiver charts and fit the shared floor samples in
+ // the remaining atlas rows. Both floor meshes read the same texels.
+ const seams=[],seamRows=Math.round(2*core.floorSeamReach/core.floorSeamStep)+1;
+ let seamX=1,seamY=height;
+ for(const seam of core.floorSeams(rooms,floors)){
+  const cols=Math.ceil(seam.length/core.floorSeamStep)+1;
+  if(cols>=width-1)continue;
+  if(seamX+cols+1>width){seamX=1;seamY+=seamRows+1;}
+  if(seamY+seamRows>=width)break;
+  seams.push({...seam,x:seamX,y:seamY,cols,rows:seamRows});
+  height=seamY+seamRows+1;
+  seamX+=cols+1;
+  if(seams.length===core.maxFloorSeams)break;
+ }
  for(const [geometry,vertices] of positions){
   if(!geometry.attributes.furnishReceiverUv){
    if(!vertices.some(({chart})=>packed.has(chart)))continue;
@@ -1063,7 +1078,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   attribute.needsUpdate=true;
   if(anchors)anchors.needsUpdate=true;
  }
- return {width,height,charts:ordered};
+ return {width,height,charts:ordered,seams};
 }
 function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown,movingParts=[]}){
  const values=[],solids=[],ceilings=[],color=new T.Color(),mapColor=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
@@ -1699,6 +1714,28 @@ const absoluteReceiverCorrection=(wall,ceiling)=>`
 const floorReceiverDaylight=`if(${useReceiver}&&furnishReceiverAtlasUv.y>1.0){
       vec2 floorUv=vec2(furnishReceiverAtlasUv.x,furnishReceiverAtlasUv.y-1.0);
       vec4 localDay=texture2D(furnishReceiverAtlas,floorUv);${blendReceiverDaylight}     }else `;
+const floorSeamDaylight=`
+ uniform int furnishFloorSeamCount;
+ uniform vec4 furnishFloorSeams[${core.maxFloorSeams}];
+ uniform vec4 furnishFloorSeamAtlas[${core.maxFloorSeams}];
+ vec4 furnishFloorSeamDaylight(vec3 point){
+  for(int i=0;i<${core.maxFloorSeams};i++){
+   if(i>=furnishFloorSeamCount)break;
+   vec4 seam=furnishFloorSeams[i],atlas=furnishFloorSeamAtlas[i];
+   if(abs(point.y-seam.z)>0.0015)continue;
+   vec2 delta=point.xz-seam.xy;
+   vec2 p=vec2(dot(delta,atlas.xy),dot(delta,vec2(-atlas.y,atlas.x)));
+   if(p.x<0.0||p.x>seam.w||abs(p.y)>=${core.floorSeamReach.toFixed(2)})continue;
+   vec2 uv=(atlas.zw+vec2(p.x,p.y+${core.floorSeamReach.toFixed(2)})/${core.floorSeamStep.toFixed(2)})/
+    vec2(textureSize(furnishReceiverAtlas,0));
+   vec4 localDay=texture2D(furnishReceiverAtlas,uv);
+   float edge=smoothstep(0.0,0.075,min(p.x,seam.w-p.x))*
+    (1.0-smoothstep(0.22,${core.floorSeamReach.toFixed(2)},abs(p.y)));
+   if(localDay.a>0.0)return localDay*edge;
+  }
+  return vec4(0.0);
+ }
+`;
 const anchoredReceiverCorrection=`
      if((furnishReceiverAtlasUv.y<0.0||worldNormal.y>0.7)&&distance(furnishIrradiancePosition,furnishReceiverBakedPosition)<0.003){
       vec4 localDay=furnishReceiverInRoom(vec2(furnishReceiverAtlasUv.x,abs(furnishReceiverAtlasUv.y)),room);
@@ -1832,6 +1869,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   ...tabletop.uniforms,
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
+  furnishFloorSeamCount:{value:0},
+  furnishFloorSeams:{value:Array.from({length:core.maxFloorSeams},()=>new T.Vector4())},
+  furnishFloorSeamAtlas:{value:Array.from({length:core.maxFloorSeams},()=>new T.Vector4())},
   furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
   furnishWindowVisibility:{value:null},furnishWindowVisibilitySize:{value:new T.Vector3()},
   furnishGlossyWindowCount:{value:0},
@@ -1975,7 +2015,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.fixedWallRoom?'|daylight-fixed-wall-room':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
-     (state.floorReceiver?'|daylight-floor-field':'')+
+     (state.floorReceiver?'|daylight-floor-field-v2':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
      (state.seatContact?'|daylight-seat-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
@@ -2017,7 +2057,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.fragmentShader=shader.fragmentShader.replace(receiverCorrection,absoluteReceiverCorrection(state.wall,state.ceiling));
      }
      if(state.floorReceiver&&!shader.fragmentShader.includes('vec2 floorUv=')){
-      shader.fragmentShader=shader.fragmentShader.replace(`if(${useReceiver}){`,floorReceiverDaylight+`if(${useReceiver}){`);
+      shader.fragmentShader=shader.fragmentShader
+       .replace(`if(${useReceiver}){`,floorReceiverDaylight+`if(${useReceiver}){`)
+       .replace(receiverUniforms,receiverUniforms+floorSeamDaylight)
+       .replace(indirectDiffuse,`if(${useReceiver}&&furnishReceiverAtlasUv.y>1.0){
+        vec4 localDay=furnishFloorSeamDaylight(furnishIrradiancePosition);
+        ${blendReceiverDaylight}
+       }
+       ${indirectDiffuse}`);
      }
      const bakedPosition='varying vec3 furnishReceiverBakedPosition;\n';
      if(state.anchored&&!shader.vertexShader.includes(bakedPosition)){
@@ -2178,6 +2225,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   uniform.furnishIrradianceActive.value=0;
   uniform.furnishReceiverAtlasActive.value=0;
   uniform.furnishReceiverAtlas.value=null;
+  uniform.furnishFloorSeamCount.value=0;
   receiverAtlas?.dispose();receiverAtlas=receiverKey=null;
   clearFixtureTexture();
   texture?.dispose();windowTexture?.dispose();texture=windowTexture=null;
@@ -2294,13 +2342,18 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   uniform.furnishIrradianceGrid.value.set(field.nx,field.ny,field.nz);
   uniform.furnishIrradianceSize.value.set(field.width,field.depth,field.height);
   if(field.receiverField){
-   const {data,width,height}=field.receiverField;
+   const {data,width,height,seams=[]}=field.receiverField;
    receiverAtlas=new T.DataTexture(data,width,height,T.RGBAFormat,T.HalfFloatType);
    receiverAtlas.minFilter=receiverAtlas.magFilter=T.LinearFilter;
    receiverAtlas.needsUpdate=true;
    receiverKey=job.geometryKey;
    uniform.furnishReceiverAtlas.value=receiverAtlas;
    uniform.furnishReceiverAtlasActive.value=1;
+   uniform.furnishFloorSeamCount.value=seams.length;
+   for(const [i,{origin,direction,plane,length,x,y}] of seams.entries()){
+    uniform.furnishFloorSeams.value[i].set(...origin,plane,length);
+    uniform.furnishFloorSeamAtlas.value[i].set(...direction,x+.5,y+.5);
+   }
   }
   installWindowField(field,job.light);
   if(field.windowVolume)windowLayout=job.reflectionLayout;

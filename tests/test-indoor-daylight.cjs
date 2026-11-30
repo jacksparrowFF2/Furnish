@@ -111,6 +111,37 @@ const divider=(x,transmit)=>Float32Array.from([
  x,0,-1,x,2.7,-1,x,2.7,1,.6,.6,.6,transmit,
  x,0,-1,x,2.7,1,x,0,1,.6,.6,.6,transmit
 ]);
+{
+ const charts=[{floorRoom:0,plane:0,windowFloor:true},{floorRoom:1,plane:0}];
+ const [edge]=C.floorSeams(touchingRooms,charts);
+ assert.equal(edge.length,2);
+ assert.deepEqual(C.floorSeams(rooms,charts),[],'a wall-width gap has no shared floor edge');
+ assert.deepEqual(C.floorSeams(touchingRooms,[charts[0],{...charts[1],plane:.015}]),[],
+  'a change in floor elevation has no shared receiver');
+ const floor=[-2,0,-1,-2,0,1,2.1,0,1,.6,.6,.6,0,-2,0,-1,2.1,0,1,2.1,0,-1,.6,.6,.6,0];
+ const cols=Math.round(edge.length/C.floorSeamStep)+1,rows=Math.round(2*C.floorSeamReach/C.floorSeamStep)+1;
+ const x=1,y=1,width=cols+2,height=rows+2,receivers={width,height,charts:[],seams:[{...edge,x,y,cols,rows}]};
+ const fixture={...seamFixture,receivers,floorTriangles:2};
+ const solve=(values)=>finish(C.bake(C.prepare({...fixture,geometry:Float32Array.from(values)}),light,{bounces:1}));
+ const field=solve(floor).receiverField;
+ assert.equal(field.seams.length,1);
+ const middleRow=y+(rows-1)/2;
+ const center=4*(x+(cols-1)/2+middleRow*width);
+ assert.equal(field.data[center+3],0x3c00,'a supported open edge receives an absolute daylight sample');
+ assert(halfValue(field.data[center])>0);
+ for(const transmission of [0,.64]){
+  const separated=solve([...floor,...divider(0,transmission)]).receiverField;
+  assert.equal(separated.seams.length,0,'walls and glazing retain independent floor lighting');
+ }
+ const halfWall=divider(0,0).map((value,i)=>i%13===2||i%13===5||i%13===8?(value-1)/2:value);
+ const partial=solve([...floor,...halfWall]).receiverField;
+ const coverageAt=z=>{
+  const column=Math.round((z-edge.origin[1])*edge.direction[1]/C.floorSeamStep);
+  return partial.data[4*(x+column+middleRow*width)+3];
+ };
+ assert.equal(coverageAt(-.5),0,'the covered half has no shared irradiance');
+ assert.equal(coverageAt(.5),0x3c00,'the open half retains shared irradiance');
+}
 for(const transmission of [0,.64]){
  const divided=C.prepare({...seamFixture,geometry:divider(0,transmission)});
  finish(C.bake(divided,light,{bounces:1}));

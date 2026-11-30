@@ -6,6 +6,7 @@ const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const bvhLeafSize=8,bvhBins=12;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
+const maxFloorSeams=4,floorSeamStep=.10,floorSeamReach=.40;
 const maxCachedTransportBytes=8*1024*1024;
 const windowPathChunkSize=16384,maxWindowPathSamples=2*1024*1024;
 const firstBouncePaneAngle=.03;
@@ -29,6 +30,29 @@ function inside(point,poly){
  return result;
 }
 function includes(room,x,z){return (room.polys||[room.poly]).some(poly=>inside([x,z],poly));}
+function floorSeams(rooms,floors){
+ const edges=({poly})=>poly.flatMap((a,i)=>{
+  const b=poly[(i+1)%poly.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  return length>.002?[{a,b,direction:b.map((v,j)=>(v-a[j])/length),length}]:[];
+ });
+ const lines=floors.map(chart=>edges(rooms[chart.floorRoom])),result=[];
+ for(const [i,floor] of floors.entries())for(let j=i+1;j<floors.length;j++){
+  const other=floors[j];
+  if(floor.floorRoom===other.floorRoom||floor.plane!==other.plane||!(floor.windowFloor||other.windowFloor))continue;
+  for(const {a,direction:[dx,dz],length} of lines[i])for(const {a:b,b:c} of lines[j]){
+   const across=([x,z])=>-dz*(x-a[0])+dx*(z-a[1]);
+   if(Math.abs(across(b))>.001||Math.abs(across(c))>.001)continue;
+   const along=([x,z])=>dx*(x-a[0])+dz*(z-a[1]);
+   const low=Math.max(0,Math.min(along(b),along(c))),high=Math.min(length,Math.max(along(b),along(c)));
+   if(high-low<.20)continue;
+   const center=[a[0]+dx*(low+high)/2,a[1]+dz*(low+high)/2];
+   const side=(chart,sign)=>includes(rooms[chart.floorRoom],center[0]-dz*.02*sign,center[1]+dx*.02*sign);
+   if(!(side(floor,1)&&side(other,-1)||side(floor,-1)&&side(other,1)))continue;
+   result.push({origin:[a[0]+dx*low,a[1]+dz*low],direction:[dx,dz],length:high-low,plane:floor.plane});
+  }
+ }
+ return result.sort((a,b)=>b.length-a.length);
+}
 function wallSpanRoom(rooms,axis,plane,low,high){
  if(high-low<1e-6)return 0;
  const across=axis===0?0:1,along=1-across,cuts=[low,high];
@@ -559,8 +583,34 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0
  if(receivers){
   const floor=tree(meshById.slice(0,floorTriangles).filter(triangle=>triangle&&!triangle.surface.transmit&&triangle.surface.normal[1]>.99));
   if(roof||floor)scene.receivers={...receivers,charts:receivers.charts.map(chart=>wallJunctions(scene,chart,roof,floor))};
+  if(floor&&receivers.seams?.length)scene.floorSeams=openFloorSeams(scene,receivers.seams,floor);
  }
  return scene;
+}
+function floorSeamPoint({origin:[x,z],direction:[dx,dz],plane},along,across){
+ return [x+dx*along-dz*across,plane+epsilon,z+dz*along+dx*across];
+}
+function openFloorSeams(scene,seams,floor){
+ const supported=point=>!!closest(floor,point,axes[3],2*epsilon);
+ const clear=(a,b)=>{
+  const direction=unit(sub(b,a)),distance=Math.hypot(...sub(b,a));
+  const path=trace(scene.bvh,a,direction,distance);
+  return !path.triangle&&path.transmission===1;
+ };
+ return seams.flatMap(seam=>{
+  const {cols,rows,length}=seam,usable=new Uint8Array(cols*rows);
+  for(let c=0;c<cols;c++){
+   const along=Math.min(length-.002,c*floorSeamStep+.002);
+   const a=floorSeamPoint(seam,along,-.025),b=floorSeamPoint(seam,along,.025);
+   if(!supported(a)||!supported(b)||!clear(add(a,axes[2],.02),add(b,axes[2],.02)))continue;
+   const center=floorSeamPoint(seam,along,0);
+   for(let r=0;r<rows;r++){
+    const point=floorSeamPoint(seam,along,r*floorSeamStep-floorSeamReach);
+    if(supported(point)&&clear(add(center,axes[2],.02),add(point,axes[2],.02)))usable[c+r*cols]=1;
+   }
+  }
+  return usable.some(Boolean)?[{...seam,usable}]:[];
+ });
 }
 function fixtureSamples({rects=[],spots=[]}={}){
  const cells=span=>span<.05?1:clamp(Math.ceil(span/.30),2,16);
@@ -1181,7 +1231,7 @@ function* receiverLinks(scene,chart,normal,exact,width,radius){
  }
  return {links,span,stride,center};
 }
-function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,receiver,gather,cache){
+function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,windows,receiver,gather,cache){
  const {exact,width,height,concealed}=receiver,data=new Uint16Array(exact.length);
  const correction=gather?new Float32Array(exact.length):null;
  const nearbyGeometry=gather?new Float32Array(exact.length/4):null;
@@ -1335,7 +1385,29 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
   }
  }
  if(!firstBeamSide)yield* refineFloors();
- return {data,width,height,gathered};
+ const seams=[];
+ for(const seam of scene.floorSeams??[]){
+  const {x,y,cols,rows,length,usable}=seam;
+  const normal=axes[2],phases=receiverRays[2];
+  for(let r=0;r<rows;r++){
+   for(let c=0;c<cols;c++){
+    if(!usable[c+r*cols])continue;
+    const point=floorSeamPoint(seam,Math.min(length-.002,c*floorSeamStep+.002),r*floorSeamStep-floorSeamReach);
+    const rays=phases[(c+3*r)%receiverPhaseCount],flux=[0,0,0];
+    windows(point,normal,(color,direction,w)=>emit(flux,color,direction[1]*w),null,0,0,true);
+    if(gather){
+     recordHits(scene,point,rays,scratch,0);
+     gatherFlux(flux,point,rays,scratch,0,true);
+     gathered++;
+    }
+    data.set([...flux.map(halfIrradiance),halfOne],4*(x+c+(y+r)*width));
+   }
+   yield;
+  }
+  const {origin,direction,plane}=seam;
+  seams.push({origin,direction,plane,length,x,y});
+ }
+ return {data,width,height,gathered,seams};
 }
 function* accumulateReflections(transport,incident,moments,total,totalMoments,minOrders,maxOrders){
  let next=transport?new Float32Array(incident.length):null;
@@ -1431,7 +1503,7 @@ function* bake(scene,light,{bounces,fixturesOnly=false}={}){
  const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*hitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
  // Reuse the first-order scratch buffer for the sum of indirect orders.
  if(gather)for(let i=0;i<reflected.length;i++)reflected[i]=Math.max(0,direct[i]-legacy[i]);
- const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,reflected,firstBounce,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
+ const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,reflected,firstBounce,windowIrradiance,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
  if(transport&&!cached&&transportBytes<=maxCachedTransportBytes){
   scene.reflectionTransport={...transport,paths:retained,receiverHits,bytes:transportBytes+(receiverHits?.byteLength??0)};
  }
@@ -1475,6 +1547,6 @@ function* bake(scene,light,{bounces,fixturesOnly=false}={}){
  return {volume,fixtureVolume,windowVolume,windowWidth,windowHeight,windows,receiverField,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
   transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};
 }
-const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings,openingInteriorSide,openingAdjacentRoom,wallSpanRoom,seatContactMask};
+const api={stride,maxGlossyWindows,maxFloorSeams,floorSeamStep,floorSeamReach,floorSeams,prepare,bake,exteriorOpenings,openingInteriorSide,openingAdjacentRoom,wallSpanRoom,seatContactMask};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
 })(globalThis);
