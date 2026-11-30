@@ -661,13 +661,15 @@ function tabletopContacts(T){
   group.updateWorldMatrix(true,true);
   const tables=[];
   group.traverseVisible(mesh=>{
-   if(!mesh.isMesh||!tabletopReceiver(mesh))return;
+   if(!mesh.isMesh)return;
+   const counter=mesh.userData.kitchenSlab;
+   if(!counter&&!tabletopReceiver(mesh))return;
    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
    const box=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-   if(box.max.y-box.min.y>.028)return;
-   tables.push({mesh,box});
+   if(!counter&&box.max.y-box.min.y>.028)return;
+   tables.push({mesh,box,counter});
    // The stone profile already shades the tray against its top.
-   if(mesh.userData.cherryCoffeePart!=='white-stone')receivers.add(mesh);
+   if(!counter&&mesh.userData.cherryCoffeePart!=='white-stone')receivers.add(mesh);
   });
   if(!tables.length)return;
   caster.ray.direction.set(0,-1,0);caster.far=tabletopReach+.004;
@@ -706,6 +708,7 @@ function tabletopContacts(T){
     else{bounds.copy(extent).applyMatrix4(model.matrixWorld).getCenter(center);bounds.getSize(size);}
     if(size.x<.008||size.z<.008)return;
     entries.push({model,top:top.mesh,modelPose,topPose,box:[center.x,center.z,size.x*.5,size.z*.5],shape:[contactY,blur,cos,sin]});
+    if(top.counter)receivers.add(top.mesh);
    };
    if(upright&&height>.018){
     const cutoff=localBounds.min.y+.009/axes[5];

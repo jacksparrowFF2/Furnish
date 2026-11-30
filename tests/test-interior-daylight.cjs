@@ -435,6 +435,38 @@ require('../src/render/indoor-daylight.js');
   testDiningTable.position.x=0;
   materialDaylight.updateContacts(activeGroups[2]);
   assert.equal(tableUniforms.furnishTableContactCount.value,3,'restoring both poses restores their contacts');
+  {
+   const outline=new T.Shape([new T.Vector2(2,-.45),new T.Vector2(3.8,-.45),new T.Vector2(3.8,.45),new T.Vector2(2,.45)]);
+   outline.holes.push(new T.Path([new T.Vector2(2.97,-.2),new T.Vector2(2.97,.2),new T.Vector2(3.43,.2),new T.Vector2(3.43,-.2)]));
+   const slabGeometry=new T.ExtrudeGeometry(outline,{depth:.04,bevelEnabled:false}).rotateX(Math.PI/2).translate(0,.85,0);
+   const counter=new T.Group(),slab=new T.Mesh(slabGeometry,new T.MeshStandardMaterial());
+   slab.userData.kitchenSlab=true;
+   counter.add(slab);activeGroups[2].add(counter);
+   const box=()=>new T.BoxGeometry(.16,.085,.16).translate(0,.0425,0);
+   const supported=surfaceProp('supported-counter-prop',box(),2.45,.85);
+   const inOpening=surfaceProp('prop-in-sink-opening',box(),3.2,.85);
+   const raised=surfaceProp('floating-counter-prop',box(),2.85,.91);
+   const request=async key=>{
+    const waiting=new Promise(resolve=>{notify=resolve;});
+    materialDaylight.request({...job,key,geometryKey:key});
+    await waiting;
+    materialDaylight.updateContacts(activeGroups[2]);
+   };
+   await request('countertop and support');
+   const counterShader=shaderFor(slab.material);
+   assert.match(counterShader.fragmentShader,/furnishTableContact\(furnishIrradiancePosition\)/,'a production worktop receives local contact shadows');
+   assert.equal(tableUniforms.furnishTableContactCount.value,5,'only the worktop-supported prop adds two footprints');
+   assert(tableUniforms.furnishTableContactBoxes.value.slice(3,5).every(box=>Math.abs(box.x-2.45)<.001));
+   supported.owner.position.y=.91;
+   materialDaylight.updateContacts(activeGroups[2]);
+   assert.equal(tableUniforms.furnishTableContactCount.value,3,'lifting a prop stops using the old worktop footprint');
+   supported.owner.position.y=.85;
+   materialDaylight.updateContacts(activeGroups[2]);
+   assert.equal(tableUniforms.furnishTableContactCount.value,5);
+   for(const node of [counter,supported.owner,inOpening.owner,raised.owner])node.removeFromParent();
+   await request('countertop removed');
+   assert.equal(tableUniforms.furnishTableContactCount.value,3,'removing an assembly preserves the table footprints');
+  }
   const floorUniforms=shaderFor(original).uniforms;
   const {data:frameData,width:frameWidth,height:frameHeight}=floorUniforms.furnishFloorWindowFrames.value.image;
   assert.equal(shaderFor(original).uniforms.furnishWindowVisibility.value.image.depth,withFrame.height*2,'both visibility blocks share one WebGL texture');
