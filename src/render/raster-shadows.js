@@ -164,18 +164,28 @@ function install(T){
    return min(search,scale*gapSum/blockers);
   }
   float furnishFilterSun(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float radius,float disc){
-   const vec2 disk[12]=vec2[12](${solarDisk});
    int candidates=furnishSolarPaneMask(receiver.xy);
    bool wide=radius>1.5;
    if(!wide&&candidates==0)return 1.0;
-   int count=wide?12:4;
-   float visible=0.0;
+   const vec2 disk[12]=vec2[12](${solarDisk});
+   const vec2 paneProbe[5]=vec2[5](vec2(0.0),vec2(1.0,0.0),vec2(-1.0,0.0),vec2(0.0,1.0),vec2(0.0,-1.0));
+   int count=wide?12:17;
+   bool mixed=false;
+   float center=0.0,visible=0.0;
    for(int i=0;i<count;i++){
-    vec2 sampleDirection=wide?disk[i]:vec2(float(i%2)-0.5,float(i/2)-0.5);
+    bool probe=!wide&&i<5;
+    vec2 sampleDirection=probe?paneProbe[i]:disk[wide?i:i-5];
     float lit=wide?furnishPlaneCompare(depths,receiver.xy+sampleDirection*radius/size,size,receiver,slope):1.0;
-    if(lit>0.0)visible+=lit*furnishSolarPath(receiver,sampleDirection*disc,candidates);
+    float pass=lit>0.0?furnishSolarPath(receiver,sampleDirection*disc,candidates):0.0;
+    // A constant center and rim keep the original inexpensive path.
+    // Otherwise integrate the transmission over the solar disc.
+    if(probe){
+     if(i==0)center=pass;
+     else mixed=mixed||pass!=center;
+     if(i==4&&!mixed)return center;
+    }else visible+=lit*pass;
    }
-   return visible/float(count);
+   return visible/12.0;
   }
   #endif
   float furnishWideShadow(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float spread){

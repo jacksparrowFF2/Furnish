@@ -321,7 +321,30 @@ async function checkWebGL(){
     return [8,62,105,172,226].map(x=>pixels[(128*size+x)*4]);
    }
    const covered=sampleTransmissions();
-   fabric.position.x=-.4;
+   // Zoom in on the sheer edge, where the source disc is only millimetres
+   // across. A planar edge cuts a circular segment out of that source.
+   const halfWidth=.012;
+   Object.assign(opticsCamera,{left:-halfWidth,right:halfWidth,bottom:-halfWidth,top:halfWidth});
+   opticsCamera.updateProjectionMatrix();
+   const sheerEdges=[0,Math.PI/4].map(angle=>{
+    const cos=Math.cos(angle),sin=Math.sin(angle);
+    fabric.rotation.z=angle;fabric.position.set(.4*cos,.4*sin,.4);
+    opticsCamera.position.set(.05*cos,.05*sin,3);
+    sampleTransmissions();
+    const strip=Array.from({length:size},(_,i)=>pixels[(128*size+i)*4]);
+    const shade=strip[0]-strip.at(-1),errorsAtEdge=[];
+    for(let i=0;i<size;i++){
+     const x=halfWidth*((2*(i+.5)/size-1)*cos+sin/size),radius=Math.tan(.27*Math.PI/180)*(x<0?.405:.395);
+     if(Math.abs(x)>radius)continue;
+     const d=x/radius;
+     const expected=.5+(Math.asin(d)+d*Math.sqrt(1-d*d))/Math.PI;
+     errorsAtEdge.push(Math.abs((strip[0]-strip[i])/shade-expected));
+    }
+    return {angle,shade,samples:errorsAtEdge.length,mae:errorsAtEdge.reduce((sum,value)=>sum+value,0)/errorsAtEdge.length};
+   });
+   opticsCamera.position.set(0,0,3);
+   Object.assign(opticsCamera,{left:-1,right:1,bottom:-1,top:1});opticsCamera.updateProjectionMatrix();
+   fabric.rotation.z=0;fabric.position.set(-.4,0,.4);
    const moved=sampleTransmissions();
    const solarTransmission={covered,moved,...transmission.status()};
    // Face the same receiving side while moving the sun through the sheet.
@@ -365,7 +388,7 @@ async function checkWebGL(){
    const ownPane={withoutSelf,withSelf,assigned,grazing};
    renderer.dispose();
    target.dispose();
-   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission,twoSidedVoile,ownPane};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission,sheerEdges,twoSidedVoile,ownPane};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -399,6 +422,8 @@ async function checkWebGL(){
   assert(quantizedNear(covered[2],covered[0]*.72),'glazing transmits 72% of the direct beam');
   assert(quantizedNear(covered[3],covered[0]*.72*.16),'voile and glazing multiply along the same solar path');
   assert(covered[4]>covered[3]&&quantizedNear(moved[3],covered[2]),'moving the real voile transform reveals the glazed opening');
+  assert(results.sheerEdges.every(row=>row.shade>20&&row.samples>=36&&row.mae<.06),
+   'the solar transition across a straight or diagonal sheer edge follows the disc area: '+JSON.stringify(results.sheerEdges));
   const {direct,front,rear,rearWithout,regularShadow}=results.twoSidedVoile;
   assert(direct>50&&quantizedNear(front,direct*.68)&&quantizedNear(rear[0],direct*.32),JSON.stringify(results.twoSidedVoile));
   assert(rear[1]<=1&&quantizedNear(rear[2],rear[0]*.72),'backlit fabric retains the opaque shadow and glass transmission');
