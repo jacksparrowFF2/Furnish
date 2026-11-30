@@ -2304,8 +2304,14 @@ function updateIndoorDaylight(){
  light.fixtures=daylightFixtures;
  indoorDaylight.request({key,geometryKey,fixtureKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>{
   ceilingDisplay.restore();
+  const movingParts=doors.map(d=>d.pivot);
+  for(const door of slidingDoors)for(const leaf of door.leaves)movingParts.push(leaf.node);
+  for(const model of furnG.children){
+   for(const leaf of model.userData.slidingDoor?.leaves??[])movingParts.push(leaf.node);
+   for(const panel of model.userData.curtain?.panels??[])movingParts.push(panel.node);
+  }
   try{return FurnishIndoorDaylight.snapshot(THREE,{
-   plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible
+   plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible,movingParts
   });}finally{applyObservationLayers();}
  }});
 }

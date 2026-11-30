@@ -10,6 +10,8 @@ const skyFaceSize=32;
 const hdrRadianceGain=ground=>1.65*luminance(ground);
 const floorReflectionRoughness=.15;
 const reflectionClipOffset=.006,reflectionMapSize=640;
+// Scene nodes stay on the main thread when triangle data goes to the worker.
+const reflectionMotionSources=new WeakMap();
 // Preintegrate the rough HDR reflection of a horizontal floor. The window
 // response still limits how much of this radiance is visible in the room.
 function filterFloorReflection(source,width,height){
@@ -76,13 +78,15 @@ function planarWindowMask(T,renderer,camera){
    if(height<plane)discard;
    gl_FragColor=vec4(vec3(transmission),1.0);
   }`;
- let target,pose,key,floor,meshBytes=0,revision=0,passMs=0;
+ const motions=new Map(),attributes=[],delta=new T.Matrix4();
+ let target,pose,key,floor,movingLast=false,positionsChanged=false,validMotion=true,meshBytes=0,motionBytes=0,revision=0,passMs=0;
  function hide(){uniforms.furnishPlanarFloor.value.y=0;}
  function clearMeshes(){
   for(const mesh of [...scene.children]){
    scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();
   }
-  meshBytes=0;
+  motions.clear();attributes.length=0;
+  meshBytes=motionBytes=0;movingLast=positionsChanged=false;validMotion=true;
  }
  function reset(){
   hide();uniforms.furnishPlanarMask.value=null;
@@ -97,20 +101,37 @@ function planarWindowMask(T,renderer,camera){
    target?.dispose();target=null;uniforms.furnishPlanarMask.value=null;
    return;
   }
-  const data=snapshot.geometry,counts=[0,0];
+  const data=snapshot.geometry,counts=[0,0],ranges=reflectionMotionSources.get(snapshot)??[];
   for(let i=0;i<data.length;i+=core.stride)counts[Number(data[i+12]>0)]+=3;
   const positions=counts.map(count=>new Float32Array(3*count));
   const panes=counts.map(count=>new Uint8Array(count)),write=[0,0];
+  let rangeIndex=0,range=ranges[0],start;
   for(let i=0;i<data.length;i+=core.stride){
+   if(i===range?.first)start=write.slice();
    const pane=data[i+12],group=Number(pane>0),at=write[group];
    for(let j=0;j<9;j++)positions[group][3*at+j]=data[i+j];
    panes[group].fill(Math.round(255*pane),at,at+3);
    write[group]+=3;
+   if(i+core.stride===range?.end){
+    const {object,root}=range;
+    let source=motions.get(object);
+    if(!source){
+     source={root,previous:object.matrixWorld.clone(),inverse:object.matrixWorld.clone().invert(),parts:[]};
+     motions.set(object,source);
+    }
+    for(let j=0;j<positions.length;j++){
+     if(start[j]===write[j])continue;
+     const offset=3*start[j],base=positions[j].slice(offset,3*write[j]);
+     source.parts.push({group:j,offset,base});motionBytes+=base.byteLength;
+    }
+    range=ranges[++rangeIndex];
+   }
   }
   for(const [group,count] of counts.entries()){
    if(!count)continue;
    const geometry=new T.BufferGeometry();
-   geometry.setAttribute('position',new T.BufferAttribute(positions[group],3));
+   attributes[group]=new T.BufferAttribute(positions[group],3).setUsage(T.DynamicDrawUsage);
+   geometry.setAttribute('position',attributes[group]);
    geometry.setAttribute('pane',new T.BufferAttribute(panes[group],1,true));
    const transparent=group===1;
    const material=new T.ShaderMaterial({uniforms:{plane},vertexShader,fragmentShader,side:T.DoubleSide,
@@ -118,16 +139,47 @@ function planarWindowMask(T,renderer,camera){
     blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
     forceSinglePass:true,toneMapped:false});
    // All coordinates already use the same geometry snapshot as the light solve.
-   scene.add(new T.Mesh(geometry,material));
+   const mesh=new T.Mesh(geometry,material);
+   mesh.frustumCulled=false;
+   scene.add(mesh);
    meshBytes+=positions[group].byteLength+panes[group].byteLength;
   }
  }
+ function updatePositions(){
+  for(const [object,source] of motions){
+   let ancestor=object;
+   while(ancestor&&ancestor!==source.root)ancestor=ancestor.parent;
+   if(!ancestor)return false;
+   const {previous,inverse,parts}=source;
+   object.updateWorldMatrix(true,false);
+   if(previous.equals(object.matrixWorld))continue;
+   previous.copy(object.matrixWorld);
+   const m=delta.multiplyMatrices(previous,inverse).elements;
+   for(const {group,offset,base} of parts){
+    const attribute=attributes[group],dest=attribute.array;
+    for(let i=0;i<base.length;i+=3){
+     const x=base[i],y=base[i+1],z=base[i+2],at=offset+i;
+     dest[at]=m[0]*x+m[4]*y+m[8]*z+m[12];
+     dest[at+1]=m[1]*x+m[5]*y+m[9]*z+m[13];
+     dest[at+2]=m[2]*x+m[6]*y+m[10]*z+m[14];
+    }
+    attribute.addUpdateRange(offset,base.length);
+    attribute.needsUpdate=true;
+   }
+   positionsChanged=true;
+  }
+  return true;
+ }
  function update(expectedKey,moving){
-  if(moving||key!==expectedKey||!scene.children.length){hide();return;}
+  if(key!==expectedKey||!scene.children.length){hide();return;}
+  const checkPositions=moving||movingLast;
+  movingLast=moving;
+  if(checkPositions&&validMotion)validMotion=updatePositions();
+  if(!validMotion){hide();return;}
   camera.updateWorldMatrix(true,false);
   const world=camera.matrixWorld.elements,projection=camera.projectionMatrix.elements;
   if(world[13]<=floor+.035){hide();return;}
-  if(!pose||!world.every((v,i)=>v===pose[i])||!projection.every((v,i)=>v===pose[i+16])){
+  if(positionsChanged||!pose||!world.every((v,i)=>v===pose[i])||!projection.every((v,i)=>v===pose[i+16])){
    const start=performance.now();
    const ratio=camera.aspect;
    if(!(ratio>0&&Number.isFinite(ratio))){hide();return;}
@@ -157,12 +209,12 @@ function planarWindowMask(T,renderer,camera){
     renderer.setRenderTarget(oldTarget,oldFace,oldLevel);
     renderer.autoClear=oldClear;renderer.shadowMap.enabled=shadow;
    }
-   pose=[...world,...projection];revision++;passMs=performance.now()-start;
+   positionsChanged=false;pose=[...world,...projection];revision++;passMs=performance.now()-start;
   }
   uniforms.furnishPlanarFloor.value.set(floor,1);
  }
  function status(){
-  return {active:!!uniforms.furnishPlanarFloor.value.y,revision,floor,passMs,meshBytes,
+  return {active:!!uniforms.furnishPlanarFloor.value.y,revision,floor,passMs,meshBytes,motionBytes,
    width:target?.width??0,height:target?.height??0,
    textureBytes:target?Math.ceil(target.width*target.height*(4+4/3)):0};
  }
@@ -723,7 +775,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
  }
  return {width,height,charts:ordered};
 }
-function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown}){
+function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown,movingParts=[]}){
  const values=[],solids=[],ceilings=[],color=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
  const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
  const cube=new T.BoxGeometry(1,1,1);
@@ -836,20 +888,36 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    reflectionFloors.set(height,(reflectionFloors.get(height)??0)+area);
   }
  });
+ const motionNodes=windowDetail?new Set(shown?[...furniture.children,...movingParts]:movingParts):null;
+ const motionRanges=[];
+ function recordMotion(mesh,first,root){
+  if(!motionNodes||first===values.length)return;
+  let object=mesh;
+  while(object&&object!==root&&!motionNodes.has(object))object=object.parent;
+  if(!object||object===root)return;
+  const current=motionRanges.at(-1);
+  if(current?.object===object&&current.end===first)current.end=values.length;
+  else motionRanges.push({object,first,end:values.length,root});
+ }
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
   const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||ceilingStructure.has(d.ceiling?.part);
   if(Number.isInteger(d.bayWindowIndex))collectFrame(o);
   if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||o.castShadow||o.material?.transparent){
-   const first=values.length/core.stride;
+   const first=values.length;
    // Closed cove rings and ceiling cutouts need their actual openings. A box
    // proxy across a ring seals its center and can isolate a working luminaire.
    // Keep wall junctions and electrical recesses in the real surface data.
    mesh(o,o.isInstancedMesh||!ceiling&&!d.recessWall&&o.geometry.attributes.position.count>320);
-   if(ceiling&&values.length/core.stride>first)ceilings.push([first,values.length/core.stride]);
+   if(ceiling&&values.length>first)ceilings.push([first/core.stride,values.length/core.stride]);
+   recordMotion(o,first,walls);
   }
  });
- if(shown)furniture.traverseVisible(o=>{if(o.isMesh)mesh(o,true);});
+ if(shown)furniture.traverseVisible(o=>{
+  if(!o.isMesh)return;
+  const first=values.length;
+  mesh(o,true);recordMotion(o,first,furniture);
+ });
  cube.dispose();
  const point=([x,z])=>[wx(x),wz(z)];
  const roomIndices=new Map();
@@ -876,7 +944,10 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;
- return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor};
+ const reflectionLayout=Number.isFinite(reflectionFloor)?JSON.stringify([bounds,exteriorWindows,reflectionFloor]):null;
+ const result={rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor,reflectionLayout};
+ if(reflectionLayout&&motionRanges.length)reflectionMotionSources.set(result,motionRanges);
+ return result;
 }
 const vertexCode=`
  #include <project_vertex>
@@ -1413,8 +1484,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
- let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0,shaderTimer=0;
- let status={state:maxTextureSize>=16?'off':'unsupported'},texture,fixtureTexture,windowTexture,fixtureKey,roomContact,receiverAtlas,receiverKey,windowGeometryKey;
+ let worker=null,local=false,localScene=null,geometryKey,geometryLayout,next,flight,sequence=0,timer=0,shaderTimer=0;
+ let status={state:maxTextureSize>=16?'off':'unsupported'},texture,fixtureTexture,windowTexture,fixtureKey,roomContact,receiverAtlas,receiverKey,windowLayout;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
   if(!light)return;
@@ -1693,7 +1764,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
   uniform.furnishWindowVisibility.value=null;
-  reflection.hide();windowGeometryKey=null;
+  reflection.hide();windowLayout=null;
   uniform.furnishFloorWindowFrames.value?.dispose();uniform.furnishFloorWindowFrames.value=null;
   uniform.furnishGlossyWindowCount.value=0;
  }
@@ -1791,7 +1862,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    uniform.furnishReceiverAtlasActive.value=1;
   }
   installWindowField(field,job.light);
-  if(field.windowVolume)windowGeometryKey=job.geometryKey;
+  if(field.windowVolume)windowLayout=job.reflectionLayout;
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
   const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0,receiverBytes=field.receiverField?.data.byteLength??0;
@@ -1859,8 +1930,11 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     if(geometry===null){status={state:'unavailable'};return;}
     if(geometry){
      geometryKey=job.geometryKey;job.triangles=geometry.geometry.length/core.stride;
+     geometryLayout=geometry.reflectionLayout;
      reflection.capture(geometry,geometryKey);
+     if(windowTexture&&windowLayout===geometryLayout)invalidate();
     }
+    job.reflectionLayout=geometryLayout;
     useWorker();
     const data={id:job.id,geometry,light:job.light};
     flight=job;
@@ -1892,7 +1966,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(!next&&!texture&&!flight)return;
   const wasActive=!!texture;
   if(wasActive)replaceActiveMaterials(new Set());
-  clearTimeout(timer);clearTimeout(shaderTimer);next=flight=null;geometryKey=localScene=null;
+  clearTimeout(timer);clearTimeout(shaderTimer);next=flight=null;geometryKey=geometryLayout=localScene=null;
   worker?.terminate();worker=null;
   horizonBackdrop.dispose();
   floorReflectionPixels=filteredFloorPixels=null;
@@ -1904,7 +1978,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  return {request,reset,background,exteriorGround,updateContacts:group=>{
   roomContact?.update(group);
   if(texture)tabletop.update(group);
- },updateReflection:moving=>reflection.update(windowGeometryKey,moving||!texture||windowGeometryKey!==next?.geometryKey),
+ },updateReflection:moving=>{
+  if(windowTexture&&windowLayout===geometryLayout)reflection.update(next?.geometryKey,moving);
+  else reflection.hide();
+ },
   active:()=>uniform.furnishIrradianceActive.value>0,fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,
   status:()=>({...status,reflection:reflection.status()})};
 }
