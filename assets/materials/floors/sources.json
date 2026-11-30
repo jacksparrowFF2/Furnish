@@ -34,13 +34,13 @@
       "Furnish": "Derived finish"
     },
     "dimensions": [
-      1200,
-      1200
+      2400,
+      2400
     ],
     "source": "https://polyhaven.com/a/oak_wood_planks",
     "license": "CC0",
     "derivedFrom": "oak_wood_planks",
-    "description": "Pale matte treatment of the source scan. Color and tangent normals downsampled from 1K to 512 px. Uniform matte roughness is set by the material.",
+    "description": "Pale matte treatment of the source scan, extended to a 2.4 m repeat with aligned grain phases. Uniform matte roughness is set by the material.",
     "colorProcessing": {
       "targetMean": "#b68d63",
       "linearContrast": 0.84
@@ -48,23 +48,73 @@
     "maps": {
       "color.jpg": {
         "sourceSha256": "f715ed3e4346e94f971ef8dd61221ff6cc774886c20f65381e01e1dc0bb0a634",
-        "sha256": "ee438f23d7a7a33b9b15ca67c609034145aca9129f4889b683fc0221a638e9b4",
-        "size": 87338,
-        "width": 512,
-        "height": 512,
+        "sha256": "6a668f8bb2d2e44c0e78945ae92fc92a6b5d68dd04592a568fb42056b59d6d30",
+        "size": 307410,
+        "width": 1024,
+        "height": 1024,
         "linearMean": [
-          0.4662817230245997,
-          0.26430805536717716,
-          0.12442768590945992
-        ]
+          0.4662747425234449,
+          0.26431358792479026,
+          0.12442328954056393
+        ],
+        "previousSampleSha256": "ee438f23d7a7a33b9b15ca67c609034145aca9129f4889b683fc0221a638e9b4"
       },
       "normal.jpg": {
         "sourceSha256": "b4272cb2818f8f33f2620a2dc093c962f34920e9d485a4e132eb6d69de1ba950",
-        "sha256": "4b4d8bbafaf4701e39041c533758e4507d8e063a20cd2646b61aed10cfe3742a",
-        "size": 10758,
-        "width": 512,
-        "height": 512
+        "sha256": "172df8e7de95965c38ad3a092e05b0dca27ffc721ae0bbbfa7c66724a53b5682",
+        "size": 41073,
+        "width": 1024,
+        "height": 1024,
+        "previousSampleSha256": "4b4d8bbafaf4701e39041c533758e4507d8e063a20cd2646b61aed10cfe3742a"
       }
+    },
+    "variationProcessing": {
+      "baseAssetCommit": "a1ae313b",
+      "sourceBandsPx": [
+        0,
+        40,
+        81,
+        119,
+        157,
+        199,
+        238,
+        282,
+        323,
+        366,
+        404,
+        445,
+        483,
+        512
+      ],
+      "phaseByBand": [
+        0,
+        0.37,
+        0.18,
+        0.65,
+        0.42,
+        0.91,
+        0.27,
+        0.76,
+        0.53,
+        0.14,
+        0.82,
+        0.59,
+        0.32,
+        0.78,
+        0.08,
+        0.49,
+        0.94,
+        0.3,
+        0.67,
+        0.02,
+        0.86,
+        0.11,
+        0.63,
+        0.36,
+        0.96,
+        0.22
+      ],
+      "longitudinalWarpCycles": 0.145
     }
   },
   "herringbone_parquet": {
