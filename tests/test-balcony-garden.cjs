@@ -18,6 +18,11 @@ for(const rot of [0,37,90])for(const flip of [false,true]){
   for(const [k,n]of [['x',w],['y',h],['z',d]])near(size[k]*1000,n);near(box.min.y*1000,f.mountHeight||0);
   near(Math.min(...parts.map(p=>p.vertical.bottom)),f.mountHeight||0);near(Math.max(...parts.map(p=>p.vertical.top)),h+(f.mountHeight||0));
   const real=[],ids=[];model.traverse(m=>{if(m.geometry){ids.push(m.userData.furnishStablePart);assert([...m.geometry.attributes.position.array,...m.geometry.attributes.normal.array].every(Number.isFinite));const b=new T.Box3().setFromObject(m,true);real.push([b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z]);}});assert.equal(new Set(ids).size,ids.length);assert.equal(real.length,parts.length);
+  const physical=model.children.filter(m=>m.material.isMeshPhysicalMaterial);
+  if(type==='plant_clivia'){
+   assert.equal(physical.length,12);
+   assert(physical.every(m=>m.name.startsWith('leaf-')&&m.material===physical[0].material&&m.material.specularIntensity>0&&m.material.specularIntensity<1));
+  }else assert.equal(physical.length,0);
   if(P.definition(f).garden.kind!=='rack'){const pot=model.children.find(m=>m.name==='pot'),b=new T.Box3().setFromObject(pot,true);near((b.max.x-b.min.x)*1000,P.definition(f).garden.potDiameter);near((b.max.z-b.min.z)*1000,P.definition(f).garden.potDiameter);model.traverse(m=>{if(m.geometry)assert(m.geometry.index?.array instanceof Uint16Array||m.geometry.index?.array instanceof Uint32Array);});}
   for(let i=0;i<parts.length;i++){const vs=parts[i].vertices,b=[0,1,2].map(k=>Math.min(...vs.map(v=>v[k]))).concat([0,1,2].map(k=>Math.max(...vs.map(v=>v[k]))));b.forEach((n,k)=>near(n,real[i][k]*1000));}
   const packet=J.pack({planId:'garden',current:{furniture:[f]},designs:[{name:'分层',work:{furniture:[f]}}],catalog:[]}),restored=J.unpack(JSON.parse(JSON.stringify(packet)));assert.deepEqual(restored.current.furniture,[f]);let items=[f];for(let i=0;i<3;i++)items=D.restoreFurniture(items,{makeId:()=> 'new',colorFor:()=> '#ccc'});assert.deepEqual(items,[f]);

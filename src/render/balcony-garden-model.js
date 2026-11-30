@@ -29,7 +29,11 @@ function rackParts(f){
 }
 function build(T,f){
  const rule=P().definition(f).garden,g=new T.Group(),I=root.FurnishPartIdentity||require('../core/part-identity.js');
- const materials={wood:new T.MeshStandardMaterial({color:f.color||'#b89b74',roughness:.7}),frame:new T.MeshStandardMaterial({color:f.color||'#5b615a',roughness:.65,metalness:.4}),shelf:new T.MeshStandardMaterial({color:'#b89b74',roughness:.65}),pot:new T.MeshStandardMaterial({color:'#e6ddcd',roughness:.5}),soil:new T.MeshStandardMaterial({color:'#49382b',roughness:1}),leaf:new T.MeshStandardMaterial({color:'#264d25',roughness:.38}),lightLeaf:new T.MeshStandardMaterial({color:'#477643',roughness:.45}),stripe:new T.MeshStandardMaterial({color:'#d2ddb0',roughness:.6}),stem:new T.MeshStandardMaterial({color:'#53702f',roughness:.6}),petal:new T.MeshStandardMaterial({color:'#ef6516',roughness:.42}),throat:new T.MeshStandardMaterial({color:'#ffc02f',roughness:.5})};
+ // The broad clivia leaves retain a soft highlight under window light.
+ const leaf=rule.kind==='clivia'
+  ?new T.MeshPhysicalMaterial({color:'#264d25',roughness:.58,specularIntensity:.24})
+  :new T.MeshStandardMaterial({color:'#264d25',roughness:.38});
+ const materials={wood:new T.MeshStandardMaterial({color:f.color||'#b89b74',roughness:.7}),frame:new T.MeshStandardMaterial({color:f.color||'#5b615a',roughness:.65,metalness:.4}),shelf:new T.MeshStandardMaterial({color:'#b89b74',roughness:.65}),pot:new T.MeshStandardMaterial({color:'#e6ddcd',roughness:.5}),soil:new T.MeshStandardMaterial({color:'#49382b',roughness:1}),leaf,lightLeaf:new T.MeshStandardMaterial({color:'#477643',roughness:.45}),stripe:new T.MeshStandardMaterial({color:'#d2ddb0',roughness:.6}),stem:new T.MeshStandardMaterial({color:'#53702f',roughness:.6}),petal:new T.MeshStandardMaterial({color:'#ef6516',roughness:.42}),throat:new T.MeshStandardMaterial({color:'#ffc02f',roughness:.5})};
  function add(name,geometry,material){const m=I.produce('balcony-garden:'+f.type+':'+name,()=>new T.Mesh(geometry,materials[material]));m.name=name;m.userData.gardenPart=name;m.userData.furnishStablePart='garden-v1:'+f.type+':'+name;m.castShadow=m.receiveShadow=true;g.add(m);return m;}
  if(rule.kind==='rack'){
   for(const p of rackParts(f)){const m=add(p.name,new T.BoxGeometry(...p.size.map(v=>v/1000)),p.material);m.position.set(...p.center.map(v=>v/1000));}
