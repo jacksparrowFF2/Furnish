@@ -912,6 +912,44 @@ function* receiverWindows(scene,probes,legacy,windows){
  return {exact,width,height,rayCount};
 }
 const reflectedKernel=[1,4,6,4,1];
+const adjacentReceiverOffsets=[[1,0],[-1,1],[0,1],[1,1]];
+function* horizontalReceiverLinks(scene,chart,normal,exact,width){
+ const {axis,plane,x,y,cols,rows}=chart;
+ const links=new Float32Array(9*cols*rows),a=[0,0,0],b=[0,0,0];
+ a[axis]=b[axis]=plane;
+ for(let r=0;r<rows;r++){
+  for(let c=0;c<cols;c++){
+   const room=exact[4*(x+c+(y+r)*width)+3];
+   if(room<=0)continue;
+   const cell=9*(c+r*cols);
+   links[cell+4]=1;
+   receiverPoint(chart,c,r,a);
+   const from=add(a,normal,epsilon);
+   for(const [dx,dy] of adjacentReceiverOffsets){
+    const u=c+dx,v=r+dy;
+    if(u<0||u>=cols||v>=rows||exact[4*(x+u+(y+v)*width)+3]!==room)continue;
+    receiverPoint(chart,u,v,b);
+    const to=add(b,normal,epsilon),path=sub(to,from),distance=Math.hypot(...path);
+    let transmission=1;
+    if(distance>epsilon){
+     // A nearby solid splits the filter even when both samples have the
+     // same room code. A pane still lets their estimates mix in proportion.
+     const direction=path.map(value=>value/distance),limit=distance-epsilon;
+     const forward=trace(scene.bvh,from,direction,limit);
+     if(forward.triangle||!forward.transmission)transmission=0;
+     else{
+      const reverse=trace(scene.bvh,to,direction.map(value=>-value),limit);
+      transmission=reverse.triangle?0:Math.min(forward.transmission,reverse.transmission);
+     }
+    }
+    const delta=dx+3*dy;
+    links[cell+4+delta]=links[9*(u+v*cols)+4-delta]=transmission;
+   }
+  }
+  yield;
+ }
+ return links;
+}
 function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,receiver,gather,cache){
  const {exact,width,height}=receiver,data=new Uint16Array(exact.length);
  const correction=gather?new Float32Array(exact.length):null;
@@ -980,28 +1018,33 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
    }
    yield;
   }
+  const links=gather&&face===2&&!panel?(yield* horizontalReceiverLinks(scene,chart,normal,exact,width)):null;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width),room=exact[at+3];
     if(!room)continue;
     const flux=[0,0,0];let coverage=0;
     const guided=absolute&&(axis!==1||c>=2&&r>=2&&c+2<cols&&r+2<rows);
-    const radius=guided?2:1;
+    const radius=guided&&(axis===1||chart.step>=.34)?2:1;
     // Smooth only the reflected correction along the same receiving plane.
     // Keep the narrower kernel near the edge of a ceiling chart.
     if(gather&&room>0)for(let v=Math.max(0,r-radius);v<=Math.min(rows-1,r+radius);v++)for(let u=Math.max(0,c-radius);u<=Math.min(cols-1,c+radius);u++){
      const index=4*(x+u+(y+v)*width);
      if(room!==exact[index+3])continue;
+     const du=u-c,dv=v-r;
+     const transmission=links?links[9*(c+r*cols)+4+du+3*dv]:1;
+     if(!transmission)continue;
      const windowEdge=Math.abs(exact[at+1]-exact[index+1]);
      const windowWeight=1+windowEdge/(.02+.15*exact[at+1]);
+     const spatialWeight=radius===2?reflectedKernel[du+2]*reflectedKernel[dv+2]:(du===0?2:1)*(dv===0?2:1);
      let weight;
      if(guided){
       const difference=Math.abs(nearbyGeometry[at/4]-nearbyGeometry[index/4]);
       const geometryWeight=1+10*Math.max(0,difference-.035);
       const reflectedEdge=Math.abs(probeLight[at/4]-probeLight[index/4]);
       const reflectedWeight=1+1.5*reflectedEdge/(.03+Math.max(0,probeLight[at/4]));
-      weight=reflectedKernel[u-c+2]*reflectedKernel[v-r+2]/(windowWeight*geometryWeight*reflectedWeight);
-     }else weight=(u===c?2:1)*(v===r?2:1)/windowWeight;
+      weight=transmission*spatialWeight/(windowWeight*geometryWeight*reflectedWeight);
+     }else weight=transmission*spatialWeight/windowWeight;
      for(let i=0;i<3;i++)flux[i]+=correction[index+i]*weight;
      coverage+=weight;
     }

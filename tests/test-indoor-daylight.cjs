@@ -319,6 +319,19 @@ const floorDirect=finish(C.bake(prepare({},floorReceivers),light,{bounces:1}));
 const floorBehindWall=finish(C.bake(prepare({windowOpen:false},floorReceivers),light));
 const floorUnderFurniture=finish(C.bake(prepare({cabinet:'at-window'},floorReceivers),light));
 const floorTexel=(field,x,y)=>[...field.receiverField.data.subarray(4*(x+y*floorReceivers.width),4*(x+y*floorReceivers.width)+4)];
+const acrossPartition={...floorReceivers.charts[0],u:-1.24,v:-.2,cols:2,rows:1};
+function nearPartition(cols,insidePane){
+ const atlas={...floorReceivers,charts:[{...acrossPartition,cols}]};
+ return finish(C.bake(prepare({insidePane},atlas),light));
+}
+const solidPair=nearPartition(2,0),solidSingle=nearPartition(1,0);
+assert.deepEqual(solidPair.volume,solidSingle.volume);
+assert.deepEqual(floorTexel(solidPair,1,1),floorTexel(solidSingle,1,1),
+ 'a solid between two floor samples blocks interpolation even within the same room');
+assert(floorTexel(solidPair,2,1)[3]>0,'the sample on the far side still belongs to the same floor');
+const panePair=nearPartition(2,.64),paneSingle=nearPartition(1,.64);
+assert.notDeepEqual(floorTexel(panePair,1,1),floorTexel(paneSingle,1,1),
+ 'a transmitting partition allows some mixing between the two floor samples');
 const mullion=.045,frame={edges:[-.64,.64,-.76,.76],mullions:[[-mullion,mullion]]};
 const mullionControl=finish(C.bake(prepare({mullion},floorReceivers),light,{bounces:1}));
 const mullionScene=prepare({mullion},floorReceivers,{...outside,frame});
