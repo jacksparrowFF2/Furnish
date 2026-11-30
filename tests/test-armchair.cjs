@@ -15,6 +15,27 @@ for(const dimensions of [{},{w:f.w*1.2,d:f.d*1.2,h:f.h*1.2}]){
  const item={...f,...dimensions},model=M.build(T,item),b=new T.Box3().setFromObject(model);near(b.min.y,0);for(const [axis,size]of [['x',item.w],['y',item.h],['z',item.d]])near((b.max[axis]-b.min[axis])*1000,size);
  assert.equal(model.userData.furnishAsset,berlin?'armchair-yeswood-berlin@1':'armchair-yeswood-y09hs@1');assert.equal(model.children.length,28);
  for(const mesh of model.children){assert(mesh.geometry.index.count>0);assert.equal(mesh.userData.furnishStablePart,(berlin?'armchair-berlin-v1:':'armchair-v1:')+mesh.name);}
+ if(berlin){
+  const fabric=model.children.filter(mesh=>mesh.material.normalMap);
+  assert.equal(fabric.length,6,'Only the Berlin fabric and piping use the weave');
+  const weave=fabric[0].material.normalMap;
+  assert(weave.generateMipmaps&&weave.minFilter===T.LinearMipmapLinearFilter);
+  const fabricColor=fabric[0].material.map;
+  assert(fabricColor.generateMipmaps&&fabricColor.colorSpace===T.SRGBColorSpace);
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  const q=new T.Vector2(),r=new T.Vector2(),s=new T.Vector2();
+  for(const mesh of fabric){
+   const {position,uv}=mesh.geometry.attributes;
+   assert.equal(mesh.material.normalMap,weave);
+   assert.equal(mesh.material.map,fabricColor);
+   for(let i=0;i<position.count;i+=3){
+    a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1).sub(a);c.fromBufferAttribute(position,i+2).sub(a);
+    q.fromBufferAttribute(uv,i);r.fromBufferAttribute(uv,i+1).sub(q);s.fromBufferAttribute(uv,i+2).sub(q);
+    const area=b.cross(c).length();
+    if(area>1e-10)assert((r.x*s.y-r.y*s.x)*.008**2>=.57*area,'UVs cannot collapse on side panels or flip the weave normals');
+   }
+  }
+ }
 }
 for(const rot of [0,37,90])for(const flip of [false,true]){
  const item={...f,rot,flip},bounds=G.bbox(G.footprints(item).flat()),wall={id:'wall',type:'block',cx:bounds[2]+150,cy:0,w:100,d:2500,h:1500,rot:0};
