@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {inPoly}=require('../src/core/layout-geometry.js');
-const {luminance}=require('../src/core/lighting-core.js');
+const {luminance,groundRadiance,directionalSkyRadiance}=require('../src/core/lighting-core.js');
 require('../src/render/interior-daylight.js');
 globalThis.FurnishIndoorDaylightCore=require('../src/core/indoor-daylight-core.js');
 require('../src/render/indoor-daylight.js');
@@ -446,8 +446,27 @@ require('../src/render/indoor-daylight.js');
   assert.equal(frameData[4*(frameWidth-1)+2],Math.fround(landscape.horizonOffset));
   const radiance=Buffer.from(floorReflection.rgb16,'base64');
   assert.equal(radiance.length,6*floorReflection.width*floorReflection.height);
-  assert.deepEqual(Array.from(frameData.slice(12*frameWidth,12*frameWidth+3)),
-   [0,2,4].map(i=>T.DataUtils.fromHalfFloat(radiance.readUInt16LE(i))));
+  const skyDirection=new T.Vector3().fromArray(skyLight.direction).normalize();
+  const groundGain=1.65*luminance(groundRadiance(skyLight.skyIrradiance,skyLight.sunColor.map(v=>v*skyLight.sun*skyDirection.y)));
+  const lastRow=floorReflection.height-1,firstGround=4*(lastRow+3)*frameWidth;
+  assert.deepEqual(Array.from(frameData.slice(firstGround,firstGround+3)),
+   [0,2,4].map(i=>Math.fround(groundGain*T.DataUtils.fromHalfFloat(radiance.readUInt16LE(6*lastRow*frameWidth+i)))));
+  assert.equal(frameData[4*(frameWidth-1)+3],1,'the atlas calibration gain is applied only once');
+  let analytic=0,photo=0,coverage=0;
+  for(let row=0;row<floorReflection.height;row++){
+   const top=90*(.5-row/floorReflection.height),bottom=Math.max(25,90*(.5-(row+1)/floorReflection.height));
+   if(top<=bottom)break;
+   const a=bottom*Math.PI/180,b=top*Math.PI/180;
+   const y=Math.sqrt((Math.sin(a)**2+Math.sin(b)**2)*.5),r=Math.sqrt(1-y*y),weight=Math.sin(b)**2-Math.sin(a)**2;
+   for(let col=0;col<frameWidth;col++){
+    const azimuth=2*Math.PI*((col+.5)/frameWidth-landscape.horizonOffset),x=r*Math.cos(azimuth),z=r*Math.sin(azimuth);
+    const at=4*((row+3)*frameWidth+col);
+    analytic+=weight*luminance(directionalSkyRadiance(skyLight,x,y,z,x*skyDirection.x+y*skyDirection.y+z*skyDirection.z));
+    photo+=weight*luminance(frameData.subarray(at,at+3));
+    coverage+=weight;
+   }
+  }
+  assert(Math.abs((photo-analytic)/coverage)<.001,'the uploaded HDR sky matches the room sky over the same projected angular band');
   const filteredAt=4*(3+floorReflection.height)*frameWidth;
   const filtered=frameData.subarray(filteredAt);
   assert(filtered.every(value=>Number.isFinite(value)&&value>=0));
@@ -585,6 +604,10 @@ require('../src/render/indoor-daylight.js');
   await requestAndWait({...job,key:'new-sun-and-fixtures-off',daylightKey:'changed-daylight',light:{...job.light,sun:0}});
   assert.deepEqual(requests,[false,true,false],'only an unchanged daylight request with re-enabled fixtures can skip the daylight solve');
   assert.equal(materialDaylight.status().reusedDaylight,undefined);
+  const noSunAtlas=shaderFor(activeMesh.material).uniforms.furnishFloorWindowFrames.value.image.data;
+  assert.deepEqual(noSunAtlas.subarray(12*frameWidth,12*frameWidth+3),frameData.subarray(12*frameWidth,12*frameWidth+3),
+   'changing the direct solar beam does not change the calibrated upper sky');
+  assert(noSunAtlas[firstGround]<frameData[firstGround],'the photographed ground still responds to direct sun');
   failFixtureUpdate=true;
   await requestAndWait({...litJob,key:'new-sun-and-fixtures-on',daylightKey:'changed-daylight',light:{...litJob.light,sun:0}});
   assert.deepEqual(requests.slice(3),[true,false],'a failed fixture-only solve falls back to the full solve once');

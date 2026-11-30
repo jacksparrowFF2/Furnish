@@ -10,6 +10,9 @@ const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backin
 const skyFaceSize=32;
 const hdrRadianceGain=ground=>1.65*luminance(ground);
 const floorReflectionRoughness=.15;
+const floorPhotoElevationSpan=Math.PI/2;
+const floorSkyBandStart=Math.sin(25*Math.PI/180)**2;
+const floorSkyBandEnd=Math.sin(floorPhotoElevationSpan/2)**2;
 const reflectionClipOffset=.006,reflectionMapSize=640;
 // Scene nodes stay on the main thread when triangle data goes to the worker.
 const reflectionMotionSources=new WeakMap();
@@ -17,7 +20,7 @@ const reflectionMotionSources=new WeakMap();
 // response still limits how much of this radiance is visible in the room.
 function filterFloorReflection(source,width,height){
  const columns=width/2,result=new Float32Array(columns*height*4);
- const alpha=floorReflectionRoughness**2,alpha2=alpha**2,turn=2*Math.PI,band=Math.PI/2;
+ const alpha=floorReflectionRoughness**2,alpha2=alpha**2,turn=2*Math.PI,band=floorPhotoElevationSpan;
  // Sample the GGX projected slope density once for every view elevation.
  const directions=Array.from({length:48},(_,i)=>{
   const u=(i+.5)/48,phi=i*Math.PI*(3-Math.sqrt(5));
@@ -57,6 +60,46 @@ function filterFloorReflection(source,width,height){
   }
  }
  return result;
+}
+function floorPhotoSkyMean(pixels,width,height){
+ const boundary=row=>Math.sin(Math.max(0,(.5-row/height)*floorPhotoElevationSpan))**2;
+ let sum=0,coverage=0;
+ for(let row=0;row<height;row++){
+  const weight=Math.min(floorSkyBandEnd,boundary(row))-Math.max(floorSkyBandStart,boundary(row+1));
+  if(weight<=0)continue;
+  for(let col=0;col<width;col++){
+   const at=4*(row*width+col);
+   sum+=weight*luminance([pixels[at],pixels[at+1],pixels[at+2]]);
+  }
+  coverage+=weight*width;
+ }
+ return coverage?sum/coverage:0;
+}
+function floorSkyMean(light,sun){
+ const rows=8,columns=24;
+ let sum=0;
+ for(let row=0;row<rows;row++){
+  // Equal steps in sin²(elevation) have equal projected solid angles.
+  const y=Math.sqrt(floorSkyBandStart+(row+.5)*(floorSkyBandEnd-floorSkyBandStart)/rows);
+  const horizon=Math.sqrt(1-y*y);
+  for(let col=0;col<columns;col++){
+   const phi=2*Math.PI*(col+.5)/columns,x=horizon*Math.cos(phi),z=horizon*Math.sin(phi);
+   sum+=luminance(directionalSkyRadiance(light,x,y,z,x*sun.x+y*sun.y+z*sun.z));
+  }
+ }
+ return sum/(rows*columns);
+}
+function writeFloorPhoto(target,offset,pixels,width,height,groundGain,skyGain){
+ for(let row=0;row<height;row++){
+  const elevation=(.5-(row+.5)/height)*floorPhotoElevationSpan;
+  // The horizon strip contains trees and ground as well as open sky.
+  const t=Math.min(1,Math.max(0,elevation/(Math.PI/15)));
+  const gain=groundGain+(skyGain-groundGain)*t*t*(3-2*t);
+  for(let col=0;col<width;col++){
+   const at=4*(row*width+col);
+   for(let channel=0;channel<3;channel++)target[offset+at+channel]=pixels[at+channel]*gain;
+  }
+ }
 }
 function planarWindowMask(T,renderer,camera,lighting){
  const scene=new T.Scene(),view=new T.PerspectiveCamera();
@@ -1683,7 +1726,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const tabletop=tabletopContacts(T);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
- let floorReflectionPixels,filteredFloorPixels;
+ let floorReflectionPixels,filteredFloorPixels,floorPhotoSky;
  function background(light){
   const sceneSky=skyBackdrop(light);
   if(light)horizonBackdrop.prepare();
@@ -2043,6 +2086,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    for(let i=0;i<count;i++)for(let channel=0;channel<3;channel++){
     floorReflectionPixels[4*i+channel]=T.DataUtils.fromHalfFloat(half.getUint16(6*i+2*channel,true));
    }
+   floorPhotoSky=floorPhotoSkyMean(floorReflectionPixels,reflection.width,reflection.height);
    if(reflection.width%2===0&&reflection.height%2===0)filteredFloorPixels=filterFloorReflection(floorReflectionPixels,reflection.width,reflection.height);
   }
   const photoRows=reflection?.height??0,frameWidth=reflection?.width??field.windows.length;
@@ -2056,9 +2100,13 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   const frames=new Float32Array(frameWidth*frameHeight*4);
   if(reflection){
    const gain=light.skyAzimuth?.glossy??[1,0,0,0,0,0];
-   frames.set([gain[0],gain[1],gain[2],gain[3],gain[4],gain[5],landscape.horizonOffset,hdrRadianceGain(ground)*reflectionScale],4*(frameWidth-2));
-   frames.set(floorReflectionPixels,frameWidth*3*4);
-   if(filteredFloorPixels)frames.set(filteredFloorPixels,frameWidth*(3+photoRows)*4);
+   const groundGain=hdrRadianceGain(ground);
+   // Match the photographed sky to the diffuse sky used by the room.
+   // Direct sun still illuminates the ground and the scenery at the horizon.
+   const skyGain=floorPhotoSky>0?floorSkyMean(light,sun)/floorPhotoSky:groundGain;
+   frames.set([gain[0],gain[1],gain[2],gain[3],gain[4],gain[5],landscape.horizonOffset,reflectionScale],4*(frameWidth-2));
+   writeFloorPhoto(frames,frameWidth*3*4,floorReflectionPixels,frameWidth,photoRows,groundGain,skyGain);
+   if(filteredFloorPixels)writeFloorPhoto(frames,frameWidth*(3+photoRows)*4,filteredFloorPixels,frameWidth/2,photoRows,groundGain,skyGain);
   }
   for(const [i,{axis,plane,u,U,v,V,frame}] of field.windows.entries()){
    const side=(u+U)/2,y=(v+V)/2;
