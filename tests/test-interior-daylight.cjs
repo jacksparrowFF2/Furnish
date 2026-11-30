@@ -199,6 +199,33 @@ require('../src/render/indoor-daylight.js');
  assert.deepEqual(chartSpacing(25,true),{2:.68,3:.68},'tabletop charts never force a coarser atlas for room surfaces');
  assert(largeTop.geometry.getAttribute('furnishReceiverUv').array.every(value=>value===0),'an unpacked tabletop uses volume lighting');
  receiverFurniture.remove(largeTop);
+ {
+ const cabinet=new T.Group();
+ const side=new T.Mesh(new T.BoxGeometry(.018,1.2,.45),material);
+ side.userData.cabinetSide='left';side.position.set(1,1,1);
+ const shelf=new T.Mesh(new T.BoxGeometry(.6,.018,.45),material);
+ shelf.userData.cabinetShelf={column:0,shelf:0};shelf.position.set(1.4,1,1);
+ const angled=side.clone();angled.geometry=side.geometry.clone();angled.rotation.y=.01;
+ const sliding=new T.Group(),moving=shelf.clone();moving.geometry=shelf.geometry.clone();
+ sliding.userData.motion={kind:'cabinetdrawer'};sliding.add(moving);
+ cabinet.add(side,shelf,angled,sliding);receiverFurniture.add(cabinet);
+ const panelCharts=rugSnapshot().receivers.charts.filter(chart=>chart.panel);
+ assert.deepEqual(panelCharts.map(chart=>chart.face).sort(),[0,1,2,3],'both broad faces of each fixed orthogonal panel are sampled');
+ assert(panelCharts.every(chart=>chart.step===.16));
+ for(const [mesh,axis] of [[side,0],[shelf,1]]){
+  const {normal,furnishReceiverUv:uv}=mesh.geometry.attributes;
+  for(let i=0;i<uv.count;i++)assert.equal(uv.getY(i)<0,Math.abs(axis===0?normal.getX(i):normal.getY(i))>.999);
+  assert(mesh.geometry.hasAttribute('furnishReceiverAnchor'),'fixed-panel irradiance stores a world-space anchor');
+ }
+ assert(!angled.geometry.hasAttribute('furnishReceiverUv'));
+ assert(!moving.geometry.hasAttribute('furnishReceiverUv'));
+ const panelAnchor=side.geometry.getAttribute('furnishReceiverAnchor'),panelX=panelAnchor.getX(0);
+ cabinet.position.x+=.2;
+ assert.equal(panelAnchor.getX(0),panelX);
+ rugSnapshot();
+ assert(Math.abs(panelAnchor.getX(0)-panelX-.2)<1e-6,'new geometry installs an anchor for the panel after a move');
+ receiverFurniture.remove(cabinet);
+ }
  const framedWall=new T.Group();
  function boxAt(dimensions,position,finish=material,data={}){
   const mesh=new T.Mesh(new T.BoxGeometry(...dimensions),finish);

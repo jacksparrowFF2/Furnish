@@ -826,11 +826,12 @@ function* receiverWindows(scene,probes,legacy,windows){
  if(!scene.receivers||!scene.portals.length)return null;
  const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4);
  let rayCount=0;
- for(const {face,axis,uAxis,vAxis,plane,floorRoom,u,v,step,x,y,cols,rows} of charts){
+ for(const {face,axis,uAxis,vAxis,plane,floorRoom,panel,u,v,U,V,step,x,y,cols,rows} of charts){
   const normal=axes[face],p=[0,0,0];p[axis]=plane;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
-    p[uAxis]=u+c*step;p[vAxis]=v+r*step;
+    p[uAxis]=panel?clamp(u+c*step,u+epsilon,U-epsilon):u+c*step;
+    p[vAxis]=panel?clamp(v+r*step,v+epsilon,V-epsilon):v+r*step;
     const grid=probeGrid(scene,add(p,normal,.045));
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
     if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;
@@ -838,7 +839,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     // can block most of the floor hemisphere below the first volume probe.
     // Keep the volume near horizontal chart edges that straddle rooms.
     const half=step/2;
-    const gathered=axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
+    const gathered=panel||axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
      probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
     const start=add(p,normal,epsilon),flux=[0,0,0];
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,true);
@@ -872,15 +873,16 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
    return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
   });
  }
- for(const {face,axis,uAxis,vAxis,plane,rug,tabletop,u,v,step,x,y,cols,rows} of scene.receivers.charts){
+ for(const {face,axis,uAxis,vAxis,plane,rug,tabletop,panel,u,v,U,V,step,x,y,cols,rows} of scene.receivers.charts){
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
-  const absolute=axis!==1||face===3;
+  const absolute=!panel&&(axis!==1||face===3);
   const count=phases[0].length*hitStride;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width);
     if(!exact[at+3])continue;
-    p[uAxis]=u+c*step;p[vAxis]=v+r*step;
+    p[uAxis]=panel?clamp(u+c*step,u+epsilon,U-epsilon):u+c*step;
+    p[vAxis]=panel?clamp(v+r*step,v+epsilon,V-epsilon):v+r*step;
     const grid=probeGrid(scene,add(p,normal,.045));
     const window=probeIrradiance(scene,p,normal,grid,probes,legacy)??black;
     const gatherHere=gather&&exact[at+3]>0;
@@ -927,7 +929,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      const delta=absolute?Math.max(0,value):value;
      data[at+i]=halfIrradiance(Math.abs(delta))|(delta<0?0x8000:0);
     }
-    data[at+3]=absolute||rug||tabletop?halfIrradiance(Math.abs(room)):halfOne;
+    data[at+3]=absolute||rug||tabletop||panel?halfIrradiance(Math.abs(room)):halfOne;
    }
    yield;
   }

@@ -364,6 +364,15 @@ function tabletopReceiver(mesh){
  if(foldingTablePart?.endsWith('-ivory-top')&&!mesh.parent?.userData.folded)return mesh.parent?.parent;
  return null;
 }
+function cabinetReceiverAxis(mesh){
+ const {userData:d,geometry:g,material}=mesh;
+ if(g?.type!=='BoxGeometry'||!material?.isMeshStandardMaterial||material.transparent||material.transmission>0||
+    !(d.cabinetSide||d.cabinetEndPanel||d.cabinetShelf||['operationBack','counter','displayBottom','displayTop'].includes(d.cabinetSection)))return -1;
+ for(let object=mesh;object;object=object.parent)if(!object.visible||object.userData.motion)return -1;
+ const {width,height,depth}=g.parameters,dimensions=[width,height,depth];
+ const thin=Math.min(...dimensions),axis=dimensions.indexOf(thin),sides=dimensions.filter((_,i)=>i!==axis);
+ return thin<=.08&&Math.min(...sides)>=.18?axis:-1;
+}
 const maxTabletopContacts=24,tabletopReach=.045;
 function tabletopContacts(T){
  const boxes={value:Array.from({length:maxTabletopContacts},()=>new T.Vector4())};
@@ -466,12 +475,13 @@ function prepareReceiverGeometry(T,groups){
   if(anchored)geometry.setAttribute('furnishReceiverAnchor',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
  });
 }
-function receiverCharts(T,groups,roomIndices,maxTextureSize){
+function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
  prepareReceiverGeometry(T,groups);
  const charts=new Map(),positions=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
  for(const group of groups)group.traverse(mesh=>{
   const d=mesh.userData,wall=wallReceiver(d),ceiling=ceilingReceiver(d),rug=rugReceiver(d);
-  const tabletop=tabletopReceiver(mesh),anchored=rug||!!tabletop;
+  const tabletop=tabletopReceiver(mesh),panelAxis=cabinetReceiverAxis(mesh),panel=panelAxis>=0;
+  const anchored=rug||!!tabletop||panel;
   const floorRoom=roomFloorReceiver(d)?roomIndices.get(d.room):undefined;
   const geometry=mesh.geometry,p=geometry?.attributes.position,n=geometry?.attributes.normal;
   if(!mesh.isMesh||mesh.isInstancedMesh||!(wall||ceiling||floorRoom!==undefined||anchored)||!p||!n)return;
@@ -486,16 +496,25 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
   let vertices=positions.get(geometry);
   if(!vertices)positions.set(geometry,vertices=[]);
   for(let i=0;i<p.count;i++){
-   normal.fromBufferAttribute(n,i).transformDirection(mesh.matrixWorld);
-   const axis=Math.abs(normal.x)>.999?0:Math.abs(normal.z)>.999?2:Math.abs(normal.y)>.999?1:-1;
-   if(axis<0||(axis===1?(normal.y>0?floorRoom===undefined&&!anchored:!ceiling):!wall))continue;
+   normal.fromBufferAttribute(n,i);
+   if(panel&&Math.abs(normal.getComponent(panelAxis))<.999)continue;
+   if(panel&&(d.cabinetSection==='operationBack'&&normal.z<0||d.cabinetSection==='counter'&&normal.y<0))continue;
+   normal.transformDirection(mesh.matrixWorld);
+   const axisTolerance=panel ? .999999999 : .999;
+   const axis=Math.abs(normal.x)>axisTolerance?0:Math.abs(normal.z)>axisTolerance?2:Math.abs(normal.y)>axisTolerance?1:-1;
+   if(axis<0||!panel&&(axis===1?(normal.y>0?floorRoom===undefined&&!anchored:!ceiling):!wall))continue;
    // A paint box can have caps with the same material as the long faces.
    if(axis!==1&&wallAxis!==undefined&&axis!==wallAxis)continue;
    const point=world.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld),plane=Math.round(point.getComponent(axis)*1000)/1000;
-   const face=2*axis+Number(normal.getComponent(axis)<0),key=rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
+   const face=2*axis+Number(normal.getComponent(axis)<0);
+   const key=panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
    const uAxis=axis===0?2:0,vAxis=axis===1?2:1,u=point.getComponent(uAxis),v=point.getComponent(vAxis);
    let chart=charts.get(key);
-   if(!chart){chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,tabletop:!!tabletop,u,v,U:u,V:v};charts.set(key,chart);}
+   if(!chart){
+    chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,tabletop:!!tabletop,panel,u,v,U:u,V:v};
+    if(panel)chart.niche=d.cabinetSection==='operationBack'||d.cabinetSection==='counter';
+    charts.set(key,chart);
+   }
    // Evaluate above all layers sharing the plane so trim cannot occlude it.
    if(anchored)chart.plane=Math.max(chart.plane,plane);
    chart.u=Math.min(chart.u,u);chart.U=Math.max(chart.U,u);
@@ -504,19 +523,31 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
   }
  });
  if(!charts.size)return null;
- const width=Math.min(256,maxTextureSize),ordered=[],tables=[];
- for(const chart of charts.values())(chart.tabletop?tables:ordered).push(chart);
+ const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[];
+ for(const chart of charts.values())(chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
+ const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
+ function panelPriority(chart){
+  const center=[0,0,0];center[chart.axis]=chart.plane;
+  center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
+  const distance=exteriorWindows.reduce((nearest,{axis,plane,start,end,bottom,top})=>{
+   const square=(center[axis]-plane)**2+Math.max(0,start-center[axis===0?2:0],center[axis===0?2:0]-end)**2+
+    Math.max(0,bottom-center[1],center[1]-top)**2;
+   return Math.min(nearest,square);
+  },Infinity);
+  return area(chart)/(1+(Number.isFinite(distance)?distance:0));
+ }
  function pack(step,ceilingStep=step,tableStep=step){
-  let x=1,y=1,rowHeight=0,samples=0;
+  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0;
   for(const chart of ordered){
-   const spacing=chart.tabletop?tableStep:chart.face===3?ceilingStep:step;
+   const spacing=chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:step;
    const cols=Math.ceil((chart.U-chart.u)/spacing)+2,rows=Math.ceil((chart.V-chart.v)/spacing)+2;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
    Object.assign(chart,{x,y,cols,rows,step:spacing});
    rowHeight=Math.max(rowHeight,rows);x+=cols+1;samples+=cols*rows;
+   if(chart.panel)panelSamples+=cols*rows;
   }
   const height=y+rowHeight+1;
-  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples<=10240?height:0;
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples<=10240&&panelSamples<=768?height:0;
  }
  let height=0,baseStep,ceilingStep;
  for(const step of [.24,.34,.48,.68]){
@@ -533,24 +564,43 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize){
   break;
  }
  if(!height)return null;
+ let tableStep=baseStep;
  if(tables.length){
   const roomCharts=ordered.length;
   ordered.push(...tables);
-  height=pack(baseStep,ceilingStep,.12)||pack(baseStep,ceilingStep,.24);
+  tableStep=.12;
+  height=pack(baseStep,ceilingStep,tableStep);
+  if(!height){tableStep=.24;height=pack(baseStep,ceilingStep,tableStep);}
   if(!height){
    ordered.length=roomCharts;
    height=pack(baseStep,ceilingStep);
   }
  }
+ for(const chart of panels)chart.priority=panelPriority(chart);
+ for(const chart of panels.sort((a,b)=>Number(b.niche)-Number(a.niche)||b.priority-a.priority)){
+  ordered.push(chart);
+  const packedHeight=pack(baseStep,ceilingStep,tableStep);
+  if(packedHeight)height=packedHeight;
+  else ordered.pop();
+ }
  if(!ordered.length)return null;
  const packed=new Set(ordered);
  for(const [geometry,vertices] of positions){
+  if(!geometry.attributes.furnishReceiverUv){
+   if(!vertices.some(({chart})=>packed.has(chart)))continue;
+   const count=geometry.attributes.position.count;
+   geometry.dispose();
+   geometry.setAttribute('furnishReceiverUv',new T.BufferAttribute(new Float32Array(count*2),2));
+   geometry.setAttribute('furnishReceiverAnchor',new T.BufferAttribute(new Float32Array(count*3),3));
+  }
   const {furnishReceiverUv:attribute,furnishReceiverAnchor:anchors}=geometry.attributes,uv=attribute.array;
   uv.fill(0);
   for(const {i,u,v,chart,anchor} of vertices){
    if(!packed.has(chart))continue;
    uv[2*i]=(chart.x+.5+(u-chart.u)/chart.step)/width;
-   uv[2*i+1]=(chart.y+.5+(v-chart.v)/chart.step)/height;
+   // Negative V keeps movable panel charts distinct from fixed room charts
+   // even when they share a material and its program.
+   uv[2*i+1]=(chart.panel?-1:1)*(chart.y+.5+(v-chart.v)/chart.step)/height;
    if(anchor)anchors.setXYZ(i,...anchor);
   }
   attribute.needsUpdate=true;
@@ -695,7 +745,8 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  for(const [x,z,X,Z] of [...plan.walls,...plan.wins.map(w=>w.rect)])xy.push([wx(x),wz(z)],[wx(X),wz(Z)]);
  if(!xy.length)return null;
  const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
- const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize);
+ const exteriorWindows=core.exteriorOpenings(rooms,openings);
+ const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail};
@@ -963,7 +1014,7 @@ const roomFixtureField=`
  }
 `;
 const absoluteReceiverCorrection=(wall,ceiling)=>`
-     if(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'}){
+     if(furnishReceiverAtlasUv.y>0.0&&(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'})){
       vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);
       float coverage=smoothstep(0.05,0.5,localDay.a);
       vec3 localE=localDay.rgb/max(0.001,localDay.a);
@@ -978,8 +1029,8 @@ const absoluteReceiverCorrection=(wall,ceiling)=>`
      }
 `;
 const anchoredReceiverCorrection=`
-     if(worldNormal.y>0.7&&distance(furnishIrradiancePosition,furnishReceiverBakedPosition)<0.003){
-      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);
+     if((furnishReceiverAtlasUv.y<0.0||worldNormal.y>0.7)&&distance(furnishIrradiancePosition,furnishReceiverBakedPosition)<0.003){
+      vec4 localDay=furnishReceiverInRoom(vec2(furnishReceiverAtlasUv.x,abs(furnishReceiverAtlasUv.y)),room);
       float coverage=smoothstep(0.05,0.5,localDay.a);
       e=max(vec3(0.0),e+localDay.rgb*(coverage/max(0.001,localDay.a)));
      }
