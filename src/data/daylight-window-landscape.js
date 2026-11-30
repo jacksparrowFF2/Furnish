@@ -2,6 +2,8 @@
    Horizon strip from the 2K Radiance HDR with a scene-linear range encoded as sRGB.
    Source SHA-256 6c79c0e300a584179597b7dc1ec398aba3be1e84cf5367de60af4535ee85addd. */
 globalThis.FurnishWindowLandscape=Object.freeze({width:2048,height:256,name:'Sunny Rose Garden HDR',horizonOffset:0.93,radianceLimit:8,
+ // Direct normal divided by diffuse horizontal illuminance, from the original solar disk.
+ sunNormalToDiffuseHorizontal:1.92,
  // Open sky at 29–55 degrees, weighted for horizontal irradiance.
  skyColor:[0.72981286,1.04405955,1.35914676],
  // Measured open sky azimuth, relative to each elevation band.

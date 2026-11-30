@@ -305,7 +305,8 @@ require('../src/render/indoor-daylight.js');
  };
  const withFrame=solveFrame(frameScene),withoutFrame=solveFrame({...frameScene,openings:[{...framedOpening,frame:undefined}]});
  assert.deepEqual(withFrame.windows[0].frame,framedOpening.frame);
- assert.deepEqual(withFrame.volume,withoutFrame.volume,'frame silhouettes leave the diffuse light field intact');
+ assert(withFrame.volume.some((value,index)=>value!==withoutFrame.volume[index]),
+  'frame silhouettes reach the reflected diffuse field from production meshes');
  assert.deepEqual(withFrame.windowVolume,withoutFrame.windowVolume,'frame silhouettes reuse the original window visibility');
  const workerBefore=globalThis.Worker,locationBefore=globalThis.location;
  const activeGroups=[new T.Group(),new T.Group(),new T.Group()];

@@ -139,8 +139,7 @@ function calibratedDaylight(environment,direction,sky,sunColor){
  const source={direction,world:environment.world,sky,...softDaylight(environment.sun,direction,sky),sunColor};
  const incident=horizontalSkyIrradiance(source),up=Math.max(0,unitSun(direction)[1]);
  const horizontalLux=illuminance(incident.map((value,i)=>value+source.sun*up*sunColor[i]));
- // Only the diffuse component moves toward the partly cloudy reference.
- // Keep the independent beam curve and fade continuously at low sun.
+ // Fade both daytime references in as the sun rises.
  const t=Math.min(1,up/Math.SQRT1_2),amount=t*t*(3-2*t)*sky;
  const scale=horizontalLux>0?1+(referenceDaylightLux/horizontalLux-1)*amount:1;
  const legacy=scale*(1-amount),landscape=root.FurnishWindowLandscape,skyLux=illuminance(incident);
@@ -154,7 +153,12 @@ function calibratedDaylight(environment,direction,sky,sunColor){
  const cloudIrradiance=cloudColor.map(value=>value*cloudLevel);
  const cloudGain=cloudLevel?horizontalCloudGain(direction):0;
  const cloudWorld=cloudGain?cloudIrradiance.map(value=>value/cloudGain):undefined;
- const light={...source,world:source.world.map(color=>color*legacy),sun:source.sun*scale,
+ // The HDR sets the energy of the beam. Its angle and tint come from the project sun.
+ const sunRatio=landscape?.sunNormalToDiffuseHorizontal,solarColorLux=illuminance(sunColor);
+ const legacySun=source.sun*scale;
+ const sun=Number.isFinite(sunRatio)&&sunRatio>0&&solarColorLux>0
+  ?legacySun*(1-amount)+amount*sunRatio*referenceCloudLux/solarColorLux:legacySun;
+ const light={...source,world:source.world.map(color=>color*legacy),sun,
   diffuseSky:source.diffuseSky*legacy,cloudWorld,skyIrradiance:incident.map((color,i)=>color*legacy+cloudIrradiance[i])};
  const azimuth=landscape?.skyAzimuth;
  if(azimuth&&amount>0)light.skyAzimuth=calibratedSkyAzimuth(light,azimuth,amount);

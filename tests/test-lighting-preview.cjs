@@ -55,10 +55,12 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
   near(measured.skyIrradiance[i]/16000,(skyColor[i]*ambient+solarTint[i]*soft)/lux(incident));
   assert.notEqual(measured.skyIrradiance[i]/16000,diffuse[i]);
  }
- near(measured.sun,analytic.sun);
+ near(measured.sun*lux(solarTint)/lux(measured.skyIrradiance),globalThis.FurnishWindowLandscape.sunNormalToDiffuseHorizontal);
+ assert(measured.sun>analytic.sun,'the HDR solar disk supplies the daytime beam');
  const measuredHorizon=L.calibratedDaylight(midday,[1,0,0],.5,solarTint);
  assert.equal(measuredHorizon.skyAzimuth,undefined,'the measured profile fades out into dusk');
  assert.deepEqual(measuredHorizon.skyIrradiance,horizon.skyIrradiance);
+ near(measuredHorizon.sun,horizon.sun);
  const tintShift=field=>[1,-1].map(sign=>lux(L.directionalSkyRadiance(field,0,.3,sign*Math.sqrt(.91),.3)));
  const [far,nearWindow]=tintShift(measured),[former]=tintShift(analytic);
  assert(nearWindow>former*1.04&&far<former,'the measured sky redistributes light between opposing apertures');

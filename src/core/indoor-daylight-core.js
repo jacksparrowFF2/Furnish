@@ -8,6 +8,7 @@ const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
 const maxCachedTransportBytes=8*1024*1024;
 const windowPathChunkSize=16384,maxWindowPathSamples=2*1024*1024;
+const firstBouncePaneAngle=.03;
 const relativeReflectionLimit=.02,absoluteReflectionLimit=.001;
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -351,14 +352,14 @@ function portal({axis,plane,start,end,bottom,top,frame}){
  // gets more samples, using eight rays at distance and 24 near the opening.
  const [cols,rows,nearCols,nearRows]=wide?[4,2,6,4]:[2,4,4,6];
  const coarse=cells(cols,rows),fine=cells(nearCols,nearRows);
- // Offset neighboring rays to cover more of each pane along both axes.
- // A fixed grid avoids changing patterns across a receiving surface.
+ // Offset neighboring rays across each pane for directly lit surfaces,
+ // including surfaces that send their first reflection into the room.
  const long=clamp(Math.ceil(Math.max(end-start,top-bottom)/.34),4,8);
  const short=clamp(Math.ceil(Math.min(end-start,top-bottom)/.34),2,4);
  const [surfaceCols,surfaceRows]=wide?[long,short]:[short,long];
  let surfaceSamples;
  if(frame){
-  // Integrate the clear panes at surface receivers. A thin fixed mullion
+  // Integrate the clear panes for surface lighting. A thin fixed mullion
   // can fall between all of the full aperture's midpoint rays.
   const center=(start+end)/2,midHeight=(bottom+top)/2;
   const right=Math.min(end,center+frame.edges[1]);
@@ -637,7 +638,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    deposit(environment(p,d,distance),d,weight*transmission);
   }
  }
- function windows(p,n,deposit,visibility,offset,receiver=false){
+ function windows(p,n,deposit,visibility,offset,minPaneAngle=Infinity){
   for(const opening of scene.portals){
    if(n){
     const {axis,other,plane,u,U,v,V}=opening;
@@ -646,7 +647,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    }
    const area=solidAngle(opening,p);
    if(area<.00004)continue;
-   const samples=receiver?opening.surfaceSamples:area>.28?opening.fine:opening.coarse;
+   const samples=area>=minPaneAngle?opening.surfaceSamples:area>.28?opening.fine:opening.coarse;
    const tally=visibility&&opening.glossIndex!==undefined?new Float64Array(windowDetailOffset?16:8):null;
    for(const sample of samples){
     const horizon=p[1];
@@ -681,7 +682,8 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
   const key=[triangle.id,dot(n,triangle.normal)>0?1:0,...p.map(v=>Math.floor(v/.26))].join(',');
   return reuseSurface(key,p,n,origin=>{
    const energy=[...sunEnergy(p,n)];
-   windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w));
+   // Retain the cheaper aperture integral for distant, low-solid-angle paths.
+   windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w),null,0,firstBouncePaneAngle);
    return {day:mul(energy,triangle.color,1/pi),fixture:fixtures?
     mul(fixtureEnergy(scene,sources,origin,n),triangle.color,1/pi):black};
   });
@@ -998,7 +1000,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     const gathered=panel||axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
      probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
     const start=add(p,normal,epsilon),flux=[0,0,0];
-    windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,true);
+    windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,0);
     const i=4*(x+c+(y+r)*width);
     exact.set([...flux,grid.roomCode*(gathered?1:-1)],i);
     if(gathered)rayCount+=receiverRays[face][0].length;

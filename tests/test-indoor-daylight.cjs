@@ -356,7 +356,8 @@ const mullion=.045,frame={edges:[-.64,.64,-.76,.76],mullions:[[-mullion,mullion]
 const mullionControl=finish(C.bake(prepare({mullion},floorReceivers),light,{bounces:1}));
 const mullionScene=prepare({mullion},floorReceivers,{...outside,frame});
 const framedFloor=finish(C.bake(mullionScene,light,{bounces:1}));
-assert.deepEqual(mullionControl.volume,framedFloor.volume,'frame partition applies only to receiver daylight');
+assert.deepEqual(mullionControl.windowVolume,framedFloor.windowVolume,'pane quadrature leaves the glossy visibility field intact');
+assert.notDeepEqual(mullionControl.volume,framedFloor.volume,'window frames also partition samples of light reflected off room surfaces');
 const floorAtMullion=field=>halfValue(floorTexel(field,4,5)[0]);
 assert(floorAtMullion(floorDirect)-Math.max(floorAtMullion(mullionControl),floorAtMullion(framedFloor))>.007,
  'a thin mullion reduces the floor window correction with or without separate pane bounds');
