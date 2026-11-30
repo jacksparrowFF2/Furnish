@@ -6,7 +6,7 @@
 
 更新：`node scripts/index-model-assets.cjs --write`；核对：`node scripts/index-model-assets.cjs --check`。
 
-101份产品／设计档案，400张参考图，20张历史原图待补；74组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
+102份产品／设计档案，401张参考图，22张历史原图待补；74组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
 
 | 产品／设计资料 | 参考图 | 输出／构造 | 待补原图 |
 |---|---|---|---|
@@ -110,6 +110,7 @@
 | [定制窗下矮柜与侧边书柜](window-bench-references/README.md) | 4 | 参考资料 | 0 |
 | [飘窗石英石窗台板与木制包套](window-lining/README.md) | 3 | 参数化 | 0 |
 | [源氏木语-Y52Y09-六格书柜](y52y09/README.md) | 1 | [BLEND](y52y09/y52y09-v1.blend) · [GLB](y52y09/y52y09-v1.glb) | 0 |
+| [源氏木语白蜡木岩板折叠餐桌](yeswood-folding-table/README.md) | 1 | 参数化 | 2 |
 | [源氏木语-樱桃木三人沙发-2.16米](yeswood-sofa/README.md) | 4 | 参数化 | 0 |
 
 运行网格继续位于src/data，生产构造与产品规则继续位于src/render和src/core。索引不接管应用加载。型号文档与验收报告保留在docs。

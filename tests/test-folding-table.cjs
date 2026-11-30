@@ -29,8 +29,26 @@ for(const e of entries){
 }
 (async()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),T=await import(JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
+ let sharedEdgeMap;
  for(const e of entries)for(const dims of [[e[2],e[3],760],[900,1500,620],[50,100,10]])for(const pose of ['round','single','capsule']){
   const f=R.editFoldingTablePose({...base(e),w:dims[0],d:dims[1],h:dims[2]},pose),o=Model.build(T,f),b=new T.Box3().setFromObject(o),size=b.getSize(new T.Vector3());near(size.x*1000,f.w);near(size.z*1000,f.d);near(size.y*1000,f.h);near(b.min.y,0);near((b.min.z+b.max.z)*500,0);
+  o.traverse(mesh=>{
+   if(!mesh.userData.foldingTablePart?.endsWith('-wood-edge'))return;
+   sharedEdgeMap??=mesh.material.map;
+   assert(sharedEdgeMap?.generateMipmaps);
+   assert.equal(mesh.material.map,sharedEdgeMap);
+   assert.equal(mesh.material.color.getHexString(),f.color.slice(1));
+   const {uv,position}=mesh.geometry.attributes;
+   assert.equal(uv.count,position.count);
+   assert(uv.array.every(Number.isFinite));
+   const side=mesh.geometry.groups[1];
+   // The two UV axes must resolve every side face to give the grain a direction.
+   for(let i=side.start;i<side.start+side.count;i+=3){
+    const du=[uv.getX(i),uv.getX(i+1),uv.getX(i+2)],dv=[uv.getY(i),uv.getY(i+1),uv.getY(i+2)];
+    if(Math.hypot(position.getX(i+1)-position.getX(i),position.getZ(i+1)-position.getZ(i))+Math.hypot(position.getX(i+2)-position.getX(i),position.getZ(i+2)-position.getZ(i))<1e-7)continue;
+    assert(Math.max(...du)>Math.min(...du)&&Math.max(...dv)>Math.min(...dv));
+   }
+  });
   let legs=0,folds=0;const stored=[],aprons=[];o.traverse(v=>{if(v.userData.foldingTablePart==='leg')legs++;if(v.userData.folded){folds++;stored.push(new T.Box3().setFromObject(v));}if(v.userData.foldingTablePart==='front-apron'||v.userData.foldingTablePart==='side-apron')aprons.push(new T.Box3().setFromObject(v));if(v.isMesh)for(const key of ['position','normal'])assert(v.geometry.attributes[key].array.every(Number.isFinite));});assert.equal(legs,4);assert.equal(folds,pose==='capsule'?2:pose==='single'?1:0);for(const leaf of stored)for(const apron of aprons)assert(leaf.min.y>=apron.max.y-2e-6,'stored wing clears actual apron');
  }
  const f={...base(entries[0]),w:900,d:900,rot:37,flip:true},ctx=require('./helpers/layer-context.cjs').createContext(Object.assign({FurnishDownlightModel:require("../src/render/downlight-model.js"),FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{THREE:T,FurnishFoldingTableModel:Model,FurnishCabinet:C,FurnishDesign:D,FurnishProducts:R,M:v=>v/1000,wx:v=>v/1000,wz:v=>v/1000,rng:()=>()=>.5}));
@@ -39,8 +57,12 @@ for(const e of entries){
  const legCenters=obj=>{obj.updateMatrixWorld(true);const p=new T.Vector3();let count=0;obj.traverse(v=>{if(v.userData.foldingTablePart==='leg'){p.add(v.getWorldPosition(new T.Vector3()));count++;}});return p.multiplyScalar(1/count);};
  for(const rot of [0,37,90,180])for(const flip of [false,true]){ctx.f={...f,rot,flip};const before=legCenters(vm.runInContext('buildFurniture(f)',ctx));for(const pose of ['single','capsule','round']){ctx.f=R.editFoldingTablePose(ctx.f,pose);const after=legCenters(vm.runInContext('buildFurniture(f)',ctx));near(after.distanceTo(before),0,2e-7);}}
  ctx.state={furniture:[f]};ctx.furnG=new T.Group();ctx.clearGroup=g=>g.clear();ctx.opt={furn:true};ctx.applyGrow=()=>{};ctx.furnitureError=R.modelError;ctx.furnitureRenderErrors=new Map();ctx.syncModelErrors=()=>{};
- Object.assign(ctx,{FurnishProject:{effectivePlan:()=>({})},PLAN:{},FurnishProducts:require('../src/core/product-rules.js'),M:v=>v/1000});
- require('./helpers/production-source.cjs').loadSceneFurniture(html,ctx);vm.runInContext('buildFurn()',ctx);const before=ctx.furnG.children[0],box=new T.Box3().setFromObject(before);assert(before.userData.foldingTable);vm.runInContext('buildFurn()',ctx);assert.equal(ctx.furnG.children[0],before);assert(new T.Box3().setFromObject(before).equals(box));
+ Object.assign(ctx,{FurnishDrawerContents:require('../src/core/drawer-contents.js'),materialLighting:null,materialLook:false,continuousCove:null,interiorDaylight:null,
+  FurnishKitchenCountertopApplianceModel:require('../src/render/kitchen-countertop-appliance-model.js'),
+  FurnishProject:{effectivePlan:()=>({})},PLAN:{},FurnishProducts:R,M:v=>v/1000,renderedObjPositions:new WeakMap()});
+ const {betweenFunctions,loadSceneFurniture}=require('./helpers/production-source.cjs');
+ vm.runInContext(betweenFunctions(html,'sameObjPositions','buildFurn'),ctx);
+ loadSceneFurniture(html,ctx);vm.runInContext('buildFurn()',ctx);const before=ctx.furnG.children[0],box=new T.Box3().setFromObject(before);assert(before.userData.foldingTable);vm.runInContext('buildFurn()',ctx);assert.equal(ctx.furnG.children[0],before);assert(new T.Box3().setFromObject(before).equals(box));
  ctx.state.furniture=[R.editFoldingTablePose(f,'capsule')];vm.runInContext('buildFurn()',ctx);assert.notEqual(ctx.furnG.children[0],before);assert.equal(ctx.furnitureRenderErrors.size,0);
  console.log('PASS folding table variants, fixed-frame poses, validation, restore, replacement, project roundtrip, production geometry, normals and cache');
 })().catch(e=>{console.error(e);process.exitCode=1;});
