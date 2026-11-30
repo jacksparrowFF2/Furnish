@@ -71,12 +71,21 @@ function install(T){
    float search=clamp(scale*min(receiver.z,0.14),2.0,8.0);
    vec2 at=receiver.xy*size;
    float blockers=0.0,gapSum=0.0;
+   vec2 rawRange=vec2(1.0,0.0);
    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
     vec2 texel=clamp(floor(at+vec2(float(x),float(y))*(0.7071*search)),vec2(0.0),size-1.0);
     vec2 uv=(texel+0.5)/size;
-    float gap=receiver.z+dot(slope,uv-receiver.xy)-unpackRGBAToDepth(texture2D(depths,uv));
-    if(gap>0.0){blockers+=1.0;gapSum+=gap;}
+    float depth=unpackRGBAToDepth(texture2D(depths,uv));
+    float rawGap=receiver.z-depth;
+    rawRange=vec2(min(rawRange.x,rawGap),max(rawRange.y,rawGap));
+    float planeGap=receiver.z+dot(slope,uv-receiver.xy)-depth;
+    if(planeGap>0.0){blockers+=1.0;gapSum+=planeGap;}
    }
+   // An entire footprint covered by a nearer blocker with a sub-texel
+   // penumbra is in shadow. Extrapolating a steep, thin receiver plane
+   // past its actual edge must not pull it in front of that blocker.
+   float texelDepth=${Math.tan(solarAngularRadius).toFixed(9)}/scale;
+   if(rawRange.x>0.5*texelDepth&&scale*rawRange.y<0.5)return -2.0;
    if(blockers==0.0)return -1.0;
    if(blockers==9.0)return -2.0;
    return min(search,scale*gapSum/blockers);

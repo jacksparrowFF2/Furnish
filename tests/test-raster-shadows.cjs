@@ -206,6 +206,36 @@ async function checkWebGL(){
    const solarNear=sampleEdge(fixed,radius,'solar');
    edge.position.z=3;
    const solarFar=sampleEdge(fixed,radius,'solar');
+   // Thin vertical receiver just below a roof. Its extrapolated plane can
+   // pass above the roof within one shadow sample, despite the real surface
+   // and the complete filter footprint being occluded.
+   const seamScene=new T.Scene(),seamCamera=new T.OrthographicCamera(-.36,.36,.06,-.06,.01,10);
+   seamCamera.position.set(0,.90,1.4);seamCamera.lookAt(0,.976,0);
+   const fascia=new T.Mesh(new T.PlaneGeometry(.6,.012),new T.MeshStandardMaterial({color:0xaaaaaa,roughness:1}));
+   fascia.position.y=.976;fascia.receiveShadow=true;
+   const covering=new T.Mesh(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false}));
+   covering.position.y=1;covering.rotation.x=-Math.PI/2;covering.castShadow=true;
+   const seamSun=new T.DirectionalLight(0xffffff,3);
+   seamSun.position.set(0,20,6);seamSun.castShadow=true;seamSun.shadow.mapSize.setScalar(4096);
+   Object.assign(seamSun.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:1,far:60});
+   seamSun.shadow.camera.updateProjectionMatrix();
+   seamSun.shadow.bias=-.00001;seamSun.shadow.normalBias=.001;
+   seamSun.shadow.radius=FurnishRasterShadows.solarRadius(seamSun.shadow.camera);
+   seamScene.add(fascia,covering,seamSun,seamSun.target,new T.AmbientLight(0xffffff,.25));
+   const extrapolated={...fixed,shadowmap_pars_fragment:fixed.shadowmap_pars_fragment.replace(
+    'if(rawRange.x>0.5*texelDepth&&scale*rawRange.y<0.5)return -2.0;','')};
+   const fasciaLight=(chunks,program,covered,intensity=3)=>{
+    Object.assign(T.ShaderChunk,chunks);
+    fascia.material.customProgramCacheKey=()=>program;fascia.material.needsUpdate=true;
+    covering.visible=covered;seamSun.intensity=intensity;
+    renderer.setRenderTarget(target);renderer.render(seamScene,seamCamera);
+    renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
+    return pixels[(128*size+128)*4];
+   };
+   const ambient=fasciaLight(fixed,'fascia ambient',true,0);
+   const fasciaSamples={ambient,old:fasciaLight(extrapolated,'fascia old',true),fixed:fasciaLight(fixed,'fascia fixed',true),
+    open:fasciaLight(fixed,'fascia fixed',false)};
+   seamSun.shadow.map?.dispose();
    const room=new T.Scene(),overhead=new T.OrthographicCamera(-2,2,2,-2,.01,10);
    overhead.position.set(0,5,0);overhead.up.set(0,0,-1);overhead.lookAt(0,0,0);
    const floor=new T.Mesh(new T.PlaneGeometry(4,4),new T.MeshStandardMaterial({color:0xaaaaaa}));
@@ -223,6 +253,7 @@ async function checkWebGL(){
    const daylight=new T.DirectionalLight(0xffffff,3);daylight.castShadow=true;
    daylight.shadow.mapSize.setScalar(1024);
    Object.assign(daylight.shadow.camera,{left:-4,right:4,bottom:-4,top:4,near:.1,far:25});
+   daylight.shadow.radius=FurnishRasterShadows.solarRadius(daylight.shadow.camera);
    daylight.position.set(0,5,-10);
    room.add(floor,glass,envelope,daylight,daylight.target,new T.AmbientLight(0xffffff,.25));
    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
@@ -238,7 +269,7 @@ async function checkWebGL(){
    const daylightSamples={low,overheadOnly};
    renderer.dispose();
    target.dispose();
-   return {results,manySpots,edges,daylightSamples,solarNear,solarFar};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -253,6 +284,10 @@ async function checkWebGL(){
   assert(wide.transition>standard.transition*1.2,'The corrected wide filter still softens the edge');
   assert(results.solarFar.transition>results.solarNear.transition*1.2,
    'A farther solar blocker makes a wider penumbra while preserving lit and shaded cores: '+JSON.stringify(results));
+  const fascia=results.fasciaSamples;
+  assert(fascia.old>fascia.ambient+5,'The old projected plane admits false sunlight: '+JSON.stringify(fascia));
+  assert(Math.abs(fascia.fixed-fascia.ambient)<=1,'The complete roof shadow matches ambient fill: '+JSON.stringify(fascia));
+  assert(fascia.open>fascia.fixed+10,'The same receiver still lights up without a roof: '+JSON.stringify(fascia));
   const {low,overheadOnly}=results.daylightSamples;
   assert(low[0]>low[1]+25&&low[0]>low[2]+25,'A low sun lights the floor through the glazing only');
   assert(overheadOnly.every(value=>Math.abs(value-low[1])<=2),'Overhead sun is blocked while the roof stays out of the color pass');
