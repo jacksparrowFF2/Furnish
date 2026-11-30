@@ -307,6 +307,13 @@ const horizonShader=`
  uniform float furnishOutdoorPhotoOffset;
  uniform float furnishOutdoorHorizon;
  uniform float furnishOutdoorDisplayHDR;
+ vec3 furnishOutdoorDisplay(vec3 radiance){
+  if(furnishOutdoorDisplayHDR<=0.0)return radiance;
+  // Show bright exterior surfaces without changing the radiance that lights the room.
+  float brightness=dot(radiance,vec3(0.2126,0.7152,0.0722));
+  float excess=max(0.0,brightness-0.85);
+  return radiance*(1.0-excess*excess/((1.0+excess)*max(brightness,0.0001)));
+ }
  vec3 furnishOutdoorRadiance(vec3 ray){
   vec3 sky=textureCube(furnishOutdoorSky,vec3(-ray.x,ray.yz)).rgb;
   float elevation=asin(clamp(ray.y,-1.0,1.0));
@@ -319,13 +326,8 @@ const horizonShader=`
   float dv=-1.0/(0.78539816339*sqrt(horizontal));
   vec3 dx=dFdx(ray),dy=dFdy(ray);
   vec3 photo=textureGrad(furnishOutdoorPhoto,uv,vec2(dot(du,dx.xz),dv*dx.y),vec2(dot(du,dy.xz),dv*dy.y)).rgb*furnishOutdoorPhotoGain;
-  if(furnishOutdoorDisplayHDR>0.0){
-   // Limit the visible highlights while preserving dim colors and the independent light field.
-   float brightness=dot(photo,vec3(0.2126,0.7152,0.0722));
-   float excess=max(0.0,brightness-0.85);
-   photo*=1.0-excess*excess/((1.0+excess)*max(brightness,0.0001));
-  }
-  return mix(sky,photo,coverage);
+  vec3 displaySky=mix(furnishOutdoorDisplay(sky),sky,smoothstep(-0.028,0.0,ray.y));
+  return mix(displaySky,furnishOutdoorDisplay(photo),coverage);
  }
 `;
 function exteriorHorizon(T,scene,notify){
@@ -1708,6 +1710,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if(furnishGroundActive>0.0)reflectedLight.indirectDiffuse=furnishGroundSky*BRDF_Lambert(material.diffuseColor);
      #include <aomap_fragment>
     `).replace('#include <opaque_fragment>',`
+     if(furnishGroundActive>0.0)outgoingLight=furnishOutdoorDisplay(outgoingLight);
      if(furnishGroundBackdropActive>0.0){
       vec2 point=furnishGroundPosition.xz;
       vec2 outside=max(vec2(0.0),max(furnishGroundBounds.xy-point,point-furnishGroundBounds.zw));
