@@ -1026,20 +1026,20 @@ function* receiverWindows(scene,probes,legacy,windows){
  return {exact,width,height,rayCount};
 }
 const reflectedKernel=[1,4,6,4,1];
-const adjacentReceiverOffsets=[[1,0],[-1,1],[0,1],[1,1]];
-function* horizontalReceiverLinks(scene,chart,normal,exact,width){
+function* receiverLinks(scene,chart,normal,exact,width,radius){
  const {axis,plane,x,y,cols,rows}=chart;
- const links=new Float32Array(9*cols*rows),a=[0,0,0],b=[0,0,0];
+ const span=2*radius+1,stride=span*span,center=(stride-1)/2;
+ const links=new Float32Array(stride*cols*rows),a=[0,0,0],b=[0,0,0];
  a[axis]=b[axis]=plane;
  for(let r=0;r<rows;r++){
   for(let c=0;c<cols;c++){
    const room=exact[4*(x+c+(y+r)*width)+3];
    if(room<=0)continue;
-   const cell=9*(c+r*cols);
-   links[cell+4]=1;
+   const cell=stride*(c+r*cols)+center;
+   links[cell]=1;
    receiverPoint(chart,c,r,a);
    const from=add(a,normal,epsilon);
-   for(const [dx,dy] of adjacentReceiverOffsets){
+   for(let dy=0;dy<=radius;dy++)for(let dx=dy?-radius:1;dx<=radius;dx++){
     const u=c+dx,v=r+dy;
     if(u<0||u>=cols||v>=rows||exact[4*(x+u+(y+v)*width)+3]!==room)continue;
     receiverPoint(chart,u,v,b);
@@ -1056,13 +1056,13 @@ function* horizontalReceiverLinks(scene,chart,normal,exact,width){
       transmission=reverse.triangle?0:Math.min(forward.transmission,reverse.transmission);
      }
     }
-    const delta=dx+3*dy;
-    links[cell+4+delta]=links[9*(u+v*cols)+4-delta]=transmission;
+    const delta=dx+span*dy;
+    links[cell+delta]=links[stride*(u+v*cols)+center-delta]=transmission;
    }
   }
   yield;
  }
- return links;
+ return {links,span,stride,center};
 }
 function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,receiver,gather,cache){
  const {exact,width,height}=receiver,data=new Uint16Array(exact.length);
@@ -1136,7 +1136,11 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
    }
    yield;
   }
-  const links=gather&&face===2&&!panel?(yield* horizontalReceiverLinks(scene,chart,normal,exact,width)):null;
+  // The existing floor filter and exposed walls can straddle an opaque
+  // divider even when their atlas samples belong to the same room.
+  const linkRadius=axis!==1&&chart.step>=.34?2:1;
+  const visibility=gather&&!panel&&(face===2||axis!==1)?
+   (yield* receiverLinks(scene,chart,normal,exact,width,linkRadius)):null;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width),room=exact[at+3];
@@ -1150,7 +1154,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      const index=4*(x+u+(y+v)*width);
      if(room!==exact[index+3])continue;
      const du=u-c,dv=v-r;
-     const transmission=links?links[9*(c+r*cols)+4+du+3*dv]:1;
+     const transmission=visibility?visibility.links[(c+r*cols)*visibility.stride+visibility.center+du+visibility.span*dv]:1;
      if(!transmission)continue;
      const windowEdge=Math.abs(exact[at+1]-exact[index+1]);
      const windowWeight=1+windowEdge/(.02+.15*exact[at+1]);

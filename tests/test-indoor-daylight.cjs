@@ -296,6 +296,15 @@ assert.equal(wallCell(wallLight,4,3)[3],0x3c00,'lit wall texel belongs to room 1
 assert.deepEqual(wallCell(wallLight,11,3),[0,0,0,0x4000],'the same wall plane in room 2 stays dark and carries its own room code');
 assert(wallLight.receiverField.data.every(value=>value<0x8000),'the absolute wall field stays nonnegative');
 assert.deepEqual(wallWithFixtures.receiverField,wallLight.receiverField,'the wall atlas stores daylight independently of fixtures');
+const sameRoomWall={width:14,height:9,charts:[{
+ face:4,axis:2,plane:-1,uAxis:0,vAxis:1,u:-1.83,U:-.63,v:.11,V:1.31,step:.24,x:1,y:1,cols:6,rows:5
+}]};
+const filteredWall=insidePane=>finish(C.bake(prepare({insidePane},sameRoomWall),light)).receiverField;
+const besidePartition=(field,col)=>halfValue(field.data[4*(1+col+sameRoomWall.width)]);
+const solidWall=filteredWall(0),glazedWall=filteredWall(.55);
+assert(besidePartition(solidWall,2)>.20&&besidePartition(solidWall,3)<.012,
+ 'wall filtering does not borrow the lit side across an opaque divider inside the same room');
+assert(besidePartition(glazedWall,3)>.1,'a transmissive pane still allows reflected light on the shaded side');
 assert(wallWithFixtures.fixtureVolume);
 const coverReceiver={...wallReceivers,charts:[{...wallReceivers.charts[0],u:-1.55,v:.7,step:.4,cols:1,rows:2}]};
 function wallBehindBox(gap,exactBox){
