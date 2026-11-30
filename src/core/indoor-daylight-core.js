@@ -1080,26 +1080,34 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
  const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
- function outgoing(signed,point,checkHitVisibility){
+ function outgoing(signed,point,checkHitVisibility,ceiling){
   const triangle=scene.byId[Math.abs(signed)-1],normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
   const grid=probeGrid(scene,add(point,normal,.045));
-  const checkVisibility=checkHitVisibility&&normal[1]<=.7;
+  const upward=normal[1]>.7,checkVisibility=checkHitVisibility&&!upward;
   const key=[signed,grid?.offset,Number(checkVisibility),...point.map(v=>Math.floor(v/.12))].join(',');
-  return reuseSurface(key,point,normal,()=>{
+  const hit=reuseSurface(key,point,normal,()=>{
    const bouncedLight=checkVisibility?reflectedProbeIrradiance(scene,probes,point,normal,bounced):
     probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
-   // Fine floor, wall and ceiling gathers respect occlusion at reflection hits.
    const {day}=firstBounce(triangle,point,normal);
-   return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
+   const radiance=day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
+   return {radiance,day,point,visibleReturn:null};
   });
+  if(!ceiling||!upward)return hit.radiance;
+  // A ceiling can see a floor patch that its room probes cannot illuminate
+  // through the intervening cabinetry or beams. Keep the direct term shared.
+  if(!hit.visibleReturn){
+   const incident=reflectedProbeIrradiance(scene,probes,hit.point,normal,bounced);
+   hit.visibleReturn=hit.day.map((value,i)=>value*pi+incident[i]*triangle.color[i]);
+  }
+  return hit.visibleReturn;
  }
- function gatherFlux(flux,origin,rays,buffer,start,checkVisibility){
+ function gatherFlux(flux,origin,rays,buffer,start,checkVisibility,ceiling=false){
   let proximity=0;
   for(let k=0;k<rays.length;k++){
    const index=start+k*hitStride,signed=buffer[index];
    if(!signed)continue;
    const distance=buffer[index+1],weight=buffer[index+2]/rays.length;
-   emit(flux,outgoing(signed,add(origin,rays[k],distance),checkVisibility),weight);
+   emit(flux,outgoing(signed,add(origin,rays[k],distance),checkVisibility,ceiling),weight);
    if(checkVisibility)proximity+=weight/(1+distance/.45);
   }
   return proximity;
@@ -1130,7 +1138,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      const keep=cursor+count<=cache.hits.length,buffer=keep?cache.hits:scratch,start=keep?cursor:0;
      if(!cache.reuse||!keep)recordHits(scene,origin,rays,buffer,start);
      cursor+=count;
-     const proximity=gatherFlux(flux,origin,rays,buffer,start,architectural);
+     const proximity=gatherFlux(flux,origin,rays,buffer,start,architectural,architectural&&face===3);
      if(architectural){
       // Reuse the actual gather hits as a geometry guide without tracing
       // another hemisphere. Short transmitted paths distinguish recesses.

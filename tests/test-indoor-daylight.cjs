@@ -239,6 +239,15 @@ assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0
 const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
 assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x4000],'surface sampling does not send daylight through a closed partition');
 assert(corrected.receiverField.data.every(value=>value<0x8000),'the ceiling atlas stores absolute, nonnegative daylight');
+{
+ const atlas={width:8,height:8,charts:[{face:3,axis:1,uAxis:0,vAxis:2,plane:.2,u:-1.56,v:-.47,step:.24,x:1,y:1,cols:4,rows:5}]};
+ const shelf=prepare({wallCover:[-1.82,.2,-.84,-.51,.43,.84,.3,0]},atlas);
+ const sky={...light,world:[7,7.5,8],sun:0};
+ const shade=field=>halfValue(field.receiverField.data[4*(4+3*atlas.width)]);
+ const direct=shade(finish(C.bake(shelf,sky,{bounces:1}))),lit=shade(finish(C.bake(shelf,sky)));
+ assert(direct>.06&&lit>direct+.025,'the shelf underside keeps visible window and floor light');
+ assert(lit<direct+.09,'ceiling gathers reject floor bounce from probes above the opaque shelf');
+}
 // An opaque soffit halfway to the window leaves a known visible rectangle.
 // Move its lower edge across the window head to check the integration phase.
 const ceilingPoint=[-1.25,2.694,0];
