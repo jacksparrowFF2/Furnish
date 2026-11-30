@@ -356,7 +356,10 @@ assert(floorAtMullion(floorDirect)-Math.max(floorAtMullion(mullionControl),floor
  // Dense integration over the full aperture gives a 9.6% loss at this point.
  assert(Math.abs((clear-occluded)/clear-.096)<.03,'staggered surface rays resolve a screen between the old aligned columns');
 }
-assert.deepEqual(floorWindow.volume,open.volume,'floor corrections share the original probe field');
+assert.deepEqual(floorWindow.volume,open.volume,'the floor aperture solve preserves the original probe field');
+assert(floorWindow.receiverField.data.every(value=>value<0x8000),'room floors store nonnegative daylight, including texels near room edges');
+assert.deepEqual(finish(C.bake(floorScene,lamp)).receiverField,floorWindow.receiverField,
+ 'the room floor atlas stores daylight independently of the fixture volume');
 assert.equal(floorDirect.receiverField.gathered,0,'a single order samples the actual window penumbra');
 assert(floorWindow.receiverField.gathered>0&&floorScene.reflectionTransport.receiverHits.length>0,
  'the floor solves local reflected light and retains its paths with the room geometry');

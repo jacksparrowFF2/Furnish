@@ -964,24 +964,24 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
  const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
- function outgoing(signed,point,absolute){
+ function outgoing(signed,point,architectural){
   const triangle=scene.byId[Math.abs(signed)-1],normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
   const grid=probeGrid(scene,add(point,normal,.045));
-  const checkVisibility=absolute&&normal[1]<=.7;
+  const checkVisibility=architectural&&normal[1]<=.7;
   const key=[signed,grid?.offset,Number(checkVisibility),...point.map(v=>Math.floor(v/.12))].join(',');
   return reuseSurface(key,point,normal,()=>{
    const bouncedLight=checkVisibility?reflectedProbeIrradiance(scene,probes,point,normal,bounced):
     probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
-   // The absolute wall and ceiling charts can use a visibility-aware
-   // indirect term. Upward charts store a correction to volume lighting.
+   // Wall and ceiling gathers use visibility-aware interpolation at hits.
    const {day}=firstBounce(triangle,point,normal);
    return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
   });
  }
  for(const chart of scene.receivers.charts){
-  const {face,axis,plane,rug,tabletop,panel,x,y,cols,rows}=chart;
+  const {face,axis,plane,rug,tabletop,panel,floorRoom,x,y,cols,rows}=chart;
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
-  const absolute=!panel&&(axis!==1||face===3);
+  const architectural=!panel&&(axis!==1||face===3);
+  const storesDaylight=architectural||floorRoom!==undefined;
   const count=phases[0].length*hitStride;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
@@ -991,10 +991,10 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     const grid=probeGrid(scene,add(p,normal,.045));
     const window=probeIrradiance(scene,p,normal,grid,probes,legacy)??black;
     const gatherHere=gather&&exact[at+3]>0;
-    const sum=absolute||gatherHere?probeIrradiance(scene,p,normal,grid,probes,total)??black:null;
-    // Walls and ceilings keep incident daylight together so interpolation
+    const sum=storesDaylight||gatherHere?probeIrradiance(scene,p,normal,grid,probes,total)??black:null;
+    // Fixed floors, walls and ceilings keep incident daylight together so interpolation
     // never subtracts a correction from a different volume neighborhood.
-    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i]+(absolute?sum[i]:0);
+    for(let i=0;i<3;i++)primary[at+i]=exact[at+i]-window[i]+(storesDaylight?sum[i]:0);
     if(gatherHere){
      // Neighboring texels sample different parts of the hemisphere before
      // the same-plane filter, without increasing the rays per texel.
@@ -1008,10 +1008,10 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
       const index=start+k*hitStride,signed=buffer[index];
       if(!signed)continue;
       const distance=buffer[index+1],weight=buffer[index+2]/rays.length;
-      emit(flux,outgoing(signed,add(origin,rays[k],distance),absolute),weight);
-      if(absolute)proximity+=weight/(1+distance/.45);
+      emit(flux,outgoing(signed,add(origin,rays[k],distance),architectural),weight);
+      if(architectural)proximity+=weight/(1+distance/.45);
      }
-     if(absolute){
+     if(architectural){
       // Reuse the actual gather hits as a geometry guide without tracing
       // another hemisphere. Short transmitted paths distinguish recesses.
       nearbyGeometry[at/4]=proximity;
@@ -1029,7 +1029,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     const at=4*(x+c+(y+r)*width),room=exact[at+3];
     if(!room)continue;
     const flux=[0,0,0];let coverage=0;
-    const guided=absolute&&(axis!==1||c>=2&&r>=2&&c+2<cols&&r+2<rows);
+    const guided=architectural&&(axis!==1||c>=2&&r>=2&&c+2<cols&&r+2<rows);
     const radius=guided&&(axis===1||chart.step>=.34)?2:1;
     // Smooth only the reflected correction along the same receiving plane.
     // Keep the narrower kernel near the edge of a ceiling chart.
@@ -1056,10 +1056,11 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     const blend=(axis===1?.65:.85)/Math.max(1,coverage);
     for(let i=0;i<3;i++){
      const value=primary[at+i]+blend*flux[i];
-     const delta=absolute?Math.max(0,value):value;
+     const delta=storesDaylight?Math.max(0,value):value;
      data[at+i]=halfIrradiance(Math.abs(delta))|(delta<0?0x8000:0);
     }
-    data[at+3]=absolute||rug||tabletop||panel?halfIrradiance(Math.abs(room)):halfOne;
+    // A room floor has its own chart, so its alpha need only mark coverage.
+    data[at+3]=architectural||rug||tabletop||panel?halfIrradiance(Math.abs(room)):halfOne;
    }
    yield;
   }

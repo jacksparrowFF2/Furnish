@@ -890,8 +890,9 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(!packed.has(chart))continue;
    uv[2*i]=(chart.x+.5+(u-chart.u)/chart.step)/width;
    // Negative V keeps movable panel charts distinct from fixed room charts
-   // even when they share a material and its program.
-   uv[2*i+1]=(chart.panel?-1:1)*(chart.y+.5+(v-chart.v)/chart.step)/height;
+   // even when they share a material. Floors use V above one for daylight.
+   const atlasV=(chart.y+.5+(v-chart.v)/chart.step)/height;
+   uv[2*i+1]=chart.panel?-atlasV:chart.floorRoom!==undefined?atlasV+1:atlasV;
    if(anchor)anchors.setXYZ(i,...anchor);
   }
   attribute.needsUpdate=true;
@@ -1469,8 +1470,9 @@ const receiverUniforms='uniform sampler2D furnishReceiverAtlas;\nuniform float f
 const indirectDiffuse='reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);';
 const receiverCorrection=`vec3 correction=texture2D(furnishReceiverAtlas,furnishReceiverAtlasUv).rgb;
      e=max(vec3(0.0),e+correction);`;
+const useReceiver='furnishReceiverAtlasActive>0.0&&furnishReceiverAtlasUv.x>0.0';
 const receiverDiffuse=`
-    if(furnishReceiverAtlasActive>0.0&&furnishReceiverAtlasUv.x>0.0){
+    if(${useReceiver}){
      ${receiverCorrection}
     }
     ${indirectDiffuse}
@@ -1501,9 +1503,7 @@ const roomFixtureField=`
   return texture(furnishFixtureIrradiance,uv).rgb*(projected/weight);
  }
 `;
-const absoluteReceiverCorrection=(wall,ceiling)=>`
-     if(furnishReceiverAtlasUv.y>0.0&&(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'})){
-      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);
+const blendReceiverDaylight=`
       float coverage=smoothstep(0.05,0.5,localDay.a);
       vec3 localE=localDay.rgb/max(0.001,localDay.a);
       if(furnishFixtureIrradianceActive>0.0&&coverage>0.0){
@@ -1512,10 +1512,16 @@ const absoluteReceiverCorrection=(wall,ceiling)=>`
               +furnishReceiverFixtureFace(p,n.z>=0.0?4.0:5.0,room,weight.z);
       }
       e=mix(e,localE,coverage);
-     }else{
+`;
+const absoluteReceiverCorrection=(wall,ceiling)=>`
+     if(furnishReceiverAtlasUv.y>0.0&&(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'})){
+      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);${blendReceiverDaylight}     }else{
       ${receiverCorrection}
      }
 `;
+const floorReceiverDaylight=`if(${useReceiver}&&furnishReceiverAtlasUv.y>1.0){
+      vec2 floorUv=vec2(furnishReceiverAtlasUv.x,furnishReceiverAtlasUv.y-1.0);
+      vec4 localDay=texture2D(furnishReceiverAtlas,floorUv);${blendReceiverDaylight}     }else `;
 const anchoredReceiverCorrection=`
      if((furnishReceiverAtlasUv.y<0.0||worldNormal.y>0.7)&&distance(furnishIrradiancePosition,furnishReceiverBakedPosition)<0.003){
       vec4 localDay=furnishReceiverInRoom(vec2(furnishReceiverAtlasUv.x,abs(furnishReceiverAtlasUv.y)),room);
@@ -1745,6 +1751,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const receiver=!!o.geometry.attributes.furnishReceiverUv;
    const wall=receiver&&wallReceiver(o.userData);
    const ceiling=receiver&&ceilingReceiver(o.userData);
+   const floorReceiver=receiver&&roomFloorReceiver(o.userData);
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    const tabletopContact=tabletop.receives(o);
    for(const material of [o.material].flat()){
@@ -1757,13 +1764,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     const previous=patched.get(material);
     if(previous){
      if(contact&&!previous.contact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
-        wall&&!previous.wall||ceiling&&!previous.ceiling||anchored&&!previous.anchored){
+        wall&&!previous.wall||ceiling&&!previous.ceiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
       previous.contact||=contact;previous.receiver||=receiver;previous.floor||=floor;
-      previous.wall||=wall;previous.ceiling||=ceiling;previous.anchored||=anchored;previous.tabletopContact||=tabletopContact;material.needsUpdate=true;
+      previous.wall||=wall;previous.ceiling||=ceiling;previous.floorReceiver||=floorReceiver;
+      previous.anchored||=anchored;previous.tabletopContact||=tabletopContact;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,receiver,floor,wall,ceiling,anchored,tabletopContact};
+    const state={contact,receiver,floor,wall,ceiling,floorReceiver,anchored,tabletopContact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -1779,6 +1787,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      return key+'|indoor-irradiance-v7|'+state.contact+'|'+glossy+
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
+     (state.floorReceiver?'|daylight-floor-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
@@ -1806,9 +1815,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if((state.wall||state.ceiling||state.anchored)&&!shader.fragmentShader.includes('vec4 furnishReceiverInRoom(')){
       shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomReceiverField+volumeAnchor);
      }
-     if((state.wall||state.ceiling)&&!shader.fragmentShader.includes('vec3 furnishReceiverFixtureFace(')){
-      shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomFixtureField+volumeAnchor).replace(
-       receiverCorrection,absoluteReceiverCorrection(state.wall,state.ceiling));
+     if((state.wall||state.ceiling||state.floorReceiver)&&!shader.fragmentShader.includes('vec3 furnishReceiverFixtureFace(')){
+      shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomFixtureField+volumeAnchor);
+     }
+     if((state.wall||state.ceiling)&&!shader.fragmentShader.includes('vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);')){
+      shader.fragmentShader=shader.fragmentShader.replace(receiverCorrection,absoluteReceiverCorrection(state.wall,state.ceiling));
+     }
+     if(state.floorReceiver&&!shader.fragmentShader.includes('vec2 floorUv=')){
+      shader.fragmentShader=shader.fragmentShader.replace(`if(${useReceiver}){`,floorReceiverDaylight+`if(${useReceiver}){`);
      }
      const bakedPosition='varying vec3 furnishReceiverBakedPosition;\n';
      if(state.anchored&&!shader.vertexShader.includes(bakedPosition)){
