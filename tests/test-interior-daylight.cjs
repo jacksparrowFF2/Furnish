@@ -161,6 +161,19 @@ require('../src/render/indoor-daylight.js');
  assert.equal(windowCharts.find(c=>c.plane===-.24).step,.48,'the outward surface uses base spacing');
  assert.equal(windowCharts.find(c=>c.plane===1).step,.48,'unrelated walls use base spacing');
  assert(windowCharts.reduce((n,c)=>n+c.rows*c.cols,0)<=10240,'refinement stays within the original atlas budget');
+ const narrowFloors=new T.Group();
+ for(const [room,x] of [[id,1.95],[plan.rooms[2].id,4.1]]){
+  const mesh=new T.Mesh(new T.PlaneGeometry(room===id?3.3:.58,1.2),floorMaterial);
+  mesh.rotation.x=-Math.PI/2;mesh.position.set(x,.06,.6);
+  mesh.userData={floor:true,room};
+  narrowFloors.add(mesh);
+ }
+ const narrowFloorSnapshot=maxTextureSize=>FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,wins:[plan.wins[0]],rooms:[plan.rooms[0],plan.rooms[2]],walls:[],doors:[],slides:[]},
+  floor:narrowFloors,walls:new T.Group(),furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize
+ }).receivers.charts;
+ assert.deepEqual(narrowFloorSnapshot(256).map(c=>c.step),[.16,.24],'only the floor next to the window uses the extra sample budget');
+ assert.deepEqual(narrowFloorSnapshot(24).map(c=>c.step),[.24,.24],'a narrow texture backs out of floor refinement');
  const cutoutWalls=new T.Group();
  for(const x of [.125,1.875]){
   const piece=new T.Mesh(new T.PlaneGeometry(.25,.25),material);

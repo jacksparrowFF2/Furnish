@@ -69,6 +69,8 @@ assert.deepEqual(C.exteriorOpenings(rooms,[outside,indoors]),[outside]);
 assert.equal(C.openingInteriorSide(rooms,outside),1,'the window faces the room on its positive side');
 assert.equal(C.openingInteriorSide([room(-4,-2.1)],outside),-1,'the same wall opening can face the other way');
 assert.equal(C.openingInteriorSide(rooms,indoors),0,'a two-sided room opening has no exterior direction');
+assert.equal(C.openingAdjacentRoom(rooms,outside,1),0,'the room next to the exterior window owns the refinement');
+assert.equal(C.openingAdjacentRoom(rooms,outside,-1),-1,'the exterior side has no room floor');
 const touchingRooms=[room(-2,0),room(0,2.1)];
 const seamFixture={rooms:touchingRooms,openings:[outside],geometry:new Float32Array(),bounds,ground:-.055};
 const seamScene=C.prepare(seamFixture);

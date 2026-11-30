@@ -773,7 +773,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[];
  for(const chart of charts.values())(chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
  const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
- const finerWalls=new Map();
+ const refinedSpacing=new Map(),floorRefinementBudget=192;
  function panelPriority(chart){
   const center=[0,0,0];center[chart.axis]=chart.plane;
   center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
@@ -785,17 +785,20 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   return area(chart)/(1+(Number.isFinite(distance)?distance:0));
  }
  function pack(step,ceilingStep=step,tableStep=step){
-  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0;
+  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0;
   for(const chart of ordered){
-   const spacing=chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:finerWalls.get(chart)??step;
-   const cols=Math.ceil((chart.U-chart.u)/spacing)+2,rows=Math.ceil((chart.V-chart.v)/spacing)+2;
+   const spacing=chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
+   const span=chart.U-chart.u,depth=chart.V-chart.v;
+   const cols=Math.ceil(span/spacing)+2,rows=Math.ceil(depth/spacing)+2,cells=cols*rows;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
    Object.assign(chart,{x,y,cols,rows,step:spacing});
-   rowHeight=Math.max(rowHeight,rows);x+=cols+1;samples+=cols*rows;
-   if(chart.panel)panelSamples+=cols*rows;
+   rowHeight=Math.max(rowHeight,rows);x+=cols+1;samples+=cells;
+   if(chart.panel)panelSamples+=cells;
+   if(chart.floorRoom!==undefined&&spacing<step)floorExtra+=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
   }
   const height=y+rowHeight+1;
-  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples<=10240&&panelSamples<=768?height:0;
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra<=10240&&
+   panelSamples<=768&&floorExtra<=floorRefinementBudget?height:0;
  }
  let height=0,baseStep,ceilingStep;
  for(const step of [.24,.34,.48,.68]){
@@ -831,29 +834,42 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   if(packedHeight)height=packedHeight;
   else ordered.pop();
  }
- // Resolve the window surround before its visible soft penumbra can be
- // averaged with a sample behind a jamb or furniture. Use spare atlas space.
- if(baseStep>.24&&exteriorWindows.length){
-  const priorities=new Map();
+ // Resolve the window surround with spare atlas space. Use a separate
+ // allowance for the adjoining floors so their samples keep that detail.
+ if(exteriorWindows.length){
+  const wallsByWindow=new Map(),floorsByWindow=new Map();
   for(const opening of exteriorWindows){
    const {axis,near,far,start,end,bottom,top}=opening,side=core.openingInteriorSide(rooms,opening);
    if(!side)continue;
    const face=2*axis+Number(side<0),plane=side>0?far:near;
+   const adjacent=core.openingAdjacentRoom(rooms,opening,side);
    for(const chart of ordered){
+    if(chart.floorRoom===adjacent){
+     const a=axis===0?chart.v:chart.u,b=axis===0?chart.V:chart.U;
+     const span=Math.min(end,b)-Math.max(start,a);
+     const depth=axis===0?chart.U-chart.u:chart.V-chart.v;
+     if(span>0)floorsByWindow.set(chart,Math.max(floorsByWindow.get(chart)??0,span*(top-bottom)/(1+depth)));
+     continue;
+    }
     const offset=(chart.plane-plane)*side;
     if(chart.face!==face||!surfaces.has(chart)||offset<-.001||offset>.04)continue;
     const width=Math.min(end,chart.U)-Math.max(start,chart.u);
     const height=Math.min(top,chart.V)-Math.max(bottom,chart.v);
-    if(width>0&&height>0)priorities.set(chart,Math.max(priorities.get(chart)??0,width*height*(1+offset)));
+    if(width>0&&height>0)wallsByWindow.set(chart,Math.max(wallsByWindow.get(chart)??0,width*height*(1+offset)));
    }
   }
-  for(const [chart] of [...priorities].sort((a,b)=>b[1]-a[1])){
-   for(const spacing of new Set([Math.max(.24,baseStep/2),Math.max(.24,baseStep*Math.SQRT1_2)])){
-    finerWalls.set(chart,spacing);
-    const refined=pack(baseStep,ceilingStep,tableStep);
-    if(refined){height=refined;break;}
-    finerWalls.delete(chart);
-    height=pack(baseStep,ceilingStep,tableStep);
+  const half=Math.max(.24,baseStep/2),diagonal=Math.max(.24,baseStep*Math.SQRT1_2);
+  for(const [priorities,steps] of [[wallsByWindow,[half,diagonal]],[floorsByWindow,[Math.max(.16,baseStep/3),half,diagonal]]]){
+   for(const [chart] of [...priorities].sort((a,b)=>b[1]-a[1])){
+    let refined=0;
+    for(const spacing of new Set(steps)){
+     if(spacing>=baseStep)continue;
+     refinedSpacing.set(chart,spacing);
+     refined=pack(baseStep,ceilingStep,tableStep);
+     if(refined)break;
+    }
+    if(refined)height=refined;
+    else if(refinedSpacing.delete(chart))height=pack(baseStep,ceilingStep,tableStep);
    }
   }
  }
