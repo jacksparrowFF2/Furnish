@@ -1712,6 +1712,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,geometryLayout,next,flight,sequence=0,timer=0,shaderTimer=0;
  let status={state:maxTextureSize>=16?'off':'unsupported'},texture,fixtureTexture,windowTexture,fixtureKey,roomContact,receiverAtlas,receiverKey,windowLayout;
+ let readyDaylightKey;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
   if(!light)return;
@@ -1995,16 +1996,20 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   job.field=job.programs=null;
   install(field,job,ms);
  }
- function clearTextures(){
-  uniform.furnishIrradianceActive.value=0;
+ function clearFixtureTexture(){
   uniform.furnishFixtureIrradianceActive.value=0;
+  uniform.furnishFixtureIrradiance.value=null;
+  fixtureTexture?.dispose();fixtureTexture=fixtureKey=null;
+ }
+ function clearTextures(){
+  readyDaylightKey=null;
+  uniform.furnishIrradianceActive.value=0;
   uniform.furnishReceiverAtlasActive.value=0;
   uniform.furnishReceiverAtlas.value=null;
   receiverAtlas?.dispose();receiverAtlas=receiverKey=null;
-  texture?.dispose();fixtureTexture?.dispose();windowTexture?.dispose();texture=fixtureTexture=windowTexture=null;
+  clearFixtureTexture();
+  texture?.dispose();windowTexture?.dispose();texture=windowTexture=null;
   roomContact?.texture.dispose();roomContact=null;
-  fixtureKey=null;
-  uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
   uniform.furnishWindowVisibility.value=null;
   reflection.hide();windowLayout=null;
@@ -2078,6 +2083,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  }
  function install(field,job,ms){
   clearTextures();
+  readyDaylightKey=job.daylightKey;
   texture=volumeTexture(field.volume,field);
   if(field.fixtureVolume){
    fixtureTexture=volumeTexture(field.fixtureVolume,field);
@@ -2193,6 +2199,17 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  function request(job){
   if(!maxTextureSize||next?.key===job.key)return;
   clearTimeout(shaderTimer);
+  // Fixture light is stored separately. With the same daylight and geometry,
+  // turning it off only removes that layer; the existing window light stays valid.
+  if(fixtureTexture&&status.state==='ready'&&!job.fixtureKey&&job.daylightKey&&job.daylightKey===readyDaylightKey){
+   next={...job,id:++sequence,started:performance.now()};
+   clearFixtureTexture();
+   reflection.invalidateLighting();
+   status={...status,generation:next.id,ms:0,millisecondsToReady:performance.now()-next.started,
+    bytes:status.bytes-status.fixtureBytes,fixtureBytes:0,fixtureOrders:0,reusedDaylight:true};
+   onChange();invalidate();
+   return;
+  }
   if(job.geometryKey!==next?.geometryKey){
    reflection.hide();
    prepareReceiverGeometry(T,job.groups);

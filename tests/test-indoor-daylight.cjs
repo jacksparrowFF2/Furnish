@@ -454,6 +454,11 @@ const floorCharts={...floorReceivers,height:17,charts:[fineFloor,adjacentChart]}
 const windowFloorReceivers={...floorCharts,charts:[{...fineFloor,windowFloor:true},adjacentChart]};
 const windowFloorScene=prepare({},windowFloorReceivers);
 const localFloor=finish(C.bake(windowFloorScene,light));
+const localFloorLit=finish(C.bake(windowFloorScene,lamp));
+assert(localFloorLit.fixtureVolume);
+assert.deepEqual(localFloorLit.volume,localFloor.volume,'the daylight volume can stay resident when only fixtures switch off');
+assert.deepEqual(localFloorLit.windowVolume,localFloor.windowVolume,'the fixture layer does not change window visibility');
+assert.deepEqual(localFloorLit.receiverField,localFloor.receiverField,'the receiver atlas excludes the separate fixture layer');
 const edgeFallback=finish(C.bake(prepare({},floorCharts),light));
 assert.equal(localFloor.receiverField.gathered-edgeFallback.receiverField.gathered,fineFloor.cols,
  'a refined window floor gathers its own edge row without borrowing a probe from behind the wall');

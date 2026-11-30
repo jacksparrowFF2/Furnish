@@ -2322,9 +2322,10 @@ function updateIndoorDaylight(){
  }
  const light=FurnishLighting.calibratedDaylight(environment,position,sky,
   new THREE.Color().setHSL(.09,.5+warm*.4,.92-warm*.12).toArray());
- const key=JSON.stringify([geometryKey,fixtureKey,light]);
+ const daylightKey=JSON.stringify([geometryKey,light]);
+ const key=fixtureKey?daylightKey+'|lamps':daylightKey;
  light.fixtures=daylightFixtures;
- indoorDaylight.request({key,geometryKey,fixtureKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>{
+ indoorDaylight.request({key,daylightKey,geometryKey,fixtureKey,light,groups:[archFloor,archUp,furnG],readGeometry:maxTextureSize=>{
   ceilingDisplay.restore();
   const movingParts=doors.map(d=>d.pivot);
   for(const door of slidingDoors)for(const leaf of door.leaves)movingParts.push(leaf.node);

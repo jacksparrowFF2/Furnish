@@ -529,6 +529,42 @@ require('../src/render/indoor-daylight.js');
   assert(idleShader.uniforms.furnishIrradiance,'cached realtime programs retain the shared uniform table on return');
   clipped.onBeforeRender(renderer);
   assert.equal(clipped.defines.FURNISH_BAKED_DAYLIGHT,undefined,'an inherited draw hook drops dormant textures on a cached copy');
+
+  const requests=[];
+  globalThis.Worker=class{
+   postMessage({id,light}){
+    requests.push(id);
+    const field=light.fixtures?{...withFrame,fixtureVolume:withFrame.volume.slice(),fixtureOrders:4}:withFrame;
+    this.onmessage({data:{id,field,ms:10}});
+   }
+   terminate(){}
+  };
+  const litJob={...job,key:'fixtures-on',daylightKey:'unchanged-daylight',fixtureKey:job.geometryKey,light:{...job.light,fixtures:{}}};
+  const requestAndWait=next=>new Promise(resolve=>{notify=resolve;materialDaylight.request(next);});
+  await requestAndWait(litJob);
+  const lightingUniforms=shaderFor(activeMesh.material).uniforms;
+  const liveDaylight=lightingUniforms.furnishIrradiance.value;
+  const liveFixture=lightingUniforms.furnishFixtureIrradiance.value;
+  const litBytes=materialDaylight.status().bytes;
+  let fixtureDisposals=0;
+  liveFixture.addEventListener('dispose',()=>fixtureDisposals++);
+  assert(materialDaylight.fixturesActive());
+  await requestAndWait({...job,key:'fixtures-off',daylightKey:litJob.daylightKey});
+  assert.equal(requests.length,1,'switching off only the fixtures skips the worker');
+  assert.equal(materialDaylight.status().reusedDaylight,true);
+  assert.equal(materialDaylight.status().bytes,litBytes-withFrame.volume.byteLength);
+  assert.equal(materialDaylight.status().fixtureOrders,0);
+  assert.equal(lightingUniforms.furnishIrradiance.value,liveDaylight);
+  assert.equal(lightingUniforms.furnishFixtureIrradiance.value,null);
+  assert.equal(fixtureDisposals,1);
+  assert(!materialDaylight.fixturesActive());
+  await requestAndWait(litJob);
+  assert.equal(requests.length,2,'turning on rebuilds the released fixture layer');
+  assert(materialDaylight.fixturesActive());
+  await requestAndWait({...job,key:'new-sun-and-fixtures-off',daylightKey:'changed-daylight',light:{...job.light,sun:0}});
+  assert.equal(requests.length,3,'a sun change still requests a fresh field on the way to lights off');
+  assert.equal(materialDaylight.status().reusedDaylight,undefined);
+  materialDaylight.reset();
   activeFloor.removeFromParent();
 
   const compileScene=new T.Scene(),compileCamera=new T.PerspectiveCamera();
