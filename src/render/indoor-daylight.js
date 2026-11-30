@@ -681,9 +681,36 @@ function prepareReceiverGeometry(T,groups){
   if(anchored)geometry.setAttribute('furnishReceiverAnchor',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
  });
 }
+function receiverSurfacePoints(T,chart,faces){
+ const {u,v,step,cols,rows}=chart;
+ const points=new Float32Array(2*cols*rows).fill(NaN),nearest=new Float64Array(cols*rows).fill(Infinity);
+ const triangle=new T.Triangle(),sample=new T.Vector3(),surface=new T.Vector3();
+ for(let i=0;i<faces.length;i+=6){
+  const [a,b,c,d,e,f]=faces.slice(i,i+6);
+  triangle.a.set(a,b,0);triangle.b.set(c,d,0);triangle.c.set(e,f,0);
+  const firstCol=Math.max(0,Math.ceil((Math.min(a,c,e)-u)/step-1));
+  const lastCol=Math.min(cols-1,Math.floor((Math.max(a,c,e)-u)/step+1));
+  const firstRow=Math.max(0,Math.ceil((Math.min(b,d,f)-v)/step-1));
+  const lastRow=Math.min(rows-1,Math.floor((Math.max(b,d,f)-v)/step+1));
+  for(let r=firstRow;r<=lastRow;r++)for(let c=firstCol;c<=lastCol;c++){
+   const index=c+r*cols;
+   if(nearest[index]===0)continue;
+   sample.set(u+c*step,v+r*step,0);
+   triangle.closestPointToPoint(sample,surface);
+   // Bilinear interpolation reaches one cell past the surface. Fill only
+   // that guard band, with a sample on the actual receiving triangle.
+   if(Math.abs(sample.x-surface.x)>step+1e-7||Math.abs(sample.y-surface.y)>step+1e-7)continue;
+   const distance=sample.distanceToSquared(surface);
+   if(distance>=nearest[index])continue;
+   nearest[index]=distance;
+   points[2*index]=surface.x;points[2*index+1]=surface.y;
+  }
+ }
+ return points;
+}
 function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
  prepareReceiverGeometry(T,groups);
- const charts=new Map(),positions=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
+ const charts=new Map(),positions=new Map(),surfaces=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
  for(const group of groups)group.traverse(mesh=>{
   const d=mesh.userData,wall=wallReceiver(d),ceiling=ceilingReceiver(d),rug=rugReceiver(d);
   const tabletop=tabletopReceiver(mesh),panelAxis=cabinetReceiverAxis(mesh),panel=panelAxis>=0;
@@ -701,6 +728,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
   }
   let vertices=positions.get(geometry);
   if(!vertices)positions.set(geometry,vertices=[]);
+  const surfaceVertices=(!anchored&&(wall||ceiling))?new Array(p.count):null;
   for(let i=0;i<p.count;i++){
    normal.fromBufferAttribute(n,i);
    if(panel&&Math.abs(normal.getComponent(panelAxis))<.999)continue;
@@ -725,7 +753,20 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
    if(anchored)chart.plane=Math.max(chart.plane,plane);
    chart.u=Math.min(chart.u,u);chart.U=Math.max(chart.U,u);
    chart.v=Math.min(chart.v,v);chart.V=Math.max(chart.V,v);
-   vertices.push({i,u,v,chart,anchor:anchored?point.toArray():null});
+   const vertex={i,u,v,chart,anchor:anchored?point.toArray():null};
+   vertices.push(vertex);
+   if(surfaceVertices)surfaceVertices[i]=vertex;
+  }
+  if(surfaceVertices){
+   const index=geometry.index,count=index?.count??p.count;
+   for(let i=0;i+2<count;i+=3){
+    const a=surfaceVertices[index?index.getX(i):i],b=surfaceVertices[index?index.getX(i+1):i+1],c=surfaceVertices[index?index.getX(i+2):i+2];
+    if(!a||!b||!c||a.chart!==b.chart||a.chart!==c.chart)continue;
+    if(Math.abs((b.u-a.u)*(c.v-a.v)-(c.u-a.u)*(b.v-a.v))<1e-10)continue;
+    let faces=surfaces.get(a.chart);
+    if(!faces)surfaces.set(a.chart,faces=[]);
+    faces.push(a.u,a.v,b.u,b.v,c.u,c.v);
+   }
   }
  });
  if(!charts.size)return null;
@@ -791,6 +832,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
  }
  if(!ordered.length)return null;
  const packed=new Set(ordered);
+ for(const [chart,faces] of surfaces)if(packed.has(chart))chart.surfacePoints=receiverSurfacePoints(T,chart,faces);
  for(const [geometry,vertices] of positions){
   if(!geometry.attributes.furnishReceiverUv){
    if(!vertices.some(({chart})=>packed.has(chart)))continue;

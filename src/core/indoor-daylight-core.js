@@ -829,16 +829,28 @@ function reflectedProbeIrradiance(scene,probes,point,normal,field){
  }
  return flux;
 }
+function receiverPoint(chart,c,r,p){
+ const {uAxis,vAxis,u,v,U,V,step,panel,surfacePoints,cols}=chart;
+ if(surfacePoints){
+  const index=2*(c+r*cols);
+  if(!Number.isFinite(surfacePoints[index]))return false;
+  p[uAxis]=surfacePoints[index];p[vAxis]=surfacePoints[index+1];
+ }else{
+  p[uAxis]=panel?clamp(u+c*step,u+epsilon,U-epsilon):u+c*step;
+  p[vAxis]=panel?clamp(v+r*step,v+epsilon,V-epsilon):v+r*step;
+ }
+ return true;
+}
 function* receiverWindows(scene,probes,legacy,windows){
  if(!scene.receivers||!scene.portals.length)return null;
  const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4);
  let rayCount=0;
- for(const {face,axis,uAxis,vAxis,plane,floorRoom,panel,u,v,U,V,step,x,y,cols,rows} of charts){
+ for(const chart of charts){
+  const {face,axis,plane,floorRoom,panel,step,x,y,cols,rows}=chart;
   const normal=axes[face],p=[0,0,0];p[axis]=plane;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
-    p[uAxis]=panel?clamp(u+c*step,u+epsilon,U-epsilon):u+c*step;
-    p[vAxis]=panel?clamp(v+r*step,v+epsilon,V-epsilon):v+r*step;
+    if(!receiverPoint(chart,c,r,p))continue;
     const grid=probeGrid(scene,add(p,normal,.045));
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
     if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;
@@ -883,7 +895,8 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
    return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
   });
  }
- for(const {face,axis,uAxis,vAxis,plane,rug,tabletop,panel,u,v,U,V,step,x,y,cols,rows} of scene.receivers.charts){
+ for(const chart of scene.receivers.charts){
+  const {face,axis,plane,rug,tabletop,panel,x,y,cols,rows}=chart;
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
   const absolute=!panel&&(axis!==1||face===3);
   const count=phases[0].length*hitStride;
@@ -891,8 +904,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width);
     if(!exact[at+3])continue;
-    p[uAxis]=panel?clamp(u+c*step,u+epsilon,U-epsilon):u+c*step;
-    p[vAxis]=panel?clamp(v+r*step,v+epsilon,V-epsilon):v+r*step;
+    receiverPoint(chart,c,r,p);
     const grid=probeGrid(scene,add(p,normal,.045));
     const window=probeIrradiance(scene,p,normal,grid,probes,legacy)??black;
     const gatherHere=gather&&exact[at+3]>0;

@@ -244,6 +244,13 @@ assert.deepEqual(wallCell(wallLight,11,3),[0,0,0,0x4000],'the same wall plane in
 assert(wallLight.receiverField.data.every(value=>value<0x8000),'the absolute wall field stays nonnegative');
 assert.deepEqual(wallWithFixtures.receiverField,wallLight.receiverField,'the wall atlas stores daylight independently of fixtures');
 assert(wallWithFixtures.fixtureVolume);
+const supportChart={...wallReceivers.charts[0],cols:3,rows:1,surfacePoints:new Float32Array([-1.7,.6,NaN,NaN,-1.7,.6])};
+const supportScene=prepare({open:false},{...wallReceivers,charts:[supportChart]});
+const supported=finish(C.bake(supportScene,light,{bounces:1}));
+assert(wallCell(supported,1,1)[0]>0,'an actual surface point receives window light');
+assert.deepEqual(wallCell(supported,2,1),[0,0,0,0],'an unsupported texel does not collect light in the opening');
+assert.deepEqual(wallCell(supported,3,1),wallCell(supported,1,1),'edge padding can reuse the actual surface position');
+assert.deepEqual(supported.volume,wallDirect.volume,'restricting the receiving surface leaves the volume unchanged');
 const partitionReceivers={width:38,height:16,charts:[
  {...wallReceivers.charts[0],u:-1.8,v:.12,step:.12,cols:32,rows:14}
 ]};

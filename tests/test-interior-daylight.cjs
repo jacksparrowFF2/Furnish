@@ -141,6 +141,21 @@ require('../src/render/indoor-daylight.js');
  }).receivers.charts.map(c=>[c.face,c.step]));
  assert.deepEqual(chartSpacing(25),{2:.68,3:.68},'a full receiver atlas keeps the base resolution');
  assert.deepEqual(chartSpacing(32),{2:.68,3:.68*Math.SQRT1_2},'free atlas space refines only the ceiling');
+ const cutoutWalls=new T.Group();
+ for(const x of [.125,1.875]){
+  const piece=new T.Mesh(new T.PlaneGeometry(.25,.25),material);
+  piece.rotation.x=Math.PI/2;piece.position.set(x,2.7,.125);
+  piece.userData.layerObject='roomCeiling:'+id;
+  cutoutWalls.add(piece);
+ }
+ const cutout=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),
+  walls:cutoutWalls,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
+ const [cutoutChart]=cutout.receivers.charts;
+ const cutoutU=column=>cutoutChart.surfacePoints[2*column];
+ assert.equal(cutoutU(1),Math.fround(.24),'regular samples within the ceiling stay at their grid point');
+ assert.equal(cutoutU(2),.25,'the first guard sample is on the ceiling edge');
+ assert(Number.isNaN(cutoutU(4)),'the opening between separated ceiling pieces stays empty');
+ assert.equal(cutoutU(7),1.75,'the guard on the other side belongs to the other ceiling piece');
  const rugSnapshot=()=>FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
  const rugCharts=rugSnapshot().receivers.charts.filter(chart=>chart.rug);
