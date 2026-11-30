@@ -89,7 +89,7 @@ function create(T,scene,{wx,wz,inside}){
   furnishPaintColor:{value:new T.Color('#f4f1eb')},furnishCeilingAmbient:{value:0},
   furnishNightMap:{value:null},furnishNightBounds:{value:new T.Vector4()},furnishNightActive:{value:0},
   furnishUpperReturn:{value:null},
-  furnishWindowRaster:{value:0},furnishWindowEmitter:{value:new T.Vector4(0,0,0,0)},
+  furnishWindowRaster:{value:0},furnishWindowDisplayHDR:{value:0},furnishWindowEmitter:{value:new T.Vector4(0,0,0,0)},
   furnishWindowPanel:{value:new T.Vector4()},furnishWindowTint:{value:new T.Color()},
   furnishWindowZone:{value:new T.Vector4()},
   furnishFinishLights:{value:[new T.Vector4(),new T.Vector4()]},
@@ -1340,10 +1340,10 @@ function create(T,scene,{wx,wz,inside}){
  // Keep the production pane material identity for picking and export.
  function prepareGlass(material){
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+'|interior-window-raster-v2';
+  material.customProgramCacheKey=()=>key+'|interior-window-raster-v3';
   material.onBeforeCompile=function(shader,renderer){
    before.call(this,shader,renderer);
-   for(const name of ['furnishWindowRaster','furnishWindowEmitter','furnishWindowPanel','furnishWindowTint','furnishWindowZone','furnishDaylightTransportActive']){
+   for(const name of ['furnishWindowRaster','furnishWindowDisplayHDR','furnishWindowEmitter','furnishWindowPanel','furnishWindowTint','furnishWindowZone','furnishDaylightTransportActive']){
     shader.uniforms[name]=uniforms[name];
    }
    shader.vertexShader='varying vec3 furnishWindowPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`
@@ -1353,6 +1353,7 @@ function create(T,scene,{wx,wz,inside}){
    shader.fragmentShader=`
     varying vec3 furnishWindowPosition;
     uniform float furnishWindowRaster;
+    uniform float furnishWindowDisplayHDR;
     uniform float furnishDaylightTransportActive;
     uniform vec4 furnishWindowEmitter;
     uniform vec4 furnishWindowPanel;
@@ -1371,6 +1372,9 @@ function create(T,scene,{wx,wz,inside}){
        // A closed pane is drawn twice. At normal incidence the two layers
        // must pass the same total fraction as the daylight transport pane.
        diffuseColor.a=1.0-sqrt(max(0.0,1.0-opacity))*(1.0-windowFresnel);
+       // With linear blending, emit only the glass reflection. Normal blending
+       // applies the pane alpha again, so compensate the BRDF's reflected term.
+       if(furnishWindowDisplayHDR>0.0)outgoingLight=totalSpecular/max(diffuseColor.a,0.01);
       }else diffuseColor.a=mix(diffuseColor.a,1.0,0.33*windowFresnel);
       vec2 pane=furnishWindowPosition.xz;
       if(furnishWindowRaster>0.0&&gl_FrontFacing&&furnishWindowEmitter.w>0.0&&all(greaterThanEqual(pane,furnishWindowZone.xy))
@@ -1385,7 +1389,8 @@ function create(T,scene,{wx,wz,inside}){
         vec2 extent=furnishWindowPanel.xy;
         vec2 edge=1.0-smoothstep(extent*0.62,extent+0.045*max(0.0,travel),abs(at));
         float reflectance=(0.04+0.96*windowFresnel)*step(0.0,travel)*edge.x*edge.y;
-        outgoingLight+=furnishWindowTint*reflectance*furnishWindowEmitter.w;
+        vec3 reflected=furnishWindowTint*reflectance*furnishWindowEmitter.w;
+        outgoingLight+=furnishWindowDisplayHDR>0.0?reflected/max(diffuseColor.a,0.01):reflected;
        }
       }
      }
@@ -1465,6 +1470,7 @@ function create(T,scene,{wx,wz,inside}){
   if(patch)patch.visible=!active;
  };
  return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass,
+  setDisplayHDR:active=>{uniforms.furnishWindowDisplayHDR.value=active?1:0;},
   sourceMaterial:mesh=>decorated.get(mesh)?.source};
 }
 function linkedFloorWindows(plan,roomId){

@@ -10,10 +10,12 @@ require('../src/render/viewport-smaa.js');
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const imports=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
  const T=await import(imports.three);
- let target=null,width=2841,height=1555,status=1,failSmaa=false;
+ let target=null,width=2841,height=1555,status=1,failSmaa=false,allowHDR=true,failHDR=false;
  const recorded=[];
  const gl={SAMPLES:1,FRAMEBUFFER:2,FRAMEBUFFER_COMPLETE:1,
-  getParameter:()=>4,checkFramebufferStatus:()=>target?.width===200||(failSmaa&&target?.texture.format===T.RGFormat)?0:status,
+  getParameter:()=>4,getExtension:()=>allowHDR?{}:null,getInternalformatParameter:()=>[8,4,2],
+  checkFramebufferStatus:()=>target?.width===200||(failSmaa&&target?.texture.format===T.RGFormat)||
+   (failHDR&&target?.texture.type===T.HalfFloatType)?0:status,
   isContextLost:()=>false};
  const renderer={
   capabilities:{isWebGL2:true,maxSamples:4},
@@ -22,7 +24,7 @@ require('../src/render/viewport-smaa.js');
   getContext:()=>gl,getRenderTarget:()=>target,
   setRenderTarget(value){target=value;},
   getDrawingBufferSize(out){return out.set(width,height);},
-  render(scene){const uniforms=scene.children[0]?.material?.uniforms;recorded.push({scene,target,background:scene.background?.clone(),reach:uniforms?.reach?.value,strength:uniforms?.strength?.value,aoLimit:uniforms?.aoLimit?.value});}
+  render(scene){const material=scene.children[0]?.material,uniforms=material?.uniforms;recorded.push({scene,target,background:scene.background?.clone(),toneMapped:material?.toneMapped,linear:material?.defines?.FURNISH_LINEAR_VIEWPORT,reach:uniforms?.reach?.value,strength:uniforms?.strength?.value,aoLimit:uniforms?.aoLimit?.value});}
  };
  let lookupsLoaded=0;
  global.Image=class {set src(value){assert.match(value,/^data:image\/png;base64,/);this.onload();}};
@@ -133,6 +135,49 @@ require('../src/render/viewport-smaa.js');
  assert.equal(effect.available(),false);
  assert.equal(renderer.info.autoReset,true);
  effect.dispose();
+ status=1;failSmaa=false;width=1176;height=949;recorded.length=0;
+ const hdr=FurnishViewportGTAO.create(T,renderer);
+ let scoped=0;
+ const hdrOptions={aoEnabled:false,linearHDR:true,withLinearColor:render=>{assert.equal(target.texture.type,T.HalfFloatType);render();scoped++;}};
+ assert.equal(hdr.draw(model,camera,hdrOptions),true);
+ assert.equal(scoped,1);
+ const [linearTarget,resolved]=recorded;
+ assert.equal(linearTarget.target.samples,4);
+ assert.equal(linearTarget.target.texture.type,T.HalfFloatType);
+ assert.equal(linearTarget.target.isXRRenderTarget,undefined);
+ assert.deepEqual(linearTarget.background.toArray(),background.toArray());
+ assert.equal(resolved.target,null);
+ assert.equal(resolved.linear,1);
+ assert.equal(resolved.toneMapped,true);
+ recorded.length=0;
+ assert.equal(hdr.draw(model,camera,{...hdrOptions,aoEnabled:true,smaaEnabled:true}),true);
+ assert.equal(recorded.length,7);
+ assert.equal(recorded[0].target,linearTarget.target);
+ assert.equal(recorded[3].linear,1);
+ assert.equal(recorded[3].target.texture.internalFormat,'RGBA8');
+ assert.equal(recorded[3].target.isXRRenderTarget,true);
+ width=1500;height=1200;recorded.length=0;
+ assert.equal(hdr.draw(model,camera,hdrOptions),true);
+ assert.equal(recorded[0].target.samples,2);
+ let hdrReleased=false;
+ recorded[0].target.addEventListener('dispose',()=>{hdrReleased=true;});
+ width=1920;height=1080;recorded.length=0;
+ assert.equal(hdr.draw(model,camera,hdrOptions),false);
+ assert(hdrReleased);
+ assert.equal(recorded.length,0);
+ width=1176;height=949;failHDR=true;
+ console.warn=()=>{};
+ try{assert.equal(hdr.draw(model,camera,{...hdrOptions,aoEnabled:true}),true);}finally{console.warn=warn;}
+ assert.equal(recorded[0].target.texture.type,T.UnsignedByteType);
+ assert.equal(hdr.linearSamples(),0);
+ assert.equal(hdr.available(),true);
+ assert.equal(target,null);
+ hdr.dispose();
+ allowHDR=false;recorded.length=0;
+ const fallback=FurnishViewportGTAO.create(T,renderer);
+ assert.equal(fallback.draw(model,camera,hdrOptions),false);
+ assert.equal(recorded.length,0);
+ fallback.dispose();
  delete global.Image;
- console.log('PASS shared beauty, GTAO, selective Bloom and SMAA, independent fallback and resource lifecycle');
+ console.log('PASS viewport color and HDR, GTAO, selective Bloom and SMAA, independent fallback and resource lifecycle');
 })().catch(error=>{console.error(error);process.exitCode=1;});

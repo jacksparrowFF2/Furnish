@@ -306,6 +306,7 @@ const horizonShader=`
  uniform float furnishOutdoorPhotoGain;
  uniform float furnishOutdoorPhotoOffset;
  uniform float furnishOutdoorHorizon;
+ uniform float furnishOutdoorDisplayHDR;
  vec3 furnishOutdoorRadiance(vec3 ray){
   vec3 sky=textureCube(furnishOutdoorSky,vec3(-ray.x,ray.yz)).rgb;
   float elevation=asin(clamp(ray.y,-1.0,1.0));
@@ -317,13 +318,19 @@ const horizonShader=`
   vec2 du=vec2(-ray.z,ray.x)/(6.28318530718*horizontal);
   float dv=-1.0/(0.78539816339*sqrt(horizontal));
   vec3 dx=dFdx(ray),dy=dFdy(ray);
-  vec3 photo=textureGrad(furnishOutdoorPhoto,uv,vec2(dot(du,dx.xz),dv*dx.y),vec2(dot(du,dy.xz),dv*dy.y)).rgb;
-  return mix(sky,photo*furnishOutdoorPhotoGain,coverage);
+  vec3 photo=textureGrad(furnishOutdoorPhoto,uv,vec2(dot(du,dx.xz),dv*dx.y),vec2(dot(du,dy.xz),dv*dy.y)).rgb*furnishOutdoorPhotoGain;
+  if(furnishOutdoorDisplayHDR>0.0){
+   // Limit the visible highlights while preserving dim colors and the independent light field.
+   float brightness=dot(photo,vec3(0.2126,0.7152,0.0722));
+   float excess=max(0.0,brightness-0.85);
+   photo*=1.0-excess*excess/((1.0+excess)*max(brightness,0.0001));
+  }
+  return mix(sky,photo,coverage);
  }
 `;
 function exteriorHorizon(T,scene,notify){
  const uniforms={furnishOutdoorSky:{value:null},furnishOutdoorPhoto:{value:null},
-  furnishOutdoorPhotoGain:{value:0},furnishOutdoorPhotoOffset:{value:0},furnishOutdoorHorizon:{value:0}};
+  furnishOutdoorPhotoGain:{value:0},furnishOutdoorPhotoOffset:{value:0},furnishOutdoorHorizon:{value:0},furnishOutdoorDisplayHDR:{value:0}};
  let image,mesh,radianceLimit;
  function prepare(){
   const asset=root.FurnishWindowLandscape;
@@ -1631,7 +1638,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  }
  #include <aomap_fragment>
 `;
-function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withCompileLights,interacting}){
+function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withCompileLights,linearDisplay,interacting}){
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
  const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdropActive={value:0};
@@ -1873,10 +1880,11 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   const existingPrograms=new Set(renderer.info.programs);
   try{
    withCompileLights(fixtureBounce,()=>{
-    renderer.compile(staged,compileCamera,compileScene);
+    const hdr=linearDisplay?.();
+    if(!hdr)renderer.compile(staged,compileCamera,compileScene);
     // With transmissive glass, r160 also shades the opaque scene in linear
     // color into a separate target. Queue those program variants as well.
-    if(!meshes.some(mesh=>[mesh.material].flat().some(m=>m?.visible&&m.transmission>0)))return;
+    if(!hdr&&!meshes.some(mesh=>[mesh.material].flat().some(m=>m?.visible&&m.transmission>0)))return;
     const target=new T.WebGLRenderTarget(1,1),previous=renderer.getRenderTarget();
     const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
     try{
@@ -2171,7 +2179,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,background,exteriorGround,updateContacts:group=>{
+ return {request,reset,background,exteriorGround,setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
   roomContact?.update(group);
   if(texture)tabletop.update(group);
  },updateReflection:moving=>{

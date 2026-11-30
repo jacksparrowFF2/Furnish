@@ -141,6 +141,12 @@ const resolve=`
  }
  void main(){
   vec4 color=texture2D(beauty,screenUv);
+  #ifdef FURNISH_LINEAR_VIEWPORT
+  gl_FragColor=color;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  color=gl_FragColor;
+  #endif
   float d=strength>0.0?depthAt(screenUv):1.0;
   if(d<0.999999){
    float z=eyeDepth(d);
@@ -161,6 +167,9 @@ const resolve=`
  }
 `;
 
+// RGBA16F and depth, including both the multisample and resolved attachments.
+const linearTargetBudget=64*1024*1024;
+
 function create(T,renderer,{onSmaaChange=()=>{}}={}){
  const screen=new T.Vector2();
  const encodedBackground=new T.Color();
@@ -175,16 +184,29 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
  const ao=make(horizon,{pixel:{value:new T.Vector2()},focal:{value:new T.Vector2()},reach:{value:.34}});
  const aoSize=new T.Vector2();
  const filter=make(denoise,{occlusion:{value:null},aoSize:{value:aoSize}});
- const composite=make(resolve,{beauty:{value:null},occlusion:{value:null},aoSize:{value:aoSize},
-  strength:{value:.43},aoLimit:{value:.145},bloom:{value:null},hasBloom:{value:false}});
+ const compositeUniforms={beauty:{value:null},occlusion:{value:null},aoSize:{value:aoSize},
+  strength:{value:.43},aoLimit:{value:.145},bloom:{value:null},hasBloom:{value:false}};
+ const composite=make(resolve,compositeUniforms);
+ const linearComposite=make(resolve,compositeUniforms);
+ linearComposite.defines.FURNISH_LINEAR_VIEWPORT=1;
+ linearComposite.toneMapped=true;
  const triangle=new T.Mesh(geometry,ao);
  triangle.frustumCulled=false;scene.add(triangle);
  const gl=renderer.getContext();
  let beauty,buffer,filtered,bloom,smaa,smaaInput,failed=false,bloomFailed=false,smaaFailed=false;
+ let linearFormats,linearFailed=false;
  // r160's offscreen output normally omits material tone mapping. This
  // internal path gives the beauty target the same color output as the canvas.
  // RGBA8 stores the resulting encoded bytes without an additional sRGB step.
  const supported=renderer.capabilities.isWebGL2&&T.REVISION==='160';
+ function linearSamples(){
+  if(!supported||failed||linearFailed||gl.isContextLost())return 0;
+  linearFormats??=gl.getExtension('EXT_color_buffer_float')?
+   Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)).filter(n=>n===4||n===2).sort((a,b)=>b-a):[];
+  const {x:w,y:h}=renderer.getDrawingBufferSize(screen);
+  if(w<2||h<2)return 0;
+  return linearFormats.find(samples=>w*h*12*(1+samples)<=linearTargetBudget)??0;
+ }
  function releaseAO(){
   buffer?.dispose();filtered?.dispose();buffer=filtered=null;
   filter.uniforms.occlusion.value=composite.uniforms.occlusion.value=null;
@@ -212,30 +234,36 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
   triangle.material=material;
   renderer.setRenderTarget(target);renderer.render(scene,view);
  }
- function renderBeauty(main,camera){
+ function renderBeauty(main,camera,linear,withLinearColor){
+  if(linear){withLinearColor(()=>renderer.render(main,camera));return;}
   const background=main.background;
   // r160 clears render targets with working-space values even when its
   // materials emit display-space bytes. Encode solid clears the same way.
   if(background?.isColor)main.background=background.getRGB(encodedBackground,renderer.outputColorSpace);
   try{renderer.render(main,camera);}finally{main.background=background;}
  }
- function sizeTargets(){
+ function sizeTargets(hdrSamples){
   renderer.getDrawingBufferSize(screen);
   const {x:w,y:h}=screen;
-  if(beauty&&beauty.width===w&&beauty.height===h)return true;
+  const linear=hdrSamples>0;
+  const type=linear?T.HalfFloatType:T.UnsignedByteType;
+  if(beauty&&beauty.width===w&&beauty.height===h&&beauty.texture.type===type)return true;
   if(w<2||h<2)return false;
   releaseColor();
-  const samples=Math.min(renderer.capabilities.maxSamples,gl.getParameter(gl.SAMPLES));
+  const samples=hdrSamples||Math.min(renderer.capabilities.maxSamples,gl.getParameter(gl.SAMPLES));
   beauty=new T.WebGLRenderTarget(w,h,{samples,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),
-   minFilter:T.NearestFilter,magFilter:T.NearestFilter,format:T.RGBAFormat,type:T.UnsignedByteType});
-  beauty.isXRRenderTarget=true;
-  beauty.texture.colorSpace=renderer.outputColorSpace;
-  beauty.texture.internalFormat='RGBA8';
+   minFilter:T.NearestFilter,magFilter:T.NearestFilter,format:T.RGBAFormat,type});
+  if(!linear)displayTarget(beauty);
   uniforms.sceneDepth.value=beauty.depthTexture;
   ao.uniforms.pixel.value.set(1/w,1/h);
   composite.uniforms.beauty.value=beauty.texture;
   checkTarget(beauty);
   return true;
+ }
+ function displayTarget(target){
+  target.isXRRenderTarget=true;
+  target.texture.colorSpace=renderer.outputColorSpace;
+  target.texture.internalFormat='RGBA8';
  }
  function sizeAO(){
   if(buffer)return;
@@ -248,26 +276,27 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
   aoSize.set(buffer.width,buffer.height);
   checkTarget(buffer);checkTarget(filtered);
  }
- function drawSMAA(withEffects){
-  if(!withEffects){
+ function drawSMAA(withEffects,linear){
+  if(!withEffects&&!linear){
    smaaInput?.dispose();smaaInput=null;
    return smaa.draw(beauty,checkTarget,fullscreen);
   }
   if(!smaaInput){
    smaaInput=new T.WebGLRenderTarget(beauty.width,beauty.height,{depthBuffer:false,
     minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+   if(linear)displayTarget(smaaInput);
    checkTarget(smaaInput);
   }
-  fullscreen(smaaInput,composite);
+  fullscreen(smaaInput,linear?linearComposite:composite);
   return smaa.draw(smaaInput,checkTarget,fullscreen);
  }
- function draw(main,camera,{aoEnabled=true,contactOnly=false,bloomRevision,smaaEnabled=false}={}){
-  if(!supported||failed||renderer.getRenderTarget()||gl.isContextLost())return false;
+ function drawTarget(main,camera,{aoEnabled,contactOnly,bloomRevision,smaaEnabled,withLinearColor},hdrSamples){
+  const linear=hdrSamples>0;
   const autoReset=renderer.info.autoReset;
   try{
-   if(!sizeTargets())return false;
+   if(!sizeTargets(hdrSamples))return false;
    renderer.info.reset();renderer.info.autoReset=false;
-   renderer.setRenderTarget(beauty);renderBeauty(main,camera);
+   renderer.setRenderTarget(beauty);renderBeauty(main,camera,linear,withLinearColor);
    if(aoEnabled){
     sizeAO();
     uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
@@ -284,7 +313,7 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
     }catch(error){
      console.warn('Furnish Bloom:',error);
      bloomFailed=true;releaseBloom();
-     if(!aoEnabled&&!smaaEnabled)return false;
+     if(!aoEnabled&&!smaaEnabled&&!linear)return false;
     }
    }
    composite.uniforms.strength.value=aoEnabled?(contactOnly?.38:.43):0;
@@ -294,27 +323,39 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
    if(smaaEnabled&&!smaaFailed){
     try{
      smaa??=root.FurnishViewportSMAA.create(T,onSmaaChange);
-     if(drawSMAA(aoEnabled||!!glow))return true;
+     if(drawSMAA(aoEnabled||!!glow,linear))return true;
     }catch(error){
      console.warn('Furnish SMAA:',error);
      smaaFailed=true;releaseSMAA();
-     if(!aoEnabled&&!glow)return false;
+     if(!aoEnabled&&!glow&&!linear)return false;
     }
    }
-   fullscreen(null,composite);
+   fullscreen(null,linear?linearComposite:composite);
    return true;
   }catch(error){
-   console.warn('Furnish GTAO:',error);
-   failed=true;
+   console.warn(linear?'Furnish viewport HDR:':'Furnish GTAO:',error);
+   if(linear)linearFailed=true;
+   else failed=true;
    return false;
   }finally{
    renderer.setRenderTarget(null);
    renderer.info.autoReset=autoReset;
-   if(failed)release();
+   if(failed||linear&&linearFailed)release();
   }
  }
- function dispose(){release();geometry.dispose();ao.dispose();filter.dispose();composite.dispose();}
- return {draw,release,releaseAO,releaseBloom,releaseSMAA,dispose,available:()=>supported&&!failed,
+ function draw(main,camera,{aoEnabled=true,contactOnly=false,bloomRevision,smaaEnabled=false,linearHDR=false,withLinearColor=render=>render()}={}){
+  if(!supported||failed||renderer.getRenderTarget()||gl.isContextLost())return false;
+  const hdrSamples=linearHDR?linearSamples():0;
+  const options={aoEnabled,contactOnly,bloomRevision,smaaEnabled,withLinearColor};
+  if(hdrSamples&&drawTarget(main,camera,options,hdrSamples))return true;
+  if(linearHDR&&!(aoEnabled||smaaEnabled||bloomRevision!==undefined)){
+   if(beauty)releaseColor();
+   return false;
+  }
+  return drawTarget(main,camera,options,0);
+ }
+ function dispose(){release();geometry.dispose();ao.dispose();filter.dispose();composite.dispose();linearComposite.dispose();}
+ return {draw,linearSamples,release,releaseAO,releaseBloom,releaseSMAA,dispose,available:()=>supported&&!failed,
   bloomAvailable:()=>supported&&!failed&&!bloomFailed,smaaAvailable:()=>supported&&!failed&&!smaaFailed};
 }
 root.FurnishViewportGTAO={create};

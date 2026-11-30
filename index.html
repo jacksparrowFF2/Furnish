@@ -911,6 +911,17 @@ try{gtaoEnabled=localStorage.getItem('furnish-viewport-gtao-v1')==='1';}catch{}
 try{bloomEnabled=localStorage.getItem('furnish-viewport-bloom-v1')==='1';}catch{}
 try{smaaEnabled=localStorage.getItem('furnish-viewport-smaa-v1')==='1';}catch{}
 const viewportEffectScope=()=>PLAN.id==='custom_mv37igji'&&['smooth','raster-daylight'].includes(globalThis.FurnishProgressiveView?.mode());
+const viewportDaylight=()=>!bloomNight&&wantsIndoorDaylight()&&indoorDaylight?.active();
+function viewportEffects(){return viewportAO??=FurnishViewportGTAO.create(THREE,renderer,{onSmaaChange:()=>invalidate()});}
+function withLinearViewport(render){
+  indoorDaylight.setDisplayHDR(true);
+  interiorDaylight.setDisplayHDR(true);
+  try{render();}
+  finally{
+    indoorDaylight.setDisplayHDR(false);
+    interiorDaylight.setDisplayHDR(false);
+  }
+}
 function settleMaterialLook(){
   if(!materialLook)return;
   materialLookSettling=true;
@@ -942,7 +953,7 @@ function updateEffectControls(){
   }
 }
 function releaseViewportIfIdle(){
-  if(!materialLook&&(!viewportEffectScope()||!gtaoEnabled&&!(bloomEnabled&&bloomNight)&&!smaaEnabled))viewportAO?.release();
+  if(!viewportDaylight()&&!materialLook&&(!viewportEffectScope()||!gtaoEnabled&&!(bloomEnabled&&bloomNight)&&!smaaEnabled))viewportAO?.release();
 }
 let archFloor, archUp, furnG, clearanceG, labelG, wallLabelG, lampG, colliders = [], selKey = null, selHelper = null;
 let electricalG, electricalKey='';
@@ -1013,6 +1024,7 @@ function init(){
   interiorDaylight=FurnishInteriorDaylight.create(THREE,scene,{wx,wz,inside:FurnishGeometry.inPoly});
   camera = new THREE.PerspectiveCamera(45, SW()/SH(), .05, 300);
   indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight,compileScene:scene,compileCamera:camera,withCompileLights,
+    linearDisplay:()=>viewportEffects().linearSamples()>0,
     interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly)});
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
@@ -2201,7 +2213,7 @@ function sync(force){
     if(!materialLook){materialEntries=null;clearTimeout(materialLookTimer);materialLookSettling=false;releaseViewportIfIdle();}
   }
   updateEffectControls();
-  if(gtaoButton.hidden&&!materialLook)viewportAO?.release();
+  releaseViewportIfIdle();
   H=FurnishProject.ceilingHeight(state)/1000;
   const settings=FurnishDesign.sceneSettings(state.scene3d);
   const lighting=globalThis.FurnishMaterialUI?.lighting(),lightingChanged=lighting!==materialLighting;
@@ -3310,19 +3322,24 @@ function drawRasterScene(onlySun){
   }
   const settledMaterial=materialLook&&!materialLookSettling&&!viewportPointer?.moving&&!fly&&opt.mode==='orbit';
   const manualEffects=viewportEffectScope();
-  const ao=settledMaterial||manualEffects&&gtaoEnabled;
-  const bloom=manualEffects&&bloomEnabled&&bloomNight&&(!viewportAO||viewportAO.bloomAvailable());
-  const smaa=(settledMaterial||manualEffects&&smaaEnabled)&&(!viewportAO||viewportAO.smaaAvailable());
-  if(!sunScrubbing&&(ao||bloom||smaa)&&!anim){
-    viewportAO??=FurnishViewportGTAO.create(THREE,renderer,{onSmaaChange:()=>invalidate()});
-    const drawn=viewportAO.draw(scene,camera,{aoEnabled:ao,contactOnly:settledMaterial,bloomRevision:bloom?bloomRevision:undefined,smaaEnabled:smaa});
-    if(!drawn||(bloom&&!viewportAO.bloomAvailable())||(smaa&&!viewportAO.smaaAvailable()))updateEffectControls();
-    if(drawn)return;
-    viewportAO.release();
-  }
+  const effectsAllowed=!sunScrubbing&&!anim;
+  const ao=effectsAllowed&&(settledMaterial||manualEffects&&gtaoEnabled);
+  const bloom=effectsAllowed&&manualEffects&&bloomEnabled&&bloomNight&&(!viewportAO||viewportAO.bloomAvailable());
+  const smaa=effectsAllowed&&(settledMaterial||manualEffects&&smaaEnabled)&&(!viewportAO||viewportAO.smaaAvailable());
+  const linear=!!viewportDaylight();
   if(sunScrubbing&&(qualityChanged||!onlySun))collectSunPreviewDetails();
   for(const mesh of sunPreviewDetails)mesh.visible=false;
-  try{renderer.render(scene,camera);}
+  try{
+    if(linear||ao||bloom||smaa){
+      const effects=viewportEffects();
+      const drawn=effects.draw(scene,camera,{aoEnabled:ao,contactOnly:settledMaterial,bloomRevision:bloom?bloomRevision:undefined,
+        smaaEnabled:smaa,linearHDR:linear,withLinearColor:withLinearViewport});
+      if((ao&&!effects.available())||(bloom&&!effects.bloomAvailable())||(smaa&&!effects.smaaAvailable()))updateEffectControls();
+      if(drawn)return;
+    }
+    releaseViewportIfIdle();
+    renderer.render(scene,camera);
+  }
   finally{for(const mesh of sunPreviewDetails)mesh.visible=true;}
 }
 const clock = new THREE.Clock();
