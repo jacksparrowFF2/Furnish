@@ -388,7 +388,14 @@ function portal({axis,plane,start,end,bottom,top,frame}){
  return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse,fine,surfaceSamples,ceilingSamples};
 }
 function rectangleSolidAngle(d,x,X,y,Y){
- const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
+ const d2=d*d,x2=x*x,X2=X*X,y2=y*y,Y2=Y*Y;
+ // Meter-scale inputs can share the squared offsets at all four corners.
+ // Keep hypot's scaled evaluation for extreme custom coordinates.
+ if(d2>=2**-1022&&Number.isFinite(d2+x2+X2+y2+Y2)){
+  return Math.abs(Math.atan2(X*Y,d*Math.sqrt(d2+X2+Y2))-Math.atan2(x*Y,d*Math.sqrt(d2+x2+Y2))
+   -Math.atan2(X*y,d*Math.sqrt(d2+X2+y2))+Math.atan2(x*y,d*Math.sqrt(d2+x2+y2)));
+ }
+ const corner=(u,v)=>Math.atan2(u*v,d*Math.hypot(d,u,v));
  return Math.abs(corner(X,Y)-corner(x,Y)-corner(X,y)+corner(x,y));
 }
 function solidAngle(sample,point){
