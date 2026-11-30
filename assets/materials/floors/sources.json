@@ -40,22 +40,38 @@
     "source": "https://polyhaven.com/a/oak_wood_planks",
     "license": "CC0",
     "derivedFrom": "oak_wood_planks",
-    "description": "Pale matte treatment of the source scan, extended to a 2.4 m repeat with aligned grain phases. Uniform matte roughness is set by the material.",
+    "description": "Pale matte treatment of the source scan, extended to a 2.4 m repeat with aligned grain phases and softened color variation. Uniform matte roughness is set by the material.",
     "colorProcessing": {
       "targetMean": "#b68d63",
-      "linearContrast": 0.84
+      "linearContrast": 0.84,
+      "wideViewRefinement": {
+        "contrastRelativeToPreviousSample": 0.45,
+        "space": "linear RGB, centered on each previous channel mean",
+        "previousSampleSha256": "6a668f8bb2d2e44c0e78945ae92fc92a6b5d68dd04592a568fb42056b59d6d30",
+        "previousLinearMean": [
+          0.4662747425234449,
+          0.26431358792479026,
+          0.12442328954056393
+        ],
+        "jpegQuality": 94,
+        "linearOffset": [
+          0.0017673643830557473,
+          0.0017764132393305876,
+          0.000424144728205067
+        ]
+      }
     },
     "maps": {
       "color.jpg": {
         "sourceSha256": "f715ed3e4346e94f971ef8dd61221ff6cc774886c20f65381e01e1dc0bb0a634",
-        "sha256": "6a668f8bb2d2e44c0e78945ae92fc92a6b5d68dd04592a568fb42056b59d6d30",
-        "size": 307410,
+        "sha256": "dac0d45e4321d5a211b060680c1a94df215a101f7f4bdbd4a3d0bf9eab1799cc",
+        "size": 265953,
         "width": 1024,
         "height": 1024,
         "linearMean": [
-          0.4662747425234449,
-          0.26431358792479026,
-          0.12442328954056393
+          0.4662511923624794,
+          0.26444774809941785,
+          0.12434717566254007
         ],
         "previousSampleSha256": "ee438f23d7a7a33b9b15ca67c609034145aca9129f4889b683fc0221a638e9b4"
       },
