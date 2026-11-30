@@ -138,6 +138,17 @@ require('../src/render/indoor-daylight.js');
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
  assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every((value,i)=>
   i%2===0?value>0&&value<1:value>1&&value<2)),'only room floors mark their atlas UVs as absolute daylight');
+ const textileMaterial=new T.MeshStandardMaterial({color:'#eee9df'}),textiles=new T.Group();
+ const cushion=new T.Mesh(new T.BoxGeometry(.8,.2,.6),textileMaterial);
+ textiles.add(cushion);
+ function textileTransport(){
+  return FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),walls:new T.Group(),
+   furniture:textiles,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true}).geometry.slice(9,12);
+ }
+ const bare=textileTransport();
+ textileMaterial.userData.diffuseMapGain=.95;
+ const woven=textileTransport();
+ assert(bare.length===3&&bare.every((value,i)=>value>0&&Math.abs(woven[i]-.95*value)<1e-6),'cloth uses its mean linear texture reflectance in the bounce solve');
  const budgetFloor=new T.Group(),budgetWalls=new T.Group();
  const wideFloor=new T.Mesh(new T.PlaneGeometry(6,6),floorMaterial);
  wideFloor.rotation.x=-Math.PI/2;

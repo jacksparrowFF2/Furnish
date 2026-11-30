@@ -958,7 +958,8 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   const positions=geometry.getAttribute('position'),indices=geometry.index;
   if(!positions||!material?.color)return;
   const reflection=material.userData.floorReflectance??material.userData.tileFinish?.color??material.color;
-  color.set(reflection).multiplyScalar(1-(material.metalness??0));
+  // Textured diffuse finishes can supply their mean linear map reflectance.
+  color.set(reflection).multiplyScalar((1-(material.metalness??0))*(material.userData.diffuseMapGain??1));
   // Treat the front face and the rear face of a thin transmissive proxy together.
   const attenuation=material.transmission|| (material.transparent?1-material.opacity:0);
   const perFace=Math.sqrt(Math.max(0,Math.min(.98,attenuation)));

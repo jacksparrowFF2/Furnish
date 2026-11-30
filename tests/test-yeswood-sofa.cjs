@@ -27,6 +27,13 @@ const model=require('../src/render/yeswood-sofa-model.js'),catalog=require('../s
  const linen=original.children.find(mesh=>mesh.userData.yeswoodUpholstery).material;
  assert.ok(linen.normalMap.isDataTexture&&linen.normalMap.generateMipmaps);
  assert.equal(linen.bumpMap,null,'the pale upholstery uses one exportable tangent normal texture');
+ assert.ok(linen.map.isDataTexture&&linen.map.generateMipmaps&&linen.sheen>0&&linen.specularIntensity<1);
+ assert.equal(linen.color.getHexString(),f.color.slice(1));
+ const pixels=linen.map.image.data;
+ let mean=0;
+ for(let i=0;i<pixels.length;i+=4)mean+=((pixels[i]/255+.055)/1.055)**2.4;
+ assert(Math.abs(mean/(pixels.length/4)-linen.userData.diffuseMapGain)<1e-9);
+ assert.notEqual(linen.map,fabric.map);
  for(const [i,mesh] of refined.children.entries()){
   const {position,normal}=mesh.geometry.attributes;
   assert.deepEqual(position.array,original.children[i].geometry.attributes.position.array,'Appearance keeps contact geometry');

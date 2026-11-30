@@ -30,6 +30,21 @@ function textures(THREE){
   const length=Math.hypot(dx,dy,1);
   return [Math.round(127.5*(1-dx/length)),Math.round(127.5*(1-dy/length)),Math.round(127.5*(1+1/length))];
  });
+ // A restrained yarn-brightness variation still reads under diffuse light.
+ // The warp and weft alternate at each crossing and repeat without a seam.
+ let linenSum=0;
+ const linen=texture(64,(x,y)=>{
+  const u=x*Math.PI/4,v=y*Math.PI/4;
+  const warp=.5+.5*Math.cos(u),weft=.5+.5*Math.cos(v);
+  const pick=.5+.5*Math.cos(u/2)*Math.cos(v/2);
+  const yarn=warp*(.34+.32*pick)+weft*(.66-.32*pick);
+  const value=Math.round(243+12*yarn);
+  linenSum+=((value/255+.055)/1.055)**2.4;
+  return gray(value);
+ });
+ linen.colorSpace=THREE.SRGBColorSpace;
+ linen.anisotropy=4;
+ linen.name='YESWOOD pear-white weave';
  const grain=texture(128,(x,y)=>gray(Math.round(223+12*Math.sin(y*.32+3*Math.sin(x*.032))+7*Math.sin(y*1.7+Math.sin(x*.085)))));
  grain.colorSpace=THREE.SRGBColorSpace;
  // Six rounded wales per tile. A small periodic waviness breaks perfectly straight ridges.
@@ -43,7 +58,7 @@ function textures(THREE){
  // The pile also changes diffuse reflectance, so the ribs read in shade.
  const pile=texture(64,(x,y)=>gray(Math.round(228+22*Math.cos(ribPhase(x,y))+3*Math.cos(2*Math.PI*y/64)+2*Math.sin(2*Math.PI*(x+3*y)/64))));
  pile.colorSpace=THREE.SRGBColorSpace;
- const maps={weave,grain,ribs,pile};
+ const maps={weave,linen,linenReflectance:linenSum/(64*64),grain,ribs,pile};
  modelTextures.set(THREE,maps);
  return maps;
 }
@@ -122,8 +137,11 @@ function build(THREE,f,RoundedBoxGeometry,materials={}){
   cloth=new THREE.MeshPhysicalMaterial({color:pileColor,map:maps.pile,roughness:.91,normalMap:maps.ribs,normalScale:new THREE.Vector2(.6,.6),
    sheen:.52,sheenColor:'#919982',sheenRoughness:.72});
  }else{
-  cloth=materials.fabric?materials.fabric(color).clone():new THREE.MeshStandardMaterial({color,roughness:.94});
-  cloth.normalMap=maps.weave;cloth.normalScale=new THREE.Vector2(.32,.32);
+  const surface=materials.fabric?.(color);
+  cloth=new THREE.MeshPhysicalMaterial({color:surface?.color??color,roughness:surface?.roughness??.94,
+   map:maps.linen,normalMap:maps.weave,normalScale:new THREE.Vector2(.32,.32),specularIntensity:.30,
+   sheen:.32,sheenColor:new THREE.Color(color).multiplyScalar(.65),sheenRoughness:.78});
+  (cloth.userData??={}).diffuseMapGain=maps.linenReflectance;
  }
  const seam=new THREE.MeshStandardMaterial({color:f.color||'#eee9df',roughness:1});
  function add(geo,material,x,y,z){const mesh=syncIdentity.produce("yeswood-sofa-model:site-1",()=>new THREE.Mesh(geo,material));mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);return mesh;}
