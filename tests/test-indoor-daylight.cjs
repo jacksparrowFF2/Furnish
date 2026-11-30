@@ -266,6 +266,25 @@ const junctionLight=finish(C.bake(junctionScene,light)),explicitLight=finish(C.b
 assert.deepEqual(junctionLight.receiverField,explicitLight.receiverField,'window and reflected rays use the same corrected origin');
 assert(wallCell(junctionLight,1,1)[0]>0,'the underside junction retains bounced daylight');
 assert.deepEqual(finish(C.bake(junctionScene,shifted)).receiverField,finish(C.bake(explicitJunction,shifted)).receiverField);
+const floorCorners=[[-2,.06,0],[-2,.06,1],[-.9,.06,1],[-.9,.06,0]];
+const finishedFloor=Float32Array.from([[0,1,2],[0,2,3]].flatMap(tri=>[...tri.flatMap(i=>floorCorners[i]),.68,.68,.68,0]));
+const floorInput=new Float32Array([-1.7,0,-1.7,.06,-1.7,.10,-.4,0,-1.7,-.25]);
+const floorSupport={...supportChart,cols:5,surfacePoints:floorInput};
+const rawScene={
+ rooms:[{...rooms[0],bottom:.06},rooms[1]],openings:[outside,indoors],bounds,ground:-.055,
+ geometry:Float32Array.from([...finishedFloor,...geometry({open:false})]),floorTriangles:2,
+ receivers:{...wallReceivers,charts:[floorSupport]}
+};
+const floorJunction=C.prepare(rawScene),floorExpected=floorInput.slice();
+floorExpected[1]=floorExpected[3]=finishedFloor[1]+.012;
+assert.deepEqual(floorJunction.receivers.charts[0].surfacePoints,floorExpected,
+ 'the lower wall samples above the finished floor only where an actual floor polygon covers the wall side');
+assert.equal(floorInput[1],0,'preparation retains the raw slab samples for the caller');
+const wallFloorBaked=finish(C.bake(floorJunction,light));
+const wallFloorExplicit=finish(C.bake(C.prepare({...rawScene,floorTriangles:0,
+ receivers:{...rawScene.receivers,charts:[{...floorSupport,surfacePoints:floorExpected}]}}),light));
+assert.deepEqual(wallFloorBaked.receiverField,wallFloorExplicit.receiverField);
+assert.deepEqual(wallFloorBaked.volume,wallFloorExplicit.volume);
 const partitionReceivers={width:38,height:16,charts:[
  {...wallReceivers.charts[0],u:-1.8,v:.12,step:.12,cols:32,rows:14}
 ]};

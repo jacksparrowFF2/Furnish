@@ -969,6 +969,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    reflectionFloors.set(height,(reflectionFloors.get(height)??0)+area);
   }
  });
+ const floorTriangles=values.length/core.stride;
  const motionNodes=windowDetail?new Set(shown?[...furniture.children,...movingParts]:movingParts):null;
  const motionRanges=[];
  function recordMotion(mesh,first,root){
@@ -1026,7 +1027,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;
  const reflectionLayout=Number.isFinite(reflectionFloor)?JSON.stringify([bounds,exteriorWindows,reflectionFloor]):null;
- const result={rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor,reflectionLayout};
+ const result={rooms,openings,geometry:new Float32Array(values),solids,ceilings,floorTriangles,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor,reflectionLayout};
  if(reflectionLayout&&motionRanges.length)reflectionMotionSources.set(result,motionRanges);
  return result;
 }

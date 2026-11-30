@@ -330,7 +330,7 @@ function connectOpenRoomProbes(scene){
   }
  }
 }
-function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
+function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0,bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
  const [minX,minZ,maxX,maxZ]=bounds;
  const minY=Math.min(...rooms.map(r=>r.bottom)),maxY=Math.max(...rooms.map(r=>r.top));
  const maxRoomCount=Math.min(254,Math.floor(maxTextureSize/2));
@@ -397,7 +397,10 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
  const scene={bvh:tree(mesh),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail,samples,sharedRoomProbesReady:false};
- if(roof&&receivers)scene.receivers={...receivers,charts:receivers.charts.map(chart=>wallCeilingJunctions(scene,roof,chart))};
+ if(receivers){
+  const floor=tree(meshById.slice(0,floorTriangles).filter(triangle=>triangle&&!triangle.surface.transmit&&triangle.surface.normal[1]>.99));
+  if(roof||floor)scene.receivers={...receivers,charts:receivers.charts.map(chart=>wallJunctions(scene,chart,roof,floor))};
+ }
  return scene;
 }
 function fixtureSamples({rects=[],spots=[]}={}){
@@ -628,8 +631,8 @@ function probeGrid(scene,point){
  const x=Math.floor((point[0]-minX)/(maxX-minX)*mw),z=Math.floor((point[2]-minZ)/(maxZ-minZ)*mh);
  return x>=0&&x<mw&&z>=0&&z<mh?grids[mask[4*(x+z*mw)]-1]:null;
 }
-function wallCeilingJunctions(scene,roof,chart){
- const {axis,uAxis,plane,face,surfacePoints}=chart;
+function wallJunctions(scene,chart,roof,floor){
+ const {axis,uAxis,plane,face,step,surfacePoints}=chart;
  if(axis===1||!surfacePoints)return chart;
  const normal=axes[face],point=[0,0,0];
  point[axis]=plane;
@@ -640,17 +643,26 @@ function wallCeilingJunctions(scene,roof,chart){
   point[1]=surfacePoints[i+1];
   const room=probeGrid(scene,add(point,normal,.045))?.room;
   if(!room)continue;
-  const base=room.bottom+.07;
   const origin=add(point,normal,epsilon);
-  origin[1]=base;
-  const hit=closest(roof,origin,axes[2],room.top-base+.001);
-  if(!hit)continue;
-  const ceiling=base+hit.distance;
-  if(Math.abs(point[1]-ceiling)>epsilon)continue;
-  // A ray origin at the exact wall/ceiling intersection can see the
-  // space above the panel. Approach the edge from the occupied side.
-  positions??=surfacePoints.slice();
-  positions[i+1]=ceiling-2*epsilon;
+  let height=point[1];
+  if(floor&&height>=room.bottom-step&&height<=room.bottom+epsilon){
+   // The wall extends to the raw slab. The first interpolation row must
+   // see the actual finished floor from above, including raised areas.
+   origin[1]=room.bottom+2*epsilon;
+   const hit=closest(floor,origin,axes[3],4*epsilon);
+   if(hit)height=origin[1]-hit.distance+2*epsilon;
+  }
+  if(roof){
+   const base=room.bottom+.07;
+   origin[1]=base;
+   const hit=closest(roof,origin,axes[2],room.top-base+.001);
+   const ceiling=hit?base+hit.distance:Infinity;
+   if(Math.abs(point[1]-ceiling)<=epsilon)height=ceiling-2*epsilon;
+  }
+  if(height!==point[1]){
+   positions??=surfacePoints.slice();
+   positions[i+1]=height;
+  }
  }
  return positions?{...chart,surfacePoints:positions}:chart;
 }

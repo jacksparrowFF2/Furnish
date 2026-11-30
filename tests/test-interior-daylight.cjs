@@ -123,6 +123,7 @@ require('../src/render/indoor-daylight.js');
  daylight.reset();
  const floorSnapshot=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
+ assert.equal(floorSnapshot.floorTriangles,6,'the transport prefix includes the room floors and doorway threshold');
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
  assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every(value=>value>0)));
  const budgetFloor=new T.Group(),budgetWalls=new T.Group();
@@ -150,6 +151,7 @@ require('../src/render/indoor-daylight.js');
  }
  const cutout=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),
   walls:cutoutWalls,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
+ assert.equal(cutout.floorTriangles,0,'the ceiling never enters the floor prefix');
  const [cutoutChart]=cutout.receivers.charts;
  const cutoutU=column=>cutoutChart.surfacePoints[2*column];
  assert.equal(cutoutU(1),Math.fround(.24),'regular samples within the ceiling stay at their grid point');
