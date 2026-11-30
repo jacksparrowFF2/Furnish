@@ -115,6 +115,24 @@ const windowSections=(field,point=at,detail=false)=>{
  const start=4*(x+field.windowWidth*(z+field.depth*(y+(detail?field.height:0))));
  return [...field.windowVolume.slice(start,start+4)];
 };
+{
+ const layers=[];
+ function pane(x,y,z,top,end,transmit){
+  const corners=[[x,y,z],[x,top,z],[x,top,end],[x,y,end]];
+  for(const triangle of [[0,1,2],[0,2,3]])layers.push(...triangle.flatMap(i=>corners[i]),.6,.6,.6,transmit);
+ }
+ pane(-2.05,.1,-1,2.2,1,.75);
+ pane(-2.05,.2,-2,2.3,.92,.25);
+ // Off-axis geometry exercises area-based splits without blocking this window.
+ for(let i=0;i<64;i++){
+  const y=(i%8)*.3,z=3+(i>>3)*.22;
+  pane(-3-(i%5)*.53,y,z,y+.23,z+.17,0);
+ }
+ const scene=C.prepare({rooms:[rooms[0]],openings:[outside],geometry:Float32Array.from(layers),bounds,ground:-.055});
+ const field=finish(C.bake(scene,light,{bounces:1}));
+ assert.deepEqual(windowSections(field,[-1.4,.9,.19]),Array(4).fill(Math.round(.25*255)),
+  'overlapping coplanar panes retain their previous transmission after regrouping the BVH');
+}
 for(const [opening,top,end,visible,covered] of [
  [outside,.83,.65,[2,3],[0,1]],
  [{...outside,top:1.25},1.30,-.32,[1,3],[0,2]]

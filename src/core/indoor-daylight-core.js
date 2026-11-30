@@ -3,6 +3,7 @@
 'use strict';
 const {directionalSkyRadiance,skyReflectionFactor,horizontalSkyIrradiance,groundRadiance,luminance}=root.FurnishLighting||(typeof require==='function'&&require('./lighting-core.js'));
 const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
+const bvhLeafSize=8,bvhBins=12;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
 const maxCachedTransportBytes=8*1024*1024;
@@ -55,19 +56,103 @@ function triangles(values){
  }
  return result;
 }
-function tree(items){
+function emptyBounds(){return {lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity]};}
+function extendBounds({lo,hi},item){
+ for(let axis=0;axis<3;axis++){
+  lo[axis]=Math.min(lo[axis],item.lo[axis]);
+  hi[axis]=Math.max(hi[axis],item.hi[axis]);
+ }
+}
+function splitArea({lo,hi}){
+ const x=hi[0]-lo[0],y=hi[1]-lo[1],z=hi[2]-lo[2];
+ return x*y+x*z+y*z;
+}
+function triangleCenter(item,axis){return item.lo[axis]+item.hi[axis];}
+function sortForMedian(items,{lo,hi}){
+ const size=sub(hi,lo),axis=size.indexOf(Math.max(...size));
+ items.sort((a,b)=>triangleCenter(a,axis)-triangleCenter(b,axis));
+ return axis;
+}
+// Choose the two child bounds with the lowest area-weighted triangle count.
+function splitByArea(items){
+ let bestCost=Infinity,bestAxis=-1,bestCut=0,bestLow=0,bestScale=0;
+ for(let axis=0;axis<3;axis++){
+  let low=Infinity,high=-Infinity;
+  for(const item of items){
+   const center=triangleCenter(item,axis);
+   low=Math.min(low,center);high=Math.max(high,center);
+  }
+  if(high-low<1e-8)continue;
+  const scale=bvhBins/(high-low);
+  const bins=Array.from({length:bvhBins},()=>({...emptyBounds(),count:0}));
+  for(const item of items){
+   const bin=bins[Math.min(bvhBins-1,Math.floor((triangleCenter(item,axis)-low)*scale))];
+   bin.count++;
+   extendBounds(bin,item);
+  }
+  const prefix=new Float64Array(bvhBins-1),left=emptyBounds(),right=emptyBounds();
+  let leftCount=0,rightCount=0;
+  for(let i=0;i<bvhBins-1;i++){
+   if(bins[i].count){leftCount+=bins[i].count;extendBounds(left,bins[i]);}
+   prefix[i]=leftCount?leftCount*splitArea(left):Infinity;
+  }
+  for(let i=bvhBins-1;i>0;i--){
+   if(bins[i].count){rightCount+=bins[i].count;extendBounds(right,bins[i]);}
+   const cost=rightCount?prefix[i-1]+rightCount*splitArea(right):Infinity;
+   if(cost<bestCost){bestCost=cost;bestAxis=axis;bestCut=i;bestLow=low;bestScale=scale;}
+  }
+ }
+ if(bestAxis<0)return null;
+ const left=[],right=[];
+ for(const item of items){
+  const bin=Math.floor((triangleCenter(item,bestAxis)-bestLow)*bestScale);
+  (bin<bestCut?left:right).push(item);
+ }
+ return left.length&&right.length?{axis:bestAxis,left,right}:null;
+}
+// Coplanar glass, frames and finish layers can have different materials.
+// Keep the old median traversal's priority without storing a second BVH.
+function medianTraversalOrder(items){
+ const axes=[],order=new Uint32Array(items.reduce((max,item)=>Math.max(max,item.surface.id),0)+1);
+ let rank=0;
+ function walk(group,node){
+  if(group.length<=bvhLeafSize){
+   for(const item of group)order[item.surface.id]=rank++;
+   return;
+  }
+  const extent=emptyBounds();
+  for(const item of group)extendBounds(extent,item);
+  axes[node]=sortForMedian(group,extent);
+  const middle=group.length>>1;
+  walk(group.slice(0,middle),2*node);
+  walk(group.slice(middle),2*node+1);
+ }
+ walk(items.slice(),1);
+ return {axes:Uint8Array.from(axes),order,count:items.length};
+}
+function precedesTiedHit({axes,order,count},a,b,direction){
+ const x=order[a],y=order[b];
+ let low=0,high=count,node=1;
+ while(high-low>bvhLeafSize){
+  const middle=low+((high-low)>>1),left=x<middle;
+  if(left!==(y<middle))return left===(direction[axes[node]]>=0);
+  if(left){high=middle;node*=2;}
+  else{low=middle;node=2*node+1;}
+ }
+ return x<y;
+}
+function tree(items,useAreaSplits=false){
  if(!items.length)return null;
  const bounds=[],nodes=[],edges=new Float64Array(items.length*9),surfaces=[];
+ const ties=useAreaSplits&&items.length>=128?medianTraversalOrder(items):null;
  // In preorder, a node stores its split axis and two child indices or the
  // negative leaf size and first triangle. Leaf coefficients are contiguous.
- function pack(group){
+ function pack(group,depth){
   const id=bounds.length/6,slot=id*3;
-  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-  for(const item of group)for(let axis=0;axis<3;axis++){
-   lo[axis]=Math.min(lo[axis],item.lo[axis]);hi[axis]=Math.max(hi[axis],item.hi[axis]);
-  }
-  bounds.push(...lo,...hi);
-  if(group.length<=8){
+  const extent=emptyBounds();
+  for(const item of group)extendBounds(extent,item);
+  bounds.push(...extent.lo,...extent.hi);
+  if(group.length<=bvhLeafSize){
    nodes[slot]=-group.length;
    nodes[slot+1]=surfaces.length;
    nodes[slot+2]=0;
@@ -79,18 +164,24 @@ function tree(items){
     surfaces.push(surface);
    }
   }else{
-   const size=sub(hi,lo),axis=size.indexOf(Math.max(...size));
-   group.sort((a,b)=>(a.lo[axis]+a.hi[axis])-(b.lo[axis]+b.hi[axis]));
-   const middle=group.length>>1;
-   nodes[slot]=axis;
-   nodes[slot+1]=pack(group.slice(0,middle));
-   nodes[slot+2]=pack(group.slice(middle));
+   // Bound the depth for geometry with very uneven spatial distributions.
+   const split=ties&&group.length>=2*bvhLeafSize&&depth<32?splitByArea(group):null;
+   if(split){
+    nodes[slot]=split.axis;
+    nodes[slot+1]=pack(split.left,depth+1);
+    nodes[slot+2]=pack(split.right,depth+1);
+   }else{
+    nodes[slot]=sortForMedian(group,extent);
+    const middle=group.length>>1;
+    nodes[slot+1]=pack(group.slice(0,middle),depth+1);
+    nodes[slot+2]=pack(group.slice(middle),depth+1);
+   }
   }
   return id;
  }
- pack(items);
+ pack(items,0);
  // Queries are synchronous. Reuse storage for deferred siblings.
- return {bounds:Float64Array.from(bounds),nodes:Int32Array.from(nodes),edges,surfaces,stack:[]};
+ return {bounds:Float64Array.from(bounds),nodes:Int32Array.from(nodes),edges,surfaces,stack:[],ties};
 }
 function hitsBoundsWithParallelAxis(bounds,at,origin,inverse,limit){
  let near=0,far=limit;
@@ -122,19 +213,19 @@ function intersect(edges,at,ox,oy,oz,dx,dy,dz,limit){
  const acx=edges[at+6],acy=edges[at+7],acz=edges[at+8];
  const hx=dy*acz-dz*acy,hy=dz*acx-dx*acz,hz=dx*acy-dy*acx;
  const det=abx*hx+aby*hy+abz*hz;
- if(Math.abs(det)<1e-9)return limit;
+ if(Math.abs(det)<1e-9)return Infinity;
  const sx=ox-edges[at],sy=oy-edges[at+1],sz=oz-edges[at+2],inv=1/det;
  const u=(sx*hx+sy*hy+sz*hz)*inv;
- if(u<0||u>1)return limit;
+ if(u<0||u>1)return Infinity;
  const qx=sy*abz-sz*aby,qy=sz*abx-sx*abz,qz=sx*aby-sy*abx;
  const v=(dx*qx+dy*qy+dz*qz)*inv;
- if(v<0||u+v>1)return limit;
+ if(v<0||u+v>1)return Infinity;
  const distance=(acx*qx+acy*qy+acz*qz)*inv;
- return distance>1e-5&&distance<limit?distance:limit;
+ return distance>1e-5&&distance<=limit?distance:Infinity;
 }
 function closest(bvh,origin,direction,limit){
  if(!bvh)return null;
- const {bounds,nodes,edges,surfaces,stack}=bvh;
+ const {bounds,nodes,edges,surfaces,stack,ties}=bvh;
  const ox=origin[0],oy=origin[1],oz=origin[2],dx=direction[0],dy=direction[1],dz=direction[2];
  const ix=1/dx,iy=1/dy,iz=1/dz;
  const finite=Number.isFinite(ix)&&Number.isFinite(iy)&&Number.isFinite(iz);
@@ -148,6 +239,7 @@ function closest(bvh,origin,direction,limit){
     for(let i=first;i<end;i++){
      const t=intersect(edges,9*i,ox,oy,oz,dx,dy,dz,distance);
      if(t<distance){nearest=i;distance=t;}
+     else if(ties&&nearest>=0&&t===distance&&precedesTiedHit(ties,surfaces[i].id,surfaces[nearest].id,direction))nearest=i;
     }
    }else{
     const forward=direction[axis]>=0;
@@ -400,7 +492,7 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0
  const area=o=>(o.U-o.u)*(o.V-o.v);
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
- const scene={bvh:tree(mesh),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+ const scene={bvh:tree(mesh,true),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail,samples,sharedRoomProbesReady:false};
  if(receivers){
   const floor=tree(meshById.slice(0,floorTriangles).filter(triangle=>triangle&&!triangle.surface.transmit&&triangle.surface.normal[1]>.99));
