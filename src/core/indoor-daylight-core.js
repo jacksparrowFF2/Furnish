@@ -500,7 +500,8 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0
  const area=o=>(o.U-o.u)*(o.V-o.v);
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
- const scene={bvh:tree(mesh,true),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+ const wallCovers=solids.filter(solid=>solid.exactBox);
+ const scene={bvh:tree(mesh,true),byId,solids,wallCovers,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail,samples,sharedRoomProbesReady:false};
  if(receivers){
   const floor=tree(meshById.slice(0,floorTriangles).filter(triangle=>triangle&&!triangle.surface.transmit&&triangle.surface.normal[1]>.99));
@@ -927,11 +928,13 @@ function* addReflection({probes,hits,raySurfaces,offsets,linkProbes,linkWeights,
   if(probe%48===47)yield;
  }
 }
-function enclosed(p,solids){
+function enclosed(p,solids,halfExtent=.49){
  for(const {lo,hi,inverse:m} of solids){
   if(p.some((v,i)=>v<=lo[i]||v>=hi[i]))continue;
   const [x,y,z]=p;
-  if(Math.abs(m[0]*x+m[4]*y+m[8]*z+m[12])<.49&&Math.abs(m[1]*x+m[5]*y+m[9]*z+m[13])<.49&&Math.abs(m[2]*x+m[6]*y+m[10]*z+m[14])<.49)return true;
+  if(Math.abs(m[0]*x+m[4]*y+m[8]*z+m[12])<halfExtent&&
+     Math.abs(m[1]*x+m[5]*y+m[9]*z+m[13])<halfExtent&&
+     Math.abs(m[2]*x+m[6]*y+m[10]*z+m[14])<halfExtent)return true;
  }
  return false;
 }
@@ -998,6 +1001,10 @@ function* receiverWindows(scene,probes,legacy,windows){
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     if(!receiverPoint(chart,c,r,p))continue;
+    // A wall texel physically inside a box has no exposed surface. Keep it
+    // out of the atlas interpolation. A small offset tolerates chart rounding
+    // while leaving air gaps and shadowed but exposed wall samples intact.
+    if(!panel&&axis!==1&&scene.wallCovers.length&&enclosed(add(p,normal,.001),scene.wallCovers,.5))continue;
     const grid=probeGrid(scene,add(p,normal,.045));
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
     if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;

@@ -8,7 +8,7 @@ const rooms=[room(-2,0),room(.10,2.1)];
 const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
 const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
 const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
-function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false,mullion=0}={}){
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false,mullion=0,wallCover}={}){
  const values=[];
  function box(x,y,z,X,Y,Z,color=.55,transmit=0){
   const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
@@ -36,6 +36,7 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
  if(cabinet==='at-window')box(-1.83,0,-.73,-1.56,2.33,.73,.25);
  if(cabinet==='away')box(-.83,0,.64,-.56,2.33,1,.25);
  if(lowShelf)box(-1.35,.32,-.53,-.6,.37,.53,.12);
+ if(wallCover)box(...wallCover);
  if(insidePane!==undefined)box(-1.12,-.05,-1.10,-1.10,2.75,1.10,0,insidePane);
  if(open){
   box(0,0,-1,.1,2.1,-.48);
@@ -296,6 +297,21 @@ assert.deepEqual(wallCell(wallLight,11,3),[0,0,0,0x4000],'the same wall plane in
 assert(wallLight.receiverField.data.every(value=>value<0x8000),'the absolute wall field stays nonnegative');
 assert.deepEqual(wallWithFixtures.receiverField,wallLight.receiverField,'the wall atlas stores daylight independently of fixtures');
 assert(wallWithFixtures.fixtureVolume);
+const coverReceiver={...wallReceivers,charts:[{...wallReceivers.charts[0],u:-1.55,v:.7,step:.4,cols:1,rows:2}]};
+function wallBehindBox(gap,exactBox){
+ const lo=[-1.75,.9,.90-gap],hi=[-1.35,1.24,1-gap],scale=lo.map((v,i)=>1/(hi[i]-v));
+ const inverse=[scale[0],0,0,0,0,scale[1],0,0,0,0,scale[2],0,
+  ...lo.map((v,i)=>-(v+hi[i])*.5*scale[i]),1];
+ const input={rooms,openings:[outside,indoors],geometry:geometry({wallCover:[...lo,...hi]}),
+  solids:[{lo,hi,inverse,exactBox}],bounds,ground:-.055,receivers:coverReceiver};
+ return finish(C.bake(C.prepare(input),light,{bounces:1}));
+}
+const embeddedWall=wallBehindBox(0,true),proxyWall=wallBehindBox(0,false),wallGap=wallBehindBox(.003,true);
+assert.deepEqual(wallCell(embeddedWall,1,2),[0,0,0,0],'a wall texel buried inside a real box has no coverage');
+assert.equal(wallCell(proxyWall,1,2)[3],0x3c00,'a bounding proxy cannot remove coverage');
+assert.equal(wallCell(wallGap,1,2)[3],0x3c00,'a shadowed wall behind a clearance remains a receiver');
+assert.deepEqual(wallCell(embeddedWall,1,1),wallCell(proxyWall,1,1),'the exposed texel keeps its real shadow test');
+assert.deepEqual(embeddedWall.volume,proxyWall.volume,'coverage only changes wall light interpolation');
 const supportChart={...wallReceivers.charts[0],cols:3,rows:1,surfacePoints:new Float32Array([-1.7,.6,NaN,NaN,-1.7,.6])};
 const supportScene=prepare({open:false},{...wallReceivers,charts:[supportChart]});
 const supported=finish(C.bake(supportScene,light,{bounces:1}));

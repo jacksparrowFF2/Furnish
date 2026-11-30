@@ -947,11 +947,11 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    values.push(color.r,color.g,color.b,perFace);
   }
  }
- function recordSolid(transform,material){
+ function recordSolid(transform,material,exactBox=false){
   if(material.transparent||material.transmission>0)return;
   const inverse=new T.Matrix4().copy(transform).invert().elements;
   const aabb=new T.Box3(new T.Vector3(-.5,-.5,-.5),new T.Vector3(.5,.5,.5)).applyMatrix4(transform);
-  solids.push({lo:aabb.min.toArray(),hi:aabb.max.toArray(),inverse});
+  solids.push({lo:aabb.min.toArray(),hi:aabb.max.toArray(),inverse,exactBox});
  }
  function mesh(o,proxy){
   const g=o.geometry;
@@ -982,7 +982,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    if(g.type==='BoxGeometry'&&materials.length===1&&extent[2]>.008){
     g.boundingBox.getCenter(center);
     adjustment.makeScale(size.x,size.y,size.z).setPosition(center);
-    recordSolid(matrix.multiplyMatrices(o.matrixWorld,adjustment),candidate);
+    recordSolid(matrix.multiplyMatrices(o.matrixWorld,adjustment),candidate,true);
    }
   }
   if(materials.length===1||!g.groups.length){add(g,o.matrixWorld,candidate);return;}

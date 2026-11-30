@@ -258,8 +258,13 @@ require('../src/render/indoor-daylight.js');
  const angled=side.clone();angled.geometry=side.geometry.clone();angled.rotation.y=.01;
  const sliding=new T.Group(),moving=shelf.clone();moving.geometry=shelf.geometry.clone();
  sliding.userData.motion={kind:'cabinetdrawer'};sliding.add(moving);
- cabinet.add(side,shelf,angled,sliding);receiverFurniture.add(cabinet);
- const panelCharts=rugSnapshot().receivers.charts.filter(chart=>chart.panel);
+ const round=new T.Mesh(new T.CylinderGeometry(.2,.2,.5,24),material);
+ const baselineSolids=rugSnapshot().solids;
+ cabinet.add(side,shelf,angled,sliding,round);receiverFurniture.add(cabinet);
+ const cabinetSnapshot=rugSnapshot(),newSolids=cabinetSnapshot.solids.slice(baselineSolids.length);
+ assert.deepEqual(newSolids.map(solid=>solid.exactBox),[true,true,true,true,false],
+  'only actual box meshes can mask hidden wall samples');
+ const panelCharts=cabinetSnapshot.receivers.charts.filter(chart=>chart.panel);
  assert.deepEqual(panelCharts.map(chart=>chart.face).sort(),[0,1,2,3],'both broad faces of each fixed orthogonal panel are sampled');
  assert(panelCharts.every(chart=>chart.step===.16));
  for(const [mesh,axis] of [[side,0],[shelf,1]]){
