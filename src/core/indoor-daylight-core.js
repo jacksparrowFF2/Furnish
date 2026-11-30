@@ -1170,7 +1170,9 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      for(let i=0;i<3;i++)flux[i]+=correction[index+i]*weight;
      coverage+=weight;
     }
-    const blend=(axis===1?.65:.85)/Math.max(1,coverage);
+    // Keep the full local correction on walls and ceilings to reduce
+    // coarse-volume light leaking into recesses.
+    const blend=(architectural?1:axis===1?.65:.85)/Math.max(1,coverage);
     for(let i=0;i<3;i++){
      const value=primary[at+i]+blend*flux[i];
      const delta=storesDaylight?Math.max(0,value):value;

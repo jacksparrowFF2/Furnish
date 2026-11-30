@@ -302,8 +302,8 @@ const sameRoomWall={width:14,height:9,charts:[{
 const filteredWall=insidePane=>finish(C.bake(prepare({insidePane},sameRoomWall),light)).receiverField;
 const besidePartition=(field,col)=>halfValue(field.data[4*(1+col+sameRoomWall.width)]);
 const solidWall=filteredWall(0),glazedWall=filteredWall(.55);
-assert(besidePartition(solidWall,2)>.20&&besidePartition(solidWall,3)<.012,
- 'wall filtering does not borrow the lit side across an opaque divider inside the same room');
+assert(besidePartition(solidWall,2)>.20&&besidePartition(solidWall,3)<.003,
+ 'the wall beside an opaque divider stays dark even when the coarse probes include the lit side');
 assert(besidePartition(glazedWall,3)>.1,'a transmissive pane still allows reflected light on the shaded side');
 assert(wallWithFixtures.fixtureVolume);
 const coverReceiver={...wallReceivers,charts:[{...wallReceivers.charts[0],u:-1.55,v:.7,step:.4,cols:1,rows:2}]};
