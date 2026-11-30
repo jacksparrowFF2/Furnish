@@ -17,3 +17,29 @@ const barrier={id:'external',type:'block',cx:2000,cy:2500,w:100,d:1000,h:1000,ro
 const open={...f,sideTableUpperOpen:true,sideTableLowerOpen:true};assert.equal(D.replaceFurniture(open,{...f,type:'sidetable'}).sideTableUpperOpen,undefined);assert.equal(P.value(f,'sideTableUpperOpen'),false);assert.throws(()=>P.validateField(f,'sideTableUpperOpen',1));assert.throws(()=>P.validate({...f,w:499}));
 const fingerprint=J.checkFingerprint({kind:'cabinetdrawer',id:f.id},plan,[f],800);assert.notEqual(fingerprint,J.checkFingerprint({kind:'cabinetdrawer',id:f.id},plan,[open],800));assert.equal(fingerprint,J.checkFingerprint({kind:'cabinetdrawer',id:f.id},plan,[{...f,color:'#fff',price:10}],800));
 console.log('PASS side table: 35 production meshes, dimensions/thickness/net clearances, drawer inner dimensions, rigid travel/self collision, rotated/mirrored sweep and solid collision, containment/penetration/contact/height, directional spacing, validation/replacement/confirmation');
+
+(async()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const {imports}=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+ const T=await import(imports.three);
+ const {build}=require('../src/render/side-table-model.js');
+ const wood=new T.MeshStandardMaterial({color:'#765239',roughness:.55});
+ const production=build(T,{...f,color:'#765239'},{wood}),preview=build(T,f);
+ const find=(model,name)=>model.getObjectByName(name);
+ const grain=find(production,'post-1-1').material.map,stone=find(production,'stone').material.map;
+ assert(grain?.isDataTexture&&stone?.isDataTexture&&grain!==stone);
+ assert.equal(wood.map,null,'shared material passed by the app stays unmodified');
+ assert.equal(find(preview,'post-1-1').material.map,grain,'preview uses the same production texture');
+ assert.equal(find(preview,'stone').material.map,stone);
+ assert.equal(find(production,'castor-1-1').material.map,null);
+ assert.equal(find(production,'upper-front').material.color.getHexString(),'765239');
+ for(const [name,along,face] of [['post-1-1',1,2],['top-apron-1',0,2],['upper-front',2,0]]){
+  const {position,normal,uv}=find(production,name).geometry.attributes;
+  const sample=[];
+  for(let i=0;i<position.count;i++)if(Math.abs(normal.array[i*3+face])>.99999)sample.push(i);
+  assert(sample.length>2,name);
+  const offset=uv.getY(sample[0])-position.array[sample[0]*3+along]/.64;
+  for(const i of sample)assert(Math.abs(uv.getY(i)-position.array[i*3+along]/.64-offset)<1e-5,name);
+ }
+ console.log('PASS side table production wood and stone maps, recolor, shared preview and board grain directions');
+})().catch(error=>{console.error(error);process.exitCode=1;});

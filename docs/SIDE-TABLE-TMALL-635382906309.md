@@ -34,6 +34,8 @@
 
 ## 查看与复验
 
+2026-12-01，WebGL 2 正式场景和独立预览共用生产构造器生成的两张 128 × 64 RGB 纹理。立柱、长横梁、端部横梁和抽面沿实物板件方向映射。岩板采用商品斜视近照可见的浅细纹，粗糙度 0.42 为外观估计。每个实例沿用自有木色，35 个部件的几何及稳定标识沿用原发布资产。可编辑源和目录 GLB 仍含原基础 PBR 材质，由 Furnish 导出的生产 GLB 已验证嵌入两张纹理。见 [1601 WebGL 2 同机位验证](validation/indoor-daylight-20261129/README.md#1601-双抽边几的木纹和岩板)。
+
 `node scripts/preview-side-table.cjs`生成`output/side-table/preview.html`，调用生产构造器，支持双抽独立姿态、正／短边／背侧、环绕缩放及窄屏。家具库客厅分类可添加本型号。
 
 ```powershell
