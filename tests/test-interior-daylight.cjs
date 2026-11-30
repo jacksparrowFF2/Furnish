@@ -154,6 +154,24 @@ require('../src/render/indoor-daylight.js');
  }).receivers.charts.map(c=>[c.face,c.step]));
  assert.deepEqual(chartSpacing(25),{2:.68,3:.68},'a full receiver atlas keeps the base resolution');
  assert.deepEqual(chartSpacing(32),{2:.68,3:.68*Math.SQRT1_2},'free atlas space refines only the ceiling');
+ const beamWalls=new T.Group();
+ for(const [i,x] of [1,3].entries()){
+  const beam=new T.Mesh(new T.BoxGeometry(.238,.26,1.5),material.clone());
+  beam.position.set(x,2.53,2.5);beam.userData.beam='beam-'+i;beam.castShadow=true;
+  beamWalls.add(beam);
+ }
+ const beamField=(limit,includeBeams)=>FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,walls:[],doors:[],slides:[]},floor:budgetFloor,walls:includeBeams?beamWalls:budgetWalls,
+  furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:limit
+ }).receivers;
+ beamWalls.add(wideCeiling.clone());
+ const full=beamField(256,true),withoutBeams=beamField(256,false);
+ const beams=full.charts.filter(chart=>chart.beam);
+ assert.equal(beams.length,2,'disjoint beam undersides on the same plane need separate charts');
+ assert(beams.every(chart=>chart.face===3&&chart.plane===2.4&&chart.step===.12));
+ assert.deepEqual(full.charts.filter(chart=>!chart.beam),withoutBeams.charts,'beam charts leave existing dimensions and sample locations intact');
+ for(const beam of beamWalls.children.filter(mesh=>mesh.userData.beam))beam.scale.z=3;
+ assert.deepEqual(beamField(25,true),beamField(25,false),'a small atlas keeps the existing surfaces and omits oversized beam charts');
  const windowWalls=new T.Group();
  function addWallForRefinement(z,angle=0){
   const mesh=new T.Mesh(new T.PlaneGeometry(6,2.7),material);

@@ -577,7 +577,7 @@ function windowFrame(opening,stiles,rails){
   .sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])).slice(0,maxWindowMullions).map(([lo,hi])=>[lo-u,hi-u])};
 }
 const wallReceiver=d=>!!(d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
-const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint;
+const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint||!!d.beam;
 const roomFloorReceiver=d=>d.floor&&!d.doorway&&d.room!==undefined;
 const floorWindowProjection=(d,material)=>!!roomFloorReceiver(d)&&(material.roughness<.23||!!material.roughnessMap||
  material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
@@ -759,11 +759,14 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(axis!==1&&wallAxis!==undefined&&axis!==wallAxis)continue;
    const point=world.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld),plane=Math.round(point.getComponent(axis)*1000)/1000;
    const face=2*axis+Number(normal.getComponent(axis)<0);
-   const key=panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
+   const beamUnderside=d.beam&&face===3;
+   // Keep a narrow beam separate from disjoint surfaces at its height.
+   const key=beamUnderside?mesh:panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
    const uAxis=axis===0?2:0,vAxis=axis===1?2:1,u=point.getComponent(uAxis),v=point.getComponent(vAxis);
    let chart=charts.get(key);
    if(!chart){
     chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,tabletop:!!tabletop,panel,u,v,U:u,V:v};
+    if(beamUnderside)chart.beam=true;
     if(panel)chart.niche=d.cabinetSection==='operationBack'||d.cabinetSection==='counter';
     charts.set(key,chart);
    }
@@ -788,10 +791,10 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   }
  });
  if(!charts.size)return null;
- const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[];
- for(const chart of charts.values())(chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
+ const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[],beams=[];
+ for(const chart of charts.values())(chart.beam?beams:chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
  const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
- const refinedSpacing=new Map(),floorRefinementBudget=192;
+ const refinedSpacing=new Map(),floorRefinementBudget=192,beamSampleBudget=128;
  function panelPriority(chart){
   const center=[0,0,0];center[chart.axis]=chart.plane;
   center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
@@ -803,20 +806,21 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   return area(chart)/(1+(Number.isFinite(distance)?distance:0));
  }
  function pack(step,ceilingStep=step,tableStep=step){
-  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0;
+  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,beamSamples=0;
   for(const chart of ordered){
-   const spacing=chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
+   const spacing=chart.beam?.12:chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
    const span=chart.U-chart.u,depth=chart.V-chart.v;
    const cols=Math.ceil(span/spacing)+2,rows=Math.ceil(depth/spacing)+2,cells=cols*rows;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
    Object.assign(chart,{x,y,cols,rows,step:spacing});
    rowHeight=Math.max(rowHeight,rows);x+=cols+1;samples+=cells;
    if(chart.panel)panelSamples+=cells;
+   if(chart.beam)beamSamples+=cells;
    if(chart.floorRoom!==undefined&&spacing<step)floorExtra+=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
   }
   const height=y+rowHeight+1;
-  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra<=10240&&
-   panelSamples<=768&&floorExtra<=floorRefinementBudget?height:0;
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-beamSamples<=10240&&
+   panelSamples<=768&&floorExtra<=floorRefinementBudget&&beamSamples<=beamSampleBudget?height:0;
  }
  let height=0,baseStep,ceilingStep;
  for(const step of [.24,.34,.48,.68]){
@@ -890,6 +894,13 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
     else if(refinedSpacing.delete(chart))height=pack(baseStep,ceilingStep,tableStep);
    }
   }
+ }
+ // Use spare space for beam undersides without changing other chart spacing.
+ for(const beam of beams){
+  ordered.push(beam);
+  const packedHeight=pack(baseStep,ceilingStep,tableStep);
+  if(packedHeight)height=packedHeight;
+  else ordered.pop();
  }
  if(!ordered.length)return null;
  const packed=new Set(ordered);

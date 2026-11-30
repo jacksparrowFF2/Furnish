@@ -887,7 +887,7 @@ let inited = false, active = false, raf = 0, anim = false, fly = null;
 let capturedView=null;
 const GRAPHICS_IDLE_MS=20000;
 let graphicsIdleTimer=0,graphicsParked=false,graphicsExtension=null,parkedPose=null;
-let renderer, labelRenderer, scene, camera, orbit, walkCtl, hemi, sun, ground, glassMat, wallMat, capMat, frameMat;
+let renderer, labelRenderer, scene, camera, orbit, walkCtl, hemi, sun, ground, glassMat, wallMat, beamMat, capMat, frameMat;
 let interiorDaylight,viewportAO,continuousCove=false;
 let indoorDaylight,daylightGeometryRevision=0,daylightMotion=false;
 let solarEnvelope,solarEnvelopeMaterial,requestSunShadow,nativeSunMapSize,spareSunMap=null,sunMapPreview=false;
@@ -1307,6 +1307,7 @@ function mat(color, o = {}, reflection){
 // 按当前主题（重）建墙体材质；skirtMat 只改颜色
 function themeMats(){
   wallMat = mat(DK() ? '#37332b' : '#f4f1eb', {roughness:.92});
+  beamMat = mat(DK() ? '#37332b' : '#f4f1eb', {roughness:.92,name:'Structural beam paint'});
   // Coplanar beam tops overlap wall caps at roof height. Give only the cap
   // a small raster depth priority; keep architectural geometry/heights intact.
   capMat = mat(DK() ? '#141210' : '#34312d', {roughness:.9, polygonOffset:true, polygonOffsetFactor:0, polygonOffsetUnits:-4});
@@ -1911,7 +1912,7 @@ const syncIdentity=FurnishPartIdentity;
     const vertical=FurnishDraft.beamVertical(beam,roof);if(!vertical)continue;
     const bottom=M(vertical.bottom),height=M(vertical.top-vertical.bottom);
     const geometry=new THREE.ExtrudeGeometry(shapeOf(beam.poly),{depth:height,bevelEnabled:false});geometry.rotateX(-Math.PI/2);
-    const mesh=syncIdentity.produce("index:site-228",()=>new THREE.Mesh(geometry,wallMat));mesh.position.y=bottom;mesh.userData.beam=beam.id;mesh.visible=opt.cut===2.8||bottom<top;mesh.castShadow=true;mesh.receiveShadow=true;archUp.add(mesh);
+    const mesh=syncIdentity.produce("index:site-228",()=>new THREE.Mesh(geometry,beamMat));mesh.position.y=bottom;mesh.userData.beam=beam.id;mesh.visible=opt.cut===2.8||bottom<top;mesh.castShadow=true;mesh.receiveShadow=true;archUp.add(mesh);
     if(opt.labels!==undefined&&bottom>0){const x=(Math.min(...beam.poly.map(p=>p[0]))+Math.max(...beam.poly.map(p=>p[0])))/2,z=(Math.min(...beam.poly.map(p=>p[1]))+Math.max(...beam.poly.map(p=>p[1])))/2;
       const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(wx(x),.02,wz(z)),new THREE.Vector3(wx(x),bottom,wz(z))]),new THREE.LineBasicMaterial({color:0x9467bd,transparent:true,opacity:.4}));line.userData.beamDimension=true;line.userData.cutVisible=mesh.visible;line.visible=mesh.visible&&opt.labels;archUp.add(line);
     }
