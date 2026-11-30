@@ -65,7 +65,8 @@ function planarWindowMask(T,renderer,camera,lighting){
  const halfFloat=renderer.extensions?.has('EXT_color_buffer_float');
  // RGB holds reflected radiance and alpha holds transmitted window light.
  const radianceScale={value:halfFloat?1:4};
- const uniforms={furnishPlanarMask:{value:null},furnishPlanarProjection:{value:new T.Matrix4()},
+ const uniforms={furnishPlanarMask:{value:null},furnishPlanarDepth:{value:null},furnishPlanarProjection:{value:new T.Matrix4()},
+  furnishPlanarDepthProjection:{value:new T.Vector2()},
   furnishPlanarFloor:{value:new T.Vector2(0,0)},furnishPlanarRadianceScale:radianceScale};
  const vertexShader=`
   attribute float pane;
@@ -116,7 +117,7 @@ function planarWindowMask(T,renderer,camera,lighting){
   meshBytes=motionBytes=0;movingLast=positionsChanged=false;validMotion=true;
  }
  function reset(){
-  hide();uniforms.furnishPlanarMask.value=null;
+  hide();uniforms.furnishPlanarMask.value=uniforms.furnishPlanarDepth.value=null;
   clearMeshes(true);
   target?.dispose();target=pose=key=null;floor=null;meshBytes=revision=passMs=0;
  }
@@ -126,7 +127,7 @@ function planarWindowMask(T,renderer,camera,lighting){
   const hasFloor=camera?.isPerspectiveCamera&&Number.isFinite(floor)&&snapshot.geometry.length>0;
   clearMeshes(!hasFloor);
   if(!hasFloor){
-   target?.dispose();target=null;uniforms.furnishPlanarMask.value=null;
+   target?.dispose();target=null;uniforms.furnishPlanarMask.value=uniforms.furnishPlanarDepth.value=null;
    return;
   }
   const data=snapshot.geometry,counts=[0,0],ranges=reflectionMotionSources.get(snapshot)??[];
@@ -220,10 +221,12 @@ function planarWindowMask(T,renderer,camera,lighting){
    const width=Math.max(1,Math.round(reflectionMapSize*Math.min(1,ratio)));
    const height=Math.max(1,Math.round(reflectionMapSize*Math.min(1,1/ratio)));
    if(!target){
+    const depthTexture=new T.DepthTexture(width,height,T.UnsignedIntType);
     target=new T.WebGLRenderTarget(width,height,{format:T.RGBAFormat,type:halfFloat?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,
-     minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true});
+     minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true,depthTexture});
     target.texture.name='Furnish planar reflection';
     uniforms.furnishPlanarMask.value=target.texture;
+    uniforms.furnishPlanarDepth.value=depthTexture;
    }else target.setSize(width,height);
    plane.value=floor+reflectionClipOffset;
    view.position.set(world[12],2*plane.value-world[13],world[14]);
@@ -234,6 +237,7 @@ function planarWindowMask(T,renderer,camera,lighting){
    view.projectionMatrix.copy(camera.projectionMatrix);
    view.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
    uniforms.furnishPlanarProjection.value.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+   uniforms.furnishPlanarDepthProjection.value.set(projection[10],projection[14]);
    const oldTarget=renderer.getRenderTarget(),oldFace=renderer.getActiveCubeFace(),oldLevel=renderer.getActiveMipmapLevel();
    const oldClear=renderer.autoClear,shadow=renderer.shadowMap.enabled;
    try{
@@ -1049,7 +1053,28 @@ const planarSlopes=Array.from({length:planarSlopeCount},(_,i)=>{
  const u=(i+.5)/planarSlopeCount,angle=(i+.5)*Math.PI*(3-Math.sqrt(5)),radius=Math.sqrt(u/(1-u));
  return `vec2(${(radius*Math.cos(angle)).toFixed(8)},${(radius*Math.sin(angle)).toFixed(8)})`;
 }).join(',');
-const windowFragmentCode=(grainAxis,floorProjection)=>`
+const physicalTextureDefines=['MAP','ALPHAMAP','AOMAP','LIGHTMAP','BUMPMAP','NORMALMAP','ENVMAP','EMISSIVEMAP',
+ 'METALNESSMAP','ROUGHNESSMAP','SPECULARMAP','SPECULAR_COLORMAP','SPECULAR_INTENSITYMAP','CLEARCOATMAP',
+ 'CLEARCOAT_NORMALMAP','CLEARCOAT_ROUGHNESSMAP','SHEEN_COLORMAP','SHEEN_ROUGHNESSMAP','IRIDESCENCEMAP',
+ 'IRIDESCENCE_THICKNESSMAP','ANISOTROPYMAP','TRANSMISSION','TRANSMISSIONMAP','THICKNESSMAP'];
+function planarDepthGuard(materialShader,maxTextures){
+ // Seven Furnish samplers cover the volumes, room, receivers, windows,
+ // frame atlas and mirror. The optional depth is the eighth. Count the
+ // actual r160 light arrays and surface maps for each program variant.
+ const finishTexture=Number(materialShader.includes('texture2D(furnishFinishTexture,'));
+ return `
+ #ifdef USE_SHADOWMAP
+  #define FURNISH_PLANAR_SHADOWS (NUM_DIR_LIGHT_SHADOWS+NUM_SPOT_LIGHT_SHADOWS+NUM_POINT_LIGHT_SHADOWS)
+ #else
+  #define FURNISH_PLANAR_SHADOWS 0
+ #endif
+ #if (${8+finishTexture}+FURNISH_PLANAR_SHADOWS+NUM_SPOT_LIGHT_MAPS+2*(NUM_RECT_AREA_LIGHTS>0)+${physicalTextureDefines.map(name=>`defined(USE_${name})`).join('+')}) <= ${maxTextures}
+  #define FURNISH_PLANAR_HIT_DEPTH
+ #endif
+ #undef FURNISH_PLANAR_SHADOWS
+ `;
+}
+const windowFragmentCode=(grainAxis,floorProjection,depthGuard)=>`
  uniform highp sampler3D furnishWindowVisibility;
  uniform vec3 furnishWindowVisibilitySize;
  uniform int furnishGlossyWindowCount;
@@ -1065,8 +1090,13 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   return 0.5*(cdf.yz-cdf.xy);
  }
  ${floorProjection?`
+ ${depthGuard}
  uniform sampler2D furnishFloorWindowFrames;
  uniform sampler2D furnishPlanarMask;
+ #ifdef FURNISH_PLANAR_HIT_DEPTH
+  uniform highp sampler2D furnishPlanarDepth;
+  uniform vec2 furnishPlanarDepthProjection;
+ #endif
  uniform mat4 furnishPlanarProjection;
  uniform vec2 furnishPlanarFloor;
  uniform float furnishPlanarRadianceScale;
@@ -1124,15 +1154,25 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
  vec3 furnishPlanarRoomLight(vec3 ray,float roughness){
   if(roughness>=0.30)return vec3(0.0);
   vec3 p=furnishIrradiancePosition+vec3(0.0,${reflectionClipOffset.toFixed(3)},0.0);
-  const float distance=1.5;
+  float distance=1.5;
   vec4 q=furnishPlanarProjection*vec4(p+distance*ray,1.0);
   if(q.w<=0.0)return vec3(0.0);
   vec2 uv=q.xy/q.w*0.5+0.5;
   float border=smoothstep(0.0,0.018,min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y)));
   if(border<=0.0)return vec3(0.0);
+  float depth=q.w;
+  #ifdef FURNISH_PLANAR_HIT_DEPTH
+   float sampleDepth=textureLod(furnishPlanarDepth,uv,0.0).r;
+   float along=dot(vec3(furnishPlanarProjection[0].w,furnishPlanarProjection[1].w,furnishPlanarProjection[2].w),ray);
+   if(sampleDepth<1.0&&along>0.025){
+    float hitDepth=furnishPlanarDepthProjection.y/(sampleDepth*2.0-1.0+furnishPlanarDepthProjection.x);
+    float hitDistance=(hitDepth-depth)/along+distance;
+    if(hitDistance>0.0){depth=hitDepth;distance=hitDistance;}
+   }
+  #endif
   vec3 projectionRow=vec3(furnishPlanarProjection[0].x,furnishPlanarProjection[1].x,furnishPlanarProjection[2].x);
   float focalPixels=0.5*float(textureSize(furnishPlanarMask,0).x)*length(projectionRow);
-  float mip=log2(max(1.0,roughness*roughness*2.0*distance*focalPixels/q.w));
+  float mip=log2(max(1.0,roughness*roughness*2.0*distance*focalPixels/depth));
   return textureLod(furnishPlanarMask,uv,mip).rgb*furnishPlanarRadianceScale*border*(1.0-smoothstep(0.16,0.30,roughness));
  }
  vec3 furnishFloorPhotoBilinear(vec2 uv,ivec2 size,int rowOffset,bool packed){
@@ -1654,7 +1694,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
-     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v4':'')+
+     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
@@ -1665,7 +1705,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if(!usesDaylightProgram(this))return;
      if(!shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;')){
       shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
-      shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis,state.floor):'')+
+      const depthGuard=state.floor?planarDepthGuard(shader.fragmentShader,renderer.capabilities.maxTextures??16):'';
+      shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis,state.floor,depthGuard):'')+
        shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer));
      }
      // Room finishes may wrap an already patched base material after an
