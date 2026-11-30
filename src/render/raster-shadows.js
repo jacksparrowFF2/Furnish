@@ -81,11 +81,13 @@ function install(T){
     float planeGap=receiver.z+dot(slope,uv-receiver.xy)-depth;
     if(planeGap>0.0){blockers+=1.0;gapSum+=planeGap;}
    }
-   // An entire footprint covered by a nearer blocker with a sub-texel
-   // penumbra is in shadow. Extrapolating a steep, thin receiver plane
-   // past its actual edge must not pull it in front of that blocker.
+   // All taps can agree on a separate blocker even for a wide penumbra.
+   // When the closest gap is much larger than the depth variation across
+   // the footprint, do not extrapolate a grazing receiver above the blocker.
+   // Keep the plane comparison at depth steps and near a surface's own depth.
    float texelDepth=${Math.tan(solarAngularRadius).toFixed(9)}/scale;
-   if(rawRange.x>0.5*texelDepth&&scale*rawRange.y<0.5)return -2.0;
+   float depthVariation=rawRange.y-rawRange.x;
+   if(rawRange.x>0.5*texelDepth&&(scale*rawRange.y<0.5||rawRange.x>2.0*depthVariation))return -2.0;
    if(blockers==0.0)return -1.0;
    if(blockers==9.0)return -2.0;
    return min(search,scale*gapSum/blockers);
