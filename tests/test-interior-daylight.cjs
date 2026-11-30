@@ -242,6 +242,8 @@ require('../src/render/indoor-daylight.js');
   floor:receiverFloor,walls:framedWall,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  floorMaterial.roughness=.48;
  assert.equal(frameScene.windowDetail,true,'the production shiny floor requests refined reflection visibility');
+ assert.equal(frameScene.reflectionFloor,.06,'the reflection uses the top of the actual glossy floor');
+ assert.equal(floorSnapshot.reflectionFloor,undefined,'the ordinary floor does not allocate a planar reflection');
  const framedOpening=frameScene.openings[0],round=n=>Number(n.toFixed(5));
  assert.deepEqual(frameScene.groundProfile,{...landscape.groundDiffuse,offset:landscape.horizonOffset});
  assert.deepEqual(framedOpening.frame.edges.map(round),[-1.43,1.43,-.785,.785]);
@@ -402,11 +404,19 @@ require('../src/render/indoor-daylight.js');
   compileScene.add(...activeGroups,glass);
   activeMesh.material=original;
   let linkReady=false,dragging=false,surface=null,requested,queued,changed=0;
-  const passes=[];
+  const passes=[],maskPasses=[];
   const queuedProgram={program:{},isReady:()=>linkReady,getUniforms(){}};
   const compileRenderer={...renderer,extensions:{has:()=>true},info:{programs:[]},
+   autoClear:false,shadowMap:{enabled:true},
    getRenderTarget:()=>surface,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
-   setRenderTarget:t=>{surface=t;},compile(batch){
+   setRenderTarget:t=>{surface=t;},render(batch,view){
+    assert(surface?.isWebGLRenderTarget);
+    assert.equal(surface.texture.format,T.RedFormat);
+    assert(batch.children.every(mesh=>mesh.geometry.attributes.pane.normalized));
+    assert.equal(compileRenderer.shadowMap.enabled,false);
+    assert.equal(compileRenderer.autoClear,true);
+    maskPasses.push({target:surface,y:view.position.y});
+   },compile(batch){
     const visits=[];batch.traverse(mesh=>visits.push(mesh));
     assert.deepEqual(visits,[activeMesh,glass]);
     assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,1);
@@ -459,6 +469,30 @@ require('../src/render/indoor-daylight.js');
    await new Promise(resolve=>setTimeout(resolve,40));
    assert.deepEqual(passes.slice(originalPasses),['screen','linear'],'the final camera prepares both color passes');
    assert.equal(warming.status().state,'ready');
+   compileCamera.position.y=1.6;
+   warming.updateReflection(false);
+   const firstMask=warming.status().reflection;
+   assert.equal(firstMask.active,true);
+   assert.equal(firstMask.revision,1);
+   assert.equal(maskPasses[0].y,2*.066-1.6,'the physical floor is the camera mirror plane');
+   assert.equal(surface,null);
+   assert.equal(compileRenderer.shadowMap.enabled,true);
+   assert.equal(compileRenderer.autoClear,false);
+   warming.updateReflection(false);
+   assert.equal(maskPasses.length,1,'a stationary view reuses the projected mask');
+   compileCamera.position.x=.12;
+   warming.updateReflection(false);
+   assert.equal(maskPasses.length,2,'a camera move updates without rebuilding the light field');
+   assert.equal(warming.status().state,'ready');
+   warming.updateReflection(true);
+   assert.equal(warming.status().reflection.active,false,'geometry motion hides the stale mask');
+   warming.request({...job,key:'new-geometry',geometryKey:'other-geometry'});
+   warming.updateReflection(false);
+   assert.equal(warming.status().reflection.active,false,'a geometry revision rejects its predecessor mask');
+   let disposed=false;
+   maskPasses[0].target.addEventListener('dispose',()=>{disposed=true;});
+   warming.reset();
+   assert(disposed,'leaving realtime daylight frees the mask target');
   }finally{warming.reset();}
  }finally{
   materialDaylight.reset();

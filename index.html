@@ -897,7 +897,7 @@ const gtaoButton=$('#viewport-gtao'),bloomButton=$('#viewport-bloom'),smaaButton
 let gtaoEnabled=false,bloomEnabled=false,smaaEnabled=false,bloomNight=false,bloomRevision=0;
 let materialLook=false,materialLookSettling=false,materialLookTimer=0,materialLighting;
 const floorSky={value:new THREE.Vector4()};
-let viewportPointer=null,viewportRestoreAt=0,panelBodyDragging=false,cancelPanelDrag=()=>false;
+let viewportPointer=null,viewportRestoreAt=0,furnitureBodyDragging=false,panelBodyDragging=false,cancelPanelDrag=()=>false;
 function cancelOrbitMouseDrag(){
   if(!viewportPointer?.orbitMouseDrag)return false;
   // OrbitControls r160 clears its active pointers through pointerup or pointercancel.
@@ -1163,7 +1163,7 @@ function init(){
       endF(e,true);return;
     }
     const g = panel ? panelDragPoint(e,panel.height) : groundAt(e.clientX, e.clientY); if (!f || !g) return;
-    fdrag.moved = true; cv.style.cursor = 'grabbing';
+    fdrag.moved = true; furnitureBodyDragging=true; cv.style.cursor = 'grabbing';
     if(panel){
       downAt=null;
       panelBodyDragging=true;
@@ -1199,7 +1199,7 @@ function init(){
   const panelDragActive=d=>active&&ui.sceneMove&&state===d.panel.work&&selIds().includes(d.id)&&!furnitureLocked(getF(d.id));
   const endF = (e,cancel=false) => {
     if (!fdrag || e.pointerId!==undefined&&e.pointerId !== fdrag.pid) return;
-    const d = fdrag; fdrag = null; orbit.enabled = true; cv.style.cursor = '';
+    const d = fdrag; fdrag = null; furnitureBodyDragging=false; orbit.enabled = true; cv.style.cursor = '';
     clearTimeout(d.shadowTimer);
     if(d.panel){
       panelBodyDragging=false;
@@ -3253,6 +3253,7 @@ function applyPendingSun(){
 function prepareRasterScene(){
   interiorDaylight?.contacts();
   indoorDaylight?.updateContacts(furnG);
+  indoorDaylight?.updateReflection(daylightMotion||furnitureBodyDragging||selectionTransform?.dragging());
   const budget=FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),
     {fixtureBounce:indoorDaylight?.fixturesActive()});
   if(budget.coveShadowAdded||budget.panelShadowAdded)renderer.shadowMap.needsUpdate=true;

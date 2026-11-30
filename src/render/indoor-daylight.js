@@ -9,6 +9,7 @@ const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backin
 const skyFaceSize=32;
 const hdrRadianceGain=ground=>1.65*luminance(ground);
 const floorReflectionRoughness=.15;
+const reflectionClipOffset=.006,reflectionMapSize=640;
 // Preintegrate the rough HDR reflection of a horizontal floor. The window
 // response still limits how much of this radiance is visible in the room.
 function filterFloorReflection(source,width,height){
@@ -53,6 +54,119 @@ function filterFloorReflection(source,width,height){
   }
  }
  return result;
+}
+function planarWindowMask(T,renderer,camera){
+ const scene=new T.Scene(),view=new T.PerspectiveCamera();
+ scene.background=new T.Color(0xffffff);
+ const up=new T.Vector3(),direction=new T.Vector3(),look=new T.Vector3();
+ const plane={value:0};
+ const uniforms={furnishPlanarMask:{value:null},furnishPlanarProjection:{value:new T.Matrix4()},
+  furnishPlanarFloor:{value:new T.Vector2(0,0)}};
+ const vertexShader=`
+  attribute float pane;
+  varying float transmission, height;
+  void main(){
+   transmission=pane;height=position.y;
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  }`;
+ const fragmentShader=`
+  uniform float plane;
+  varying float transmission, height;
+  void main(){
+   if(height<plane)discard;
+   gl_FragColor=vec4(vec3(transmission),1.0);
+  }`;
+ let target,pose,key,floor,meshBytes=0,revision=0,passMs=0;
+ function hide(){uniforms.furnishPlanarFloor.value.y=0;}
+ function clearMeshes(){
+  for(const mesh of [...scene.children]){
+   scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();
+  }
+  meshBytes=0;
+ }
+ function reset(){
+  hide();uniforms.furnishPlanarMask.value=null;
+  clearMeshes();
+  target?.dispose();target=pose=key=null;floor=null;meshBytes=revision=passMs=0;
+ }
+ function capture(snapshot,geometryKey){
+  pose=null;key=geometryKey;hide();
+  clearMeshes();
+  floor=snapshot.reflectionFloor;
+  if(!camera?.isPerspectiveCamera||!Number.isFinite(floor)||!snapshot.geometry.length){
+   target?.dispose();target=null;uniforms.furnishPlanarMask.value=null;
+   return;
+  }
+  const data=snapshot.geometry,counts=[0,0];
+  for(let i=0;i<data.length;i+=core.stride)counts[Number(data[i+12]>0)]+=3;
+  const positions=counts.map(count=>new Float32Array(3*count));
+  const panes=counts.map(count=>new Uint8Array(count)),write=[0,0];
+  for(let i=0;i<data.length;i+=core.stride){
+   const pane=data[i+12],group=Number(pane>0),at=write[group];
+   for(let j=0;j<9;j++)positions[group][3*at+j]=data[i+j];
+   panes[group].fill(Math.round(255*pane),at,at+3);
+   write[group]+=3;
+  }
+  for(const [group,count] of counts.entries()){
+   if(!count)continue;
+   const geometry=new T.BufferGeometry();
+   geometry.setAttribute('position',new T.BufferAttribute(positions[group],3));
+   geometry.setAttribute('pane',new T.BufferAttribute(panes[group],1,true));
+   const transparent=group===1;
+   const material=new T.ShaderMaterial({uniforms:{plane},vertexShader,fragmentShader,side:T.DoubleSide,
+    transparent,depthWrite:!transparent,blending:transparent?T.CustomBlending:T.NoBlending,
+    blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+    forceSinglePass:true,toneMapped:false});
+   // All coordinates already use the same geometry snapshot as the light solve.
+   scene.add(new T.Mesh(geometry,material));
+   meshBytes+=positions[group].byteLength+panes[group].byteLength;
+  }
+ }
+ function update(expectedKey,moving){
+  if(moving||key!==expectedKey||!scene.children.length){hide();return;}
+  camera.updateWorldMatrix(true,false);
+  const world=camera.matrixWorld.elements,projection=camera.projectionMatrix.elements;
+  if(world[13]<=floor+.035){hide();return;}
+  if(!pose||!world.every((v,i)=>v===pose[i])||!projection.every((v,i)=>v===pose[i+16])){
+   const start=performance.now();
+   const ratio=camera.aspect;
+   if(!(ratio>0&&Number.isFinite(ratio))){hide();return;}
+   const width=Math.max(1,Math.round(reflectionMapSize*Math.min(1,ratio)));
+   const height=Math.max(1,Math.round(reflectionMapSize*Math.min(1,1/ratio)));
+   if(!target){
+    target=new T.WebGLRenderTarget(width,height,{format:T.RedFormat,depthBuffer:true,stencilBuffer:false,
+     minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true});
+    uniforms.furnishPlanarMask.value=target.texture;
+   }else target.setSize(width,height);
+   plane.value=floor+reflectionClipOffset;
+   view.position.set(world[12],2*plane.value-world[13],world[14]);
+   view.up.set(world[4],-world[5],world[6]);
+   camera.getWorldDirection(direction);direction.y=-direction.y;
+   view.lookAt(look.copy(view.position).add(direction));
+   view.updateMatrixWorld(true);
+   view.projectionMatrix.copy(camera.projectionMatrix);
+   view.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+   uniforms.furnishPlanarProjection.value.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+   const oldTarget=renderer.getRenderTarget(),oldFace=renderer.getActiveCubeFace(),oldLevel=renderer.getActiveMipmapLevel();
+   const oldClear=renderer.autoClear,shadow=renderer.shadowMap.enabled;
+   try{
+    renderer.autoClear=true;renderer.shadowMap.enabled=false;
+    renderer.setRenderTarget(target);
+    renderer.render(scene,view);
+   }finally{
+    renderer.setRenderTarget(oldTarget,oldFace,oldLevel);
+    renderer.autoClear=oldClear;renderer.shadowMap.enabled=shadow;
+   }
+   pose=[...world,...projection];revision++;passMs=performance.now()-start;
+  }
+  uniforms.furnishPlanarFloor.value.set(floor,1);
+ }
+ function status(){
+  return {active:!!uniforms.furnishPlanarFloor.value.y,revision,floor,passMs,meshBytes,
+   width:target?.width??0,height:target?.height??0,
+   textureBytes:target?Math.ceil(target.width*target.height*(4+4/3)):0};
+ }
+ return {uniforms,capture,update,hide,reset,status};
 }
 // Three.js flips X when sampling a data cubemap as scene background. These
 // directions follow WebGL's face and row order, with that flip reversed.
@@ -706,10 +820,21 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  }
  for(const group of [floor,walls,furniture])group.updateWorldMatrix(true,true);
  let windowDetail=false;
+ const reflectionFloors=new Map();
  floor.traverse(o=>{
   if(!o.isMesh||!(o.userData.floor||o.userData.doorway))return;
+  const before=values.length;
   mesh(o,false);
-  if(!windowDetail)windowDetail=[o.material].flat().some(m=>m?.isMeshStandardMaterial&&floorWindowProjection(o.userData,m));
+  if(!o.visible||![o.material].flat().some(m=>m?.isMeshStandardMaterial&&floorWindowProjection(o.userData,m)))return;
+  windowDetail=true;
+  for(let i=before;i<values.length;i+=core.stride){
+   const [x,y,z,a,b,c,d,e,f]=values.slice(i,i+9);
+   if(Math.abs(b-y)+Math.abs(e-y)>1e-5)continue;
+   const area=((c-z)*(d-x)-(a-x)*(f-z))*.5;
+   if(area<=0)continue;
+   const height=Math.round(y*1000)/1000;
+   reflectionFloors.set(height,(reflectionFloors.get(height)??0)+area);
+  }
  });
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
@@ -750,7 +875,8 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
- return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail};
+ const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;
+ return {rooms,openings,geometry:new Float32Array(values),solids,ceilings,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor};
 }
 const vertexCode=`
  #include <project_vertex>
@@ -812,6 +938,11 @@ const fragmentCode=`
   return mix(cube,max(vec3(0.0),mix(diffuse,directional,clamp(dominance,0.0,1.0))),oblique);
  }
 `;
+const planarSlopeCount=16;
+const planarSlopes=Array.from({length:planarSlopeCount},(_,i)=>{
+ const u=(i+.5)/planarSlopeCount,angle=(i+.5)*Math.PI*(3-Math.sqrt(5)),radius=Math.sqrt(u/(1-u));
+ return `vec2(${(radius*Math.cos(angle)).toFixed(8)},${(radius*Math.sin(angle)).toFixed(8)})`;
+}).join(',');
 const windowFragmentCode=(grainAxis,floorProjection)=>`
  uniform highp sampler3D furnishWindowVisibility;
  uniform vec3 furnishWindowVisibilitySize;
@@ -829,7 +960,60 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
  }
  ${floorProjection?`
  uniform sampler2D furnishFloorWindowFrames;
+ uniform sampler2D furnishPlanarMask;
+ uniform mat4 furnishPlanarProjection;
+ uniform vec2 furnishPlanarFloor;
+ uniform float furnishWindowSkyScale;
  uniform int furnishFloorPhotoRows;
+ float furnishFloorSkyGain(vec3 ray,vec4 a,vec4 b){
+  float horizontal=max(0.000001,length(ray.xz));
+  return ray.y<0.0?1.0:dot(a,vec4(1.0,horizontal,ray.xz))+
+   dot(b.xy,vec2(ray.x*ray.z,ray.x*ray.x-ray.z*ray.z))/horizontal;
+ }
+ vec2 furnishPlanarThroughput(vec3 ray,float roughness,vec4 opening,vec4 glass,vec4 lo,vec4 hi,vec2 width){
+  vec3 p=furnishIrradiancePosition+vec3(0.0,${reflectionClipOffset.toFixed(3)},0.0);
+  vec3 view=vec3(-ray.x,ray.y,-ray.z);
+  bool acrossX=opening.w>0.5;
+  float alpha=roughness*roughness,alpha2=alpha*alpha;
+  float viewMask=sqrt(1.0+alpha2*(1.0/(view.y*view.y)-1.0));
+  const vec2 slopes[${planarSlopeCount}]=vec2[${planarSlopeCount}](${planarSlopes});
+  float sum=0.0,coverage=0.0,total=0.0;
+  float mip=0.75*smoothstep(0.09,0.17,roughness);
+  vec2 feather=clamp(width*0.23,vec2(0.006),vec2(0.025));
+  for(int k=0;k<${planarSlopeCount};k++){
+   vec3 h=normalize(vec3(alpha*slopes[k].x,1.0,alpha*slopes[k].y));
+   float vh=dot(view,h);
+   vec3 d=2.0*vh*h-view;
+   float along=acrossX?d.x:d.z;
+   if(vh<=0.0||d.y<=0.0)continue;
+   float gL=sqrt(1.0+alpha2*(1.0/(d.y*d.y)-1.0));
+   float f=clamp(1.0-vh,0.0,1.0),f2=f*f;
+   float reflectionWeight=(0.04+0.96*f2*f2*f)*vh/(h.y*(viewMask+gL));
+   total+=reflectionWeight;
+   if(abs(along)<0.025)continue;
+   vec3 delta=p-opening.xyz;
+   float travel=-(acrossX?delta.x:delta.z)/along;
+   if(travel<=0.03)continue;
+   vec3 at=delta+travel*d;
+   vec2 cell=vec2(acrossX?at.z:at.x,at.y);
+   vec2 margin=min(cell-glass.xz,glass.yw-cell);
+   vec2 pane=smoothstep(-feather,feather,margin);
+   if(pane.x*pane.y<=0.0)continue;
+   vec4 mullion=min(vec4(cell.x)-lo,hi-vec4(cell.x));
+   float blocked=max(max(mullion.x,mullion.y),max(mullion.z,mullion.w));
+   float blockage=1.0-smoothstep(-feather.x,feather.x,blocked);
+   vec4 q=furnishPlanarProjection*vec4(p+0.6*travel*d,1.0);
+   if(q.w<=0.0)continue;
+   vec2 uv=q.xy/q.w*0.5+0.5;
+   vec2 inside=min(uv,1.0-uv);
+   float border=smoothstep(0.0,0.018,min(inside.x,inside.y));
+   float w=reflectionWeight*pane.x*pane.y*blockage*border;
+   if(w<=0.0)continue;
+   sum+=w*textureLod(furnishPlanarMask,uv,mip).r;
+   coverage+=w;
+  }
+  return vec2(sum/max(0.00001,coverage),smoothstep(0.018,0.20,coverage/max(0.00001,total)));
+ }
  vec3 furnishFloorPhotoBilinear(vec2 uv,ivec2 size,int rowOffset,bool packed){
   vec2 at=uv*vec2(size)-0.5;
   ivec2 cell=ivec2(floor(at));
@@ -864,9 +1048,7 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   if(blur>0.0)photo+=furnishFloorPhotoBilinear(uv,ivec2(atlas.x/2,rows),3+rows,true)*blur;
   // The stored window visibility already includes the analytic sky's
   // relative azimuth gain. Remove it when the HDR supplies that direction.
-  float horizontal=max(0.000001,length(ray.xz));
-  float gain=ray.y<0.0?1.0:dot(a,vec4(1.0,horizontal,ray.xz))+
-   dot(b.xy,vec2(ray.x*ray.z,ray.x*ray.x-ray.z*ray.z))/horizontal;
+  float gain=furnishFloorSkyGain(ray,a,b);
   // The photo already contains directional color. Apply a scalar gain.
   return mix(source,photo*(b.w/max(0.1,gain)),weight);
  }
@@ -922,6 +1104,10 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
   vec2 widthX=furnishWindowGrainWidth(grain.zy*ray.x-ray.zy*grain.x);
   vec2 widthZ=furnishWindowGrainWidth(grain.xy*ray.z-ray.xy*grain.z);
   `:''}
+  ${floorProjection?`
+  bool foreground=furnishPlanarFloor.y>0.0&&abs(furnishIrradiancePosition.y-furnishPlanarFloor.x)<0.012&&ray.y>0.025;
+  float planarWeight=foreground?1.0-smoothstep(0.16,0.215,roughness):0.0;
+  `:''}
   float response=0.0;
   for(int i=0;i<${core.maxGlossyWindows};i++){
    if(i>=furnishGlossyWindowCount)break;
@@ -971,8 +1157,8 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
    vec4 joint=vec4(0.0);
    if(roughness<0.25){
     vec4 frame=texelFetch(furnishFloorWindowFrames,ivec2(i,0),0);
+    vec4 lo=texelFetch(furnishFloorWindowFrames,ivec2(i,1),0),hi=texelFetch(furnishFloorWindowFrames,ivec2(i,2),0);
     if(frame.x<frame.y){
-     vec4 lo=texelFetch(furnishFloorWindowFrames,ivec2(i,1),0),hi=texelFetch(furnishFloorWindowFrames,ivec2(i,2),0);
      float frameWeight=1.0-smoothstep(0.17,0.25,roughness);
      vec2 glass=furnishWindowOpenIntegral(hit.x,frame.xy,widths.x);
      x=mix(x,max(vec2(0.0),glass-furnishWindowMullionIntegral(hit.x,lo,hi,widths.x)),frameWeight);
@@ -987,6 +1173,23 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
        if(lo[j]<hi[j])joint-=furnishWindowJointStrip((vec2(lo[j],hi[j])-hit.x)/widths.x,split,vertical,inverseY);
       }
       joint*=jointWeight;
+     }
+    }
+    if(planarWeight>0.0){
+     if(frame.x>=frame.y)frame=vec4(-halfSize.x,halfSize.x,-halfSize.y,halfSize.y);
+     // Empty mullion lanes are excluded from the soft window mask.
+     vec4 valid=vec4(lessThan(lo,hi));
+     lo=mix(vec4(10000.0),lo,valid);
+     hi=mix(vec4(-10000.0),hi,valid);
+     vec2 throughput=furnishPlanarThroughput(ray,roughness,opening,frame,lo,hi,widths);
+     if(throughput.y>0.0){
+      float gain=1.0;
+      if(furnishFloorPhotoRows>0){
+       int last=textureSize(furnishFloorWindowFrames,0).x-1;
+       gain=furnishFloorSkyGain(ray,texelFetch(furnishFloorWindowFrames,ivec2(last-1,0),0),
+        texelFetch(furnishFloorWindowFrames,ivec2(last,0),0));
+      }
+      visibility=mix(visibility,vec4(throughput.x*gain/furnishWindowSkyScale),planarWeight*throughput.y);
      }
     }
    }
@@ -1180,6 +1383,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
  const tabletop=tabletopContacts(T);
+ const reflection=planarWindowMask(T,renderer,compileCamera);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
  let floorReflectionPixels,filteredFloorPixels;
@@ -1193,6 +1397,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  }
  const uniform={
   ...tabletop.uniforms,
+  ...reflection.uniforms,
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
   furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
@@ -1202,13 +1407,14 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   furnishGlossyWindowHalfSize:{value:Array.from({length:core.maxGlossyWindows},()=>new T.Vector2())},
   furnishFloorWindowFrames:{value:null},furnishFloorPhotoRows:{value:0},
   furnishWindowSky:{value:new T.Vector4()},furnishWindowSun:{value:new T.Vector3()},
+  furnishWindowSkyScale:{value:1},
   furnishWindowDiffuse:{value:new T.Vector3()},furnishWindowCloud:{value:new T.Vector3()},furnishWindowGround:{value:new T.Vector3()},
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,next,flight,sequence=0,timer=0,shaderTimer=0;
- let status={state:maxTextureSize>=16?'off':'unsupported'},texture,fixtureTexture,windowTexture,fixtureKey,roomContact,receiverAtlas,receiverKey;
+ let status={state:maxTextureSize>=16?'off':'unsupported'},texture,fixtureTexture,windowTexture,fixtureKey,roomContact,receiverAtlas,receiverKey,windowGeometryKey;
  function exteriorGround(material,light){
   groundActive.value=light?1:0;
   if(!light)return;
@@ -1325,7 +1531,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
-     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v2':'')+
+     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v3':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
@@ -1487,6 +1693,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   uniform.furnishFixtureIrradiance.value=null;
   uniform.furnishIrradiance.value=uniform.furnishIrradianceRooms.value=null;
   uniform.furnishWindowVisibility.value=null;
+  reflection.hide();windowGeometryKey=null;
   uniform.furnishFloorWindowFrames.value?.dispose();uniform.furnishFloorWindowFrames.value=null;
   uniform.furnishGlossyWindowCount.value=0;
  }
@@ -1523,6 +1730,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   const sun=new T.Vector3().fromArray(light.direction).normalize(),sky=light.skyIrradiance??horizontalSkyIrradiance(light);
   const ground=groundRadiance(sky,light.sunColor.map(value=>value*light.sun*Math.max(0,sun.y)));
   const reflectionScale=light.skyAzimuth?.glossyScale??1;
+  uniform.furnishWindowSkyScale.value=reflectionScale;
   // The first rows contain the opening, mullions and sky calibration. The
   // lower rows carry HDR radiance without consuming another texture unit.
   const frames=new Float32Array(frameWidth*frameHeight*4);
@@ -1583,6 +1791,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    uniform.furnishReceiverAtlasActive.value=1;
   }
   installWindowField(field,job.light);
+  if(field.windowVolume)windowGeometryKey=job.geometryKey;
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
   const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0,receiverBytes=field.receiverField?.data.byteLength??0;
@@ -1604,7 +1813,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     clearTimeout(shaderTimer);
     job.programs=null;
     replaceActiveMaterials(new Set());
-    clearTextures();status={state:'unavailable',...(error?{error}:{})};
+    reflection.reset();clearTextures();status={state:'unavailable',...(error?{error}:{})};
     onChange();invalidate();
    }
   }else if(next)enqueue();
@@ -1648,7 +1857,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    try{
     const geometry=geometryKey!==job.geometryKey?job.readGeometry(maxTextureSize):undefined;
     if(geometry===null){status={state:'unavailable'};return;}
-    if(geometry){geometryKey=job.geometryKey;job.triangles=geometry.geometry.length/core.stride;}
+    if(geometry){
+     geometryKey=job.geometryKey;job.triangles=geometry.geometry.length/core.stride;
+     reflection.capture(geometry,geometryKey);
+    }
     useWorker();
     const data={id:job.id,geometry,light:job.light};
     flight=job;
@@ -1664,6 +1876,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(!maxTextureSize||next?.key===job.key)return;
   clearTimeout(shaderTimer);
   if(job.geometryKey!==next?.geometryKey){
+   reflection.hide();
    prepareReceiverGeometry(T,job.groups);
    tabletop.scan(job.groups.at(-1));
   }
@@ -1684,14 +1897,16 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   horizonBackdrop.dispose();
   floorReflectionPixels=filteredFloorPixels=null;
   tabletop.scan(null);
+  reflection.reset();
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
  return {request,reset,background,exteriorGround,updateContacts:group=>{
   roomContact?.update(group);
   if(texture)tabletop.update(group);
- },active:()=>uniform.furnishIrradianceActive.value>0,
-  fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,status:()=>status};
+ },updateReflection:moving=>reflection.update(windowGeometryKey,moving||!texture||windowGeometryKey!==next?.geometryKey),
+  active:()=>uniform.furnishIrradianceActive.value>0,fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,
+  status:()=>({...status,reflection:reflection.status()})};
 }
 root.FurnishIndoorDaylight={create,snapshot};
 })(globalThis);
