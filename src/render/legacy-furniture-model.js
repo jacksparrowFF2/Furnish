@@ -1,8 +1,42 @@
-/* Legacy production shapes shared by scene and numeric solids. Geometry retained verbatim. */
+/* Legacy production shapes shared by scene and numeric solids. */
 (function(root){'use strict';
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
 const types=["purifier", "crib", "sidetable", "shower", "bathtub", "floorlamp", "plant", "piano", "treadmill", "dryingrack"];
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function plantBlade(T,base,forward,side,up,length,width,bend,asymmetry){
+ const positions=[],colors=[],indices=[],rows=7;
+ function vertex(t,across,rise,tint){
+  for(let axis=0;axis<3;axis++)positions.push(base[axis]+forward[axis]*t*length+side[axis]*across+up[axis]*rise);
+  colors.push(tint,tint,tint);
+ }
+ vertex(0,0,0,.88);
+ for(let row=1;row<rows;row++){
+  const t=row/rows,profile=Math.sin(Math.PI*t),half=width*profile**.82*(1.18-.34*t);
+  const camber=bend*profile-.11*length*t*t,skew=asymmetry*width*profile;
+  const tint=.83+.10*t;
+  vertex(t,skew-half,camber-.22*half,tint);
+  vertex(t,skew,camber+.08*half+.0009*profile,tint+.07);
+  vertex(t,skew+half,camber-.14*half,tint*.94);
+  vertex(t,skew,camber+.08*half-.0009*profile,tint*.80);
+ }
+ const end=positions.length/3,last=end-4;
+ vertex(1,0,-.11*length,.94);
+ for(let j=0;j<4;j++){
+  const k=(j+1)%4;
+  indices.push(0,1+k,1+j);
+  for(let i=1;i<rows-1;i++){
+   const a=1+4*(i-1),b=a+4;
+   indices.push(a+j,a+k,b+k,a+j,b+k,b+j);
+  }
+  indices.push(last+j,last+k,end);
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.setIndex(indices);
+ geometry.computeVertexNormals();
+ return geometry;
+}
 function build(THREE,f,RoundedBoxGeometry){
 const P=root.FurnishModelPrimitives||(typeof require==='function'?require('./model-primitives.js'):null),{asMat,sh,mesh,rot,box,rbox,cyl,lathe,rod,tube,blob,ring,rrect,shell,darker,lighter,legs,metal,chrome,hwMat,blackMetal,mirror,ceramic,fabric,woodM,screenMat,glowMat,pull,knob,fronts,vasePts,vase,tableLamp,plate,mat}=P.create(THREE,RoundedBoxGeometry);
 const M=v=>v/1000,g=new THREE.Group(),w=M(f.w),d=M(f.d),c=f.color||'#ddd',bz=-d/2,R=rng(Math.round(f.w*7+f.d*13+f.cx+f.cy));
@@ -68,15 +102,30 @@ switch(f.type){
       break;
     }
     case 'plant': {
-      const r = Math.min(w, d)/2, H = .9 + r*1.6, pot = mat('#d9d2c5', {roughness:.6}), lm = [mat('#5f8f4e', {roughness:.6, side:THREE.DoubleSide}), mat('#79a862', {roughness:.6, side:THREE.DoubleSide})];
+      const r=Math.min(w,d)/2,H=.9+r*1.6,pot=mat('#d9d2c5',{roughness:.6});
+      const leaves=['#577e47','#688e4d','#759950','#5b824b','#86a960'].map(color=>mat(color,{roughness:.54,vertexColors:true}));
+      const random=rng(Math.round(f.w*7+f.d*13));
       g.add(syncIdentity.produce("index:site-46",()=>lathe([[0, 0], [r*.4, 0], [r*.44, .02], [r*.54, .36], [r*.57, .4], [r*.52, .4], [r*.5, .37], [0, .37]], pot, 0, 0, 0, 36)), syncIdentity.produce("index:site-47",()=>cyl(r*.49, r*.49, .005, '#4a3a2c', 0, .368, 0, 28)));
-      g.add(syncIdentity.produce("index:site-48",()=>rod([0, .37, 0], [.02, H*.62, -.01], .016, '#6b5540', .009)));
-      const N = 20 + Math.round(r*36), sc = Math.sqrt(r/.25);
-      for(let k of syncIdentity.range("index.html:generator-6",0,N,1,false)){
-        const t = k/N, a = k*2.399 + R()*.3, len = (.14 + R()*.08)*(1.1 - t*.4)*sc, s0 = .03 + R()*.08*sc, p = new THREE.Group();
-        p.position.set(0, H*(.42 + .58*t), 0); p.rotation.set(0, -a, .1 + t*.5 + R()*.3, 'YXZ');
-        const lf = syncIdentity.produce("index:site-49",()=>blob(len/2, .005, len*.27, lm[k % 2], s0 + len/2, 0, 0, 16)); lf.rotation.z = -.3;
-        p.add(syncIdentity.produce("index:site-50",()=>box(s0, .005, .005, '#6f8f4a', s0/2, 0, 0)), lf); g.add(p);
+      const stemBase=.367,stemTop=H*.985,lean=[.13*r,-.10*r],stemRadius=Math.min(.015,r*.11);
+      const trunk=syncIdentity.produce("index:site-48",()=>rod([0,stemBase,0],[lean[0],stemTop,lean[1]],stemRadius,'#6b5540',stemRadius*.19,10));
+      trunk.name='plant-stem';g.add(trunk);
+      const count=20+Math.min(12,Math.round(r*36));
+      for(let k of syncIdentity.range("index.html:generator-6",0,count,1,false)){
+        const t=k/(count-1),angle=k*2.399+random()*.60;
+        const height=H*(.42+.54*t)+(random()-.5)*.022,along=(height-stemBase)/(stemTop-stemBase);
+        const root=[lean[0]*along,height,lean[1]*along];
+        const rise=(random()-.45)*.55+.28*t,dx=Math.cos(angle),dz=Math.sin(angle);
+        const forward=[dx*Math.cos(rise),Math.sin(rise),dz*Math.cos(rise)];
+        const side=[-dz,0,dx],up=[-dx*Math.sin(rise),Math.cos(rise),-dz*Math.sin(rise)];
+        const spread=1/Math.hypot(2*dx/w,2*dz/d);
+        const crossSpread=1/Math.hypot(2*dz/w,2*dx/d);
+        const reach=spread*(.52+.36*Math.sin(Math.PI*(.12+.72*t)))*(1-.22*t)*(.87+random()*.13);
+        const stalk=reach*(.16+random()*.16),length=reach-stalk;
+        const point=offset=>root.map((value,axis)=>value+forward[axis]*offset);
+        const leaf=syncIdentity.produce("index:site-49",()=>mesh(plantBlade(THREE,point(stalk),forward,side,up,length,
+          Math.min(crossSpread*.32,length*(.30+random()*.10)),length*(.10+random()*.11),random()-.5),leaves[k%leaves.length]));
+        const stem=syncIdentity.produce("index:site-50",()=>rod(root,point(stalk+.085*length),Math.min(.0035,stalk*.14),'#668549',Math.min(.0014,stalk*.06),6));
+        leaf.name='plant-blade-'+k;stem.name='plant-petiole-'+k;g.add(stem,leaf);
       }
       break;
     }

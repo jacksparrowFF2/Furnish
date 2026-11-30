@@ -521,6 +521,7 @@ for(const [type,envelope] of Object.entries(envelopes))types[type]={...types[typ
 // Historical vanity body/installation, separate from its basin, faucet and mirror envelope.
 types.vanity.cabinet={bodyHeight:450,bottom:330,aboveBody:1180,min:200,max:3200};
 for(const type of ['purifier','crib','sidetable','shower','bathtub','floorlamp','plant','piano','treadmill','dryingrack'])types[type]={...types[type],solidModel:{global:'FurnishLegacyFurnitureModel',module:'legacy-furniture',positionSeed:true,rounded:true},productionEnvelope:true};
+types.plant.solidModel={...types.plant.solidModel,positionSeed:false,geometryVersion:1};
 // Photo clothes use the existing static inventory/elevation/persistence contract.
 // Width/depth/height describe the whole silhouette including its reference hook.
 for(const [type,profile,kind,height,brand,model,sourceUrl] of [
