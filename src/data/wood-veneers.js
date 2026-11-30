@@ -6,35 +6,60 @@ const entries=[
     "name": "天然胡桃木",
     "materialId": "natural-walnut-veneer",
     "sampleWidthMm": 1000,
-    "grainAxis": "u"
+    "grainAxis": "u",
+    "baseColorLinearMean": [
+      0.252845,
+      0.212487,
+      0.173628
+    ]
   },
   {
     "id": "ash-veneer",
     "name": "白蜡木",
     "materialId": "ash-veneer",
     "sampleWidthMm": 1000,
-    "grainAxis": "u"
+    "grainAxis": "u",
+    "baseColorLinearMean": [
+      0.416357,
+      0.297628,
+      0.207163
+    ]
   },
   {
     "id": "white-oak-veneer",
     "name": "白橡木",
     "materialId": "white-oak-veneer",
     "sampleWidthMm": 500,
-    "grainAxis": "v"
+    "grainAxis": "v",
+    "baseColorLinearMean": [
+      0.281461,
+      0.191949,
+      0.125152
+    ]
   },
   {
     "id": "white-maple-veneer",
     "name": "白枫木",
     "materialId": "white-maple-veneer",
     "sampleWidthMm": 1000,
-    "grainAxis": "u"
+    "grainAxis": "u",
+    "baseColorLinearMean": [
+      0.771098,
+      0.657971,
+      0.48596
+    ]
   },
   {
     "id": "black-walnut-veneer-01",
     "name": "细直纹黑胡桃木",
     "materialId": "black-walnut-veneer-01",
     "sampleWidthMm": 1000,
-    "grainAxis": "u"
+    "grainAxis": "u",
+    "baseColorLinearMean": [
+      0.415382,
+      0.298761,
+      0.213172
+    ]
   },
   {
     "id": "walnut-warm-dark",
@@ -42,6 +67,11 @@ const entries=[
     "materialId": "natural-walnut-veneer",
     "sampleWidthMm": 1000,
     "grainAxis": "u",
+    "baseColorLinearMean": [
+      0.252845,
+      0.212487,
+      0.173628
+    ],
     "baseColorTintSrgb": "#e6c4a2"
   },
   {
@@ -50,6 +80,11 @@ const entries=[
     "materialId": "black-walnut-veneer-01",
     "sampleWidthMm": 1000,
     "grainAxis": "u",
+    "baseColorLinearMean": [
+      0.415382,
+      0.298761,
+      0.213172
+    ],
     "baseColorTintSrgb": "#c9a583"
   }
 ];

@@ -15,3 +15,5 @@
 Furnish 运行时使用压缩的 1024 px 底色、512 px OpenGL 法线与粗糙度；原始 2K 贴图保留于本目录。底色按 sRGB 读取，法线与粗糙度作为非色彩数据。纹向沿实际板件面内长轴，UV 按样本宽度投影。新饰面随正式 GLB 导出。颜色单独设在部件或踢脚上时，作为该部件对贴图的染色值。
 
 更换或追加已获授权的贴图后更新 catalog.json，再在 macOS 执行 `node scripts/build-wood-veneers.cjs` 生成两份普通脚本。浏览器只在用到某款饰面时解码其图片，贴图数据自包含，支持离线及直接打开。交互中三维实例共享贴图，最后一个模型释放后可释放该款 GPU 纹理。
+
+生成器逐像素读取实际离线 JPEG，先转为线性 RGB，再将每通道平均值写入 `wood-veneers.js`。实时日光用它乘柜体的线性染色值计算漫反射。执行 `node scripts/build-wood-veneers.cjs --measure-existing` 可从当前浏览器贴图重新测量元数据，沿用现存 JPEG 文件。

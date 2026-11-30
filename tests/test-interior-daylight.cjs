@@ -141,14 +141,27 @@ require('../src/render/indoor-daylight.js');
  const textileMaterial=new T.MeshStandardMaterial({color:'#eee9df'}),textiles=new T.Group();
  const cushion=new T.Mesh(new T.BoxGeometry(.8,.2,.6),textileMaterial);
  textiles.add(cushion);
- function textileTransport(){
-  return FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),walls:new T.Group(),
-   furniture:textiles,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true}).geometry.slice(9,12);
+ function transportColor(triangle=0){
+  const {geometry}=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),walls:new T.Group(),
+   furniture:textiles,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
+  return geometry.slice(triangle*13+9,triangle*13+12);
  }
- const bare=textileTransport();
+ const bare=transportColor();
  textileMaterial.userData.diffuseMapGain=.95;
- const woven=textileTransport();
+ const woven=transportColor();
  assert(bare.length===3&&bare.every((value,i)=>value>0&&Math.abs(woven[i]-.95*value)<1e-6),'cloth uses its mean linear texture reflectance in the bounce solve');
+ const veneer=require('../src/data/wood-veneers.js').find(finish=>finish.id==='black-walnut-warm');
+ const walnut=new T.MeshStandardMaterial({color:veneer.baseColorTintSrgb,map:new T.Texture()});
+ walnut.map.userData.baseColorLinearMean=veneer.baseColorLinearMean;
+ const plain=new T.MeshStandardMaterial({color:veneer.baseColorTintSrgb});
+ // A mixed-material cabinet board must use its own finish on each face.
+ cushion.material=[walnut,plain,plain,plain,plain,plain];
+ const tint=walnut.color.toArray(),tintedMean=tint.map((value,i)=>value*veneer.baseColorLinearMean[i]);
+ assert(transportColor().every((value,i)=>Math.abs(value-tintedMean[i])<1e-6));
+ assert(transportColor(2).every((value,i)=>Math.abs(value-tint[i])<1e-6));
+ walnut.userData.floorReflectance='#808080';
+ const explicit=new T.Color('#808080').r;
+ assert(transportColor().every(value=>Math.abs(value-explicit)<1e-6),'an explicit measured finish takes precedence');
  const budgetFloor=new T.Group(),budgetWalls=new T.Group();
  const wideFloor=new T.Mesh(new T.PlaneGeometry(6,6),floorMaterial);
  wideFloor.rotation.x=-Math.PI/2;

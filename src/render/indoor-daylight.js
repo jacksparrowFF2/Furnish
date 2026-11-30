@@ -932,7 +932,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  return {width,height,charts:ordered};
 }
 function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown,movingParts=[]}){
- const values=[],solids=[],ceilings=[],color=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
+ const values=[],solids=[],ceilings=[],color=new T.Color(),mapColor=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
  const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
  const cube=new T.BoxGeometry(1,1,1);
  const windowOpenings=plan.wins.map(w=>aperture(w.rect,w.sill,w.head??2.4,wx,wz));
@@ -954,15 +954,25 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   if(lo<=start+tolerance&&hi>=end-tolerance&&max.y-min.y<.18&&max.y>bottom&&min.y<top)
    frameBoxes[i].rails.push([Math.max(min.y,bottom),Math.min(max.y,top)]);
  }
+ function opticalMaterial(material){
+  const reflection=material.userData.floorReflectance??material.userData.tileFinish?.color;
+  color.set(reflection??material.color);
+  // A finish can provide a finished reflectance or a linear average to apply
+  // to the same tint the renderer uses for its diffuse texture.
+  if(reflection==null){
+   const mean=material.map?.userData?.baseColorLinearMean;
+   if(mean)color.multiply(mapColor.fromArray(mean));
+   color.multiplyScalar(material.userData.diffuseMapGain??1);
+  }
+  color.multiplyScalar(1-(material.metalness??0));
+  // Treat the front face and the rear face of a thin transmissive proxy together.
+  const attenuation=material.transmission|| (material.transparent?1-material.opacity:0);
+  return Math.sqrt(Math.max(0,Math.min(.98,attenuation)));
+ }
  function add(geometry,transform,material){
   const positions=geometry.getAttribute('position'),indices=geometry.index;
   if(!positions||!material?.color)return;
-  const reflection=material.userData.floorReflectance??material.userData.tileFinish?.color??material.color;
-  // Textured diffuse finishes can supply their mean linear map reflectance.
-  color.set(reflection).multiplyScalar((1-(material.metalness??0))*(material.userData.diffuseMapGain??1));
-  // Treat the front face and the rear face of a thin transmissive proxy together.
-  const attenuation=material.transmission|| (material.transparent?1-material.opacity:0);
-  const perFace=Math.sqrt(Math.max(0,Math.min(.98,attenuation)));
+  const perFace=opticalMaterial(material);
   const count=indices?.count??positions.count;
   for(let i=0;i+2<count;i+=3){
    for(let j=i;j<i+3;j++){
@@ -1015,8 +1025,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   const positions=g.attributes.position;
   for(const {start,count,materialIndex} of g.groups){
    const m=materials[materialIndex]||candidate;
-   color.set(m.userData.floorReflectance??m.color).multiplyScalar(1-(m.metalness??0));
-   const transmit=Math.sqrt(Math.max(0,Math.min(.98,m.transmission||(m.transparent?1-m.opacity:0))));
+   const transmit=opticalMaterial(m);
    const end=Math.min(g.index?.count??positions.count,start+count);
    for(let i=start;i+2<end;i+=3){
     for(let j=i;j<i+3;j++){

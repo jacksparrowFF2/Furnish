@@ -439,6 +439,7 @@ const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?requir
  function veneerMaps(T,materialId){
   const sources=root.FurnishWoodVeneerTextures?.[materialId];
   if(typeof Image==='undefined'||!sources)return {};
+  const mean=(root.FurnishProducts||require('../core/product-rules.js')).cabinetAppearance.veneer(materialId)?.baseColorLinearMean;
   return Object.fromEntries(Object.entries(sources).map(([role,source])=>{
    let load=veneerImages.get(source);
    if(!load){
@@ -455,6 +456,7 @@ const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?requir
    texture.name=materialId+'-'+role;
    texture.wrapS=texture.wrapT=T.RepeatWrapping;
    texture.colorSpace=role==='baseColor'?T.SRGBColorSpace:T.NoColorSpace;
+   if(role==='baseColor'&&mean)texture.userData.baseColorLinearMean=mean;
    texture.anisotropy=4;
    let disposed=false;
    texture.addEventListener('dispose',()=>{disposed=true;});
