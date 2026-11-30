@@ -439,6 +439,27 @@ assert.deepEqual(floorTexel(floorWindow,10,4),[0,0,0,0],'a floor chart cannot sa
 const floorCached=finish(C.bake(floorScene,shifted)),floorFresh=finish(C.bake(prepare({},floorReceivers),shifted));
 assert(floorCached.reusedTransport);
 assert.deepEqual(floorCached.receiverField,floorFresh.receiverField,'floor reflection paths retained across sun edits agree with a fresh solve');
+const fineFloor={...floorReceivers.charts[0],v:-.96,step:.16,cols:11,rows:10};
+const adjacentChart={...fineFloor,y:12,u:-1.02,v:-.6,cols:3,rows:4};
+const floorCharts={...floorReceivers,height:17,charts:[fineFloor,adjacentChart]};
+const windowFloorReceivers={...floorCharts,charts:[{...fineFloor,windowFloor:true},adjacentChart]};
+const windowFloorScene=prepare({},windowFloorReceivers);
+const localFloor=finish(C.bake(windowFloorScene,light));
+const edgeFallback=finish(C.bake(prepare({},floorCharts),light));
+assert.equal(localFloor.receiverField.gathered-edgeFallback.receiverField.gathered,fineFloor.cols,
+ 'a refined window floor gathers its own edge row without borrowing a probe from behind the wall');
+assert.deepEqual(localFloor.volume,edgeFallback.volume,'local floor gathering leaves the room probe field intact');
+const adjacentRow=adjacentChart.y*floorCharts.width*4;
+assert.deepEqual(localFloor.receiverField.data.slice(adjacentRow),edgeFallback.receiverField.data.slice(adjacentRow),
+ 'local refinement cannot change the cached reflection samples of another chart');
+const localShelf=finish(C.bake(prepare({lowShelf:true},windowFloorReceivers),light));
+const localDirect=finish(C.bake(prepare({},windowFloorReceivers),light,{bounces:1}));
+const localShelfDirect=finish(C.bake(prepare({lowShelf:true},windowFloorReceivers),light,{bounces:1}));
+const floorBounce=(lit,direct)=>halfValue(floorTexel(lit,7,7)[0])-halfValue(floorTexel(direct,7,7)[0]);
+assert(floorBounce(localShelf,localShelfDirect)<floorBounce(localFloor,localDirect)*.5,
+ 'the low shelf occludes real indirect paths on the refined floor');
+assert.deepEqual(finish(C.bake(windowFloorScene,shifted)).receiverField,
+ finish(C.bake(prepare({},windowFloorReceivers),shifted)).receiverField,'refined floor hits survive cached relighting');
 const rugReceivers={...floorReceivers,charts:[{...floorReceivers.charts[0],plane:.016,floorRoom:undefined,rug:true}]};
 const rugScene=prepare({lowShelf:true},rugReceivers),rugWindow=finish(C.bake(rugScene,light));
 assert(rugWindow.receiverField.gathered>0,'the rug top gathers local reflected daylight');

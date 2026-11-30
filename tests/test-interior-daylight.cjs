@@ -173,8 +173,11 @@ require('../src/render/indoor-daylight.js');
   plan:{...plan,wins:[plan.wins[0]],rooms:[plan.rooms[0],plan.rooms[2]],walls:[],doors:[],slides:[]},
   floor:narrowFloors,walls:new T.Group(),furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize
  }).receivers.charts;
- assert.deepEqual(narrowFloorSnapshot(256).map(c=>c.step),[.16,.24],'only the floor next to the window uses the extra sample budget');
- assert.deepEqual(narrowFloorSnapshot(24).map(c=>c.step),[.24,.24],'a narrow texture backs out of floor refinement');
+ const refinedFloorCharts=narrowFloorSnapshot(256),smallFloorCharts=narrowFloorSnapshot(24);
+ assert.deepEqual(refinedFloorCharts.map(c=>c.step),[.16,.24],'only the floor next to the window uses the extra sample budget');
+ assert.deepEqual(smallFloorCharts.map(c=>c.step),[.24,.24],'a narrow texture backs out of floor refinement');
+ assert.deepEqual(refinedFloorCharts.map(c=>!!c.windowFloor),[true,false],'only the refined window floor uses the local bounce');
+ assert(!smallFloorCharts.some(c=>c.windowFloor),'texture fallback also backs out of the local bounce');
  const cutoutWalls=new T.Group();
  for(const x of [.125,1.875]){
   const piece=new T.Mesh(new T.PlaneGeometry(.25,.25),material);

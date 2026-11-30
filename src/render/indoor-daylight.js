@@ -883,6 +883,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  if(!ordered.length)return null;
  const packed=new Set(ordered);
  for(const [chart,faces] of surfaces)if(packed.has(chart))chart.surfacePoints=receiverSurfacePoints(T,chart,faces);
+ for(const chart of ordered)if(chart.floorRoom!==undefined&&refinedSpacing.has(chart))chart.windowFloor=true;
  for(const [geometry,vertices] of positions){
   if(!geometry.attributes.furnishReceiverUv){
    if(!vertices.some(({chart})=>packed.has(chart)))continue;

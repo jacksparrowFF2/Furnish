@@ -1073,18 +1073,29 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
  const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
- function outgoing(signed,point,architectural){
+ function outgoing(signed,point,checkHitVisibility){
   const triangle=scene.byId[Math.abs(signed)-1],normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
   const grid=probeGrid(scene,add(point,normal,.045));
-  const checkVisibility=architectural&&normal[1]<=.7;
+  const checkVisibility=checkHitVisibility&&normal[1]<=.7;
   const key=[signed,grid?.offset,Number(checkVisibility),...point.map(v=>Math.floor(v/.12))].join(',');
   return reuseSurface(key,point,normal,()=>{
    const bouncedLight=checkVisibility?reflectedProbeIrradiance(scene,probes,point,normal,bounced):
     probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
-   // Wall and ceiling gathers use visibility-aware interpolation at hits.
+   // Fine floor, wall and ceiling gathers respect occlusion at reflection hits.
    const {day}=firstBounce(triangle,point,normal);
    return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
   });
+ }
+ function gatherFlux(flux,origin,rays,buffer,start,checkVisibility){
+  let proximity=0;
+  for(let k=0;k<rays.length;k++){
+   const index=start+k*hitStride,signed=buffer[index];
+   if(!signed)continue;
+   const distance=buffer[index+1],weight=buffer[index+2]/rays.length;
+   emit(flux,outgoing(signed,add(origin,rays[k],distance),checkVisibility),weight);
+   if(checkVisibility)proximity+=weight/(1+distance/.45);
+  }
+  return proximity;
  }
  for(const chart of scene.receivers.charts){
   const {face,axis,plane,rug,tabletop,panel,floorRoom,x,y,cols,rows}=chart;
@@ -1112,14 +1123,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      const keep=cursor+count<=cache.hits.length,buffer=keep?cache.hits:scratch,start=keep?cursor:0;
      if(!cache.reuse||!keep)recordHits(scene,origin,rays,buffer,start);
      cursor+=count;
-     let proximity=0;
-     for(let k=0;k<rays.length;k++){
-      const index=start+k*hitStride,signed=buffer[index];
-      if(!signed)continue;
-      const distance=buffer[index+1],weight=buffer[index+2]/rays.length;
-      emit(flux,outgoing(signed,add(origin,rays[k],distance),architectural),weight);
-      if(architectural)proximity+=weight/(1+distance/.45);
-     }
+     const proximity=gatherFlux(flux,origin,rays,buffer,start,architectural);
      if(architectural){
       // Reuse the actual gather hits as a geometry guide without tracing
       // another hemisphere. Short transmitted paths distinguish recesses.
@@ -1170,6 +1174,26 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     }
     // A room floor has its own chart, so its alpha need only mark coverage.
     data[at+3]=architectural||rug||tabletop||panel?halfIrradiance(Math.abs(room)):halfOne;
+   }
+   yield;
+  }
+ }
+ // Gather refined floors after the other charts so their extra paths
+ // cannot change the nearby surfaces that seeded the shared caches.
+ if(gather)for(const chart of scene.receivers.charts){
+  if(!chart.windowFloor)continue;
+  const {face,axis,plane,x,y,cols,rows}=chart;
+  const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
+  for(let r=0;r<rows;r++){
+   for(let c=0;c<cols;c++){
+    const at=4*(x+c+(y+r)*width);
+    if(!exact[at+3])continue;
+    receiverPoint(chart,c,r,p);
+    const rays=phases[(c+3*r)%receiverPhaseCount],origin=add(p,normal,epsilon),flux=[0,0,0];
+    recordHits(scene,origin,rays,scratch,0);
+    gatherFlux(flux,origin,rays,scratch,0,true);
+    for(let i=0;i<3;i++)data[at+i]=halfIrradiance(exact[at+i]+flux[i]);
+    if(exact[at+3]<0)gathered++;
    }
    yield;
   }
