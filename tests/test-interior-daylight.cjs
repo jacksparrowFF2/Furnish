@@ -637,7 +637,8 @@ require('../src/render/indoor-daylight.js');
   'the floor fallback does not attenuate solved wall and furniture shadows a second time');
  assert.match(floorShader.fragmentShader,/finishTileUV/,'Saved layouts receive actual tile shading');
  assert.match(floorShader.fragmentShader,/#include <shadowmap_pars_fragment>/,'Decorated materials share the production shadow filter');
- assert.match(floorShader.fragmentShader,/-furnishReceiverSpread/);
+ assert.match(floorShader.fragmentShader,/furnishDaylightTransportActive>0\.5\?directionalLightShadow\.shadowRadius:-furnishReceiverSpread/,
+  'Real-time daylight uses the solar blocker search and smooth view keeps its decorative filter');
  assert.match(floorShader.fragmentShader,/spotLightShadow.shadowRadius, vSpotLightCoord/,'Spot filters are unchanged');
  assert.equal(floor.material.roughness,floorMaterial.roughness);
  assert.equal(floor.material.map,floorMaterial.map);

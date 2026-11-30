@@ -272,9 +272,10 @@ function create(T,scene,{wx,wz,inside}){
   let lighting=T.ShaderChunk?.lights_fragment_begin;
   if(!lighting)return;
   if(soften){
-   // Negative radius selects the wider filter without changing spot shadows.
+   // Keep the decorative filter in the fast view. The transport view needs
+   // the sun's own radius to reach the solar blocker search and penumbra.
    lighting=lighting.replace('directionalLightShadow.shadowRadius, vDirectionalShadowCoord',
-    '\n#ifdef SHADOWMAP_TYPE_PCF_SOFT\n-furnishReceiverSpread,\n#else\ndirectionalLightShadow.shadowRadius,\n#endif\nvDirectionalShadowCoord');
+    '\n#ifdef SHADOWMAP_TYPE_PCF_SOFT\n(furnishDaylightTransportActive>0.5?directionalLightShadow.shadowRadius:-furnishReceiverSpread),\n#else\ndirectionalLightShadow.shadowRadius,\n#endif\nvDirectionalShadowCoord');
   }
   if(aperture){
    lighting=lighting.replace('getDirectionalLightInfo( directionalLight, directLight );',
