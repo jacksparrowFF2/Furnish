@@ -256,6 +256,16 @@ function withPlaneSlope(shader,light,coord,edgeCoord=coord){
  // from the original projected coordinate, before the light visibility branch.
  const sample=shader.includes(lookup(edgeCoord))?edgeCoord:coord;
  if(!shader.includes(lookup(sample)))return null;
+ const voileSun=light==='directional'?`
+ #ifdef FURNISH_VOILE_SCATTER
+  // Redistribute the same diffuse response between the lit side and the
+  // other side of the sheet. The incident light already includes occlusion
+  // and aperture transmission from the solar shadow lookup.
+  if(receiveShadow && ${props}.shadowRadius < -${solarRadiusTag}.0){
+   float voileCosine=dot(geometryNormal,directLight.direction);
+   reflectedLight.directDiffuse-=FURNISH_VOILE_SCATTER*voileCosine*directLight.color*BRDF_Lambert(material.diffuseColor);
+  }
+ #endif`:'';
  return shader.replace(lookup(sample),`
  {
  #ifdef SHADOWMAP_TYPE_PCF_SOFT
@@ -264,6 +274,7 @@ function withPlaneSlope(shader,light,coord,edgeCoord=coord){
   vec2 furnishReceiverSlope=vec2(0.0);
  #endif
   ${prefix}${sample}, furnishReceiverSlope ) : 1.0;
+  ${voileSun}
  }`);
 }
 // r160 projects visible objects for the color pass before invoking shadowMap.render.

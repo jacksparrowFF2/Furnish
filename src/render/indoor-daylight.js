@@ -5,6 +5,7 @@ const core=root.FurnishIndoorDaylightCore;
 const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudSkyModel,groundRadiance,luminance}=root.FurnishLighting||(typeof require==='function'&&require('../core/lighting-core.js'));
 const workerUrl='src/render/indoor-daylight-worker.js';
 const daylightDefine='FURNISH_BAKED_DAYLIGHT';
+const voileScatter=.32;
 const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32;
 const hdrRadianceGain=ground=>1.65*luminance(ground);
@@ -1620,7 +1621,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
      clothProbe=clamp((clothBehind-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
     }
     vec3 clothReturn=furnishDirectionalIrradiance(clothProbe,-n,room);
-    e=mix(e,clothReturn,0.32);
+    e=mix(e,clothReturn,${voileScatter});
     `:''}
     ${indirectDiffuse}
     ${sheen?`
@@ -1822,7 +1823,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.floorReceiver?'|daylight-floor-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
-     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
+     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v2':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
@@ -1830,6 +1831,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      // r160 shares a material's uniform table across its cached programs.
      Object.assign(shader.uniforms,uniform);
      if(!usesDaylightProgram(this))return;
+     if(sheer)shader.fragmentShader='#define FURNISH_VOILE_SCATTER '+voileScatter+'\n'+shader.fragmentShader;
      if(solar){
       Object.assign(shader.uniforms,solar.uniforms);
       shader.fragmentShader='#define FURNISH_SOLAR_TRANSMISSION\n'+shader.fragmentShader;

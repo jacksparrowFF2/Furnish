@@ -324,9 +324,30 @@ async function checkWebGL(){
    fabric.position.x=-.4;
    const moved=sampleTransmissions();
    const solarTransmission={covered,moved,...transmission.status()};
+   // Face the same receiving side while moving the sun through the sheet.
+   // Keep the color-pass receiver separate from its optical blockers.
+   const scattering=receiverMaterial.clone();
+   scattering.onBeforeCompile=shader=>{
+    receiverMaterial.onBeforeCompile(shader);
+    shader.fragmentShader='#define FURNISH_VOILE_SCATTER 0.32\n'+shader.fragmentShader;
+   };
+   voile.visible=false;
+   const direct=sampleTransmissions()[0];
+   back.material=scattering;
+   const front=sampleTransmissions()[0];
+   solar.position.z=-4;
+   glazing.children[0].position.z=-.6;
+   solid.position.z=-.3;
+   const rear=sampleTransmissions();
+   back.material=receiverMaterial;
+   const rearWithout=sampleTransmissions();
+   back.material=scattering;
+   solar.shadow.radius=1;
+   const regularShadow=sampleTransmissions();
+   const twoSidedVoile={direct,front,rear,rearWithout,regularShadow};
    renderer.dispose();
    target.dispose();
-   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission,twoSidedVoile};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -360,6 +381,10 @@ async function checkWebGL(){
   assert(quantizedNear(covered[2],covered[0]*.72),'glazing transmits 72% of the direct beam');
   assert(quantizedNear(covered[3],covered[0]*.72*.16),'voile and glazing multiply along the same solar path');
   assert(covered[4]>covered[3]&&quantizedNear(moved[3],covered[2]),'moving the real voile transform reveals the glazed opening');
+  const {direct,front,rear,rearWithout,regularShadow}=results.twoSidedVoile;
+  assert(direct>50&&quantizedNear(front,direct*.68)&&quantizedNear(rear[0],direct*.32),JSON.stringify(results.twoSidedVoile));
+  assert(rear[1]<=1&&quantizedNear(rear[2],rear[0]*.72),'backlit fabric retains the opaque shadow and glass transmission');
+  assert(rearWithout.every(v=>v<=1)&&regularShadow.every(v=>v<=1),'the backside term is restricted to tagged solar shadows');
   console.log('PASS WebGL shadow bands, independent occluder, wide penumbra and window daylight',results);
  }finally{await browser.close();}
 }
