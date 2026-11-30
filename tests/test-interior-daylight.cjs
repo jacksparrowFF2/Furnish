@@ -450,6 +450,21 @@ require('../src/render/indoor-daylight.js');
   support.position.y+=.25;
   materialDaylight.updateContacts(supportGroup);
   assert.equal(floorContactAt(1.7,2.5),0,'a raised support no longer contributes floor contact');
+  const dx=(maxX-minX)/contact.width,dz=(maxZ-minZ)/contact.height,half=.012;
+  const smallFoot=new T.Group(),smallLeg=new T.Mesh(new T.BoxGeometry(2*half,.24,2*half).translate(0,.12,0),material);
+  smallFoot.userData={fid:'narrow-support',floorBase:{known:true,z:0}};
+  smallFoot.position.set(minX+(Math.floor((1.1-minX)/dx)+.5)*dx,0,minZ+(Math.floor((2.5-minZ)/dz)+.5)*dz);
+  smallLeg.castShadow=true;smallFoot.add(smallLeg);supportGroup.add(smallFoot);
+  materialDaylight.updateContacts(supportGroup);
+  const edge=d=>d/Math.hypot(d,.022),angularWidth=d=>(edge(half-d)-edge(-half-d))*.5;
+  let expected=0;
+  for(let j=0;j<16;j++)for(let i=0;i<16;i++){
+   const u=((i+.5)/16-.5)*dx,v=((j+.5)/16-.5)*dz;
+   const fade=1-Math.max(0,Math.abs(u)-half,Math.abs(v)-half)/.20;
+   expected+=255*fade*angularWidth(u)*angularWidth(v)/256;
+  }
+  assert(Math.abs(floorContactAt(smallFoot.position.x,smallFoot.position.z)-expected)<3,
+   'a narrow foot covers the texel area without gaining weight at its center');
   assert.notEqual(original.customProgramCacheKey(),defaultKey);
   const cutaway=require('../src/render/scene-observation.js').create(T);
   cutaway.update(new T.PerspectiveCamera(),new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1)),activeGroups[2]);

@@ -401,12 +401,18 @@ function roomContactTexture(T,field,footprints){
  const {mask,mw,mh,bounds:[minX,minZ,maxX,maxZ],origin,step,ny}=field;
  const data=mask.slice(),height=new Float32Array(mw*mh);
  const dx=(maxX-minX)/mw,dz=(maxZ-minZ)/mh;
+ const contactTexel=Math.max(dx,dz),sampleX=dx/Math.sqrt(12),sampleZ=dz/Math.sqrt(12);
  for(let i=0;i<height.length;i++)height[i]=mask[i*4]?origin[1]+step[1]*(ny-1)*(mask[i*4+1]*256+mask[i*4+2])/65535:NaN;
  const texture=new T.DataTexture(data,mw,mh);
  texture.minFilter=texture.magFilter=T.LinearFilter;
  texture.needsUpdate=true;
  const marginal=(edge,blur)=>edge/Math.sqrt(edge*edge+blur*blur);
  const interval=(center,half,blur)=>.5*(marginal(half-center,blur)-marginal(-half-center,blur));
+ function occlusion(u,v,width,depth,blur){
+  const reach=Math.max(0,Math.abs(u)-width,Math.abs(v)-depth);
+  if(reach>=contactRange)return 0;
+  return (1-reach/contactRange)*interval(u,width,blur)*interval(v,depth,blur);
+ }
  const entries=new Map();
  let groupPose;
  function coverage(part){
@@ -444,16 +450,19 @@ function roomContactTexture(T,field,footprints){
   if(a>A||b>B)return;
   for(let row=b;row<=B;row++)for(let col=a;col<=A;col++)data[4*(col+row*mw)+3]=0;
   for(const {parts} of entries.values())for(const {x,z,y,width,depth,cos,sin,rect:[u0,v0,u1,v1]} of parts){
+   const ua=cos*sampleX-sin*sampleZ,va=sin*sampleX+cos*sampleZ;
+   const ub=cos*sampleX+sin*sampleZ,vb=sin*sampleX-cos*sampleZ;
    for(let row=Math.max(b,v0);row<=Math.min(B,v1);row++)for(let col=Math.max(a,u0);col<=Math.min(A,u1);col++){
     const index=col+row*mw,gap=y-height[index];
     if(!(gap>=-.012&&gap<contactRange))continue;
     const px=minX+(col+.5)*dx-x,pz=minZ+(row+.5)*dz-z;
     const u=cos*px-sin*pz,v=sin*px+cos*pz;
-    const blur=.022+Math.max(0,gap);
-    const reach=Math.max(0,Math.abs(u)-width,Math.abs(v)-depth);
-    if(reach>=contactRange)continue;
-    const fade=(1-reach/contactRange)*(1-Math.max(0,gap)/contactRange);
-    const shadow=Math.round(255*fade*interval(u,width,blur)*interval(v,depth,blur));
+    const rise=Math.max(0,gap),blur=.022+rise;
+    // Average a sharp shadow over the texel area so a narrow foot does not
+    // change weight as it crosses the centers of the floor texture.
+    const shade=blur<contactTexel?.25*(occlusion(u+ua,v+va,width,depth,blur)+occlusion(u-ua,v-va,width,depth,blur)+
+     occlusion(u+ub,v+vb,width,depth,blur)+occlusion(u-ub,v-vb,width,depth,blur)):occlusion(u,v,width,depth,blur);
+    const shadow=Math.round(255*(1-rise/contactRange)*shade);
     const alpha=4*index+3;
     data[alpha]=Math.max(data[alpha],shadow);
    }
