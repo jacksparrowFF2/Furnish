@@ -49,7 +49,10 @@ function build(T,f){
    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;indices.push(a,b,a+1,b,b+1,a+1);}
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
    const role=l.motor?'fabric-panel':'sheer-panel';
-   const translucent=l.kind==='sheer',node=add(mesh(geo,translucent?sheer:cloth),role,role+'-'+panel);
+   // Each sheet owns its solar receiver uniform, even when the two panels
+   // have the same fabric and share the compiled shader.
+   const translucent=l.kind==='sheer',node=add(mesh(geo,translucent?sheer.clone():cloth),role,role+'-'+panel);
+   if(translucent)node.userData.voileSlope=[2*Math.PI*folds*amplitude/width,.15*amplitude/(h-.06)];
    if(fabric)node.userData.door={kind:'covering',open:open>0,coveringField:fabric.field};
    node.position.x=closed+(opened-closed)*open;node.scale.x=scale;if(translucent)node.castShadow=false;
   }

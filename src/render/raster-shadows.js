@@ -5,7 +5,7 @@ const installed=new WeakSet();
 const solarRadiusTag=16,solarAngularRadius=.27*Math.PI/180;
 const solarPaneLimit=24;
 const solarPaneTiles=8;
-const solarPaneUniforms=4*solarPaneLimit+Math.ceil(solarPaneLimit/4)+solarPaneTiles**2/4+1;
+const solarPaneUniforms=4*solarPaneLimit+Math.ceil(solarPaneLimit/4)+solarPaneTiles**2/4+2;
 const solarTransmissionShader=`
  #ifdef FURNISH_SOLAR_TRANSMISSION
  uniform float furnishSolarPaneGap;
@@ -13,6 +13,9 @@ const solarTransmissionShader=`
  uniform vec4 furnishSolarPaneBounds[${solarPaneLimit}];
  uniform vec4 furnishSolarPaneRows[${3*solarPaneLimit}];
  uniform vec4 furnishSolarPaneTransmission[${Math.ceil(solarPaneLimit/4)}];
+ #ifdef FURNISH_VOILE_SCATTER
+ uniform int furnishSolarReceiverPane;
+ #endif
  int furnishSolarPaneMask(vec2 uv){
   ivec2 tile=ivec2(clamp(floor(uv*${solarPaneTiles}.0),0.0,${solarPaneTiles-1}.0));
   int index=tile.x+tile.y*${solarPaneTiles};
@@ -34,6 +37,9 @@ const solarTransmissionShader=`
    if((bits&3)==0){bits>>=2;i+=2;}
    if((bits&1)==0)i++;
    candidates&=candidates-1;
+   #ifdef FURNISH_VOILE_SCATTER
+    if(i==furnishSolarReceiverPane)continue;
+   #endif
    vec4 bounds=furnishSolarPaneBounds[i];
    if(any(lessThan(hi,bounds.xy))||any(greaterThan(lo,bounds.zw)))continue;
    float entry=-1e8,exit=1e8;
@@ -312,7 +318,29 @@ function solarTransmission(T,{isWebGL2,maxFragmentUniforms}){
  const rows={value:new Float32Array(12*solarPaneLimit)},transmission={value:new Float32Array(4*Math.ceil(solarPaneLimit/4))};
  const box=new T.Box3(),size=new T.Vector3(),center=new T.Vector3();
  const transform=new T.Matrix4(),model=new T.Matrix4(),fromShadow=new T.Matrix4(),lastShadow=new T.Matrix4();
+ const incoming=new T.Vector3(),target=new T.Vector3(),fromWorld=new T.Matrix4();
+ const receiverPanes=new WeakMap(),assignedReceivers=[];
  let count=0,omitted=0,revision,lastRadius,panes=[];
+ function receiverPane(material){
+  if(!receiverPanes.has(material))receiverPanes.set(material,{value:-1});
+  return receiverPanes.get(material);
+ }
+ function clearReceivers(){
+  for(const uniform of assignedReceivers)uniform.value=-1;
+  assignedReceivers.length=0;
+ }
+ function unoccludedByOwnFolds(mesh){
+  const slope=mesh.userData.voileSlope;
+  if(!slope)return false;
+  const inverse=fromWorld.copy(mesh.matrixWorld).invert().elements;
+  const component=i=>inverse[i]*incoming.x+inverse[i+4]*incoming.y+inverse[i+8]*incoming.z;
+  const spread=i=>Math.tan(solarAngularRadius)*Math.hypot(inverse[i],inverse[i+4],inverse[i+8]);
+  // Along every ray in the solar disc, the distance from the nominal cloth
+  // surface must move monotonically away from this sheet. For grazing rays,
+  // another fold can be in front of the receiver, so keep the old estimate.
+  return Math.abs(component(2))-spread(2)>slope[0]*(Math.abs(component(0))+spread(0))+
+   slope[1]*(Math.abs(component(1))+spread(1));
+ }
  function collect(mesh){
   if(!mesh.isMesh||mesh.isInstancedMesh)return;
   const part=mesh.userData.coveringPart;
@@ -331,6 +359,7 @@ function solarTransmission(T,{isWebGL2,maxFragmentUniforms}){
   const radius=sun.shadow.radius;
   if(radius>=-solarRadiusTag){
    if(count)tiles.value.fill(0);
+   clearReceivers();
    count=omitted=0;lastRadius=undefined;
    return;
   }
@@ -343,13 +372,15 @@ function solarTransmission(T,{isWebGL2,maxFragmentUniforms}){
   let changed=rescan||lastRadius!==radius||!lastShadow.equals(sun.shadow.matrix);
   for(const pane of panes){
    const visible=shown(pane.mesh);
-   if(visible!==pane.visible||visible&&!pane.lastWorld.equals(pane.mesh.matrixWorld))changed=true;
+   if(visible!==pane.visible||visible&&(!pane.lastWorld.equals(pane.mesh.matrixWorld)||pane.material!==pane.mesh.material))changed=true;
    pane.visible=visible;
-   if(visible)pane.lastWorld.copy(pane.mesh.matrixWorld);
+   if(visible){pane.lastWorld.copy(pane.mesh.matrixWorld);pane.material=pane.mesh.material;}
   }
   if(!changed)return;
   lastShadow.copy(sun.shadow.matrix);lastRadius=radius;
   count=omitted=0;tiles.value.fill(0);
+  clearReceivers();
+  sun.getWorldPosition(incoming).sub(sun.target.getWorldPosition(target)).normalize();
   gap.value=.006/(sun.shadow.camera.far-sun.shadow.camera.near);
   const entries=[];
   for(const {mesh,transmittance,visible} of panes){
@@ -368,7 +399,7 @@ function solarTransmission(T,{isWebGL2,maxFragmentUniforms}){
    const inverse=fromShadow.copy(transform).invert().elements;
    entries.push({bounds:[box.min.x,box.min.y,box.max.x,box.max.y],
     rows:[inverse[0],inverse[4],inverse[8],inverse[12],inverse[1],inverse[5],inverse[9],inverse[13],inverse[2],inverse[6],inverse[10],inverse[14]],
-    area:(box.max.x-box.min.x)*(box.max.y-box.min.y),transmission:transmittance});
+    area:(box.max.x-box.min.x)*(box.max.y-box.min.y),transmission:transmittance,mesh});
   }
   omitted=Math.max(0,entries.length-solarPaneLimit);
   if(omitted)entries.sort((a,b)=>b.area-a.area);
@@ -378,11 +409,14 @@ function solarTransmission(T,{isWebGL2,maxFragmentUniforms}){
   for(let i=0;i<count;i++){
    const entry=entries[i];
    bounds.value.set(entry.bounds,4*i);rows.value.set(entry.rows,12*i);transmission.value[i]=entry.transmission;
+   if(unoccludedByOwnFolds(entry.mesh)){
+    const receiver=receiverPane(entry.mesh.material);receiver.value=i;assignedReceivers.push(receiver);
+   }
    const [x,y,X,Y]=entry.bounds;
    for(let v=tile(y-disc);v<=tile(Y+disc);v++)for(let u=tile(x-disc);u<=tile(X+disc);u++)tiles.value[u+v*solarPaneTiles]|=1<<i;
   }
  }
- return {update,uniforms:{furnishSolarPaneTiles:tiles,furnishSolarPaneGap:gap,furnishSolarPaneBounds:bounds,
+ return {update,receiverPane,uniforms:{furnishSolarPaneTiles:tiles,furnishSolarPaneGap:gap,furnishSolarPaneBounds:bounds,
   furnishSolarPaneRows:rows,furnishSolarPaneTransmission:transmission},
   status:()=>({panes:count,omitted})};
 }

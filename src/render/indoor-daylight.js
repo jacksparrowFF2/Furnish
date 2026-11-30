@@ -1823,7 +1823,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.floorReceiver?'|daylight-floor-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
      (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+
-     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v2':'');
+     (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v3':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
      compile.call(this,shader,activeRenderer);
@@ -1834,6 +1834,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if(sheer)shader.fragmentShader='#define FURNISH_VOILE_SCATTER '+voileScatter+'\n'+shader.fragmentShader;
      if(solar){
       Object.assign(shader.uniforms,solar.uniforms);
+      if(sheer)shader.uniforms.furnishSolarReceiverPane=solar.receiverPane(this);
       shader.fragmentShader='#define FURNISH_SOLAR_TRANSMISSION\n'+shader.fragmentShader;
      }
      if(!shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;')){

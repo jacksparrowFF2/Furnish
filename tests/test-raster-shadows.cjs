@@ -313,9 +313,9 @@ async function checkWebGL(){
    optics.add(back,glazing,voile,solid,solar,solar.target);
    renderer.shadowMap.render=renderShadows;
    renderer.shadowMap.autoUpdate=true;
-   function sampleTransmissions(){
+   function sampleTransmissions(revision=1){
     optics.updateMatrixWorld(true);solar.shadow.updateMatrices(solar);
-    transmission.update(solar,glazing,voile,1);
+    transmission.update(solar,glazing,voile,revision);
     renderer.setRenderTarget(target);renderer.render(optics,opticsCamera);
     renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
     return [8,62,105,172,226].map(x=>pixels[(128*size+x)*4]);
@@ -329,6 +329,7 @@ async function checkWebGL(){
    const scattering=receiverMaterial.clone();
    scattering.onBeforeCompile=shader=>{
     receiverMaterial.onBeforeCompile(shader);
+    shader.uniforms.furnishSolarReceiverPane=transmission.receiverPane(scattering);
     shader.fragmentShader='#define FURNISH_VOILE_SCATTER 0.32\n'+shader.fragmentShader;
    };
    voile.visible=false;
@@ -345,9 +346,26 @@ async function checkWebGL(){
    solar.shadow.radius=1;
    const regularShadow=sampleTransmissions();
    const twoSidedVoile={direct,front,rear,rearWithout,regularShadow};
+   // The received point is on the real plane inside a folded sheet's much
+   // thicker bounding volume. Only this receiver's own proxy can be skipped.
+   back.geometry.computeBoundingBox();
+   back.geometry.boundingBox.min.z=-.08;back.geometry.boundingBox.max.z=.08;
+   back.userData.coveringPart='sheer-panel';back.userData.voileSlope=[.8,.02];
+   scattering.transparent=true;scattering.opacity=.84;scattering.needsUpdate=true;
+   voile.visible=true;voile.add(back);
+   fabric.position.set(.4,0,-.4);
+   solar.shadow.radius=FurnishRasterShadows.solarRadius(solar.shadow.camera);
+   const withoutSelf=sampleTransmissions(2),assigned=transmission.receiverPane(scattering).value;
+   delete back.userData.voileSlope;
+   const withSelf=sampleTransmissions(3);
+   back.userData.voileSlope=[.8,.02];
+   solar.position.set(4,0,-.4);
+   sampleTransmissions(4);
+   const grazing=transmission.receiverPane(scattering).value;
+   const ownPane={withoutSelf,withSelf,assigned,grazing};
    renderer.dispose();
    target.dispose();
-   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission,twoSidedVoile};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission,twoSidedVoile,ownPane};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -385,6 +403,11 @@ async function checkWebGL(){
   assert(direct>50&&quantizedNear(front,direct*.68)&&quantizedNear(rear[0],direct*.32),JSON.stringify(results.twoSidedVoile));
   assert(rear[1]<=1&&quantizedNear(rear[2],rear[0]*.72),'backlit fabric retains the opaque shadow and glass transmission');
   assert(rearWithout.every(v=>v<=1)&&regularShadow.every(v=>v<=1),'the backside term is restricted to tagged solar shadows');
+  const {withoutSelf,withSelf,assigned,grazing}=results.ownPane;
+  assert(assigned>=0&&grazing===-1,'own pane is omitted only when rays clear its folds');
+  assert(withoutSelf[0]>15&&quantizedNear(withSelf[0],withoutSelf[0]*.4),JSON.stringify(results.ownPane));
+  assert(quantizedNear(withoutSelf[2],withoutSelf[0]*.72),'glazing remains on the light path');
+  assert(withoutSelf[1]<=1&&quantizedNear(withoutSelf[3],withoutSelf[2]*.16),'an opaque caster and a separate sheer still attenuate the light');
   console.log('PASS WebGL shadow bands, independent occluder, wide penumbra and window daylight',results);
  }finally{await browser.close();}
 }
