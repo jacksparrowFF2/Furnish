@@ -442,7 +442,7 @@ function connectOpenRoomProbes(scene){
   }
  }
 }
-function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0,bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
+function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0,furnitureTriangleStart=Infinity,bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
  const [minX,minZ,maxX,maxZ]=bounds;
  const minY=Math.min(...rooms.map(r=>r.bottom)),maxY=Math.max(...rooms.map(r=>r.top));
  const maxRoomCount=Math.min(254,Math.floor(maxTextureSize/2));
@@ -508,7 +508,7 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
  const wallCovers=solids.filter(solid=>solid.exactBox);
- const scene={bvh:tree(mesh,true),byId,solids,wallCovers,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+ const scene={bvh:tree(mesh,true),byId,solids,wallCovers,furnitureTriangleStart,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail,samples,sharedRoomProbesReady:false};
  if(receivers){
   const floor=tree(meshById.slice(0,floorTriangles).filter(triangle=>triangle&&!triangle.surface.transmit&&triangle.surface.normal[1]>.99));
@@ -1004,7 +1004,7 @@ function receiverPoint(chart,c,r,p){
 }
 function* receiverWindows(scene,probes,legacy,windows){
  if(!scene.receivers||!scene.portals.length)return null;
- const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4);
+ const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4),concealed=new Set();
  let rayCount=0;
  for(const chart of charts){
   const {face,axis,plane,floorRoom,panel,step,x,y,cols,rows}=chart;
@@ -1028,13 +1028,20 @@ function* receiverWindows(scene,probes,legacy,windows){
     const start=add(p,normal,epsilon),flux=[0,0,0];
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,0,face===3);
     const i=4*(x+c+(y+r)*width);
+    if(!panel&&face===3&&scene.furnitureTriangleStart<scene.byId.length){
+     // A nearly flush object leaves a gap much smaller than the texel.
+     // Keep geometry and light paths, but exclude its hidden ceiling sample
+     // from the exposed ceiling's reflected filter and atlas interpolation.
+     const cover=closest(scene.bvh,add(p,normal,.001),normal,4*epsilon)?.triangle;
+     if(cover&&cover.id>=scene.furnitureTriangleStart&&!cover.transmit&&Math.abs(cover.normal[1])>.95)concealed.add(i/4);
+    }
     exact.set([...flux,grid.roomCode*(gathered?1:-1)],i);
     if(gathered)rayCount+=receiverRays[face][0].length;
    }
    yield;
   }
  }
- return {exact,width,height,rayCount};
+ return {exact,width,height,rayCount,concealed};
 }
 const reflectedKernel=[1,4,6,4,1];
 function* receiverLinks(scene,chart,normal,exact,width,radius){
@@ -1076,7 +1083,7 @@ function* receiverLinks(scene,chart,normal,exact,width,radius){
  return {links,span,stride,center};
 }
 function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,receiver,gather,cache){
- const {exact,width,height}=receiver,data=new Uint16Array(exact.length);
+ const {exact,width,height,concealed}=receiver,data=new Uint16Array(exact.length);
  const correction=gather?new Float32Array(exact.length):null;
  const nearbyGeometry=gather?new Float32Array(exact.length/4):null;
  const probeLight=gather?new Float32Array(exact.length/4):null;
@@ -1163,7 +1170,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     const at=4*(x+c+(y+r)*width),room=exact[at+3];
-    if(!room)continue;
+    if(!room||concealed.has(at/4))continue;
     const flux=[0,0,0];let coverage=0;
     const guided=architectural&&(axis!==1||c>=2&&r>=2&&c+2<cols&&r+2<rows);
     const radius=guided&&(axis===1||chart.step>=.34)?2:1;
@@ -1171,7 +1178,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     // Keep the narrower kernel near the edge of a ceiling chart.
     if(gather&&room>0)for(let v=Math.max(0,r-radius);v<=Math.min(rows-1,r+radius);v++)for(let u=Math.max(0,c-radius);u<=Math.min(cols-1,c+radius);u++){
      const index=4*(x+u+(y+v)*width);
-     if(room!==exact[index+3])continue;
+     if(room!==exact[index+3]||concealed.has(index/4))continue;
      const du=u-c,dv=v-r;
      const transmission=visibility?visibility.links[(c+r*cols)*visibility.stride+visibility.center+du+visibility.span*dv]:1;
      if(!transmission)continue;

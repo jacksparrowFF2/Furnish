@@ -135,6 +135,7 @@ require('../src/render/indoor-daylight.js');
  const floorSnapshot=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  assert.equal(floorSnapshot.floorTriangles,6,'the transport prefix includes the room floors and doorway threshold');
+ assert.equal(floorSnapshot.furnitureTriangleStart,floorSnapshot.geometry.length/13,'hidden furniture does not enter the transport mesh');
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
  assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every((value,i)=>
   i%2===0?value>0&&value<1:value>1&&value<2)),'only room floors mark their atlas UVs as absolute daylight');
@@ -142,8 +143,9 @@ require('../src/render/indoor-daylight.js');
  const cushion=new T.Mesh(new T.BoxGeometry(.8,.2,.6),textileMaterial);
  textiles.add(cushion);
  function transportColor(triangle=0){
-  const {geometry}=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),walls:new T.Group(),
+  const {geometry,furnitureTriangleStart}=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),walls:new T.Group(),
    furniture:textiles,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
+  assert.equal(furnitureTriangleStart,0,'the first triangle belongs to furniture in a furniture-only snapshot');
   return geometry.slice(triangle*13+9,triangle*13+12);
  }
  const bare=transportColor();

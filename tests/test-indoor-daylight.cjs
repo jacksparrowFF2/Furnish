@@ -8,7 +8,7 @@ const rooms=[room(-2,0),room(.10,2.1)];
 const outside={axis:0,plane:-2.05,near:-2.10,far:-2,start:-.64,end:.64,bottom:.45,top:1.97};
 const indoors={...outside,plane:.05,near:0,far:.1,bottom:0,top:2.1};
 const bounds=[-2.1,-1.1,2.2,1.1],light={direction:[-1,1,0],sun:2.7,world:[.35,.38,.44],sky:1,sunColor:[1,.91,.78]};
-function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false,mullion=0,wallCover}={}){
+function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dropped=false,insidePane,lowShelf=false,mullion=0,wallCover,furnitureCover}={}){
  const values=[];
  function box(x,y,z,X,Y,Z,color=.55,transmit=0){
   const corners=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
@@ -44,12 +44,14 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
   box(0,2.1,-1,.1,2.7,1);
  }else box(0,0,-1,.1,2.7,1);
  if(dropped)box(-2.10,2.35,-1.10,0,2.4,1.10);
+ if(furnitureCover)box(...furnitureCover);
  return new Float32Array(values);
 }
 function prepare(settings,receivers,window=outside){
  const triangles=geometry(settings),count=triangles.length/C.stride;
  const ceilings=settings?.dropped==='marked'?[[count-12,count]]:[];
- return C.prepare({rooms,openings:[window,indoors],geometry:triangles,ceilings,bounds,ground:-.055,receivers});
+ const furnitureTriangleStart=settings?.furnitureCover?count-12:count;
+ return C.prepare({rooms,openings:[window,indoors],geometry:triangles,ceilings,furnitureTriangleStart,bounds,ground:-.055,receivers});
 }
 function finish(run){
  let result=run.next();
@@ -246,6 +248,21 @@ assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0
 const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
 assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x4000],'surface sampling does not send daylight through a closed partition');
 assert(corrected.receiverField.data.every(value=>value<0x8000),'the ceiling atlas stores absolute, nonnegative daylight');
+{
+ const belowCeiling=(top,transmission=0)=>finish(C.bake(prepare({
+  furnitureCover:[-1.26,top-.045,-.46,-.65,top,.23,.5,transmission]
+ },receivers),light));
+ const flush=belowCeiling(2.685);
+ assert.deepEqual(receiverAt(flush,5,5),[0,0,0,0],
+  'the hidden ceiling behind a near-flush opaque cover cannot darken adjacent atlas samples');
+ const exposed=receiverAt(flush,3,5);
+ assert(exposed[0]>0&&exposed[3]===0x3c00,'ceiling beside the cover retains its light and room coverage');
+ for(const visible of [belowCeiling(2.60),belowCeiling(2.685,.64)]){
+  assert.equal(receiverAt(visible,5,5)[3],0x3c00,'ceiling above a deeper opening or a pane keeps its own irradiance');
+ }
+ const soffit=finish(C.bake(prepare({wallCover:[-1.26,2.64,-.46,-.65,2.685,.23,.5,0]},receivers),light));
+ assert.equal(receiverAt(soffit,5,5)[3],0x3c00,'the structural ceiling keeps its existing local occlusion');
+}
 {
  const atlas={width:8,height:8,charts:[{face:3,axis:1,uAxis:0,vAxis:2,plane:.2,u:-1.56,v:-.47,step:.24,x:1,y:1,cols:4,rows:5}]};
  const shelf=prepare({wallCover:[-1.82,.2,-.84,-.51,.43,.84,.3,0]},atlas);
