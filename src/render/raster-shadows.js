@@ -3,6 +3,62 @@
 'use strict';
 const installed=new WeakSet();
 const solarRadiusTag=16,solarAngularRadius=.27*Math.PI/180;
+const solarPaneLimit=24;
+const solarPaneTiles=8;
+const solarPaneUniforms=4*solarPaneLimit+Math.ceil(solarPaneLimit/4)+solarPaneTiles**2/4+1;
+const solarTransmissionShader=`
+ #ifdef FURNISH_SOLAR_TRANSMISSION
+ uniform float furnishSolarPaneGap;
+ uniform ivec4 furnishSolarPaneTiles[${solarPaneTiles**2/4}];
+ uniform vec4 furnishSolarPaneBounds[${solarPaneLimit}];
+ uniform vec4 furnishSolarPaneRows[${3*solarPaneLimit}];
+ uniform vec4 furnishSolarPaneTransmission[${Math.ceil(solarPaneLimit/4)}];
+ int furnishSolarPaneMask(vec2 uv){
+  ivec2 tile=ivec2(clamp(floor(uv*${solarPaneTiles}.0),0.0,${solarPaneTiles-1}.0));
+  int index=tile.x+tile.y*${solarPaneTiles};
+  return furnishSolarPaneTiles[index/4][index%4];
+ }
+ float furnishSolarPath(vec3 receiver,vec2 slope,int candidates){
+  float limit=receiver.z-furnishSolarPaneGap;
+  vec2 atSun=receiver.xy+slope*receiver.z;
+  vec2 lo=min(atSun,receiver.xy),hi=max(atSun,receiver.xy);
+  vec4 origin=vec4(atSun,0.0,1.0),direction=vec4(-slope,1.0,0.0);
+  float transmission=1.0;
+  while(candidates!=0){
+   // Locate the first occupied bit. GLSL ES 3.00 has bitwise shifts,
+   // but findLSB is not available in all WebGL 2 implementations.
+   int bits=candidates,i=0;
+   if((bits&65535)==0){bits>>=16;i+=16;}
+   if((bits&255)==0){bits>>=8;i+=8;}
+   if((bits&15)==0){bits>>=4;i+=4;}
+   if((bits&3)==0){bits>>=2;i+=2;}
+   if((bits&1)==0)i++;
+   candidates&=candidates-1;
+   vec4 bounds=furnishSolarPaneBounds[i];
+   if(any(lessThan(hi,bounds.xy))||any(greaterThan(lo,bounds.zw)))continue;
+   float entry=-1e8,exit=1e8;
+   for(int axis=0;axis<3;axis++){
+    vec4 row=furnishSolarPaneRows[3*i+axis];
+    float start=dot(row,origin),delta=dot(row,direction);
+    if(abs(delta)<1e-7){
+     if(abs(start)>0.5){entry=1.0;exit=0.0;break;}
+    }else{
+     float a=(-0.5-start)/delta,b=(0.5-start)/delta;
+     entry=max(entry,min(a,b));exit=min(exit,max(a,b));
+    }
+   }
+   if(entry>=exit||exit<=0.0||entry>=limit)continue;
+   float pane=furnishSolarPaneTransmission[i/4][i%4];
+   if(entry>0.0)transmission*=pane;
+   if(exit<limit)transmission*=pane;
+  }
+  return transmission;
+ }
+ #else
+ int furnishSolarPaneMask(vec2 uv){return 0;}
+ float furnishSolarPath(vec3 receiver,vec2 slope,int candidates){return 1.0;}
+ #endif
+`;
 function solarRadius(camera){
  // PCF uses a separate negative range for indoor area fixtures. Encode the solar
  // disc scale in orthographic shadow coordinates without another light uniform.
@@ -31,17 +87,25 @@ function install(T){
   .replace(/texture2DCompare\( shadowMap, (.*?), shadowCoord.z \)/g,
    'furnishPlaneCompare( shadowMap, $1, shadowMapSize, shadowCoord.xyz, receiverSlope )')
   .replace('vec2 texelSize = vec2( 1.0 ) / shadowMapSize;',`
+   float solarDisc=0.0,solarPenumbra=0.0;
    #if __VERSION__ >= 300
    if(shadowRadius < -${solarRadiusTag}.0){
-    float penumbra=furnishSolarPenumbra(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,-shadowRadius-${solarRadiusTag}.0);
-    if(penumbra<0.0)return penumbra<-1.5?0.0:1.0;
-    if(penumbra>1.5)return furnishFilterSun(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,penumbra);
-   }else
+    solarDisc=-shadowRadius-${solarRadiusTag}.0;
+    solarPenumbra=furnishSolarPenumbra(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,solarDisc);
+    if(solarPenumbra<-1.5)return 0.0;
+   }
    #endif
-   if(shadowRadius < -1.0){
+   if(solarDisc==0.0&&shadowRadius < -1.0){
     return furnishWideShadow(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,-shadowRadius);
    }
-   vec2 texelSize = vec2( 1.0 ) / shadowMapSize;`);
+   if(solarDisc==0.0||(solarPenumbra>=0.0&&solarPenumbra<=1.5)){
+   vec2 texelSize = vec2( 1.0 ) / shadowMapSize;`)
+  .replace(') * ( 1.0 / 9.0 );',`) * ( 1.0 / 9.0 );
+   }
+   #if __VERSION__ >= 300
+    if(solarDisc>0.0&&shadow>0.0)
+     shadow*=furnishFilterSun(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,solarPenumbra,solarDisc);
+   #endif`);
  chunks.shadowmap_pars_fragment=(source.slice(0,start)+soft+source.slice(end))
   .replace('float getShadow(',`
  #ifdef SHADOWMAP_TYPE_PCF_SOFT
@@ -65,6 +129,7 @@ function install(T){
    return furnishTexelCompare(depths,floor(uv*size),size,receiver,slope);
   }
   #if __VERSION__ >= 300
+  ${solarTransmissionShader}
   // Blocker search and distance-dependent filter for an orthographic solar disc.
   float furnishSolarPenumbra(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float disc){
    float scale=disc*size.x;
@@ -92,11 +157,19 @@ function install(T){
    if(blockers==9.0)return -2.0;
    return min(search,scale*gapSum/blockers);
   }
-  float furnishFilterSun(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float radius){
+  float furnishFilterSun(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float radius,float disc){
    const vec2 disk[12]=vec2[12](${solarDisk});
+   int candidates=furnishSolarPaneMask(receiver.xy);
+   bool wide=radius>1.5;
+   if(!wide&&candidates==0)return 1.0;
+   int count=wide?12:4;
    float visible=0.0;
-   for(int i=0;i<12;i++)visible+=furnishPlaneCompare(depths,receiver.xy+disk[i]*radius/size,size,receiver,slope);
-   return visible/12.0;
+   for(int i=0;i<count;i++){
+    vec2 sampleDirection=wide?disk[i]:vec2(float(i%2)-0.5,float(i/2)-0.5);
+    float lit=wide?furnishPlaneCompare(depths,receiver.xy+sampleDirection*radius/size,size,receiver,slope):1.0;
+    if(lit>0.0)visible+=lit*furnishSolarPath(receiver,sampleDirection*disc,candidates);
+   }
+   return visible/float(count);
   }
   #endif
   float furnishWideShadow(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float spread){
@@ -196,7 +269,7 @@ function withPlaneSlope(shader,light,coord,edgeCoord=coord){
 // r160 projects visible objects for the color pass before invoking shadowMap.render.
 // Reveal the structural envelope only to the sun's depth pass. Geometry updates
 // still refresh all lights, while solar motion reuses the existing lamp maps.
-function solarPass(shadows,sun,envelope,{preview,detail}={}){
+function solarPass(shadows,sun,envelope,{preview,detail,afterSun}={}){
  const render=shadows.render.bind(shadows);
  let sunDirty=true;
  shadows.render=(lights,scene,camera)=>{
@@ -207,11 +280,12 @@ function solarPass(shadows,sun,envelope,{preview,detail}={}){
    if(detail&&preview?.())detail.visible=false;
    envelope.visible=true;
    shadows.needsUpdate=true;
-   try{render([sun],scene,camera);sunDirty=false;}
+   try{render([sun],scene,camera);}
    finally{
     if(detail)detail.visible=detailVisible;
     envelope.visible=false;shadows.needsUpdate=all;
    }
+   afterSun?.();sunDirty=false;
   }
   if(all){
    const lamps=hasSun?lights.filter(light=>light!==sun):lights;
@@ -221,7 +295,87 @@ function solarPass(shadows,sun,envelope,{preview,detail}={}){
  };
  return ()=>{sunDirty=true;};
 }
-const api={install,solarPass,solarRadius};
+function solarTransmission(T,{isWebGL2,maxFragmentUniforms}){
+ if(!isWebGL2||!(maxFragmentUniforms>=384))return null;
+ const tiles={value:new Int32Array(solarPaneTiles**2)},gap={value:0},bounds={value:new Float32Array(4*solarPaneLimit)};
+ const rows={value:new Float32Array(12*solarPaneLimit)},transmission={value:new Float32Array(4*Math.ceil(solarPaneLimit/4))};
+ const box=new T.Box3(),size=new T.Vector3(),center=new T.Vector3();
+ const transform=new T.Matrix4(),model=new T.Matrix4(),fromShadow=new T.Matrix4(),lastShadow=new T.Matrix4();
+ let count=0,omitted=0,revision,lastRadius,panes=[];
+ function collect(mesh){
+  if(!mesh.isMesh||mesh.isInstancedMesh)return;
+  const part=mesh.userData.coveringPart;
+  if(mesh.userData.bayWindowIndex===undefined&&part!=='sheer'&&part!=='sheer-panel'&&part!=='fabric-panel')return;
+  const material=mesh.material;
+  const pass=material?.transmission||(material?.transparent?1-material.opacity:0);
+  if(!(pass>0))return;
+  // Use the transport solver's convention of two crossings per sheet.
+  panes.push({mesh,transmittance:Math.sqrt(Math.min(.98,pass)),lastWorld:new T.Matrix4(),visible:false});
+ }
+ function shown(mesh){
+  for(let node=mesh;node;node=node.parent)if(!node.visible)return false;
+  return true;
+ }
+ function update(sun,wallGroup,furniture,geometryRevision){
+  const radius=sun.shadow.radius;
+  if(radius>=-solarRadiusTag){
+   if(count)tiles.value.fill(0);
+   count=omitted=0;lastRadius=undefined;
+   return;
+  }
+  const rescan=geometryRevision===undefined||geometryRevision!==revision;
+  if(rescan){
+   revision=geometryRevision;panes=[];
+   wallGroup?.traverse(collect);
+   furniture?.traverse(collect);
+  }
+  let changed=rescan||lastRadius!==radius||!lastShadow.equals(sun.shadow.matrix);
+  for(const pane of panes){
+   const visible=shown(pane.mesh);
+   if(visible!==pane.visible||visible&&!pane.lastWorld.equals(pane.mesh.matrixWorld))changed=true;
+   pane.visible=visible;
+   if(visible)pane.lastWorld.copy(pane.mesh.matrixWorld);
+  }
+  if(!changed)return;
+  lastShadow.copy(sun.shadow.matrix);lastRadius=radius;
+  count=omitted=0;tiles.value.fill(0);
+  gap.value=.006/(sun.shadow.camera.far-sun.shadow.camera.near);
+  const entries=[];
+  for(const {mesh,transmittance,visible} of panes){
+   if(!visible)continue;
+   const covering=mesh.userData.coveringPart;
+   const geometry=mesh.geometry;
+   if(!geometry.boundingBox)geometry.computeBoundingBox();
+   geometry.boundingBox.getSize(size);
+   geometry.boundingBox.getCenter(center);
+   if(covering)size.max(box.min.setScalar(.009));
+   if(Math.min(size.x,size.y,size.z)<=0)continue;
+   model.makeScale(size.x,size.y,size.z).setPosition(center).premultiply(mesh.matrixWorld);
+   transform.multiplyMatrices(sun.shadow.matrix,model);
+   box.min.setScalar(-.5);box.max.setScalar(.5);box.applyMatrix4(transform);
+   if(box.max.x<=0||box.max.y<=0||box.min.x>=1||box.min.y>=1)continue;
+   const inverse=fromShadow.copy(transform).invert().elements;
+   entries.push({bounds:[box.min.x,box.min.y,box.max.x,box.max.y],
+    rows:[inverse[0],inverse[4],inverse[8],inverse[12],inverse[1],inverse[5],inverse[9],inverse[13],inverse[2],inverse[6],inverse[10],inverse[14]],
+    area:(box.max.x-box.min.x)*(box.max.y-box.min.y),transmission:transmittance});
+  }
+  omitted=Math.max(0,entries.length-solarPaneLimit);
+  if(omitted)entries.sort((a,b)=>b.area-a.area);
+  const disc=-sun.shadow.radius-solarRadiusTag;
+  const tile=value=>Math.min(solarPaneTiles-1,Math.max(0,Math.floor(value*solarPaneTiles)));
+  count=Math.min(entries.length,solarPaneLimit);
+  for(let i=0;i<count;i++){
+   const entry=entries[i];
+   bounds.value.set(entry.bounds,4*i);rows.value.set(entry.rows,12*i);transmission.value[i]=entry.transmission;
+   const [x,y,X,Y]=entry.bounds;
+   for(let v=tile(y-disc);v<=tile(Y+disc);v++)for(let u=tile(x-disc);u<=tile(X+disc);u++)tiles.value[u+v*solarPaneTiles]|=1<<i;
+  }
+ }
+ return {update,uniforms:{furnishSolarPaneTiles:tiles,furnishSolarPaneGap:gap,furnishSolarPaneBounds:bounds,
+  furnishSolarPaneRows:rows,furnishSolarPaneTransmission:transmission},
+  status:()=>({panes:count,omitted})};
+}
+const api={install,solarPass,solarRadius,solarTransmission,solarPaneUniforms};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishRasterShadows=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

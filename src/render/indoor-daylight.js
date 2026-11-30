@@ -1640,6 +1640,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  #include <aomap_fragment>
 `;
 function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withCompileLights,linearDisplay,interacting}){
+ const solar=root.FurnishRasterShadows?.solarTransmission(T,renderer.capabilities);
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
  const groundSky={value:new T.Vector3()},groundActive={value:0},groundBackdropActive={value:0};
@@ -1806,6 +1807,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      // r160 shares a material's uniform table across its cached programs.
      Object.assign(shader.uniforms,uniform);
      if(!usesDaylightProgram(this))return;
+     if(solar){
+      Object.assign(shader.uniforms,solar.uniforms);
+      shader.fragmentShader='#define FURNISH_SOLAR_TRANSMISSION\n'+shader.fragmentShader;
+     }
      if(!shader.vertexShader.includes('varying vec3 furnishIrradiancePosition;')){
       shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
       const depthGuard=state.floor?planarDepthGuard(shader.fragmentShader,renderer.capabilities.maxTextures??16):'';
@@ -2180,7 +2185,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   clearTextures();status={state:maxTextureSize?'off':'unsupported'};
   if(wasActive)onChange();
  }
- return {request,reset,background,exteriorGround,setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
+ return {request,reset,background,exteriorGround,updateSolar:(sun,walls,furniture,revision)=>solar?.update(sun,walls,furniture,revision),
+  lightCapabilities:()=>{
+   const caps=renderer.capabilities;
+   return solar?{...caps,maxFragmentUniforms:caps.maxFragmentUniforms-root.FurnishRasterShadows.solarPaneUniforms}:caps;
+  },
+  setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
   roomContact?.update(group);
   if(texture)tabletop.update(group);
  },updateReflection:moving=>{
@@ -2188,7 +2198,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   else reflection.hide();
  },
   active:()=>uniform.furnishIrradianceActive.value>0,fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,
-  status:()=>({...status,reflection:reflection.status()})};
+  status:()=>({...status,reflection:reflection.status(),solar:solar?.status()})};
 }
 root.FurnishIndoorDaylight={create,snapshot};
 })(globalThis);

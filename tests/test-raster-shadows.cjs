@@ -36,11 +36,14 @@ async function checkComposition(){
 
 function checkSolarPass(){
  const sun={},spot={},envelope={visible:false},passes=[];
+ const detail={visible:true},completed=[];
  const shadows={needsUpdate:true,render(lights){
   passes.push({lights,envelope:envelope.visible,dirty:this.needsUpdate});
   this.needsUpdate=false;
  }};
- const move=Shadows.solarPass(shadows,sun,envelope);
+ const move=Shadows.solarPass(shadows,sun,envelope,{
+  preview:()=>true,detail,afterSun:()=>completed.push(detail.visible)
+ });
  const draw=(lights=[spot,sun])=>{passes.length=0;shadows.render(lights);assert.equal(envelope.visible,false);return [...passes];};
  assert.deepEqual(draw(),[
   {lights:[sun],envelope:true,dirty:true},{lights:[spot],envelope:false,dirty:true}
@@ -52,6 +55,7 @@ function checkSolarPass(){
  shadows.needsUpdate=true;
  assert.deepEqual(draw([sun]),[{lights:[sun],envelope:true,dirty:true}]);
  assert.equal(shadows.needsUpdate,false,'A sun-only scene returns to idle');
+ assert.deepEqual(completed,[true,true,true],'transmission reads the actual curtain after preview visibility is restored');
 }
 
 async function checkWebGL(){
@@ -271,6 +275,7 @@ async function checkWebGL(){
    daylight.position.set(0,5,-10);
    room.add(floor,glass,envelope,daylight,daylight.target,new T.AmbientLight(0xffffff,.25));
    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+   const renderShadows=renderer.shadowMap.render;
    const updateSun=FurnishRasterShadows.solarPass(renderer.shadowMap,daylight,envelope);
    function sampleFloor(){
     renderer.setRenderTarget(target);renderer.render(room,overhead);
@@ -281,9 +286,47 @@ async function checkWebGL(){
    daylight.position.set(0,10,0);updateSun();
    const overheadOnly=sampleFloor();
    const daylightSamples={low,overheadOnly};
+   const optics=new T.Scene(),opticsCamera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
+   opticsCamera.position.z=3;
+   const solar=new T.DirectionalLight(0xffffff,1);
+   solar.position.set(0,0,4);solar.castShadow=true;solar.shadow.mapSize.setScalar(256);
+   Object.assign(solar.shadow.camera,{left:-1,right:1,bottom:-1,top:1,near:.1,far:8});
+   solar.shadow.camera.updateProjectionMatrix();
+   solar.shadow.radius=FurnishRasterShadows.solarRadius(solar.shadow.camera);
+   const transmission=FurnishRasterShadows.solarTransmission(T,renderer.capabilities);
+   const receiverMaterial=new T.MeshStandardMaterial({color:0xffffff,roughness:1});
+   receiverMaterial.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,transmission.uniforms);
+    shader.fragmentShader='#define FURNISH_SOLAR_TRANSMISSION\n'+shader.fragmentShader;
+   };
+   const back=new T.Mesh(new T.PlaneGeometry(2,2),receiverMaterial);back.receiveShadow=true;
+   const glazing=new T.Group(),voile=new T.Group();
+   function layer(group,width,center,depth,opacity,tag){
+    const mesh=new T.Mesh(new T.BoxGeometry(width,1.7,.01),new T.MeshBasicMaterial({transparent:true,opacity,colorWrite:false,depthWrite:false}));
+    mesh.position.set(center,0,depth);Object.assign(mesh.userData,tag);group.add(mesh);
+    return mesh;
+   }
+   layer(glazing,1.6,0,.6,.28,{bayWindowIndex:0});
+   const fabric=layer(voile,.7,.4,.4,.84,{coveringPart:'sheer-panel'});
+   const solid=new T.Mesh(new T.BoxGeometry(.14,.9,.03),new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));
+   solid.position.set(-.5,0,.3);solid.castShadow=true;
+   optics.add(back,glazing,voile,solid,solar,solar.target);
+   renderer.shadowMap.render=renderShadows;
+   renderer.shadowMap.autoUpdate=true;
+   function sampleTransmissions(){
+    optics.updateMatrixWorld(true);solar.shadow.updateMatrices(solar);
+    transmission.update(solar,glazing,voile,1);
+    renderer.setRenderTarget(target);renderer.render(optics,opticsCamera);
+    renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
+    return [8,62,105,172,226].map(x=>pixels[(128*size+x)*4]);
+   }
+   const covered=sampleTransmissions();
+   fabric.position.x=-.4;
+   const moved=sampleTransmissions();
+   const solarTransmission={covered,moved,...transmission.status()};
    renderer.dispose();
    target.dispose();
-   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -309,6 +352,14 @@ async function checkWebGL(){
   const {low,overheadOnly}=results.daylightSamples;
   assert(low[0]>low[1]+25&&low[0]>low[2]+25,'A low sun lights the floor through the glazing only');
   assert(overheadOnly.every(value=>Math.abs(value-low[1])<=2),'Overhead sun is blocked while the roof stays out of the color pass');
+  const {covered,moved,panes,omitted}=results.solarTransmission;
+  const quantizedNear=(value,expected)=>Math.abs(value-expected)<=2;
+  assert.equal(panes,2);
+  assert.equal(omitted,0);
+  assert(covered[0]>15&&covered[1]<=1,'full sun and opaque shadow retain independent visibility: '+JSON.stringify(results.solarTransmission));
+  assert(quantizedNear(covered[2],covered[0]*.72),'glazing transmits 72% of the direct beam');
+  assert(quantizedNear(covered[3],covered[0]*.72*.16),'voile and glazing multiply along the same solar path');
+  assert(covered[4]>covered[3]&&quantizedNear(moved[3],covered[2]),'moving the real voile transform reveals the glazed opening');
   console.log('PASS WebGL shadow bands, independent occluder, wide penumbra and window daylight',results);
  }finally{await browser.close();}
 }

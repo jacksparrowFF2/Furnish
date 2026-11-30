@@ -1068,7 +1068,7 @@ function init(){
   archFloor = new THREE.Group(); archUp = new THREE.Group(); furnG = new THREE.Group(); labelG = new THREE.Group();wallLabelG=new THREE.Group(); lampG = new THREE.Group();
   const installSunPass=()=>{
     requestSunShadow=FurnishRasterShadows.solarPass(renderer.shadowMap,sun,solarEnvelope,{
-      preview:()=>sunMapPreview,detail:furnG
+      preview:()=>sunMapPreview,detail:furnG,afterSun:()=>indoorDaylight.updateSolar(sun,archUp,furnG,daylightGeometryRevision)
     });
     invalidate(true);
   };
@@ -2364,7 +2364,9 @@ function applyLight(){
   ground.material.color.set(0x2a2e38).lerp(new THREE.Color(DK()?0x26231e:materialDay?0xc5cbd2:0xf2eee7),sky);
   indoorDaylight?.exteriorGround(ground.material,daylight);
   renderer.toneMappingExposure = lighting.exposure;
-  sun.shadow.radius=physicalDaylight&&renderer.capabilities.isWebGL2?FurnishRasterShadows.solarRadius(sun.shadow.camera):1;
+  const solarShadowRadius=physicalDaylight&&renderer.capabilities.isWebGL2?FurnishRasterShadows.solarRadius(sun.shadow.camera):1;
+  if(sun.shadow.radius!==solarShadowRadius)requestSunShadow();
+  sun.shadow.radius=solarShadowRadius;
   floorSky.value.set(1,.91-.10*warm,.82-.22*warm,physicalDaylight?0:sky*Math.min(1.2,.40*1.05/lighting.exposure+.24*lighting.sun));
   if(envK!==lighting.reflection){
     envK = lighting.reflection; matCache.forEach(m => { if (m.envMap) m.envMapIntensity = m.userData.env*envK; });
@@ -3272,7 +3274,8 @@ function prepareRasterScene(){
   interiorDaylight?.contacts();
   indoorDaylight?.updateContacts(furnG);
   indoorDaylight?.updateReflection(daylightMotion||furnitureBodyDragging||selectionTransform?.dragging());
-  const budget=FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),
+  const capabilities=viewportDaylight()?indoorDaylight.lightCapabilities():renderer.capabilities;
+  const budget=FurnishDownlightModel.limitLights(scene,camera,capabilities,interiorDaylight?.panelRoom(camera.position),
     {fixtureBounce:indoorDaylight?.fixturesActive()});
   if(budget.coveShadowAdded||budget.panelShadowAdded)renderer.shadowMap.needsUpdate=true;
 }
@@ -3282,7 +3285,7 @@ function withCompileLights(fixtureBounce,compile){
     if(o.isLight&&FurnishLighting.isPreviewLight(o))restore.push([o,o.visible,o.castShadow]);
   });
   try{
-    FurnishDownlightModel.limitLights(scene,camera,renderer.capabilities,interiorDaylight?.panelRoom(camera.position),{fixtureBounce});
+    FurnishDownlightModel.limitLights(scene,camera,indoorDaylight.lightCapabilities(),interiorDaylight?.panelRoom(camera.position),{fixtureBounce});
     compile();
   }finally{
     for(const [light,visible,shadow] of restore){light.visible=visible;light.castShadow=shadow;}
