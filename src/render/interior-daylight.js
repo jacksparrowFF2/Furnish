@@ -318,6 +318,7 @@ function create(T,scene,{wx,wz,inside}){
   const finishKind=veneer?'veneer':stone?'stone':profile==='matte'?'matte':'';
   const finishSurface=finishSurfaces[finishKind];
   const localFinish=finishSurface&&!veneer;
+  const stoneFallback=stone?'#ifndef USE_ROUGHNESSMAP':'';
   if(veneer&&source.normalMap)material.normalScale.multiplyScalar(1.13);
   const finishResponse=pile||stone||wood||cabinetDetail;
   const nightReceiver=ceiling||paintDetail||cabinetDetail;
@@ -597,17 +598,19 @@ function create(T,scene,{wx,wz,inside}){
      diffuseColor.rgb*=0.995+0.043*(lacquer.r-.5)+0.019*(lacquer.g-.5);
      roughnessFactor=mix(roughnessFactor,0.64+0.12*(lacquer.r-.5),0.78);
     `:''}
-    ${stone?`
+    ${finishSurface?`
+     ${veneer?'#ifdef USE_MAP':stoneFallback}
+     ${stone?`
+     // The mapped white slab supplies its own color and polish. Reserve
+     // the generic stone treatment for a slab without that authored finish.
      diffuseColor.rgb*=0.91;
      roughnessFactor=max(roughnessFactor,0.31);
-    `:''}
-    ${finishSurface?`
-     ${veneer?'#ifdef USE_MAP':''}
+     `:''}
      vec3 finishGrain=texture2D(furnishFinishTexture,${finishSurface.uv}/${finishSurface.tile.toFixed(4)}).rgb;
      float finishRoughness=${finishSurface.roughness.toFixed(3)}+${finishSurface.variation.toFixed(3)}*(finishGrain.r-.5);
      roughnessFactor=mix(roughnessFactor,finishRoughness,${veneer?'0.42':'0.78'});
      diffuseColor.rgb*=${finishSurface.tone.toFixed(3)}+${finishSurface.contrast.toFixed(3)}*(finishGrain.${finishSurface.channel}-.5);
-     ${veneer?'#endif':''}
+     ${veneer||stone?'#endif':''}
     `:''}
    `).replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
@@ -640,12 +643,14 @@ function create(T,scene,{wx,wz,inside}){
       -sign(edgeArea)*(dFdx(edgeHeight)*edgeU+dFdy(edgeHeight)*edgeV));
     `:''}
     ${localFinish?`
+     ${stoneFallback}
      vec3 finishDx=dFdx(-vViewPosition),finishDy=dFdy(-vViewPosition);
      vec3 finishU=cross(finishDy,normal),finishV=cross(normal,finishDx);
      float finishArea=dot(finishDx,finishU);
      vec2 finishGradient=vec2(dFdx(finishGrain.b),dFdy(finishGrain.b))*${finishSurface.height.toFixed(6)};
      normal=normalize(normal*max(abs(finishArea),1e-10)
       -sign(finishArea)*(finishGradient.x*finishU+finishGradient.y*finishV));
+     ${stone?'#endif':''}
     `:''}
    `).replace('#include <aomap_fragment>',`
     ${veneer?`
