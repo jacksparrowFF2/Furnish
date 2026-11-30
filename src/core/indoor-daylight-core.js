@@ -596,7 +596,7 @@ function sampleGroundProfile({width,height,offset,range,data},direction,gain){
  const a=3*(row*width+left),b=3*(row*width+right),c=3*(bottom*width+left),d=3*(bottom*width+right);
  return [0,1,2].map(i=>scale*((data[a+i]*(1-u)+data[b+i]*u)*(1-v)+(data[c+i]*(1-u)+data[d+i]*u)*v));
 }
-function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
+function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0,onlyFixtures=false){
  const sun=unit(light.direction);
  const sky=d=>directionalSkyRadiance(light,d[0],d[1],d[2],dot(d,sun));
  const skyAtGround=light.skyIrradiance??horizontalSkyIrradiance(light);
@@ -697,15 +697,19 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
  function firstBounce(triangle,p,n,fixtures=false){
   const key=[triangle.id,dot(n,triangle.normal)>0?1:0,...p.map(v=>Math.floor(v/.26))].join(',');
   return reuseSurface(key,p,n,origin=>{
-   const energy=[...sunEnergy(p,n)];
-   // Retain the cheaper aperture integral for distant, low-solid-angle paths.
-   windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w),null,0,firstBouncePaneAngle);
-   return {day:mul(energy,triangle.color,1/pi),fixture:fixtures?
+   let day=black;
+   if(!onlyFixtures){
+    const energy=[...sunEnergy(p,n)];
+    // Retain the cheaper aperture integral for distant, low-solid-angle paths.
+    windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w),null,0,firstBouncePaneAngle);
+    day=mul(energy,triangle.color,1/pi);
+   }
+   return {day,fixture:fixtures?
     mul(fixtureEnergy(scene,sources,origin,n),triangle.color,1/pi):black};
   });
  }
  function estimate(point,direct,reflected,fixture,directMoments,dayMoments,fixtureMoments,offset,hits,hitStart,visibility,windowOffset){
-  windows(point,null,(color,direction,weight)=>{
+  if(direct)windows(point,null,(color,direction,weight)=>{
    deposit(direct,offset,color,direction,weight);
    if(directMoments)depositCrossMoments(directMoments,offset/2,color,crossMoments(direction),weight*crossMomentScale);
   },visibility,windowOffset);
@@ -715,7 +719,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    const triangle=scene.byId[Math.abs(signed)-1],d=bounceRays[i],surface=add(point,d,hits[base+1]);
    const normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
    const radiance=firstBounce(triangle,surface,normal,!!fixture),transmission=hits[base+2];
-   deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
+   if(reflected)deposit(reflected,offset,radiance.day,d,transmission,bounceWeights);
    if(dayMoments)depositCrossMoments(dayMoments,offset/2,radiance.day,bounceCrossWeights[i],transmission);
    if(fixture)deposit(fixture,offset,radiance.fixture,d,transmission,bounceWeights);
    if(fixtureMoments)depositCrossMoments(fixtureMoments,offset/2,radiance.fixture,bounceCrossWeights[i],transmission);
@@ -1241,7 +1245,7 @@ function* accumulateReflections(transport,incident,moments,total,totalMoments,mi
   [moments,nextMoments]=[nextMoments,moments];
  }
 }
-function* bake(scene,light,{bounces}={}){
+function* bake(scene,light,{bounces,fixturesOnly=false}={}){
  if(!scene)return null;
  const minOrders=bounces??minReflectionOrders,maxOrders=bounces??maxReflectionOrders;
  const {grids,origin,step,nx,ny,nz,mask,mw,mh,bounds,glossyWindows,samples}=scene;
@@ -1249,20 +1253,22 @@ function* bake(scene,light,{bounces}={}){
  // spacing and the six-direction layout on hardware without that room.
  const hasCrossMoments=9*nx<=scene.maxTextureSize;
  const faceCount=hasCrossMoments?9:6;
- const height=ny*grids.length,width=nx*faceCount,volume=new Uint16Array(width*nz*height*4);
+ const height=ny*grids.length,width=nx*faceCount,volumeSize=width*nz*height*4;
  const sources=fixtureSamples(light.fixtures);
  const cached=maxOrders>1?scene.reflectionTransport:null;
+ const onlyFixtures=fixturesOnly&&!!cached&&sources.length>0;
+ const volume=onlyFixtures?null:new Uint16Array(volumeSize);
  const minimumTransportBytes=samples*(1+probeHitStride*Float32Array.BYTES_PER_ELEMENT+bounceRays.length*Uint32Array.BYTES_PER_ELEMENT);
  // Static visibility is traversed in probe order, then in the order of each
  // first visit to a surface. Lighting can change radiance, but not that order.
  const windowPaths=windowPathCache(cached?.paths,maxOrders>1&&!cached&&minimumTransportBytes<=maxCachedTransportBytes);
- const probes=cached?.probes??new Uint8Array(samples),direct=new Float32Array(samples*18),reflected=new Float32Array(samples*18);
- const windowStride=4*glossyWindows.length;
+ const probes=cached?.probes??new Uint8Array(samples),direct=volume?new Float32Array(samples*18):null,reflected=volume?new Float32Array(samples*18):null;
+ const windowStride=volume?4*glossyWindows.length:0;
  const windowWidth=nx*glossyWindows.length;
  const windowBytes=windowWidth*nz*height*4;
  // Keep one sampler: the original quadrants occupy the first block, and
  // signed differences within each quadrant occupy the following slices.
- const windowDetail=scene.windowDetail&&windowBytes>0&&windowBytes<=2*1024*1024&&2*height<=scene.maxTextureSize;
+ const windowDetail=windowStride&&scene.windowDetail&&windowBytes>0&&windowBytes<=2*1024*1024&&2*height<=scene.maxTextureSize;
  const windowHeight=height*(windowDetail?2:1),detailOffset=windowDetail?samples*windowStride:0;
  const visibility=windowStride?new Uint8Array(samples*windowStride+detailOffset):null;
  const windowVolume=visibility?new Uint8Array(windowWidth*nz*windowHeight*4):null;
@@ -1270,11 +1276,12 @@ function* bake(scene,light,{bounces}={}){
   visibility.fill(128,detailOffset);
   windowVolume.fill(128,windowBytes);
  }
- const {estimate,windows:windowIrradiance,firstBounce}=evaluator(scene,light,sources,windowPaths,detailOffset);
- const fixture=sources.length?new Float32Array(reflected.length):null;
- const directMoments=hasCrossMoments?new Float32Array(samples*9):null;
- const dayMoments=maxOrders>1||directMoments?new Float32Array(samples*9):null;
- const fixtureMoments=dayMoments&&fixture?new Float32Array(dayMoments.length):null;
+ const {estimate,windows:windowIrradiance,firstBounce}=evaluator(scene,light,sources,windowPaths,detailOffset,onlyFixtures);
+ const fixture=sources.length?new Float32Array(samples*18):null;
+ const useMoments=maxOrders>1||hasCrossMoments;
+ const directMoments=volume&&hasCrossMoments?new Float32Array(samples*9):null;
+ const dayMoments=volume&&useMoments?new Float32Array(samples*9):null;
+ const fixtureMoments=fixture&&useMoments?new Float32Array(samples*9):null;
  const hits=cached?.hits??new Float32Array((maxOrders>1?samples:1)*probeHitStride);
  const positions=maxOrders>1&&!cached?new Float64Array(samples*3):null;
  for(const {room,points,offset} of grids)for(let level=0;level<ny;level++){
@@ -1299,13 +1306,13 @@ function* bake(scene,light,{bounces}={}){
  }
  // Both source families share the same visibility. The fixture field starts
  // at the first bounce since raster lights already supply direct illumination.
- const receiver=yield* receiverWindows(scene,probes,direct,windowIrradiance);
+ const receiver=volume?yield* receiverWindows(scene,probes,direct,windowIrradiance):null;
  const legacy=receiver?direct.slice():null;
  const transport=maxOrders>1?(cached??(yield* reflectionTransport(scene,probes,hits,positions))):null;
- const retained=windowPaths.snapshot(maxCachedTransportBytes-(transport?.bytes??0));
- const dayOrders=yield* accumulateReflections(transport,reflected,dayMoments,direct,directMoments,minOrders,maxOrders);
+ const retained=volume?windowPaths.snapshot(maxCachedTransportBytes-(transport?.bytes??0)):null;
+ const dayOrders=volume?yield* accumulateReflections(transport,reflected,dayMoments,direct,directMoments,minOrders,maxOrders):0;
  const fixtureTotal=fixture?new Float32Array(fixture.length):null;
- const fixtureTotalMoments=fixture&&hasCrossMoments?new Float32Array(dayMoments.length):null;
+ const fixtureTotalMoments=fixture&&hasCrossMoments?new Float32Array(samples*9):null;
  const fixtureOrders=fixture?yield* accumulateReflections(transport,fixture,fixtureMoments,fixtureTotal,fixtureTotalMoments,minOrders,maxOrders):0;
  const transportBytes=(transport?.bytes??0)+(retained?.bytes??0),gather=!!(receiver&&transport);
  const available=Math.max(0,maxCachedTransportBytes-transportBytes);
@@ -1317,9 +1324,8 @@ function* bake(scene,light,{bounces}={}){
   scene.reflectionTransport={...transport,paths:retained,receiverHits,bytes:transportBytes+(receiverHits?.byteLength??0)};
  }
  // Store linear values so WebGL blends irradiance before dividing by probe coverage.
- const encoded=new Uint16Array(direct.length);
- for(let i=0;i<encoded.length;i++)encoded[i]=halfIrradiance(direct[i]);
- const fixtureVolume=fixture?new Uint16Array(volume.length):null;
+ const encoded=direct?Uint16Array.from(direct,halfIrradiance):null;
+ const fixtureVolume=fixture?new Uint16Array(volumeSize):null;
  const encodedFixture=fixture?Uint16Array.from(fixtureTotal,halfIrradiance):null;
  const encodedMoments=directMoments?Uint16Array.from(directMoments,signedHalf):null;
  const encodedFixtureMoments=fixtureTotalMoments?Uint16Array.from(fixtureTotalMoments,signedHalf):null;
@@ -1330,7 +1336,7 @@ function* bake(scene,light,{bounces}={}){
    for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
     const probe=gridProbe(grid,x+z*nx,level,probes);
     if(!probes[probe])continue;
-    for(let i=0;i<glossyWindows.length;i++){
+    if(windowVolume)for(let i=0;i<glossyWindows.length;i++){
      const at=4*(x+i*nx+windowWidth*(z+nz*(level+r*ny))),index=probe*windowStride+4*i;
      for(let channel=0;channel<4;channel++){
       windowVolume[at+channel]=visibility[index+channel];
@@ -1343,13 +1349,16 @@ function* bake(scene,light,{bounces}={}){
      const index=axial?probe*18+face*3:probe*9+(face-6)*3;
      const dayData=axial?encoded:encodedMoments;
      const fixtureData=axial?encodedFixture:encodedFixtureMoments;
-     for(let channel=0;channel<3;channel++)volume[at+channel]=dayData[index+channel];
-     volume[at+3]=halfOne;
+     if(dayData){
+      for(let channel=0;channel<3;channel++)volume[at+channel]=dayData[index+channel];
+      volume[at+3]=halfOne;
+     }
      if(fixtureData)for(let channel=0;channel<3;channel++)fixtureVolume[at+channel]=fixtureData[index+channel];
     }
    }
   }
  }
+ if(onlyFixtures)return {fixturesOnly:true,fixtureVolume,fixtureOrders,width,depth:nz,height};
  const windows=glossyWindows.map(({axis,plane,u,U,v,V,frame})=>({axis,plane,u,U,v,V,...(frame?{frame}:{})}));
  return {volume,fixtureVolume,windowVolume,windowWidth,windowHeight,windows,receiverField,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
   transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};

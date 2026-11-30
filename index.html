@@ -1820,6 +1820,10 @@ function queueCeilingWash(){
     const materialWork=globalThis.FurnishMaterialUI?.work(state)||state;
     const furnitureWork=globalThis.FurnishWardrobePlannerUI?.previewWork()||globalThis.FurnishCatalog?.previewWork()||materialWork;
     interiorDaylight?.begin(opt.cut===2.8?floorScenePlan:null,archFloor,archUp,furnG,furnitureWork.furniture);
+    if(indoorDaylight?.active()){
+      indoorDaylight.refreshMaterials([archFloor,archUp,furnG]);
+      applyLight();
+    }
     applyObservationLayers();bloomRevision++;invalidate(true);
   },0);
 }

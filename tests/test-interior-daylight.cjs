@@ -531,10 +531,18 @@ require('../src/render/indoor-daylight.js');
   assert.equal(clipped.defines.FURNISH_BAKED_DAYLIGHT,undefined,'an inherited draw hook drops dormant textures on a cached copy');
 
   const requests=[];
+  let failFixtureUpdate=false,replacedMaterial;
   globalThis.Worker=class{
-   postMessage({id,light}){
-    requests.push(id);
-    const field=light.fixtures?{...withFrame,fixtureVolume:withFrame.volume.slice(),fixtureOrders:4}:withFrame;
+   postMessage({id,light,fixturesOnly}){
+    requests.push(fixturesOnly);
+    if(fixturesOnly&&failFixtureUpdate){
+     this.onmessage({data:{id,error:'fixture update failed'}});
+     return;
+    }
+    if(fixturesOnly)replacedMaterial=activeMesh.material=new T.MeshStandardMaterial();
+    const fixtureVolume=light.fixtures?withFrame.volume.slice():null;
+    const field=fixturesOnly?{fixturesOnly,fixtureVolume,fixtureOrders:4,width:withFrame.width,depth:withFrame.depth,height:withFrame.height}:
+     {...withFrame,fixtureVolume,fixtureOrders:fixtureVolume?4:0};
     this.onmessage({data:{id,field,ms:10}});
    }
    terminate(){}
@@ -561,9 +569,24 @@ require('../src/render/indoor-daylight.js');
   await requestAndWait(litJob);
   assert.equal(requests.length,2,'turning on rebuilds the released fixture layer');
   assert(materialDaylight.fixturesActive());
+  assert.equal(lightingUniforms.furnishIrradiance.value,liveDaylight,'turning fixtures on preserves the original daylight texture');
+  const replacedShader=shaderFor(replacedMaterial);
+  assert.match(replacedShader.fragmentShader,/sampler3D furnishIrradiance/,'materials replaced during the solve still use daylight');
+  assert.equal(replacedShader.uniforms.furnishIrradiance.value,liveDaylight);
+  activeMesh.material=new T.MeshStandardMaterial();
+  materialDaylight.refreshMaterials(activeGroups);
+  const washedShader=shaderFor(activeMesh.material);
+  assert.match(washedShader.fragmentShader,/sampler3D furnishIrradiance/,'a later material refresh preserves daylight without solving again');
+  assert.equal(washedShader.uniforms.furnishIrradiance.value,liveDaylight);
+  assert.equal(materialDaylight.status().bytes,litBytes);
+  assert.equal(materialDaylight.status().reusedDaylight,true);
   await requestAndWait({...job,key:'new-sun-and-fixtures-off',daylightKey:'changed-daylight',light:{...job.light,sun:0}});
-  assert.equal(requests.length,3,'a sun change still requests a fresh field on the way to lights off');
+  assert.deepEqual(requests,[false,true,false],'only an unchanged daylight request with re-enabled fixtures can skip the daylight solve');
   assert.equal(materialDaylight.status().reusedDaylight,undefined);
+  failFixtureUpdate=true;
+  await requestAndWait({...litJob,key:'new-sun-and-fixtures-on',daylightKey:'changed-daylight',light:{...litJob.light,sun:0}});
+  assert.deepEqual(requests.slice(3),[true,false],'a failed fixture-only solve falls back to the full solve once');
+  assert(materialDaylight.fixturesActive());
   materialDaylight.reset();
   activeFloor.removeFromParent();
 

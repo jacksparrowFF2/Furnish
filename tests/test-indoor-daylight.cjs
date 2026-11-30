@@ -219,6 +219,13 @@ assert(cached.reusedTransport&&cached.transportBytes===cold.transportBytes,'ligh
 assert.deepEqual(cached.volume,fresh.volume,'cached and independent lighting solves agree');
 assert.deepEqual(cached.fixtureVolume,fresh.fixtureVolume);
 assert.deepEqual(cached.windowVolume,fresh.windowVolume);
+const fixturesOnly=finish(C.bake(sharedScene,shifted,{fixturesOnly:true}));
+assert.equal(fixturesOnly.fixturesOnly,true);
+assert.equal(fixturesOnly.volume,undefined,'a fixture-only solve does not allocate a daylight texture');
+assert.deepEqual(fixturesOnly.fixtureVolume,fresh.fixtureVolume);
+assert.equal(fixturesOnly.fixtureOrders,fresh.fixtureOrders);
+const initialFixtureRequest=finish(C.bake(prepare(),shifted,{fixturesOnly:true}));
+assert.deepEqual(initialFixtureRequest,fresh,'without prepared light paths the full solve is used');
 assert.deepEqual(finish(C.bake(sharedScene,light)).volume,cold.volume,'restoring the original light is deterministic');
 assert.equal(walled.reusedTransport,false,'changed geometry builds its own set of paths');
 const receivers={width:17,height:10,charts:[

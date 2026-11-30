@@ -2081,16 +2081,31 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   uniform.furnishWindowCloud.value.fromArray(light.cloudWorld??[0,0,0]).multiplyScalar(reflectionScale);
   uniform.furnishWindowGround.value.fromArray(ground).multiplyScalar(reflectionScale);
  }
- function install(field,job,ms){
-  clearTextures();
-  readyDaylightKey=job.daylightKey;
-  texture=volumeTexture(field.volume,field);
+ function installFixtureTexture(field,job){
   if(field.fixtureVolume){
    fixtureTexture=volumeTexture(field.fixtureVolume,field);
    fixtureKey=job.fixtureKey;
    uniform.furnishFixtureIrradiance.value=fixtureTexture;
    uniform.furnishFixtureIrradianceActive.value=1;
   }
+ }
+ function install(field,job,ms){
+  if(field.fixturesOnly){
+   clearFixtureTexture();
+   installFixtureTexture(field,job);
+   applyMaterials(job.groups);
+   reflection.invalidateLighting();
+   const daylight=job.daylightStatus,fixtureBytes=field.fixtureVolume.byteLength;
+   status={...daylight,generation:job.id,ms,millisecondsToReady:performance.now()-job.started,
+    bytes:daylight.bytes-daylight.fixtureBytes+fixtureBytes,fixtureBytes,fixtureOrders:field.fixtureOrders,reusedDaylight:true,reusedTransport:true};
+   job.daylightStatus=null;
+   onChange();invalidate();
+   return;
+  }
+  clearTextures();
+  readyDaylightKey=job.daylightKey;
+  texture=volumeTexture(field.volume,field);
+  installFixtureTexture(field,job);
   roomContact=roomContactTexture(T,field,footprints);
   uniform.furnishIrradiance.value=texture;
   uniform.furnishIrradianceRooms.value=roomContact.texture;
@@ -2131,6 +2146,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     if(!job.programs?.length)finishPreparedJob(job);
    }
    else{
+    if(job.daylightStatus){
+     // The full solve can still recover if the optional fixture update fails.
+     job.daylightStatus=null;
+     enqueue();
+     return;
+    }
     clearTimeout(shaderTimer);
     job.programs=null;
     replaceActiveMaterials(new Set());
@@ -2143,7 +2164,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   const started=performance.now();
   try{
    if(data.geometry)localScene=core.prepare(data.geometry);
-   const bake=core.bake(localScene,data.light);
+   const bake=core.bake(localScene,data.light,{fixturesOnly:data.fixturesOnly});
    function batch(){
     if(flight?.id!==data.id)return;
     try{
@@ -2186,7 +2207,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     }
     job.reflectionLayout=geometryLayout;
     useWorker();
-    const data={id:job.id,geometry,light:job.light};
+    const data={id:job.id,geometry,light:job.light,fixturesOnly:!!job.daylightStatus&&!geometry};
     flight=job;
     if(!local)worker.postMessage(data,geometry?[geometry.geometry.buffer]:[]);
     warmMaterialShaders(job,!!(job.light.fixtures?.rects?.length||job.light.fixtures?.spots?.length));
@@ -2199,9 +2220,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  function request(job){
   if(!maxTextureSize||next?.key===job.key)return;
   clearTimeout(shaderTimer);
+  const sameDaylight=texture&&status.state==='ready'&&job.daylightKey&&job.daylightKey===readyDaylightKey;
   // Fixture light is stored separately. With the same daylight and geometry,
   // turning it off only removes that layer; the existing window light stays valid.
-  if(fixtureTexture&&status.state==='ready'&&!job.fixtureKey&&job.daylightKey&&job.daylightKey===readyDaylightKey){
+  if(fixtureTexture&&sameDaylight&&!job.fixtureKey){
    next={...job,id:++sequence,started:performance.now()};
    clearFixtureTexture();
    reflection.invalidateLighting();
@@ -2219,7 +2241,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(uniform.furnishFixtureIrradianceActive.value!==fixtureActive)reflection.invalidateLighting();
   uniform.furnishFixtureIrradianceActive.value=fixtureActive;
   uniform.furnishReceiverAtlasActive.value=receiverAtlas&&receiverKey===job.geometryKey?1:0;
-  next={...job,id:++sequence,started:performance.now()};
+  const daylightStatus=sameDaylight&&job.fixtureKey&&!fixtureTexture?status:null;
+  next={...job,id:++sequence,started:performance.now(),daylightStatus};
   status={state:'preparing'};
   horizonBackdrop.prepare();
   if(texture)applyMaterials(job.groups);
@@ -2239,6 +2262,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(wasActive)onChange();
  }
  return {request,reset,background,exteriorGround,updateSolar:(sun,walls,furniture,revision)=>solar?.update(sun,walls,furniture,revision),
+  refreshMaterials:groups=>{if(texture)applyMaterials(groups);},
   lightCapabilities:()=>{
    const caps=renderer.capabilities;
    return solar?{...caps,maxFragmentUniforms:caps.maxFragmentUniforms-root.FurnishRasterShadows.solarPaneUniforms}:caps;
