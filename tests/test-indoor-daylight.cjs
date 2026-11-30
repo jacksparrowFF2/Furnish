@@ -238,6 +238,35 @@ assert(Array.from({length:8},(_,i)=>receiverAt(corrected,1+i,3)).some(rgb=>rgb[0
 const sealedReceiver=finish(C.bake(prepare({open:false},receivers),light));
 assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x4000],'surface sampling does not send daylight through a closed partition');
 assert(corrected.receiverField.data.every(value=>value<0x8000),'the ceiling atlas stores absolute, nonnegative daylight');
+// An opaque soffit halfway to the window leaves a known visible rectangle.
+// Move its lower edge across the window head to check the integration phase.
+const ceilingPoint=[-1.25,2.694,0];
+const closeCeiling={width:3,height:3,charts:[{...receivers.charts[0],x:1,y:1,cols:1,rows:1,u:ceilingPoint[0],v:ceilingPoint[2]}]};
+function ceilingUnderSoffit(top){
+ const x=(ceilingPoint[0]+outside.plane)/2,y=(ceilingPoint[1]+top)/2;
+ const a=[x,y,-1],b=[x,y,1],c=[x,2.8,1],d=[x,2.8,-1],opaqueBlack=[0,0,0,0];
+ const geometry=new Float32Array(top===undefined?[]:[...a,...b,...c,...opaqueBlack,...a,...c,...d,...opaqueBlack]);
+ const scene=C.prepare({rooms:[rooms[0]],openings:[outside],bounds,ground:-.055,receivers:closeCeiling,geometry});
+ return halfValue(finish(C.bake(scene,{...light,sun:0},{bounces:1})).receiverField.data[16]);
+}
+function visibleCeilingFlux(top){
+ const distance=ceilingPoint[0]-outside.plane,du=(outside.end-outside.start)/128,dv=(top-outside.bottom)/128;
+ let flux=0;
+ for(let j=0;j<128;j++){
+  const down=ceilingPoint[1]-(outside.bottom+(j+.5)*dv);
+  for(let i=0;i<128;i++){
+   const side=outside.start+(i+.5)*du;
+   flux+=distance*down*du*dv/(distance**2+down**2+side**2)**2;
+  }
+ }
+ return flux;
+}
+const fullPane=ceilingUnderSoffit(),fullFlux=visibleCeilingFlux(outside.top);
+for(let i=0;i<13;i++){
+ const top=1.7+.02*i;
+ const error=Math.abs(ceilingUnderSoffit(top)/fullPane-visibleCeilingFlux(top)/fullFlux);
+ assert(error<.012,`ceiling close to a partially occluded window at height ${top}: ${error}`);
+}
 const sharedCeiling={width:20,height:10,charts:[{...receivers.charts[0],cols:18}]};
 const sharedCeilingScene=prepare({open:false},sharedCeiling);
 const boundaryCeiling=finish(C.bake(sharedCeilingScene,light));

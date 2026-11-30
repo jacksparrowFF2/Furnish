@@ -9,6 +9,7 @@ const maxGlossyWindows=8;
 const maxCachedTransportBytes=8*1024*1024;
 const windowPathChunkSize=16384,maxWindowPathSamples=2*1024*1024;
 const firstBouncePaneAngle=.03;
+const nearCeilingPaneAngle=.25;
 const relativeReflectionLimit=.02,absoluteReflectionLimit=.001;
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -357,7 +358,7 @@ function portal({axis,plane,start,end,bottom,top,frame}){
  const long=clamp(Math.ceil(Math.max(end-start,top-bottom)/.34),4,8);
  const short=clamp(Math.ceil(Math.min(end-start,top-bottom)/.34),2,4);
  const [surfaceCols,surfaceRows]=wide?[long,short]:[short,long];
- let surfaceSamples;
+ let surfacePanes=[{columns:surfaceCols,left:start,right:end,lower:bottom,upper:top}];
  if(frame){
   // Integrate the clear panes for surface lighting. A thin fixed mullion
   // can fall between all of the full aperture's midpoint rays.
@@ -373,12 +374,18 @@ function portal({axis,plane,start,end,bottom,top,frame}){
   }
   if(right>left)panes.push([left,right]);
   if(upper>lower&&panes.length){
-   surfaceSamples=panes.flatMap(([a,b])=>
-    cells(Math.max(1,Math.round(surfaceCols*(b-a)/(end-start))),surfaceRows,a,b,lower,upper,true));
+   surfacePanes=panes.map(([left,right])=>({
+    columns:Math.max(1,Math.round(surfaceCols*(right-left)/(end-start))),left,right,lower,upper
+   }));
   }
  }
- surfaceSamples??=cells(surfaceCols,surfaceRows,start,end,bottom,top,true);
- return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse,fine,surfaceSamples};
+ const samplePanes=scale=>surfacePanes.flatMap(({columns,left,right,lower,upper})=>
+  cells(scale*columns,scale*surfaceRows,left,right,lower,upper,true));
+ const surfaceSamples=samplePanes(1);
+ // Near a ceiling, beams and window heads can cut across a pane cell.
+ // Keep the staggered pattern when sampling the same panes more densely.
+ const ceilingSamples=samplePanes(2);
+ return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse,fine,surfaceSamples,ceilingSamples};
 }
 function rectangleSolidAngle(d,x,X,y,Y){
  const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
@@ -638,7 +645,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    deposit(environment(p,d,distance),d,weight*transmission);
   }
  }
- function windows(p,n,deposit,visibility,offset,minPaneAngle=Infinity){
+ function windows(p,n,deposit,visibility,offset,minPaneAngle=Infinity,ceiling=false){
   for(const opening of scene.portals){
    if(n){
     const {axis,other,plane,u,U,v,V}=opening;
@@ -647,7 +654,8 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    }
    const area=solidAngle(opening,p);
    if(area<.00004)continue;
-   const samples=area>=minPaneAngle?opening.surfaceSamples:area>.28?opening.fine:opening.coarse;
+   let samples=area>=minPaneAngle?opening.surfaceSamples:area>.28?opening.fine:opening.coarse;
+   if(ceiling&&area>=nearCeilingPaneAngle)samples=opening.ceilingSamples;
    const tally=visibility&&opening.glossIndex!==undefined?new Float64Array(windowDetailOffset?16:8):null;
    for(const sample of samples){
     const horizon=p[1];
@@ -1000,7 +1008,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     const gathered=panel||axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
      probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
     const start=add(p,normal,epsilon),flux=[0,0,0];
-    windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,0);
+    windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,0,face===3);
     const i=4*(x+c+(y+r)*width);
     exact.set([...flux,grid.roomCode*(gathered?1:-1)],i);
     if(gathered)rayCount+=receiverRays[face][0].length;
