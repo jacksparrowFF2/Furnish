@@ -60,7 +60,15 @@ function relativeBodyParts(f,furniture,plan){
   if(f.pose3D){const R=root.FurnishProductPose||require('./product-pose.js');return R.parts(f,relativeBodyParts(R.source(f),furniture,plan));}
   const D=root.FurnishDesign||(typeof require==='function'?require('./design-core.js'):null),K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),P=root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null);
   const M=root.FurnishCabinetMotion||(typeof require==='function'?require('./cabinet-motion.js'):null);
-  if(M.supportsSolids(f))return M.solidParts(f,{furniture:furniture||[],plan});
+  if(M.supportsSolids(f)){
+    const parts=M.solidParts(f,{furniture:furniture||[],plan});
+    const sink=K.assemblyConfig(f).sink?.sinkDrain&&K.laundryParts(f).find(p=>p.key==='sink')?.furniture;
+    return sink?[...parts,...sinkDrainParts(sink,true)]:parts;
+  }
+  if(P.sinkDrainPlacement(f)){
+    const source=P.elevationSource(f),range=P.vertical({...source,sinkDrain:undefined});
+    return P.elevatedParts(f,[...footprints(source).map(p=>({p,vertical:range})),...sinkDrainParts(source)]);
+  }
   if(f.kitchen)return K.bodyParts(f);
   const panels=P.pipeBoxPanels(f);
   if(panels){const a=(f.rot||0)*Math.PI/180;return panels.map(b=>{const x=b.x*(f.flip?-1:1);return {p:corners({...f,w:b.w,d:b.d,cx:f.cx+x*Math.cos(a)-b.z*Math.sin(a),cy:f.cy+x*Math.sin(a)+b.z*Math.cos(a)}),vertical:{bottom:b.bottom,top:b.bottom+b.h,source:'model'}};});}
@@ -72,6 +80,43 @@ function relativeBodyParts(f,furniture,plan){
     return [{w:f.w,d:f.d,offset:0,bottom,top:bottom+hood.bodyHeight},{w:hood.coverWidth,d:hood.coverDepth,offset:hood.coverOffset,bottom:bottom+hood.bodyHeight,top:bottom+P.height(f)}].map(part=>({p:corners({...f,w:part.w,d:part.d,cx:f.cx-Math.sin(a)*part.offset,cy:f.cy+Math.cos(a)*part.offset}),vertical:{bottom:part.bottom,top:part.top,source:'model'}}));
   }
   return footprints(f).map(p=>({p,vertical:D?.furnitureVerticalBounds(f)}));
+}
+let drainMeshBounds;
+function sinkDrainParts(f,customInset=false){
+  const P=root.FurnishProducts||require('./product-rules.js'),K=root.FurnishKitchen||require('./kitchen-core.js');
+  const drain=P.sinkDrainPlacement(f,customInset);
+  if(!drain)return [];
+  const toWorld=(x,z)=>K.world(f,drain.x+x,drain.z+z);
+  if(!drainMeshBounds){
+    const asset=root.FurnishArrowAE59120BlenderAsset||require('../data/arrow-ae59120-2-blender-asset.js');
+    // Use production mesh bands so the empty space between the curved hose
+    // and the trap is not filled by a single full-assembly collision box.
+    drainMeshBounds=asset.parts.flatMap(({name,positions})=>{
+      const bands=new Map();
+      for(let i=0;i<positions.length;i+=9){
+        const x=[positions[i],positions[i+3],positions[i+6]],y=[positions[i+1],positions[i+4],positions[i+7]],z=[positions[i+2],positions[i+5],positions[i+8]];
+        const low=Math.min(...y)*1000,high=Math.max(...y)*1000;
+        for(let band=Math.floor(low/30);band<=Math.floor(high/30);band++){
+          const box=bands.get(band)||[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+          box[0]=Math.min(box[0],Math.min(...x)*1000);box[3]=Math.max(box[3],Math.max(...x)*1000);
+          box[1]=Math.min(box[1],Math.max(low,band*30));box[4]=Math.max(box[4],Math.min(high,(band+1)*30));
+          box[2]=Math.min(box[2],Math.min(...z)*1000);box[5]=Math.max(box[5],Math.max(...z)*1000);
+          bands.set(band,box);
+        }
+      }
+      return [...bands.values()].filter(b=>b[1]<b[4]).map(box=>({name,box}));
+    });
+  }
+  const y=drain.reference+drain.seat-P.sinkDrainModel.seat;
+  const part=(name,x0,y0,z0,x1,y1,z1)=>({p:[[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(([x,z])=>toWorld(x,z)),vertical:{bottom:y0,top:y1,source:'production-drain'},sinkDrainPart:name});
+  const out=drainMeshBounds.filter(p=>drain.flange||!P.sinkDrainModel.faceParts.includes(p.name)).map(({name,box:[x0,y0,z0,x1,y1,z1]})=>part(name,x0,y+y0,z0,x1,y+y1,z1));
+  const r=drain.opening*.45;
+  if(drain.stub&&r>0){
+    const stub=part('alignment-stub',-r,drain.reference+drain.seat,-r,r,drain.reference+drain.level,r);
+    stub.p=Array.from({length:24},(_,i)=>toWorld(r*Math.cos(i*Math.PI/12),r*Math.sin(i*Math.PI/12)));
+    out.push(stub);
+  }
+  return out;
 }
 const solidBoundsCache=new WeakMap();
 function boundedBodies(f,plan,furniture){
@@ -86,6 +131,9 @@ function boundedBodies(f,plan,furniture){
 }
 function volumeOverlap(a,b,plan,furniture){
   return boundedBodiesOverlap(a,b,boundedBodies(a,plan,furniture),boundedBodies(b,plan,furniture));
+}
+function partsOverlap(a,b){
+  return boundedBodiesOverlap(null,null,[{part:a,box:bbox(a.p)}],[{part:b,box:bbox(b.p)}]);
 }
 function boundedBodiesOverlap(a,b,left,right){
   const M=root.FurnishCabinetMotion||require('./cabinet-motion.js');
@@ -109,19 +157,19 @@ function verticalOverlap(a,b,ranges){
 }
 const solidForCollision=f=>!NOCOLLIDE.has(f.type)&&!(root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null))?.softCoveringOnly(f)&&!(root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null))?.definition(f)?.embedded;
 function collisions(furniture,plan,focusId){
-  const L = furniture.filter(solidForCollision), out = [];
+  const P=root.FurnishProducts||require('./product-rules.js');
+  const L = furniture.filter(f=>solidForCollision(f)||P.sinkDrainPlacement(f)), out = [];
   const focus=focusId===undefined?-1:L.findIndex(f=>f.id===focusId);
   if(focusId!==undefined&&focus<0)return out;
-  const P=root.FurnishProducts||require('./product-rules.js');
   const D=root.FurnishDesign||(typeof require==='function'?require('./design-core.js'):null);
   const C=root.FurnishCabinet||(typeof require==='function'?require('./cabinet-core.js'):null);
   const M=root.FurnishCabinetMotion||require('./cabinet-motion.js');
-  const box = L.map(f=>{if(!P.definition(f)?.telescopic)return aabb(f);const [x0,y0,x1,y1]=bbox(footprints(f,{plan,furniture}).flat());return {hw:Math.max(f.cx-x0,x1-f.cx),hh:Math.max(f.cy-y0,y1-f.cy)};});
+  const box = L.map(f=>{if(!P.definition(f)?.telescopic&&!f.sinkDrain)return aabb(f);const [x0,y0,x1,y1]=bbox((f.sinkDrain?bodyParts(f,plan,furniture).filter(p=>p.sinkDrainPart).map(p=>p.p):footprints(f,{plan,furniture})).flat());return {hw:Math.max(f.cx-x0,x1-f.cx),hh:Math.max(f.cy-y0,y1-f.cy)};});
   const vertical=[],bases=[],solids=[];
   const range=i=>Object.hasOwn(vertical,i)?vertical[i]:(vertical[i]=D?.furnitureVerticalBounds(L[i],plan,furniture));
   const base=i=>bases[i]??=P.floorBase(plan,L[i],furniture);
   // All pairs in this synchronous scan read the same poses and scene.
-  const solid=i=>solids[i]??=boundedBodies(L[i],plan,furniture);
+  const solid=i=>solids[i]??=boundedBodies(L[i],plan,furniture).filter(({part})=>!L[i].sinkDrain||part.sinkDrainPart);
   const openHood=f=>P.definition(f)?.hoodMotion&&P.value(f,'hoodPanelOpen');
   const fitsBay=(a,b)=>(!P.definition(a)?.fridgeMotion&&!P.definition(b)?.fridgeMotion&&(C.fridgeFitsBay(a,b)||C.fridgeFitsBay(b,a)))||C.hoodBayFit(a,b)?.fits||C.hoodBayFit(b,a)?.fits;
   // Keep the original pair orientation and ordering for focused results.
@@ -134,7 +182,7 @@ function collisions(furniture,plan,focusId){
       if (tuckedSeatPair(a,b)) continue;
       if(!verticalOverlap(a,b,[range(i),range(j)]))continue;
       if(C&&!openHood(a)&&!openHood(b)&&fitsBay(a,b)&&(!plan||base(i).known&&base(j).known&&Math.abs(base(i).z-base(j).z)<1e-6))continue;
-      if (M.supportsSolids(a)||M.supportsSolids(b)||P.family(a,'pipe-box')||P.family(b,'pipe-box')?boundedBodiesOverlap(a,b,solid(i),solid(j)):obbOverlap(a,b)) out.push([a.id, b.id]);
+      if (a.sinkDrain||b.sinkDrain||M.supportsSolids(a)||M.supportsSolids(b)||P.family(a,'pipe-box')||P.family(b,'pipe-box')?boundedBodiesOverlap(a,b,solid(i),solid(j)):obbOverlap(a,b)) out.push([a.id, b.id]);
     }
   }
   return out;
@@ -173,7 +221,7 @@ function doorLeafOffset(d, thickness=40){
   const inward=(center[0]-d.h[0])*normal[0]+(center[1]-d.h[1])*normal[1];
   return Math.sign(inward)*thickness/2;
 }
-  const api={localOutline,regionAreas,solidForCollision,area,perim,bbox,aabb,inPoly,corners,footprints,bodyParts,volumeOverlap,polygonOverlap,obbOverlap,groupBox,collisions,verticalOverlap,tuckedSeatUnder,tuckedSeatPair,doorHingeAngle,doorOpenVector,doorLeaves,doorSwingPolygons,doorOverride,doorLeafOffset};
+  const api={localOutline,regionAreas,solidForCollision,area,perim,bbox,aabb,inPoly,corners,footprints,bodyParts,sinkDrainParts,partsOverlap,volumeOverlap,polygonOverlap,obbOverlap,groupBox,collisions,verticalOverlap,tuckedSeatUnder,tuckedSeatPair,doorHingeAngle,doorOpenVector,doorLeaves,doorSwingPolygons,doorOverride,doorLeafOffset};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishGeometry=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -91,7 +91,20 @@ function build(){
  const catalog=C.library.flatMap(c=>c.items.map(i=>({category:c.cat,type:i[0],name:i[1],w:i[2],d:i[3],h:i[6]??P.height({type:i[0]}),module:P.definition(i[0])?.solidModel?.module||'index-inline'})));
  const parametric=profiles.filter(p=>!p.asset).map(p=>({id:p.id,type:p.type,name:p.fixture.name,module:P.definition(p.fixture)?.solidModel?.module||'index-inline'}));
  for(const m of models)for(const file of [m.current.blend,m.current.glb,m.runtime.path,m.document,m.constructor,m.author].filter(Boolean))if(!fs.existsSync(path.join(root,file)))throw Error('Missing asset dependency: '+file);
- const products=dossiers();for(const m of models){const product=products.find(p=>p.id===m.profile);if(!product)throw Error('Missing product dossier: '+m.profile);m.dossier=product.manifest;m.references=product.references.map(r=>'assets/models/'+m.profile+'/'+r.path);}
+ const products=dossiers();
+ // A hosted accessory is verified through its host geometry, so its asset
+ // should be indexed without inventing a standalone furniture fixture.
+ for(const product of products.filter(p=>p.publishedAccessory)){
+  const {blend,glb,runtime:runtimePath,constructor,author}=product.publishedAccessory;
+  for(const file of [blend,glb,runtimePath,constructor,author]){
+   if(typeof file!=='string'||path.isAbsolute(file)||file.includes('\\')||file.split('/').includes('..')||!fs.statSync(path.join(root,file)).isFile())throw Error('Invalid accessory asset path: '+file);
+  }
+  const runtime=require(path.join(root,runtimePath));
+  if(runtime.id!==product.id||hash(glb)!==runtime.sourceSha256)throw Error('Accessory source mismatch: '+product.id);
+  const [w,h,d]=runtime.sizeMm;
+  models.push({profile:product.id,type:null,name:product.name,sizeMm:[w,d,h],parts:runtime.parts.map(p=>p.name),runtimeVersion:runtime.version,runtime:{path:runtimePath,sha256:textHash(runtimePath),normalization:'utf8-lf'},sourceSha256:runtime.sourceSha256,current:{blend,glb},document:product.document,constructor,author,files:[blend,glb].map(file=>({path:file,role:'published-source',sha256:hash(file),bytes:fs.statSync(path.join(root,file)).size}))});
+ }
+ for(const m of models){const product=products.find(p=>p.id===m.profile);if(!product)throw Error('Missing product dossier: '+m.profile);m.dossier=product.manifest;m.references=product.references.map(r=>'assets/models/'+m.profile+'/'+r.path);}
  return {format:2,description:'Generated repository index; paths relative to repository root. This is metadata, not the application loading manifest.',counts:{blenderModels:models.length,parametricVerificationConfigurations:parametric.length,verificationConfigurations:profiles.length,catalogEntries:catalog.length,catalogTypes:new Set(catalog.map(i=>i.type)).size,productDossiers:products.length,referenceImages:products.reduce((n,p)=>n+p.references.length,0),missingReferences:products.reduce((n,p)=>n+p.missingReferences.length,0)},models,products,parametric,catalog};
 }
 module.exports={build,docs,dossiers,referenceFile};

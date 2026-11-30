@@ -6,7 +6,7 @@
 
 更新：`node scripts/index-model-assets.cjs --write`；核对：`node scripts/index-model-assets.cjs --check`。
 
-103份产品／设计档案，404张参考图，23张历史原图待补；74组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
+104份产品／设计档案，405张参考图，23张历史原图待补；75组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
 
 | 产品／设计资料 | 参考图 | 输出／构造 | 待补原图 |
 |---|---|---|---|
@@ -15,6 +15,7 @@
 | [米家-智能鱼缸2Pro](aquarium-mijia-2pro/README.md) | 0 | 参数化 | 2 |
 | [源氏木语-Y09HS-亚麻色单人沙发椅](armchair/README.md) | 9 | [BLEND](armchair/v4/armchair-v1.blend) · [GLB](armchair/v4/armchair-v1.glb) | 0 |
 | [源氏木语-柏林单人沙发椅](armchair-berlin/README.md) | 2 | [BLEND](armchair-berlin/v3/armchair-berlin-v1.blend) · [GLB](armchair-berlin/v3/armchair-berlin-v1.glb) | 0 |
+| [箭牌 AE59120-2 单槽下水器](arrow-ae59120-2/README.md) | 1 | [BLEND](arrow-ae59120-2/source/arrow-ae59120-2-v1.blend) · [GLB](arrow-ae59120-2/source/arrow-ae59120-2-v1.glb) | 0 |
 | [九款艺术玻璃隔断](art-glass/README.md) | 3 | 参数化 | 0 |
 | [源氏木语 Y17B02 半夏樱桃木箱体床 · 1.2米](bed-yeswood-y17b02/README.md) | 3 | [BLEND](bed-yeswood-y17b02/v1/bed-yeswood-y17b02-v1.blend) · [GLB](bed-yeswood-y17b02/v1/bed-yeswood-y17b02-v1.glb) | 0 |
 | [源氏木语 Y83B33 悬浮箱体床 · 1.8米（原木色）](bed-yeswood-y83b33/README.md) | 5 | [BLEND](bed-yeswood-y83b33/v3/bed-yeswood-y83b33-v1.blend) · [GLB](bed-yeswood-y83b33/v3/bed-yeswood-y83b33-v1.glb) | 0 |

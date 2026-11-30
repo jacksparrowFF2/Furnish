@@ -215,6 +215,7 @@ const fields={
  sinkBowlHeight:numeric(50,400,'盆体高度／深度须为 50–400 mm'),
  counterLink:{custom:true,message:'台面关联无效'},
  counterElevation:numeric(0,40000,'台面离地高度须为 0–40000 mm'),
+ sinkDrain:{values:['arrow-ae59120-2'],formatVersion:122,message:'下水器型号无效'},
  sinkInstall:{values:['top','flush','under'],message:'水槽安装方式须为台上、台中或台下'},
  mountHeight:numeric(0,20000,'设备底部离地高度须为 0–20000 mm'),
  stackHeight:numeric(0,1000,'洗烘连接层高度须为 0–1000 mm'),
@@ -241,7 +242,7 @@ const fields={
 const laundry={family:'laundry',actions:['alignLaundryBay'],height:850,anchor:'bottom',defaults:{mountHeight:0,stackHeight:20},fields:['mountHeight','stackHeight','laundryHostId'],create:['mountHeight']};
 const surfaceMeasurement={wallContactTolerance:5};
 const linkedSurfaceOffset={max:20000}; // Local module axes, mm; missing offsets retain centred placement.
-const arrowSink={embedded:true,measureSurfaceBoundary:true,surfaceMeasurement,linkedSurfaceOffset,family:'arrow-sink',height:240,sink:{rimThickness:.8,nominalDepth:450,faucetRise:360,nominalInnerWidth:640},defaults:{counterElevation:860,sinkInstall:'top'},fields:['counterLink','counterElevation','sinkInstall'],create:['counterElevation','sinkInstall']};
+const arrowSink={embedded:true,measureSurfaceBoundary:true,surfaceMeasurement,linkedSurfaceOffset,family:'arrow-sink',height:240,sink:{rimThickness:.8,nominalDepth:450,faucetRise:360,nominalInnerWidth:640},defaults:{counterElevation:860,sinkInstall:'top'},fields:['counterLink','counterElevation','sinkInstall','sinkDrain'],create:['counterElevation','sinkInstall']};
 const doorPairing={values:['end','start'],default:'end',singleHinge:{values:['left','right'],default:'left'},layout:{values:['left','right','pair','paired'],maxLeaves:24}};
 // Editable leaf widths are model dimensions, not hardware installation limits.
 const doorWidths={minWidth:50,maxLeaves:24,gap:2};
@@ -481,7 +482,7 @@ const types={
  kitchenwall:{height:700,anchor:'bottom',defaults:{mountHeight:1480},hoodBay:{ceilingDefault:true,minSideGap:0},moduleDividers:true,moduleMaxWidth:6000,drawerTiers:{boundaryResize:true,snapPixels:8,defaultCount:3,minCount:1,maxCount:10,minHeight:96,plinth:0,board:18,legacyOffset:50,legacyMin:60},kitchenShapes:{straight:{runs:[0],ends:[0]},L:{runs:[0,1],ends:[0,1]},U:{runs:[0,1,2],ends:[0,2],independentResize:true,outerResize:true,runDepth:{min:50,max:1200}}},fields:['mountHeight','kitchen'],create:['mountHeight','kitchen']},
  stove_fotile_th36b:{embedded:true,measureSurfaceBoundary:true,surfaceMeasurement,hobCutout:{...hobCutoutLimits,widthRatio:660/750,depthRatio:350/440},height:138,defaults:{counterElevation:860},fields:['counterLink','counterElevation','hobCutout'],create:['counterElevation'],identity:{brand:'方太/FOTILE',model:'TH36B-T'}},
  rangehood_fotile_jcd10ta:{hoodMotion:true,solidModel:{global:'FurnishFotileModel',module:'fotile'},height:520,anchor:'bottom',hoodGeometry:{min:10,max:20000},defaults:{mountHeight:1315,hoodPanelOpen:false},fields:['mountHeight','hoodPanelOpen','hoodGeometry'],create:['mountHeight','hoodPanelOpen'],identity:{brand:'方太/FOTILE',model:'JCD10TA'}},
- stove:{standaloneSurface:true,measureSurfaceBoundary:true,surfaceMeasurement,hobCutout:{...hobCutoutLimits,inset:30},fields:['counterLink','counterElevation','hobCutout']},ksink:{standaloneSurface:true,linkedSurfaceOffset,surfaceMeasurement,fields:['counterLink','counterElevation','sinkNotch','sinkStyle','sinkBowlHeight'],defaults:{sinkStyle:'inset',sinkBowlHeight:150},vessel:{minSize:80,defaultDepth:400,rim:15,floor:12,drain:45,faucetRise:300,faucetClearance:100},notch:{min:20,margin:80,bodyDepth:220,rim:20,floor:12,faucetRise:292}},
+ stove:{standaloneSurface:true,measureSurfaceBoundary:true,surfaceMeasurement,hobCutout:{...hobCutoutLimits,inset:30},fields:['counterLink','counterElevation','hobCutout']},ksink:{standaloneSurface:true,linkedSurfaceOffset,surfaceMeasurement,fields:['counterLink','counterElevation','sinkNotch','sinkStyle','sinkBowlHeight','sinkDrain'],defaults:{sinkStyle:'inset',sinkBowlHeight:150},vessel:{minSize:80,defaultDepth:400,rim:15,floor:12,drain:45,faucetRise:300,faucetClearance:100},notch:{min:20,margin:80,bodyDepth:220,rim:20,floor:12,faucetRise:292}},
  washer:{...washer},washer_littleswan_tg10k60w:{...washer,washerProfile:'tg10k60w',washerGeometryVersion:4,identity:{brand:'小天鹅/LittleSwan',model:'TG10K60W'},installation:{referenceWidth:625,referenceDepth:600,referenceHeight:865,closedCabinetDepth:605,sideClearance:15,topClearance:15,rearClearance:30,source:'用户提供的TG10K60W安装图（开放不封闭柜）'}},dryer:{...laundry,laundryKind:'dryer'},
  water_purifier_mijia_1200g:{family:'under-sink-purifier',height:379,anchor:'bottom',defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],identity:{brand:'米家/Mijia',model:'净水器 2 1200G'}},
  dishwasher_mijia_countertop:{solidModel:{global:'FurnishDishwasherModel',module:'dishwasher'},foldAsset:true,family:'countertop-dishwasher',height:598,anchor:'bottom',defaults:{mountHeight:860,dishwasherDoorOpen:false},fields:['mountHeight','dishwasherDoorOpen'],create:['mountHeight','dishwasherDoorOpen'],identity:{brand:'米家/Mijia',model:'智能洗碗机 台式 5套'},foldDoor:{nominalWidth:550,nominalHeight:598,nominalDepth:350,openDepth:600,openingBottom:52,openingTop:584},installation:{ventSide:'left',sideClearance:200,worktopToCabinet:650,topAccess:50,frontOffset:80}},
@@ -731,7 +732,7 @@ function coveringLayout(f){
  }
  return {...spec,open,h,head,hem,drop,bottom,parts};
 }
-const supports=(f,key)=>key==='curtainMotorSide'?curtainDrive(f)?.mode==='electric':curtainOpening.sideFields.includes(key)?!!curtainMotor(f)?.independent:(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
+const supports=(f,key)=>key==='curtainMotorSide'?curtainDrive(f)?.mode==='electric':curtainOpening.sideFields.includes(key)?!!curtainMotor(f)?.independent:(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='sinkDrain'?!!definition(f)?.fields?.includes(key)&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
 const family=(f,name)=>definition(f)?.family===name;
 function value(f,key){
  if(f[key]!=null)return f[key];
@@ -983,6 +984,40 @@ function matchesSearch(fields,query){
 function supportsAction(f,action){return !f?.obj&&!!definition(f)?.actions?.includes(action);}
 // Exact historical defaults only: personal plan names are never inferred or overwritten.
 function upgradeIdentity(f){return f.type==='washer_littleswan_tg10k60w'&&f.name==='小天鹅 TG10K60W · 10kg'?{...f,name:'小天鹅洗衣机 TG10K60W · 10kg'}:f;}
+// Drain seats are relative to the sink reference plane, in local millimetres.
+const sinkDrainModel=Object.freeze({id:'arrow-ae59120-2',version:1,inlet:110,outlet:50,seat:340,faceParts:Object.freeze(['top-flange','top-strainer'])});
+function sinkOutlet(f, customInset=false){
+ if(f.obj)return null;
+ if(family(f,'arrow-sink'))return {x:-(f.w-40)*.27,z:f.d*411/450*.12,level:-height(f)*200/240,reference:value(f,'counterElevation'),opening:110};
+ if(f.type!=='ksink')return null;
+ const reference=f.counterElevation??862;
+ if(vesselSink(f))return {x:0,z:0,level:0,reference,opening:definition(f).vessel.drain,vessel:true};
+ if(customInset||f.sinkNotch||f.sinkBowlHeight!==undefined){
+  const {rim,floor}=definition(f).notch,w=f.w-2*rim,d=f.d-2*rim,n=f.sinkNotch;
+  // A large back-corner notch may cut through the centre. Pick the larger
+  // clear rectangle when a centred flange would touch the notch or a wall.
+  const candidates=[[0,0,Math.min(w,d)/2]];
+  if(n){
+   const side=n.side==='left'?1:-1;
+   candidates[0][2]=Math.min(candidates[0][2],Math.hypot(Math.max(0,w/2-n.width),Math.max(0,d/2-n.depth)));
+   candidates.push([side*n.width/2,0,Math.min(w-n.width,d)/2],[0,n.depth/2,Math.min(w,d-n.depth)/2]);
+  }
+  const [x,z,radius]=candidates[0][2]>=sinkDrainModel.inlet/2?candidates[0]:candidates.reduce((a,b)=>a[2]>=b[2]?a:b);
+  return {x,z,level:floor-sinkBodyDepth(f),reference,opening:Math.max(0,Math.min(sinkDrainModel.inlet,2*radius)),inset:true};
+ }
+ return {x:f.w>=750?-f.w*.23:0,z:30,level:4,reference,opening:null,legacy:true};
+}
+function sinkDrainPlacement(f, customInset=false){
+ if(f.sinkDrain!==sinkDrainModel.id)return null;
+ const p=sinkOutlet(f,customInset);
+ if(!p)return null;
+ const featured=p.inset&&p.opening===sinkDrainModel.inlet;
+ // Ceramic and undersized custom mouths retain their original openings.
+ // Use a short alignment stub to show the shared axis on these models.
+ const stub=p.vessel?40:p.inset&&!featured?definition(f).notch.floor:0;
+ const drop=stub||(p.legacy?12:3);
+ return {...p,seat:p.level-drop,flange:!p.vessel&&(!p.inset||featured),stub};
+}
 const sinkBodyDepth=f=>f.sinkBowlHeight??definition(f).notch.bodyDepth;
 const vesselSink=f=>f?.type==='ksink'&&!f.obj&&value(f,'sinkStyle')==='vessel';
 // Imported OBJ furniture uses its placement envelope in plan geometry.
@@ -1162,6 +1197,11 @@ function floorStanding(f,range){
 function validateDatum(work){if(work?.furnitureDatum!==undefined&&!furnitureDatum.values.includes(work.furnitureDatum))throw Error('家具高度基准须为毛坯或完成地面');}
 function vertical(f){if(f.pose3D){const info=(root.FurnishProductPose||require('./product-pose.js')).frame(f);return {bottom:info.bottom,top:info.top,source:'production-pose'};}return elevatedRange(f,nativeVertical(elevationSource(f)));}
 function nativeVertical(f){
+ const drain=sinkDrainPlacement(f);
+ if(drain){
+  const range=nativeVertical({...f,sinkDrain:undefined}),bottom=drain.reference+drain.seat-sinkDrainModel.seat;
+  return {bottom:Math.min(bottom,range?.bottom??bottom),top:Math.max(drain.reference+drain.level,range?.top??0),source:'model'};
+ }
  if(f.obj)return {bottom:0,top:f.h||800,source:f.h===undefined?'model':'recorded'};
  if(definition(f)?.productionEnvelope){if(![f.w,f.d].every(Number.isFinite))return null;const S=root.FurnishFurnitureSolids||(typeof require==='function'?require('./furniture-solids.js'):null),parts=S?.parts(elevationSource(f));if(parts?.length)return {bottom:Math.abs(Math.min(...parts.map(p=>p.vertical.bottom)))<1e-7?0:Math.min(...parts.map(p=>p.vertical.bottom)),top:Math.max(...parts.map(p=>p.vertical.top)),source:'production-mesh'};}
 
@@ -1191,7 +1231,7 @@ function coveringRetrofit(previous,candidate){
 const softCoveringOnly=f=>!!definition(f)?.covering?.soft&&!curtainMotor(f);
 const solidModel=f=>definition(f)?.covering?.soft?(curtainMotor(f)?covering.solidModel:null):definition(f)?.solidModel;
 const clearanceReview=f=>curtainMotor(f)?'missing':definition(f)?.covering?.soft?null:definition(f)?.clearanceReview;
-function retainReplacementField(previous,next,key){return key!=='curtainPrices'&&(key==='groupId'||supports(next,key)&&supports(previous,key)&&(key==='floorTrack'||key==='slidingTrackOrder'||key==='panelLinks'||previous.type===next.type||family(previous,'laundry')&&family(next,'laundry')||key==='mountHeight'&&definition(previous)?.dryingRack&&definition(next)?.dryingRack));}
+function retainReplacementField(previous,next,key){return key!=='curtainPrices'&&(key==='groupId'||supports(next,key)&&supports(previous,key)&&(key==='sinkDrain'||key==='floorTrack'||key==='slidingTrackOrder'||key==='panelLinks'||previous.type===next.type||family(previous,'laundry')&&family(next,'laundry')||key==='mountHeight'&&definition(previous)?.dryingRack&&definition(next)?.dryingRack));}
 // Remove incompatible parameters before checking the replacement's outer size.
 function customSinkCandidate(next,candidate){
  if(next.type!=='ksink')return;
@@ -1346,6 +1386,6 @@ function coveLightLayout(f){
  const w=f.w,d=f.d,h=height(f),t=P.wall;if(![w,d,h].every(Number.isFinite)||w<100||d<25||h<P.minHeight)throw Error('反射灯槽至少100×25×20mm');
  return {w,d,h,t,base:value(f,'mountHeight'),innerWidth:w-2*t,stripWidth:P.stripWidth,emitterHeight:P.emitterHeight,emitterZ:0,level:value(f,'lightPreviewLevel')/100,color:P.colors[value(f,'lightKelvin')],candela:w/1000*P.previewCandelaPerM*value(f,'lightPreviewLevel')/100};
 }
-const api={curtainMotors,curtainMotorLocalSide,curtainMotorSide,editCurtainMotorSide,curtainFabricEstimate,curtainPurchaseKeys,curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,mijiaCurtain3Motor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
+const api={curtainMotors,curtainMotorLocalSide,curtainMotorSide,editCurtainMotorSide,curtainFabricEstimate,curtainPurchaseKeys,curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,mijiaCurtain3Motor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,sinkOutlet,sinkDrainModel,sinkDrainPlacement,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishProducts=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

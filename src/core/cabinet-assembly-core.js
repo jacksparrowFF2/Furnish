@@ -12,7 +12,7 @@
  // These are existing host fields; edits stay atomic and validate production data.
  function editSink(f,changes){
   if(f.locked)throw Error('请先解锁柜体');const next=copy(f),p=K().assemblyConfig(next).sink;
-  if(!p)throw Error('此组合没有内嵌水槽');const allowed=['w','d','module','x','y','color','sinkStyle','sinkBowlHeight','sinkNotch','enabled'];
+  if(!p)throw Error('此组合没有内嵌水槽');const allowed=['w','d','module','x','y','color','sinkStyle','sinkBowlHeight','sinkNotch','sinkDrain','enabled'];
   if(!changes||Object.keys(changes).some(k=>!allowed.includes(k)))throw Error('水槽编辑字段无效');
   for(const [key,value]of Object.entries(changes))if(value===undefined)delete p[key];else p[key]=copy(value);
   if(changes.sinkStyle==='vessel'){delete p.sinkNotch;if(f.kitchen.laundry?.assembly?.sink?.sinkStyle!=='vessel')p.d=Math.min(p.d,P().definition('ksink').vessel.defaultDepth);}

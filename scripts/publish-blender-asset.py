@@ -17,7 +17,7 @@ def publish(source, target, profile='se2', spec=None):
     supply=json.loads((pathlib.Path(__file__).parent/'lib/storage-supply-specs.json').read_text(encoding='utf-8')).get(profile)
     if countertop:
         supply = countertop
-    if profile in ('mattress-y83b33','pillow-y83b33','pillow-atour-pro4','duvet-y83b33','bed-yeswood-y83b33','bed-yeswood-y17b02','mattress-y17b02','duvet-y17b02','desk-lamp-mijia-pro','night-light-mijia-4','acwall-midea-mxc3p','downlight-labot-ip65','track-socket-bull-gb50k','panel-xiaomi-wireless','drying-rack-hotata-y024','drying-rack-hotata-y024-2m','crank-hotata-y024-2m','curtain-mijia-3-motor','curtain-mijia-3-pro-motor'):supply=json.loads((pathlib.Path(__file__).parent/('lib/'+profile+'-spec.json')).read_text(encoding='utf-8'))
+    if profile in ('mattress-y83b33','pillow-y83b33','pillow-atour-pro4','duvet-y83b33','bed-yeswood-y83b33','bed-yeswood-y17b02','mattress-y17b02','duvet-y17b02','desk-lamp-mijia-pro','night-light-mijia-4','acwall-midea-mxc3p','downlight-labot-ip65','track-socket-bull-gb50k','panel-xiaomi-wireless','drying-rack-hotata-y024','drying-rack-hotata-y024-2m','crank-hotata-y024-2m','curtain-mijia-3-motor','curtain-mijia-3-pro-motor','arrow-ae59120-2'):supply=json.loads((pathlib.Path(__file__).parent/('lib/'+profile+'-spec.json')).read_text(encoding='utf-8'))
     if not supply:
         supply=json.loads((pathlib.Path(__file__).parent/'lib/mijia-ceiling-light-specs.json').read_text()).get(profile)
     if not supply and profile not in ('pet-bowl','litter-bag','se2', 'y52y09', 'fridge', 'dishwasher', 'hood', 'washer', 'washer-tg10k60w', 'side-table', 'armchair', 'armchair-berlin', 'cat-tower', 'fan-x231', 'chair-s05118', 'stack-stool', 'corner-bookcase', 'corner-bookcase-580', 'sofa-bed'):
@@ -107,6 +107,7 @@ def publish(source, target, profile='se2', spec=None):
         alpha=node.inputs['Alpha'].default_value
         clear_glass=(profile=='washer-tg10k60w' and obj.name=='door-glass') or (profile=='cat-tower' and obj.name in ('left-acrylic-bowl','right-acrylic-bowl','left-bowl-rim','right-bowl-rim'))
         clear_glass=clear_glass or (profile=='toolbox-jiabangshou-390' and obj.name in ('body','upper-rim','lid','lid-panel','tray','tray-back-wall','tray-back-left-divider','tray-back-right-divider','tray-front-wall','tray-front-left-divider','tray-front-right-divider','front-ribs','back-ribs','lid-stiffeners'))
+        clear_glass=clear_glass or (profile=='arrow-ae59120-2' and obj.name=='trap-cup')
         if alpha!=1 and not (clear_glass and .08<=alpha<=.4):
             raise ValueError('Only reviewed glass/acrylic parts may use simple alpha')
         mat = {'color': srgb_hex(node.inputs['Base Color'].default_value),
@@ -259,6 +260,8 @@ def publish(source, target, profile='se2', spec=None):
     if {p['name'] for p in parts} != expected:
         raise ValueError('Asset part set changed; review resize and stable identities before publishing')
     bounds = ((-supply['size'][0]/2000,supply['size'][0]/2000),(0,supply['size'][1]/1000),(-supply['size'][2]/2000,supply['size'][2]/2000)) if supply else {'pet-bowl':((-.090,.090),(0,.065),(-.090,.090)),'litter-bag':((-.125,.125),(0,.080),(-.110,.110)),'cat-tower':((-.400,.400),(0,2.400),(-.235,.235)),'fan-x231':((-.150,.150),(0,1.100),(-.150,.150)),'chair-s05118':((-.330,.330),(0,.840),(-.330,.330)),'sofa-bed':((-.625,.625),(0,.770),(-.419,.419)),'corner-bookcase-580':((-.290,.290),(0,1.900),(-.290,.290)),'corner-bookcase':((-.225,.225),(0,1.900),(-.225,.225)),'stack-stool':((-.185,.185),(0,.467),(-.185,.185)),'armchair-berlin':((-.355,.355),(0,.845),(-.425,.425)),'armchair':((-.3625,.3625),(0,.905),(-.450,.450)),'se2':((-.15,.15),(0,.112),(-.3,.3)),'y52y09':((-.5575,.5575),(0,.75),(-.115,.115)),'fridge':((-.4165,.4165),(0,1.910),(-.2975,.2975)),'dishwasher':((-.275,.275),(0,.598),(-.175,.175)),'hood':((-.450,.450),(0,.520),(-.175,.175)),'washer':((-.300,.300),(0,.850),(-.300,.300)),'side-table':((-.340,.340),(0,.612),(-.150,.150)),'washer-tg10k60w':((-.2975,.2975),(0,.850),(-.280,.280))}[profile]
+    if supply and 'boundsMm' in supply:
+        bounds = [[value/1000 for value in axis] for axis in supply['boundsMm']]
     for axis, limits in enumerate(bounds):
         values = [v for p in parts for v in p['positions'][axis::3]]
         if max(abs(min(values)-limits[0]), abs(max(values)-limits[1])) > 1e-6:

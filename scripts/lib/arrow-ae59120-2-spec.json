@@ -1,0 +1,41 @@
+{
+  "size": [
+    110,
+    347,
+    370.0969
+  ],
+  "boundsMm": [
+    [
+      -55,
+      55
+    ],
+    [
+      0,
+      347
+    ],
+    [
+      -209.0969,
+      161
+    ]
+  ],
+  "parts": [
+    "basket-housing",
+    "basket-union",
+    "outlet-bellows",
+    "outlet-tail",
+    "outlet-union",
+    "overflow-bellows",
+    "overflow-union",
+    "seat-gasket",
+    "side-branch",
+    "top-flange",
+    "top-strainer",
+    "trap-body",
+    "trap-cup",
+    "trap-inlet",
+    "trap-inner",
+    "trap-seal",
+    "trap-union"
+  ],
+  "global": "FurnishArrowAE59120BlenderAsset"
+}
