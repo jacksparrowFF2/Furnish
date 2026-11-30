@@ -244,6 +244,21 @@ assert.deepEqual(wallCell(wallLight,11,3),[0,0,0,0x4000],'the same wall plane in
 assert(wallLight.receiverField.data.every(value=>value<0x8000),'the absolute wall field stays nonnegative');
 assert.deepEqual(wallWithFixtures.receiverField,wallLight.receiverField,'the wall atlas stores daylight independently of fixtures');
 assert(wallWithFixtures.fixtureVolume);
+const partitionReceivers={width:38,height:16,charts:[
+ {...wallReceivers.charts[0],u:-1.8,v:.12,step:.12,cols:32,rows:14}
+]};
+const partition={openings:[outside],geometry:geometry({open:false}),bounds,ground:-.055,receivers:partitionReceivers};
+const partitionWall=rooms=>finish(C.bake(C.prepare({...partition,rooms}),light,{bounces:4})).receiverField.data;
+const dividedWall=partitionWall(rooms),undividedWall=partitionWall([room(-2,2.1)]);
+let partitionDifference=0;
+for(let row=1;row<=14;row++){
+ // This wall strip is 360 mm from the partition on its illuminated side.
+ const pixel=4*(13+row*partitionReceivers.width);
+ assert(halfValue(dividedWall[pixel])>.1);
+ partitionDifference+=Math.abs(halfValue(dividedWall[pixel])-halfValue(undividedWall[pixel]));
+}
+assert(partitionDifference/14<.012,
+ 'the wall beside an opaque partition is nearly independent of how the underlying room polygon is split');
 const shiftedReceiver=finish(C.bake(withReceivers,shifted)),freshReceiver=finish(C.bake(prepare({},receivers),shifted));
 assert(shiftedReceiver.reusedTransport);
 assert.deepEqual(shiftedReceiver.receiverField,freshReceiver.receiverField,'cached wall and ceiling visibility agrees with a fresh solve');

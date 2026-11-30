@@ -623,14 +623,15 @@ function gridProbe(grid,cell,layer,probes){
  const shared=grid.sharedProbes?.[cell+layer*grid.nearest.length]??-1;
  return shared>=0&&probes[shared]?shared:grid.offset+layer*grid.points.length+grid.nearest[cell];
 }
-function surfaceProbes(scene,probes,point,normal){
+function surfaceProbes(scene,probes,point,normal,sampleOffset=.055){
  const {origin,step,nx,ny,nz}=scene;
  const indoor=add(point,normal,.055);
  const grid=probeGrid(scene,indoor);
  if(!grid)return null;
  const {room,points,nearest}=grid;
  if(indoor[1]<room.bottom-.02||indoor[1]>room.top+.02||!points.length)return null;
- const fractional=indoor.map((value,axis)=>clamp((value-origin[axis])/step[axis],0,[nx,ny,nz][axis]-1));
+ const deltaOffset=sampleOffset-.055;
+ const fractional=indoor.map((value,axis)=>clamp((value+normal[axis]*deltaOffset-origin[axis])/step[axis],0,[nx,ny,nz][axis]-1));
  const base=fractional.map((value,axis)=>Math.min(Math.floor(value),[nx,ny,nz][axis]-2));
  const delta=sub(fractional,base),links=[],diagonal=Math.hypot(...step);
  let total=0;
@@ -807,6 +808,20 @@ function probeIrradiance(scene,point,normal,grid,probes,field){
  }
  return coverage>0?flux.map(v=>v/Math.max(.08,coverage)):null;
 }
+function reflectedProbeIrradiance(scene,probes,point,normal,field){
+ const links=surfaceProbes(scene,probes,point,normal,.145);
+ if(!links)return black;
+ const faces=normal.map((value,axis)=>3*(2*axis+Number(value<0))),weights=normal.map(value=>value*value);
+ const flux=[0,0,0];
+ for(let at=0;at<links.length;at+=2){
+  const offset=links[at],coverage=links[at+1];
+  for(let axis=0;axis<3;axis++){
+   const weight=weights[axis]*coverage;
+   if(weight>0)for(let i=0;i<3;i++)flux[i]+=field[offset+faces[axis]+i]*weight;
+  }
+ }
+ return flux;
+}
 function* receiverWindows(scene,probes,legacy,windows){
  if(!scene.receivers||!scene.portals.length)return null;
  const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4);
@@ -843,14 +858,16 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
  const reuseSurface=surfaceCache(scene.bvh),stride=Math.max(...receiverRays.map(phases=>phases[0].length))*hitStride;
  const scratch=new Float32Array(stride);
  let cursor=0,gathered=0;
- function outgoing(signed,point){
+ function outgoing(signed,point,absolute){
   const triangle=scene.byId[Math.abs(signed)-1],normal=signed<0?triangle.normal.map(v=>-v):triangle.normal;
   const grid=probeGrid(scene,add(point,normal,.045));
-  const key=[signed,grid?.offset,...point.map(v=>Math.floor(v/.12))].join(',');
+  const checkVisibility=absolute&&normal[1]<=.7;
+  const key=[signed,grid?.offset,Number(checkVisibility),...point.map(v=>Math.floor(v/.12))].join(',');
   return reuseSurface(key,point,normal,()=>{
-   const bouncedLight=probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
-   // Evaluate sunlight and direct window light at the actual reflector.
-   // Only indirect orders are interpolated across volume probes.
+   const bouncedLight=checkVisibility?reflectedProbeIrradiance(scene,probes,point,normal,bounced):
+    probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
+   // The absolute wall and ceiling charts can use a visibility-aware
+   // indirect term. Upward charts store a correction to volume lighting.
    const {day}=firstBounce(triangle,point,normal);
    return day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
   });
@@ -881,7 +898,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
      cursor+=count;
      for(let k=0;k<rays.length;k++){
       const index=start+k*hitStride,signed=buffer[index];
-      if(signed)emit(flux,outgoing(signed,add(origin,rays[k],buffer[index+1])),buffer[index+2]/rays.length);
+      if(signed)emit(flux,outgoing(signed,add(origin,rays[k],buffer[index+1]),absolute),buffer[index+2]/rays.length);
      }
      for(let i=0;i<3;i++)correction[at+i]=flux[i]-(sum[i]-window[i]);
      gathered++;
