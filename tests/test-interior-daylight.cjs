@@ -186,18 +186,46 @@ require('../src/render/indoor-daylight.js');
   beam.position.set(x,2.53,2.5);beam.userData.beam='beam-'+i;beam.castShadow=true;
   beamWalls.add(beam);
  }
- const beamField=(limit,includeBeams)=>FurnishIndoorDaylight.snapshot(T,{
+ const beamSnapshot=(limit,includeBeams)=>FurnishIndoorDaylight.snapshot(T,{
   plan:{...plan,walls:[],doors:[],slides:[]},floor:budgetFloor,walls:includeBeams?beamWalls:budgetWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:limit
- }).receivers;
+ });
+ const beamField=(limit,includeBeams)=>beamSnapshot(limit,includeBeams).receivers;
  beamWalls.add(wideCeiling.clone());
  const full=beamField(256,true),withoutBeams=beamField(256,false);
  const beams=full.charts.filter(chart=>chart.beam);
  assert.equal(beams.length,2,'disjoint beam undersides on the same plane need separate charts');
  assert(beams.every(chart=>chart.face===3&&chart.plane===2.4&&chart.step===.12));
- assert.deepEqual(full.charts.filter(chart=>!chart.beam),withoutBeams.charts,'beam charts leave existing dimensions and sample locations intact');
+ const beamSides=full.charts.filter(chart=>chart.beamSide);
+ assert.deepEqual(beamSides.map(chart=>chart.face).sort(),[0,0,1,1,4,4,5,5]);
+ assert(beamSides.every(chart=>chart.step===.16));
+ assert.deepEqual(full.charts.filter(chart=>!chart.beam&&!chart.beamSide),withoutBeams.charts,
+  'beam charts leave existing dimensions and sample locations intact');
+ const beamGeometry=beamWalls.children[0].geometry.attributes;
+ for(let i=0;i<beamGeometry.normal.count;i++){
+  assert.equal(beamGeometry.furnishReceiverUv.getX(i)>0,beamGeometry.normal.getY(i)<.9,
+   'only the underside and vertical faces use the atlas');
+ }
  for(const beam of beamWalls.children.filter(mesh=>mesh.userData.beam))beam.scale.z=3;
- assert.deepEqual(beamField(25,true),beamField(25,false),'a small atlas keeps the existing surfaces and omits oversized beam charts');
+ const small=beamField(25,true).charts;
+ assert(small.filter(chart=>chart.beam||chart.beamSide).every(chart=>chart.beamSide&&chart.axis===2),
+  'a small atlas omits oversized beam faces while retaining the ends that fit');
+ assert.deepEqual(small.filter(chart=>!chart.beamSide),beamField(25,false).charts);
+ for(const beam of beamWalls.children.filter(mesh=>mesh.userData.beam))beam.scale.z=1;
+ const beamCeiling=(x,height)=>{
+  const mesh=new T.Mesh(new T.PlaneGeometry(.8,1.7),material);
+  mesh.rotation.x=Math.PI/2;mesh.position.set(x,height,2.5);
+  mesh.userData={ceilingPaint:true,ceiling:{part:'flat'}};
+  return mesh;
+ };
+ beamWalls.add(beamCeiling(1.52,2.49),beamCeiling(3.52,2.30));
+ const prepared=FurnishIndoorDaylightCore.prepare(beamSnapshot(256,true));
+ const side=plane=>prepared.receivers.charts.find(chart=>chart.beamSide&&chart.face===0&&chart.plane===plane);
+ const exposed=side(1.119).surfacePoints;
+ const heights=Array.from(exposed).filter((v,i)=>i%2&&Number.isFinite(v));
+ assert(heights.some(v=>v>2.4&&v<2.49)&&heights.every(v=>v>=2.4&&v<2.49),
+  'the upper atlas rows use the exposed side immediately below the lowered ceiling');
+ assert(side(3.119).surfacePoints.every(Number.isNaN),'a lower ceiling covers the whole beam side');
  const windowWalls=new T.Group();
  function addWallForRefinement(z,angle=0){
   const mesh=new T.Mesh(new T.PlaneGeometry(6,2.7),material);

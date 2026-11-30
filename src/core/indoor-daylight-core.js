@@ -802,7 +802,16 @@ function wallJunctions(scene,chart,roof,floor){
    origin[1]=base;
    const hit=closest(roof,origin,axes[2],room.top-base+.001);
    const ceiling=hit?base+hit.distance:Infinity;
-   if(Math.abs(point[1]-ceiling)<=epsilon)height=ceiling-2*epsilon;
+   if(chart.beamSide&&point[1]>=ceiling-epsilon){
+    // The hidden part of a beam side must not darken its exposed edge.
+    // Use the nearest occupied point, or discard a fully covered column.
+    height=ceiling-2*epsilon;
+    if(height<chart.v){
+     positions??=surfacePoints.slice();
+     positions[i]=positions[i+1]=NaN;
+     continue;
+    }
+   }else if(Math.abs(point[1]-ceiling)<=epsilon)height=ceiling-2*epsilon;
   }
   if(height!==point[1]){
    positions??=surfacePoints.slice();
@@ -1149,7 +1158,32 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
   }
   return proximity;
  }
- for(const chart of scene.receivers.charts){
+ const {charts}=scene.receivers,firstBeamSide=charts.find(chart=>chart.beamSide);
+ function* refineFloors(){
+  if(!gather)return;
+  for(const chart of charts){
+   if(!chart.windowFloor)continue;
+   const {face,axis,plane,x,y,cols,rows}=chart;
+   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
+   for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+     const at=4*(x+c+(y+r)*width);
+     if(!exact[at+3])continue;
+     receiverPoint(chart,c,r,p);
+     const rays=phases[(c+3*r)%receiverPhaseCount],origin=add(p,normal,epsilon),flux=[0,0,0];
+     recordHits(scene,origin,rays,scratch,0);
+     gatherFlux(flux,origin,rays,scratch,0,true);
+     for(let i=0;i<3;i++)data[at+i]=halfIrradiance(exact[at+i]+flux[i]);
+     if(exact[at+3]<0)gathered++;
+    }
+    yield;
+   }
+  }
+ }
+ for(const chart of charts){
+  // Finish ordinary surfaces before the appended beam sides can seed
+  // either of the reflected-irradiance surface caches.
+  if(chart===firstBeamSide)yield* refineFloors();
   const {face,axis,plane,rug,tabletop,panel,floorRoom,x,y,cols,rows}=chart;
   const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
   const architectural=!panel&&(axis!==1||face===3);
@@ -1236,26 +1270,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
    yield;
   }
  }
- // Gather refined floors after the other charts so their extra paths
- // cannot change the nearby surfaces that seeded the shared caches.
- if(gather)for(const chart of scene.receivers.charts){
-  if(!chart.windowFloor)continue;
-  const {face,axis,plane,x,y,cols,rows}=chart;
-  const normal=axes[face],p=[0,0,0],phases=receiverRays[face];p[axis]=plane;
-  for(let r=0;r<rows;r++){
-   for(let c=0;c<cols;c++){
-    const at=4*(x+c+(y+r)*width);
-    if(!exact[at+3])continue;
-    receiverPoint(chart,c,r,p);
-    const rays=phases[(c+3*r)%receiverPhaseCount],origin=add(p,normal,epsilon),flux=[0,0,0];
-    recordHits(scene,origin,rays,scratch,0);
-    gatherFlux(flux,origin,rays,scratch,0,true);
-    for(let i=0;i<3;i++)data[at+i]=halfIrradiance(exact[at+i]+flux[i]);
-    if(exact[at+3]<0)gathered++;
-   }
-   yield;
-  }
- }
+ if(!firstBeamSide)yield* refineFloors();
  return {data,width,height,gathered};
 }
 function* accumulateReflections(transport,incident,moments,total,totalMoments,minOrders,maxOrders){
