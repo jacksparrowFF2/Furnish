@@ -51,6 +51,7 @@ function surfaceColor(work,kind,id){const a=work?.styleAppearance;const override
 function frameKey(plan,index){return plan.winRefs?.[index]??'window:'+index;}
 function editSurface(work,kind,id,value){if(!products().styleAppearance.surfaces.includes(kind)||typeof id!=='string'||!id||value!==undefined&&!validColor(value))throw Error('表面配色无效');validateAppearance(work.styleAppearance);work.styleAppearance??={version:1};const a=work.styleAppearance,key=kind+'Overrides';if(value===undefined){if(a[key]){delete a[key][id];if(!Object.keys(a[key]).length)delete a[key];}}else Object.defineProperty(a[key]??={},id,{value,enumerable:true,configurable:true,writable:true});if(Object.keys(a).length===1)delete work.styleAppearance;}
 const materialValue=(work,key,id)=>{const rows=work.styleAppearance?.[key];return rows&&Object.hasOwn(rows,id)?rows[id]:undefined;};
+const architecturalPaint=plan=>plan?.id==='custom_mv37igji'?'#faf7ef':undefined;
 const doorKey=(plan,index)=>(root.FurnishDraft||require('./floorplan-core.js')).doorKey(plan,'door',index);
 function doorIndex(plan,id){return (plan.doors||[]).findIndex((d,index)=>!d.entry&&doorKey(plan,index)===id);}
 function doorFinish(work,id){
@@ -141,6 +142,6 @@ function apply(work, rooms, id, custom = false, overrides={}, bodySurface) {
  const style=find(id);if(!style)return null;applySelected(work,rooms,id,{scopes:products().styleAppearance.scopes,palette:overrides,bodySurface});
  applyFloorMaterials(work,rooms,id,custom);return style;
 }
-const api={find,apply,color,furniture,applyColors,applyCabinets,palette,category,validateAppearance,surfaceColor,frameKey,editSurface,materialValue,editMaterial,doorKey,doorIndex,doorFinish,doorFinishValue,editDoorFinish,remapBuiltinDoors,floorTileSheen,wallTileMaterial,wallKey,remapWallPaint,remapWallTiles,options,applySelected,applyFloorMaterials,preview};
+const api={find,apply,color,furniture,applyColors,applyCabinets,palette,category,validateAppearance,surfaceColor,frameKey,editSurface,materialValue,architecturalPaint,editMaterial,doorKey,doorIndex,doorFinish,doorFinishValue,editDoorFinish,remapBuiltinDoors,floorTileSheen,wallTileMaterial,wallKey,remapWallPaint,remapWallTiles,options,applySelected,applyFloorMaterials,preview};
 if(inNode)module.exports=api;else root.FurnishStyles=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

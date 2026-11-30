@@ -46,5 +46,12 @@ assert.deepEqual(packed.current.architecture.draft.openings[0].bay,converted.ope
   const geo=r.counted===false?new THREE.ExtrudeGeometry(shapes,{depth:r.height,bevelEnabled:false}):new THREE.ShapeGeometry(shapes);
   geo.computeBoundingBox();assert.equal(geo.boundingBox.max.z,r.counted===false?Math.fround(.45):0);geo.dispose();
  }
+ const headerPlan={...plan,ceilingHeight:2700};
+ const model=require('../src/render/bay-window-model.js'),headers=require('../src/core/bay-window-core.js').upperWalls(headerPlan);
+ assert.equal(headers.length,1);
+ const paint=new THREE.MeshStandardMaterial({color:'#faf7ef'}),cut=new THREE.MeshStandardMaterial({color:'#34312d'});
+ const options={material:paint,cutMaterial:cut},header=headers[0];
+ assert.equal(model.buildHeaders(THREE,headerPlan,{...options,top:header.top}).children[0].material,paint);
+ assert.equal(model.buildHeaders(THREE,headerPlan,{...options,top:(header.bottom+header.top)/2}).children[0].material,cut);
  console.log('PASS recessed bay preserves solid walls/window, fills recess, subtracts floor, keeps paint, handles axes/zones/locks/backup and 3D extrusion');
 })().catch(e=>{console.error(e);process.exit(1);});

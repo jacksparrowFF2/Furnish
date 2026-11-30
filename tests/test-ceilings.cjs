@@ -33,5 +33,9 @@ console.log('PASS ceiling contours, inward paths, true cavity collision, indepen
   for(const o of model.children){assert(o.geometry.attributes.position.array.every(Number.isFinite));assert(o.geometry.attributes.normal.array.every(Number.isFinite));}
  }
  const model=M.build(THREE,C.resolve(original.ceilings)),mesh=model.children.find(m=>m.userData.ceiling.part==='flat'),bounds=new THREE.Box3().setFromObject(mesh);near(bounds.min.y*1000,2600);near(bounds.max.y*1000,2612);assert.equal(M.build(THREE,C.resolve(original.ceilings),{top:1200}).children.length,0);
+ const painted=M.build(THREE,C.resolve(original.ceilings),{paintColor:'#faf7ef'});
+ assert.deepEqual(painted.children.map(m=>m.userData.ceiling),model.children.map(m=>m.userData.ceiling));
+ assert(painted.children.some(m=>m.userData.ceiling.part==='section')&&painted.children.some(m=>m.userData.ceiling.part==='flat'));
+ for(const [i,m] of painted.children.entries())assert.equal(m.material.color.getHexString(),m.userData.ceilingPaint?'faf7ef':model.children[i].material.color.getHexString());
  console.log('PASS shared production ceiling meshes, cavity rays, positive volume on four orientations, finite normals, flat thickness and low-wall cut');
 })().catch(e=>{console.error(e);process.exitCode=1;});

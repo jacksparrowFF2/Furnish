@@ -1306,8 +1306,6 @@ function mat(color, o = {}, reflection){
 }
 // 按当前主题（重）建墙体材质；skirtMat 只改颜色
 function themeMats(){
-  wallMat = mat(DK() ? '#37332b' : '#f4f1eb', {roughness:.92});
-  beamMat = mat(DK() ? '#37332b' : '#f4f1eb', {roughness:.92,name:'Structural beam paint'});
   // Coplanar beam tops overlap wall caps at roof height. Give only the cap
   // a small raster depth priority; keep architectural geometry/heights intact.
   capMat = mat(DK() ? '#141210' : '#34312d', {roughness:.9, polygonOffset:true, polygonOffsetFactor:0, polygonOffsetUnits:-4});
@@ -1761,15 +1759,16 @@ function addSolarOccluder(geometry,x,y,z){
   }
   geometry.dispose();
 }
-function wallBox([x0, y0, x1, y1], yb, yt, viewTop,paint){
+function wallBox([x0, y0, x1, y1], yb, yt, viewTop,paint,topMaterial){
 // Stable authoring-site labels: keep existing labels when moving code; allocate new labels for new sites.
 const syncIdentity=FurnishPartIdentity;
 
   const x=wx((x0+x1)/2),z=wz((y0+y1)/2),w=M(x1-x0),d=M(y1-y0);
   if(yt-yb>.001)addSolarOccluder(new THREE.BoxGeometry(w,yt-yb,d),x,(yb+yt)/2,z);
+  const top=yt>viewTop?capMat:topMaterial;
   yt=Math.min(yt,viewTop);
   if (yt - yb <= .001) return;
-  const o = syncIdentity.produce("index:site-221",()=>new THREE.Mesh(new THREE.BoxGeometry(w, yt-yb, d), [wallMat, wallMat, capMat, wallMat, wallMat, wallMat]));
+  const o = syncIdentity.produce("index:site-221",()=>new THREE.Mesh(new THREE.BoxGeometry(w, yt-yb, d), [wallMat, wallMat, top, wallMat, wallMat, wallMat]));
   if(paint){
     const faces=paint.axis===0?[4,5]:[0,1];
     o.userData.paintFaces={id:paint.id,faces};
@@ -1834,6 +1833,12 @@ const syncIdentity=FurnishPartIdentity;
   const top = opt.cut===2.8?H:Math.min(opt.cut,H);
   const appearanceWork=globalThis.FurnishMaterialUI?.work(state)||state;
   const finishPlan=FurnishProject.effectivePlan(PLAN,appearanceWork);floorScenePlan=finishPlan;
+  const paintColor=FurnishStyles.architecturalPaint(finishPlan);
+  const wallColor=paintColor??(DK()?'#37332b':'#f4f1eb');
+  wallMat=mat(wallColor,{roughness:.92});
+  beamMat=mat(wallColor,{roughness:.92,name:'Structural beam paint'});
+  const wallTop=paintColor?mat(paintColor,{roughness:.9,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-4}):capMat;
+  const placeWall=(rect,bottom,head,paint)=>wallBox(rect,bottom,head,top,paint,wallTop);
   // Use the structural footprint so finish thickness cannot open a light seam
   // between the roof and the wall. The visible ceiling still uses its finish.
   for(const room of finishPlan.rooms){
@@ -1882,7 +1887,7 @@ const syncIdentity=FurnishPartIdentity;
     if (bay){ fl.castShadow = true; archUp.add(fl); } else archFloor.add(fl);
     // 天花：法线朝下，只在室内仰视时可见
     const cg = new THREE.ShapeGeometry((r.polys||[r.poly]).map(p=>shapeOf(p,true))); cg.rotateX(Math.PI/2);
-    const ceil = syncIdentity.produce("index:site-224",()=>new THREE.Mesh(cg, mat(DK() ? '#2c2924' : '#fbfaf7', {roughness:1}))); ceil.position.y = roomH; ceil.visible = opt.cut===2.8 || top >= roomH; archUp.add(observationLayer(ceil,'roomCeiling:'+r.id));
+    const ceil = syncIdentity.produce("index:site-224",()=>new THREE.Mesh(cg, mat(paintColor??(DK()?'#2c2924':'#fbfaf7'), {roughness:1}))); ceil.position.y = roomH; ceil.visible = opt.cut===2.8 || top >= roomH; archUp.add(observationLayer(ceil,'roomCeiling:'+r.id));
   });
   // Fill the actual door opening with each adjoining room's floor, including
   // its own grid and finished height. Legacy projects keep schematic sills.
@@ -1929,27 +1934,28 @@ const syncIdentity=FurnishPartIdentity;
   };
   syncIdentity.each("index.html:generator-45",WALLS,(w, i) => {
     if (state.demolished.includes('w'+i)) return;
-    syncIdentity.produce("index.html:generator-call-14",()=>wallBox(w, 0, w[4] === 'low' ? 1 : H, top,paintFor(w,i)));
+    syncIdentity.produce("index.html:generator-call-14",()=>placeWall(w, 0, w[4] === 'low' ? 1 : H,paintFor(w,i)));
     colliders.push([wx(w[0]), wz(w[1]), wx(w[2]), wz(w[3])]);
   },(item,slot)=>item.id||"plan-slot:"+slot);
   if(typeof FurnishBayWindowModel!=='undefined'){
-    archUp.add(FurnishBayWindowModel.buildHeaders(THREE,finishPlan,{wx,wz,top:opt.cut===2.8?Infinity:top*1000,material:[wallMat,wallMat,capMat,wallMat,wallMat,wallMat]}));
+    const faces=cap=>[wallMat,wallMat,cap,wallMat,wallMat,wallMat];
+    archUp.add(FurnishBayWindowModel.buildHeaders(THREE,finishPlan,{wx,wz,top:opt.cut===2.8?Infinity:top*1000,material:faces(wallTop),cutMaterial:faces(capMat)}));
     for(const mesh of FurnishBayWindowModel.buildHeaders(THREE,finishPlan,{wx,wz,material:solarEnvelopeMaterial}).children){
       addSolarOccluder(mesh.geometry,mesh.position.x,mesh.position.y,mesh.position.z);
     }
   }
   archUp.add(FurnishWallFinishModel.build(THREE,finishPlan,{wx,wz,top:top*1000}));
   if(finishPlan.wallTiling)archUp.add(FurnishWallTilingModel.build(THREE,finishPlan,{wx,wz,top:top*1000,work:appearanceWork}));
-  if(finishPlan.ceilings)archUp.add(FurnishCeilingModel.build(THREE,finishPlan.ceilings,{wx,wz,top:opt.cut===2.8?Infinity:top*1000,wash:false,bodies:state.furniture.filter(f=>!furnitureError(f)).map(f=>({f,vertical:FurnishDesign.furnitureVerticalBounds(f,finishPlan,state.furniture)}))}));
+  if(finishPlan.ceilings)archUp.add(FurnishCeilingModel.build(THREE,finishPlan.ceilings,{wx,wz,top:opt.cut===2.8?Infinity:top*1000,wash:false,paintColor,bodies:state.furniture.filter(f=>!furnitureError(f)).map(f=>({f,vertical:FurnishDesign.furnitureVerticalBounds(f,finishPlan,state.furniture)}))}));
   for(const s of finishPlan.wallFinish?.solids||[])if(s.bottom===0)colliders.push([wx(s.rect[0]),wz(s.rect[1]),wx(s.rect[2]),wz(s.rect[3])]);
   // 门洞、窗洞上方过梁（门窗矩形即洞口，head 默认 2.4m）
-  syncIdentity.each("index.html:generator-46",[...DOORS.map(d => [d.rect, SWING_DOOR_HEIGHT]), ...SLIDES.map(s => [s.rect, s.v ? 2.4 : 2.1])],([r, h]) => { if (H > h) syncIdentity.produce("index.html:generator-call-15",()=>wallBox(r, h, H, top,paintFor(r))); });
+  syncIdentity.each("index.html:generator-46",[...DOORS.map(d => [d.rect, SWING_DOOR_HEIGHT]), ...SLIDES.map(s => [s.rect, s.v ? 2.4 : 2.1])],([r, h]) => { if (H > h) syncIdentity.produce("index.html:generator-call-15",()=>placeWall(r,h,H,paintFor(r))); });
   const bayPosts=new Set();
   syncIdentity.each("index.html:generator-47",WINS,({rect, sill, head = 2.4, frameLine, bayId, bayType, paintRect,panels,stackSide},windowIndex) => {
     const frameColor=FurnishStyles.surfaceColor(appearanceWork,'frame',FurnishStyles.frameKey(PLAN,windowIndex)),windowFrameMat=frameColor?mat(frameColor,{roughness:.5,metalness:.4}):frameMat;
-    if(bayId&&paintRect&&bayType!=='recessed'){syncIdentity.produce("index.html:generator-call-16",()=>wallBox(paintRect,0,Math.min(sill,H),top));if(H>head)syncIdentity.produce("index.html:generator-call-17",()=>wallBox(paintRect,head,H,top));}
+    if(bayId&&paintRect&&bayType!=='recessed'){syncIdentity.produce("index.html:generator-call-16",()=>placeWall(paintRect,0,Math.min(sill,H)));if(H>head)syncIdentity.produce("index.html:generator-call-17",()=>placeWall(paintRect,head,H));}
     const paint=paintFor(rect);
-    syncIdentity.produce("index.html:generator-call-18",()=>wallBox(rect, 0, Math.min(sill,H),top,paint)); if (H > head) syncIdentity.produce("index.html:generator-call-19",()=>wallBox(rect, head, H,top,paint));
+    syncIdentity.produce("index.html:generator-call-18",()=>placeWall(rect,0,Math.min(sill,H),paint)); if (H > head) syncIdentity.produce("index.html:generator-call-19",()=>placeWall(rect,head,H,paint));
     colliders.push([wx(rect[0]), wz(rect[1]), wx(rect[2]), wz(rect[3])]);
     const gTop = Math.min(head, top); if (gTop <= sill) return;
     const [x0, y0, x1, y1] = frameLine?[Math.min(frameLine[0][0],frameLine[1][0]),Math.min(frameLine[0][1],frameLine[1][1]),Math.max(frameLine[0][0],frameLine[1][0]),Math.max(frameLine[0][1],frameLine[1][1])]:rect, hz = (x1-x0) >= (y1-y0), L = M(hz ? x1-x0 : y1-y0), gh = gTop - sill, cx = wx((x0+x1)/2), cz = wz((y0+y1)/2);
