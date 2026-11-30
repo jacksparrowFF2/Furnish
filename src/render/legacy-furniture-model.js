@@ -96,9 +96,32 @@ switch(f.type){
     }
     case 'floorlamp': {
       const r = Math.min(w, d)/2, lm = mat(c, {roughness:.35, metalness:.5});
+      const warm='#ffdca0';
+      const shade=glowMat('#f6ecd9',warm,.45).clone(),bulb=glowMat('#fff','#ffe2b0',1.2).clone();
+      Object.assign(shade.userData??={}, {floorLampEmitter:true,emissionOn:.45});
+      Object.assign(bulb.userData??={}, {floorLampEmitter:true,emissionOn:1.2});
       g.add(syncIdentity.produce("index:site-130",()=>lathe([[0, 0], [r*.55, 0], [r*.58, .012], [r*.5, .03], [.02, .035]], lm, 0, 0, 0, 40)), syncIdentity.produce("index:site-131",()=>rod([0, .03, 0], [0, 1.36, 0], .011, lm)));
-      g.add(syncIdentity.produce("index:site-132",()=>lathe([[r*.85, 0], [r*.55, .36]], glowMat('#f6ecd9', '#ffdca0', .45), 0, 1.22, 0, 48)), syncIdentity.produce("index:site-133",()=>blob(.035, .035, .035, glowMat('#fff', '#ffe2b0', 1.2), 0, 1.36, 0, 12)));
+      const shadeMesh=syncIdentity.produce("index:site-132",()=>lathe([[r*.85, 0], [r*.55, .36]], shade, 0, 1.22, 0, 48));
+      const bulbMesh=syncIdentity.produce("index:site-133",()=>blob(.035,.035,.035,bulb,0,1.36,0,12));
+      shadeMesh.userData.floorLampOwnMaterial=bulbMesh.userData.floorLampOwnMaterial=true;
+      g.add(shadeMesh,bulbMesh);
       g.add(syncIdentity.produce("index:site-134",()=>ring(r*.85, .004, lm, 0, 1.22, 0)), syncIdentity.produce("index:site-135",()=>ring(r*.55, .004, lm, 0, 1.58, 0)));
+      if(THREE.SpotLight&&THREE.Object3D&&r>0){
+        const L=root.FurnishLighting||require('../core/lighting-core.js'),angle=Math.PI*.43;
+        g.userData.lightingRects=[];
+        // Approximate the open ends of the shade with equal-area emitters.
+        for(const [name,y,direction,radius,lumens] of [['lower opening',1.215,-1,r*.85,200],['upper opening',1.585,1,r*.55,60]]){
+          const side=Math.sqrt(Math.PI)*radius,candela=lumens/Math.PI;
+          g.userData.lightingRects.push({name,position:[0,y,0],width:side,height:side,u:[1,0,0],v:[0,0,-1],
+            normal:[0,direction,0],radiance:L.panel(candela,side,side),color:warm,material:shade});
+          const spot=new THREE.SpotLight(warm,L.radiometric(candela/(1-Math.cos(angle))),0,angle,1,2);
+          spot.position.y=y;spot.target.position.y=y+direction;
+          Object.assign(spot.userData,{floorLampLight:true,areaSurrogate:true,radiometricLight:true});
+          spot.castShadow=true;spot.shadow.mapSize.set(256,256);spot.shadow.camera.near=.03;spot.shadow.camera.far=8;
+          spot.shadow.bias=-.00002;spot.shadow.normalBias=.002;
+          g.add(spot,spot.target);
+        }
+      }
       break;
     }
     case 'plant': {

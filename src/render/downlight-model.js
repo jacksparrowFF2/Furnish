@@ -47,12 +47,12 @@ function setLights(group,on,{night=false,nightLights=on,sourceMaterial}={}){
  const pathOn=nightLights&&night;
  group?.traverse(o=>{
   const flags=o.userData,material=o.material,emission=material?.userData;
-  if(flags.downlightLight||flags.ceilingPanelLight){
+  if(flags.downlightLight||flags.ceilingPanelLight||flags.floorLampLight){
    flags.previewLightEnabled=on;
    o.visible=on&&flags.panelSample!=='tile';
   }
   if(flags.pathLight)o.visible=flags.previewLightEnabled=pathOn;
-  if(emission?.pathLightEmitter||emission?.downlightEmitter||emission?.ceilingPanelEmitter){
+  if(emission?.pathLightEmitter||emission?.downlightEmitter||emission?.ceilingPanelEmitter||emission?.floorLampEmitter){
    // A room-light material can be replaced when the ceiling wash finishes.
    const source=sourceMaterial?.(o)??material;
    const intensity=emission.pathLightEmitter?(pathOn?.8:0):(on?(emission.emissionOn??1.5):0);
@@ -70,13 +70,13 @@ function withPreviewLights(group,overrides,draw){
    if(enabled===undefined)continue;
    fixture.traverse(o=>{
     const flags=o.userData,material=o.material,emission=material?.userData;
-    if(flags.downlightLight||flags.ceilingPanelLight){
+    if(flags.downlightLight||flags.ceilingPanelLight||flags.floorLampLight){
      const {visible,castShadow}=o,previous=flags.previewLightEnabled;
      restore.push(()=>{o.visible=visible;o.castShadow=castShadow;if(previous===undefined)delete flags.previewLightEnabled;else flags.previewLightEnabled=previous;});
      flags.previewLightEnabled=enabled;
      o.visible=enabled&&flags.panelSample!=='tile';
     }
-    if(emission?.downlightEmitter||emission?.ceilingPanelEmitter){
+    if(emission?.downlightEmitter||emission?.ceilingPanelEmitter||emission?.floorLampEmitter){
      const previous=material.emissiveIntensity;
      restore.push(()=>{material.emissiveIntensity=previous;});
      material.emissiveIntensity=enabled?(emission.emissionOn??1.5):0;
@@ -91,7 +91,7 @@ function withPreviewLights(group,overrides,draw){
 function limitLights(scene,camera,{lights=24,shadows=6,maxFragmentUniforms=1024,maxTextures=16}={},panelRoom,{fixtureBounce=false}={}){
  lights=Math.min(lights,Math.max(1,Math.floor((maxFragmentUniforms-128)/16)));shadows=Math.min(shadows,Math.max(0,maxTextures-8));
  const candidates=[];scene.updateMatrixWorld(true);const eye=camera.getWorldPosition(camera.position.clone());
- scene.traverse(o=>{if(!o.isLight||!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight))return;
+ scene.traverse(o=>{if(!o.isLight||!lighting().isPreviewLight(o))return;
   o.userData.previewShadowRequested??=o.castShadow;let visible=o.userData.previewLightEnabled!==false,owner=o.parent;
   for(let p=o.parent;p;p=p.parent){if(!p.visible)visible=false;if(p.userData.fid||p.userData.ceiling)owner=p;}
   if(visible&&o.intensity>0&&(!fixtureBounce||!lighting().isFill(o)))candidates.push({o,owner,hadShadow:o.castShadow,distance:o.getWorldPosition(eye.clone()).distanceToSquared(eye)});
@@ -118,7 +118,7 @@ function limitLights(scene,camera,{lights=24,shadows=6,maxFragmentUniforms=1024,
   o.castShadow=!!o.userData.previewShadowRequested&&shadowCount<shadows;
   if(o.castShadow){
    shadowCount++;
-   panelShadowAdded||=!hadShadow&&(o.userData.ceilingArea||reserved.some(c=>c.o===o));
+   panelShadowAdded||=!hadShadow&&(o.userData.ceilingArea||o.userData.floorLampLight||reserved.some(c=>c.o===o));
   }
   if(o.userData.coveSpan){
    root.FurnishCoveLightModel.orientSpan(o);

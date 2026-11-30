@@ -164,7 +164,7 @@ function calibratedDaylight(environment,direction,sky,sunColor){
  if(azimuth&&amount>0)light.skyAzimuth=calibratedSkyAzimuth(light,azimuth,amount);
  return light;
 }
-const isPreviewLight=o=>!!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight);
+const isPreviewLight=o=>!!(o.userData.downlightLight||o.userData.ceilingPanelLight||o.userData.pathLight||o.userData.ceilingStripLight||o.userData.floorLampLight);
 const contourColors=new WeakMap();
 // Unlit construction lines need the ambient attenuation that lit boards receive.
 // Apply only to the main scene; editor previews keep their original structure lines.
