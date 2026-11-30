@@ -206,6 +206,24 @@ require('../src/render/indoor-daylight.js');
   windowWalls.add(mesh);
  }
  addWallForRefinement(.025);
+ {
+  const adjacentWalls=new T.Group();
+  const fixed=new T.Mesh(new T.PlaneGeometry(1,1),material);
+  const mixed=new T.Mesh(new T.PlaneGeometry(.6,1),material);
+  fixed.position.set(3.3,1.5,1);mixed.position.set(3.8,1.5,1.4);
+  for(const mesh of [fixed,mixed]){mesh.userData.wallFinish=true;adjacentWalls.add(mesh);}
+  const rooms=plan.rooms.map(r=>({...r,poly:r.poly.map(([x,z])=>[x===3800?3799.8:x,z])}));
+  const zoned=FurnishIndoorDaylight.snapshot(T,{
+   plan:{...plan,rooms,walls:[],doors:[],slides:[]},floor:new T.Group(),walls:adjacentWalls,furniture:receiverFurniture,
+   wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256
+  });
+  const roomCodes=mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.filter((_,i)=>i%2===0).map(Math.floor);
+  assert(roomCodes(fixed).every(code=>code===1));
+  assert(roomCodes(mixed).every(code=>code===0),'a multi-room wall keeps spatial lookup');
+  const chart=zoned.receivers.charts.find(chart=>chart.face===4&&chart.plane===1);
+  assert(chart.surfaceRooms.some((code,i)=>code===1&&Math.abs(chart.surfacePoints[2*i]-3.8)<1e-6),
+   'the atlas guard at the continuous wall edge inherits the same room');
+ }
  addWallForRefinement(-.24,Math.PI);
  for(let i=0;i<62;i++)addWallForRefinement(1+i*.055);
  const windowWallSnapshot=FurnishIndoorDaylight.snapshot(T,{

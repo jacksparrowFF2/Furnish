@@ -75,7 +75,20 @@ assert.equal(C.openingInteriorSide(rooms,indoors),0,'a two-sided room opening ha
 assert.equal(C.openingAdjacentRoom(rooms,outside,1),0,'the room next to the exterior window owns the refinement');
 assert.equal(C.openingAdjacentRoom(rooms,outside,-1),-1,'the exterior side has no room floor');
 const touchingRooms=[room(-2,0),room(0,2.1)];
+assert.equal(C.wallSpanRoom(touchingRooms,2,0,-1.5,0),1,'the room owns the whole wall up to its actual corner');
+assert.equal(C.wallSpanRoom(touchingRooms,2,0,-.1,.1),0,'a wall spanning two rooms uses dynamic room lookup');
+assert.equal(C.wallSpanRoom([room(-2,-.2),room(.2,2.1)],2,0,-.5,.5),0,'a gap invalidates a constant room');
+assert.equal(C.wallSpanRoom([{polys:touchingRooms.map(r=>r.poly)}],2,0,-.5,.5),1,'joined polygons can share a single room');
 const seamFixture={rooms:touchingRooms,openings:[outside],geometry:new Float32Array(),bounds,ground:-.055};
+{
+ const wall={face:4,axis:2,uAxis:0,vAxis:1,plane:0,x:1,y:1,cols:1,rows:1,step:.12,
+  surfacePoints:new Float32Array([-.002,1.25])};
+ const roomCode=chart=>finish(C.bake(C.prepare({...seamFixture,receivers:{width:3,height:3,charts:[chart]}}),
+  light,{bounces:1})).receiverField.data[19];
+ assert.equal(roomCode(wall),0x4000,'the coarse room mask switches before the actual corner');
+ assert.equal(roomCode({...wall,surfaceRooms:new Uint8Array([1])}),0x3c00,
+  'the verified wall room stays valid in the atlas beside the actual corner');
+}
 const seamScene=C.prepare(seamFixture);
 const seamDaylight=finish(C.bake(seamScene,light,{bounces:1}));
 const wholeDaylight=finish(C.bake(C.prepare({...seamFixture,rooms:[room(-2,2.1)]}),light,{bounces:1}));

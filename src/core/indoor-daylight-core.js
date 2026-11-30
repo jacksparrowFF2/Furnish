@@ -29,6 +29,28 @@ function inside(point,poly){
  return result;
 }
 function includes(room,x,z){return (room.polys||[room.poly]).some(poly=>inside([x,z],poly));}
+function wallSpanRoom(rooms,axis,plane,low,high){
+ if(high-low<1e-6)return 0;
+ const across=axis===0?0:1,along=1-across,cuts=[low,high];
+ for(const room of rooms)for(const poly of room.polys||[room.poly]){
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+   const a=poly[i],b=poly[j];
+   if((a[across]>plane)===(b[across]>plane))continue;
+   const coordinate=a[along]+(b[along]-a[along])*(plane-a[across])/(b[across]-a[across]);
+   if(coordinate>low&&coordinate<high)cuts.push(coordinate);
+  }
+ }
+ cuts.sort((a,b)=>a-b);
+ let code=0;
+ for(let i=1;i<cuts.length;i++){
+  if(cuts[i]-cuts[i-1]<1e-6)continue;
+  const middle=(cuts[i]+cuts[i-1])/2;
+  const next=1+rooms.findIndex(room=>axis===0?includes(room,plane,middle):includes(room,middle,plane));
+  if(!next||code&&code!==next)return 0;
+  code=next;
+ }
+ return code;
+}
 function openingAdjacentRoom(rooms,{axis,near,far,start,end},side){
  const other=axis===0?2:0,point=[0,0,0];
  const face=side>0?far:near;
@@ -750,6 +772,10 @@ function probeGrid(scene,point){
  const x=Math.floor((point[0]-minX)/(maxX-minX)*mw),z=Math.floor((point[2]-minZ)/(maxZ-minZ)*mh);
  return x>=0&&x<mw&&z>=0&&z<mh?grids[mask[4*(x+z*mw)]-1]:null;
 }
+function receiverGrid(scene,chart,index,point,normal){
+ const code=chart.surfaceRooms?.[index];
+ return code?scene.grids[code-1]:probeGrid(scene,add(point,normal,.045));
+}
 function wallJunctions(scene,chart,roof,floor){
  const {axis,uAxis,plane,face,step,surfacePoints}=chart;
  if(axis===1||!surfacePoints)return chart;
@@ -760,7 +786,7 @@ function wallJunctions(scene,chart,roof,floor){
   if(!Number.isFinite(surfacePoints[i]))continue;
   point[uAxis]=surfacePoints[i];
   point[1]=surfacePoints[i+1];
-  const room=probeGrid(scene,add(point,normal,.045))?.room;
+  const room=receiverGrid(scene,chart,i/2,point,normal)?.room;
   if(!room)continue;
   const origin=add(point,normal,epsilon);
   let height=point[1];
@@ -1016,7 +1042,7 @@ function* receiverWindows(scene,probes,legacy,windows){
     // out of the atlas interpolation. A small offset tolerates chart rounding
     // while leaving air gaps and shadowed but exposed wall samples intact.
     if(!panel&&axis!==1&&scene.wallCovers.length&&enclosed(add(p,normal,.001),scene.wallCovers,.5))continue;
-    const grid=probeGrid(scene,add(p,normal,.045));
+    const grid=receiverGrid(scene,chart,c+r*cols,p,normal);
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
     if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;
     // Gather at floor level as well as on walls and ceilings. A low shelf
@@ -1134,7 +1160,7 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,recei
     const at=4*(x+c+(y+r)*width);
     if(!exact[at+3])continue;
     receiverPoint(chart,c,r,p);
-    const grid=probeGrid(scene,add(p,normal,.045));
+    const grid=receiverGrid(scene,chart,c+r*cols,p,normal);
     const window=probeIrradiance(scene,p,normal,grid,probes,legacy)??black;
     const gatherHere=gather&&exact[at+3]>0;
     const sum=storesDaylight||gatherHere?probeIrradiance(scene,p,normal,grid,probes,total)??black:null;
@@ -1370,6 +1396,6 @@ function* bake(scene,light,{bounces,fixturesOnly=false}={}){
  return {volume,fixtureVolume,windowVolume,windowWidth,windowHeight,windows,receiverField,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
   transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};
 }
-const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings,openingInteriorSide,openingAdjacentRoom};
+const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings,openingInteriorSide,openingAdjacentRoom,wallSpanRoom};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
 })(globalThis);
