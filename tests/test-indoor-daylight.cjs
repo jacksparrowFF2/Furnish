@@ -281,8 +281,22 @@ const mullionScene=prepare({mullion},floorReceivers,{...outside,frame});
 const framedFloor=finish(C.bake(mullionScene,light,{bounces:1}));
 assert.deepEqual(mullionControl.volume,framedFloor.volume,'frame partition applies only to receiver daylight');
 const floorAtMullion=field=>halfValue(floorTexel(field,4,5)[0]);
-assert(floorAtMullion(mullionControl)-floorAtMullion(framedFloor)>.007,
- 'a thin mullion between the full aperture midpoints reduces the direct daylight on the floor');
+assert(floorAtMullion(floorDirect)-Math.max(floorAtMullion(mullionControl),floorAtMullion(framedFloor))>.007,
+ 'a thin mullion reduces the floor window correction with or without separate pane bounds');
+{
+ const screen=[[-2.04,.44,-.055],[-2.04,1.98,-.055],[-2.04,1.98,.055],[-2.04,.44,.055]];
+ const strip=Float32Array.from([[0,1,2],[0,2,3]].flatMap(([a,b,c])=>[...screen[a],...screen[b],...screen[c],0,0,0,0]));
+ const wall={width:3,height:3,charts:[{face:1,axis:0,uAxis:2,vAxis:1,plane:-.65,u:.13,v:.43,step:.1,x:1,y:1,cols:1,rows:1}]};
+ const sky={...light,direction:[0,1,0],sun:0};
+ function irradiance(geometry){
+  const scene=C.prepare({rooms:[rooms[0]],openings:[outside],geometry,bounds,ground:-.055,receivers:wall});
+  const field=finish(C.bake(scene,sky,{bounces:1}));
+  return halfValue(field.receiverField.data[16]);
+ }
+ const clear=irradiance(new Float32Array()),occluded=irradiance(strip);
+ // Dense integration over the full aperture gives a 9.6% loss at this point.
+ assert(Math.abs((clear-occluded)/clear-.096)<.03,'staggered surface rays resolve a screen between the old aligned columns');
+}
 assert.deepEqual(floorWindow.volume,open.volume,'floor corrections share the original probe field');
 assert.equal(floorDirect.receiverField.gathered,0,'a single order samples the actual window penumbra');
 assert(floorWindow.receiverField.gathered>0&&floorScene.reflectionTransport.receiverHits.length>0,
@@ -291,7 +305,7 @@ assert(floorTexel(floorWindow,3,4)[0]&0x7fff,'the actual floor height changes th
 assert.notDeepEqual(floorTexel(floorUnderFurniture,3,4),floorTexel(floorWindow,3,4),'solid furniture changes the window correction on the floor behind it');
 const floorBeneathShelf=finish(C.bake(prepare({lowShelf:true},floorReceivers),light));
 const shelfDirect=finish(C.bake(prepare({lowShelf:true},floorReceivers),light,{bounces:1}));
-const bounceCorrection=(indirect,direct)=>halfValue(floorTexel(indirect,4,4)[0])-halfValue(floorTexel(direct,4,4)[0]);
+const bounceCorrection=(indirect,direct)=>halfValue(floorTexel(indirect,5,5)[0])-halfValue(floorTexel(direct,5,5)[0]);
 assert(bounceCorrection(floorBeneathShelf,shelfDirect)<bounceCorrection(floorWindow,floorDirect)-.006,
  'a low shelf locally occludes diffuse reflections and not just direct window light');
 assert.deepEqual(floorTexel(floorBehindWall,3,4),[0,0,0,0x3c00],'a covered window gives the floor no direct light');

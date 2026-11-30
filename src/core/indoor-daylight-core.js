@@ -233,12 +233,16 @@ function recordHits(scene,point,rays,hits,start){
 function portal({axis,plane,start,end,bottom,top,frame}){
  const other=axis===0?2:0;
  const wide=end-start>=top-bottom;
- function cells(columns,rows,left=start,right=end,lower=bottom,upper=top){
+ function cells(columns,rows,left=start,right=end,lower=bottom,upper=top,staggered=false){
   const result=[];
   for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
    const u=left+(right-left)*i/columns,U=left+(right-left)*(i+1)/columns;
    const v=lower+(upper-lower)*j/rows,V=lower+(upper-lower)*(j+1)/rows;
    const point=[0,(v+V)/2,0];point[axis]=plane;point[other]=(u+U)/2;
+   if(staggered){
+    point[other]=u+(U-u)*(j+.5)/rows;
+    point[1]=V-(V-v)*(i+.5)/columns;
+   }
    const section=Number(i>=columns/2)+2*Number(j>=rows/2);
    const split=wide?start+(end-start)*(i<columns/2?.25:.75):bottom+(top-bottom)*(j<rows/2?.25:.75);
    result.push({axis,other,plane,u,U,v,V,point,section,wide,split});
@@ -250,7 +254,12 @@ function portal({axis,plane,start,end,bottom,top,frame}){
  // gets more samples, using eight rays at distance and 24 near the opening.
  const [cols,rows,nearCols,nearRows]=wide?[4,2,6,4]:[2,4,4,6];
  const coarse=cells(cols,rows),fine=cells(nearCols,nearRows);
- let receiverCoarse=coarse,receiverFine=fine;
+ // Offset neighboring rays to cover more of each pane along both axes.
+ // A fixed grid avoids changing patterns across a receiving surface.
+ const long=clamp(Math.ceil(Math.max(end-start,top-bottom)/.34),4,8);
+ const short=clamp(Math.ceil(Math.min(end-start,top-bottom)/.34),2,4);
+ const [surfaceCols,surfaceRows]=wide?[long,short]:[short,long];
+ let surfaceSamples;
  if(frame){
   // Integrate the clear panes at surface receivers. A thin fixed mullion
   // can fall between all of the full aperture's midpoint rays.
@@ -266,13 +275,12 @@ function portal({axis,plane,start,end,bottom,top,frame}){
   }
   if(right>left)panes.push([left,right]);
   if(upper>lower&&panes.length){
-   const glazing=(columns,rows)=>panes.flatMap(([a,b])=>
-    cells(Math.max(1,Math.round(columns*(b-a)/(end-start))),rows,a,b,lower,upper));
-   receiverCoarse=glazing(cols,rows);
-   receiverFine=glazing(nearCols,nearRows);
+   surfaceSamples=panes.flatMap(([a,b])=>
+    cells(Math.max(1,Math.round(surfaceCols*(b-a)/(end-start))),surfaceRows,a,b,lower,upper,true));
   }
  }
- return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse,fine,receiverCoarse,receiverFine};
+ surfaceSamples??=cells(surfaceCols,surfaceRows,start,end,bottom,top,true);
+ return {axis,other,plane,u:start,U:end,v:bottom,V:top,frame,coarse,fine,surfaceSamples};
 }
 function rectangleSolidAngle(d,x,X,y,Y){
  const corner=(x,y)=>Math.atan2(x*y,d*Math.hypot(d,x,y));
@@ -536,8 +544,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0){
    }
    const area=solidAngle(opening,p);
    if(area<.00004)continue;
-   const near=area>.28;
-   const samples=receiver?(near?opening.receiverFine:opening.receiverCoarse):(near?opening.fine:opening.coarse);
+   const samples=receiver?opening.surfaceSamples:area>.28?opening.fine:opening.coarse;
    const tally=visibility&&opening.glossIndex!==undefined?new Float64Array(windowDetailOffset?16:8):null;
    for(const sample of samples){
     const horizon=p[1];
