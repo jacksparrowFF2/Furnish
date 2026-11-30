@@ -57,60 +57,92 @@ function filterFloorReflection(source,width,height){
  }
  return result;
 }
-function planarWindowMask(T,renderer,camera){
+function planarWindowMask(T,renderer,camera,lighting){
  const scene=new T.Scene(),view=new T.PerspectiveCamera();
- scene.background=new T.Color(0xffffff);
+ scene.background=new T.Color(0);
  const up=new T.Vector3(),direction=new T.Vector3(),look=new T.Vector3();
  const plane={value:0};
+ const halfFloat=renderer.extensions?.has('EXT_color_buffer_float');
+ // RGB holds reflected radiance and alpha holds transmitted window light.
+ const radianceScale={value:halfFloat?1:4};
  const uniforms={furnishPlanarMask:{value:null},furnishPlanarProjection:{value:new T.Matrix4()},
-  furnishPlanarFloor:{value:new T.Vector2(0,0)}};
+  furnishPlanarFloor:{value:new T.Vector2(0,0)},furnishPlanarRadianceScale:radianceScale};
  const vertexShader=`
   attribute float pane;
-  varying float transmission, height;
+  attribute vec3 reflectance;
+  varying float transmission;
+  varying vec3 furnishIrradiancePosition, surfaceColor;
   void main(){
-   transmission=pane;height=position.y;
+   transmission=pane;furnishIrradiancePosition=position;surfaceColor=reflectance;
    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
   }`;
- const fragmentShader=`
+ const fragmentShader=fragmentCode+`
   uniform float plane;
-  varying float transmission, height;
+  uniform float furnishPlanarRadianceScale;
+  varying float transmission;
+  varying vec3 surfaceColor;
   void main(){
-   if(height<plane)discard;
-   gl_FragColor=vec4(vec3(transmission),1.0);
+   if(furnishIrradiancePosition.y<plane)discard;
+   #ifdef REFLECTION_PANE
+    gl_FragColor=vec4(transmission);
+   #else
+    vec3 world=furnishIrradiancePosition;
+    vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+    if(dot(n,cameraPosition-world)<0.0)n=-n;
+    vec2 uv=(world.xz+n.xz*0.045-furnishIrradianceBounds.xy)*furnishIrradianceBounds.zw;
+    vec3 radiance=vec3(0.0);
+    if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
+     float room=floor(furnishRoomData(uv).r*255.0+0.5)-1.0;
+     if(room>=0.0){
+      vec3 p=clamp((world+n*0.145-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
+      radiance=furnishDirectionalIrradiance(p,n,room)*surfaceColor*0.31830988618;
+     }
+    }
+    gl_FragColor=vec4(radiance/furnishPlanarRadianceScale,0.0);
+   #endif
   }`;
- const motions=new Map(),attributes=[],delta=new T.Matrix4();
+ const motions=new Map(),attributes=[],materials=[],delta=new T.Matrix4();
  let target,pose,key,floor,movingLast=false,positionsChanged=false,validMotion=true,meshBytes=0,motionBytes=0,revision=0,passMs=0;
  function hide(){uniforms.furnishPlanarFloor.value.y=0;}
- function clearMeshes(){
+ function clearMeshes(releaseMaterials=false){
   for(const mesh of [...scene.children]){
-   scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();
+   scene.remove(mesh);mesh.geometry.dispose();
+  }
+  if(releaseMaterials){
+   for(const material of materials)material?.dispose();
+   materials.length=0;
   }
   motions.clear();attributes.length=0;
   meshBytes=motionBytes=0;movingLast=positionsChanged=false;validMotion=true;
  }
  function reset(){
   hide();uniforms.furnishPlanarMask.value=null;
-  clearMeshes();
+  clearMeshes(true);
   target?.dispose();target=pose=key=null;floor=null;meshBytes=revision=passMs=0;
  }
  function capture(snapshot,geometryKey){
   pose=null;key=geometryKey;hide();
-  clearMeshes();
   floor=snapshot.reflectionFloor;
-  if(!camera?.isPerspectiveCamera||!Number.isFinite(floor)||!snapshot.geometry.length){
+  const hasFloor=camera?.isPerspectiveCamera&&Number.isFinite(floor)&&snapshot.geometry.length>0;
+  clearMeshes(!hasFloor);
+  if(!hasFloor){
    target?.dispose();target=null;uniforms.furnishPlanarMask.value=null;
    return;
   }
   const data=snapshot.geometry,counts=[0,0],ranges=reflectionMotionSources.get(snapshot)??[];
   for(let i=0;i<data.length;i+=core.stride)counts[Number(data[i+12]>0)]+=3;
   const positions=counts.map(count=>new Float32Array(3*count));
-  const panes=counts.map(count=>new Uint8Array(count)),write=[0,0];
+  const panes=new Uint8Array(counts[1]),colors=new Uint8Array(3*counts[0]),write=[0,0];
   let rangeIndex=0,range=ranges[0],start;
   for(let i=0;i<data.length;i+=core.stride){
    if(i===range?.first)start=write.slice();
    const pane=data[i+12],group=Number(pane>0),at=write[group];
    for(let j=0;j<9;j++)positions[group][3*at+j]=data[i+j];
-   panes[group].fill(Math.round(255*pane),at,at+3);
+   if(group)panes.fill(Math.round(255*pane),at,at+3);
+   else for(let j=0;j<3;j++){
+    const channel=Math.round(255*Math.max(0,Math.min(1,data[i+9+j])));
+    for(let v=0;v<3;v++)colors[3*(at+v)+j]=channel;
+   }
    write[group]+=3;
    if(i+core.stride===range?.end){
     const {object,root}=range;
@@ -132,17 +164,19 @@ function planarWindowMask(T,renderer,camera){
    const geometry=new T.BufferGeometry();
    attributes[group]=new T.BufferAttribute(positions[group],3).setUsage(T.DynamicDrawUsage);
    geometry.setAttribute('position',attributes[group]);
-   geometry.setAttribute('pane',new T.BufferAttribute(panes[group],1,true));
    const transparent=group===1;
-   const material=new T.ShaderMaterial({uniforms:{plane},vertexShader,fragmentShader,side:T.DoubleSide,
+   if(transparent)geometry.setAttribute('pane',new T.BufferAttribute(panes,1,true));
+   else geometry.setAttribute('reflectance',new T.BufferAttribute(colors,3,true));
+   const material=materials[group]??=new T.ShaderMaterial({uniforms:{...lighting,plane,furnishPlanarRadianceScale:radianceScale},
+    defines:transparent?{REFLECTION_PANE:1}:{},vertexShader,fragmentShader,side:T.DoubleSide,
     transparent,depthWrite:!transparent,blending:transparent?T.CustomBlending:T.NoBlending,
-    blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+    blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.SrcAlphaFactor,
     forceSinglePass:true,toneMapped:false});
    // All coordinates already use the same geometry snapshot as the light solve.
    const mesh=new T.Mesh(geometry,material);
    mesh.frustumCulled=false;
    scene.add(mesh);
-   meshBytes+=positions[group].byteLength+panes[group].byteLength;
+   meshBytes+=positions[group].byteLength+(transparent?panes.byteLength:colors.byteLength);
   }
  }
  function updatePositions(){
@@ -186,8 +220,9 @@ function planarWindowMask(T,renderer,camera){
    const width=Math.max(1,Math.round(reflectionMapSize*Math.min(1,ratio)));
    const height=Math.max(1,Math.round(reflectionMapSize*Math.min(1,1/ratio)));
    if(!target){
-    target=new T.WebGLRenderTarget(width,height,{format:T.RedFormat,depthBuffer:true,stencilBuffer:false,
+    target=new T.WebGLRenderTarget(width,height,{format:T.RGBAFormat,type:halfFloat?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,
      minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true});
+    target.texture.name='Furnish planar reflection';
     uniforms.furnishPlanarMask.value=target.texture;
    }else target.setSize(width,height);
    plane.value=floor+reflectionClipOffset;
@@ -216,9 +251,9 @@ function planarWindowMask(T,renderer,camera){
  function status(){
   return {active:!!uniforms.furnishPlanarFloor.value.y,revision,floor,passMs,meshBytes,motionBytes,
    width:target?.width??0,height:target?.height??0,
-   textureBytes:target?Math.ceil(target.width*target.height*(4+4/3)):0};
+   textureBytes:target?Math.ceil(target.width*target.height*(4+(halfFloat?8:4)*4/3)):0};
  }
- return {uniforms,capture,update,hide,reset,status};
+ return {uniforms,capture,update,hide,reset,status,invalidateLighting:()=>{pose=null;}};
 }
 // Three.js flips X when sampling a data cubemap as scene background. These
 // directions follow WebGL's face and row order, with that flip reversed.
@@ -1034,6 +1069,7 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
  uniform sampler2D furnishPlanarMask;
  uniform mat4 furnishPlanarProjection;
  uniform vec2 furnishPlanarFloor;
+ uniform float furnishPlanarRadianceScale;
  uniform float furnishWindowSkyScale;
  uniform int furnishFloorPhotoRows;
  float furnishFloorSkyGain(vec3 ray,vec4 a,vec4 b){
@@ -1080,10 +1116,24 @@ const windowFragmentCode=(grainAxis,floorProjection)=>`
    float border=smoothstep(0.0,0.018,min(inside.x,inside.y));
    float w=reflectionWeight*pane.x*pane.y*blockage*border;
    if(w<=0.0)continue;
-   sum+=w*textureLod(furnishPlanarMask,uv,mip).r;
+   sum+=w*textureLod(furnishPlanarMask,uv,mip).a;
    coverage+=w;
   }
   return vec2(sum/max(0.00001,coverage),smoothstep(0.018,0.20,coverage/max(0.00001,total)));
+ }
+ vec3 furnishPlanarRoomLight(vec3 ray,float roughness){
+  if(roughness>=0.30)return vec3(0.0);
+  vec3 p=furnishIrradiancePosition+vec3(0.0,${reflectionClipOffset.toFixed(3)},0.0);
+  const float distance=1.5;
+  vec4 q=furnishPlanarProjection*vec4(p+distance*ray,1.0);
+  if(q.w<=0.0)return vec3(0.0);
+  vec2 uv=q.xy/q.w*0.5+0.5;
+  float border=smoothstep(0.0,0.018,min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y)));
+  if(border<=0.0)return vec3(0.0);
+  vec3 projectionRow=vec3(furnishPlanarProjection[0].x,furnishPlanarProjection[1].x,furnishPlanarProjection[2].x);
+  float focalPixels=0.5*float(textureSize(furnishPlanarMask,0).x)*length(projectionRow);
+  float mip=log2(max(1.0,roughness*roughness*2.0*distance*focalPixels/q.w));
+  return textureLod(furnishPlanarMask,uv,mip).rgb*furnishPlanarRadianceScale*border*(1.0-smoothstep(0.16,0.30,roughness));
  }
  vec3 furnishFloorPhotoBilinear(vec2 uv,ivec2 size,int rowOffset,bool packed){
   vec2 at=uv*vec2(size)-0.5;
@@ -1283,7 +1333,9 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
   vec3 source=mix(furnishWindowGround,sky,
    smoothstep(-horizonSpread,horizonSpread,ray.y));
   ${floorProjection?'if(response>0.0)source=furnishFloorReflection(source,ray,roughness);':''}
-  return source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
+  vec3 result=source*min(1.0,response)*(1.0-smoothstep(0.65,0.86,roughness));
+  ${floorProjection?'if(foreground)result+=furnishPlanarRoomLight(ray,roughness);':''}
+  return result;
  }
 `;
 const receiverVarying='varying vec2 furnishReceiverAtlasUv;\n';
@@ -1454,7 +1506,6 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  const groundBounds={value:new T.Vector4()};
  const footprints=contactFootprints(T);
  const tabletop=tabletopContacts(T);
- const reflection=planarWindowMask(T,renderer,compileCamera);
  const skyBackdrop=exteriorSky(T);
  const horizonBackdrop=exteriorHorizon(T,compileScene,onChange);
  let floorReflectionPixels,filteredFloorPixels;
@@ -1468,7 +1519,6 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  }
  const uniform={
   ...tabletop.uniforms,
-  ...reflection.uniforms,
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
   furnishFixtureIrradiance:{value:null},furnishFixtureIrradianceActive:{value:0},
@@ -1483,6 +1533,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   furnishIrradianceBounds:{value:new T.Vector4()},furnishIrradianceOrigin:{value:new T.Vector3()},
   furnishIrradianceStep:{value:new T.Vector3()},furnishIrradianceGrid:{value:new T.Vector3()},furnishIrradianceSize:{value:new T.Vector3()}
  };
+ const reflection=planarWindowMask(T,renderer,compileCamera,uniform);
+ Object.assign(uniform,reflection.uniforms);
  const maxTextureSize=renderer.capabilities.isWebGL2?renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE):0;
  let worker=null,local=false,localScene=null,geometryKey,geometryLayout,next,flight,sequence=0,timer=0,shaderTimer=0;
  let status={state:maxTextureSize>=16?'off':'unsupported'},texture,fixtureTexture,windowTexture,fixtureKey,roomContact,receiverAtlas,receiverKey,windowLayout;
@@ -1602,7 +1654,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+
-     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v3':'')+
+     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v4':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v1':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
@@ -1865,6 +1917,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(field.windowVolume)windowLayout=job.reflectionLayout;
   applyMaterials(job.groups);
   uniform.furnishIrradianceActive.value=1;
+  reflection.invalidateLighting();
   const fixtureBytes=field.fixtureVolume?.byteLength??0,windowBytes=field.windowVolume?.byteLength??0,receiverBytes=field.receiverField?.data.byteLength??0;
   const frameBytes=uniform.furnishFloorWindowFrames.value?.image.data.byteLength??0;
   status={state:'ready',generation:job.id,ms,samples:field.samples,apertures:field.apertures,bytes:field.volume.byteLength+field.mask.byteLength+fixtureBytes+windowBytes+frameBytes+receiverBytes,fixtureBytes,windowBytes,frameBytes,contactBytes:0,receiverBytes,receiverSamples:field.receiverField?.gathered??0,transportBytes:field.transportBytes,reusedTransport:field.reusedTransport,triangles:job.triangles,millisecondsToReady:performance.now()-job.started,worker:!local,dayOrders:field.dayOrders,fixtureOrders:field.fixtureOrders};
@@ -1954,7 +2007,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    prepareReceiverGeometry(T,job.groups);
    tabletop.scan(job.groups.at(-1));
   }
-  uniform.furnishFixtureIrradianceActive.value=fixtureTexture&&fixtureKey===job.fixtureKey?1:0;
+  const fixtureActive=fixtureTexture&&fixtureKey===job.fixtureKey?1:0;
+  if(uniform.furnishFixtureIrradianceActive.value!==fixtureActive)reflection.invalidateLighting();
+  uniform.furnishFixtureIrradianceActive.value=fixtureActive;
   uniform.furnishReceiverAtlasActive.value=receiverAtlas&&receiverKey===job.geometryKey?1:0;
   next={...job,id:++sequence,started:performance.now()};
   status={state:'preparing'};
