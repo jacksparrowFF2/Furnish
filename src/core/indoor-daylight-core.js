@@ -395,8 +395,10 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],bounds,ground,gr
  const area=o=>(o.U-o.u)*(o.V-o.v);
  const glossyWindows=[...portals].sort((a,b)=>area(b)-area(a)).slice(0,Math.min(maxGlossyWindows,Math.floor(maxTextureSize/nx)));
  glossyWindows.forEach((opening,i)=>opening.glossIndex=i);
- return {bvh:tree(mesh),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
+ const scene={bvh:tree(mesh),byId,solids,grids,owners,origin,step,nx,ny,nz,mask,mw,mh,bounds,ground,
   groundProfile:decodeGroundProfile(groundProfile),portals,glossyWindows,receivers,maxTextureSize,windowDetail,samples,sharedRoomProbesReady:false};
+ if(roof&&receivers)scene.receivers={...receivers,charts:receivers.charts.map(chart=>wallCeilingJunctions(scene,roof,chart))};
+ return scene;
 }
 function fixtureSamples({rects=[],spots=[]}={}){
  const cells=span=>span<.05?1:clamp(Math.ceil(span/.30),2,16);
@@ -625,6 +627,32 @@ function probeGrid(scene,point){
  const {bounds:[minX,minZ,maxX,maxZ],grids,mask,mw,mh}=scene;
  const x=Math.floor((point[0]-minX)/(maxX-minX)*mw),z=Math.floor((point[2]-minZ)/(maxZ-minZ)*mh);
  return x>=0&&x<mw&&z>=0&&z<mh?grids[mask[4*(x+z*mw)]-1]:null;
+}
+function wallCeilingJunctions(scene,roof,chart){
+ const {axis,uAxis,plane,face,surfacePoints}=chart;
+ if(axis===1||!surfacePoints)return chart;
+ const normal=axes[face],point=[0,0,0];
+ point[axis]=plane;
+ let positions;
+ for(let i=0;i<surfacePoints.length;i+=2){
+  if(!Number.isFinite(surfacePoints[i]))continue;
+  point[uAxis]=surfacePoints[i];
+  point[1]=surfacePoints[i+1];
+  const room=probeGrid(scene,add(point,normal,.045))?.room;
+  if(!room)continue;
+  const base=room.bottom+.07;
+  const origin=add(point,normal,epsilon);
+  origin[1]=base;
+  const hit=closest(roof,origin,axes[2],room.top-base+.001);
+  if(!hit)continue;
+  const ceiling=base+hit.distance;
+  if(Math.abs(point[1]-ceiling)>epsilon)continue;
+  // A ray origin at the exact wall/ceiling intersection can see the
+  // space above the panel. Approach the edge from the occupied side.
+  positions??=surfacePoints.slice();
+  positions[i+1]=ceiling-2*epsilon;
+ }
+ return positions?{...chart,surfacePoints:positions}:chart;
 }
 function gridProbe(grid,cell,layer,probes){
  const shared=grid.sharedProbes?.[cell+layer*grid.nearest.length]??-1;

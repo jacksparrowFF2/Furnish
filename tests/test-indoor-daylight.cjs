@@ -251,6 +251,21 @@ assert(wallCell(supported,1,1)[0]>0,'an actual surface point receives window lig
 assert.deepEqual(wallCell(supported,2,1),[0,0,0,0],'an unsupported texel does not collect light in the opening');
 assert.deepEqual(wallCell(supported,3,1),wallCell(supported,1,1),'edge padding can reuse the actual surface position');
 assert.deepEqual(supported.volume,wallDirect.volume,'restricting the receiving surface leaves the volume unchanged');
+const junctionPoints=new Float32Array([-1.7,2.35,-1.7,2.2,NaN,NaN,.8,2.35,-1.7,2.40]);
+const junctionChart={...supportChart,cols:5,surfacePoints:junctionPoints};
+const junctions={...wallReceivers,charts:[junctionChart]};
+const junctionScene=prepare({open:false,dropped:'marked'},junctions);
+const expectedJunction=junctionPoints.slice();
+expectedJunction[1]-=.012;
+assert.deepEqual(junctionScene.receivers.charts[0].surfacePoints,expectedJunction,
+ 'only a supported wall point at the local ceiling junction approaches it from below');
+assert.equal(junctionPoints[1],Math.fround(2.35),'scene preparation leaves the input receiver cache untouched');
+const explicitJunction=prepare({open:false,dropped:'marked'},
+ {...junctions,charts:[{...junctionChart,surfacePoints:expectedJunction}]});
+const junctionLight=finish(C.bake(junctionScene,light)),explicitLight=finish(C.bake(explicitJunction,light));
+assert.deepEqual(junctionLight.receiverField,explicitLight.receiverField,'window and reflected rays use the same corrected origin');
+assert(wallCell(junctionLight,1,1)[0]>0,'the underside junction retains bounced daylight');
+assert.deepEqual(finish(C.bake(junctionScene,shifted)).receiverField,finish(C.bake(explicitJunction,shifted)).receiverField);
 const partitionReceivers={width:38,height:16,charts:[
  {...wallReceivers.charts[0],u:-1.8,v:.12,step:.12,cols:32,rows:14}
 ]};
