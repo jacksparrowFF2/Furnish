@@ -931,6 +931,8 @@ function settleMaterialLook(){
 }
 const nightInteraction=()=>bloomNight&&viewportEffectScope()&&!anim&&opt.mode==='orbit'&&
   (viewportPointer?.moving||performance.now()<viewportRestoreAt);
+const daylightGesture=()=>opt.lamps&&!anim&&!opt.sunPreview&&opt.mode==='orbit'&&viewportPointer?.moving&&
+  (furnitureBodyDragging||viewportPointer.orbitDrag);
 function syncViewportPixelRatio(){
   const ratio=Math.min(devicePixelRatio,opt.sunPreview ? .75 : nightInteraction() ? 1.25 : 2);
   if(renderer.getPixelRatio()===ratio)return;
@@ -1034,7 +1036,10 @@ function init(){
   let orbitGesture = false;
   orbit.addEventListener('start', () => {
     orbitGesture = true;
-    if(viewportPointer?.mouseButton)viewportPointer.orbitMouseDrag=true;
+    if(viewportPointer){
+      viewportPointer.orbitDrag=true;
+      if(viewportPointer.mouseButton)viewportPointer.orbitMouseDrag=true;
+    }
   });
   orbit.addEventListener('end', () => { orbitGesture = false; });
   orbit.addEventListener('change', () => {
@@ -1104,9 +1109,9 @@ function init(){
     // Consecutive orbit gestures can share the smaller drawing buffer.
     // Resizing it twice can stall on macOS presentation backpressure.
     if(viewportPointer.moving&&nightInteraction())viewportRestoreAt=performance.now()+VIEWPORT_RESOLUTION_SETTLE_MS;
-    const restoreMaterial=viewportPointer.moving&&materialLook&&!materialLookSettling;
+    const restoreViewport=daylightGesture()||viewportPointer.moving&&materialLook&&!materialLookSettling;
     viewportPointer=null;
-    if(restoreMaterial)invalidate();
+    if(restoreViewport)invalidate();
   };
   window.addEventListener('pointerup',stopViewportDrag,true);
   window.addEventListener('pointercancel',stopViewportDrag,true);
@@ -3322,12 +3327,12 @@ function collectSunPreviewDetails(){
     if(-center.z>radius&&radius*pixelsPerRadian/(-center.z-radius)<2)sunPreviewDetails.push(mesh);
   });
 }
-function renderScene(onlySun=false){
+function renderScene(onlySun=false,interactive=false){
   const preview=FurnishElectricalUI.lightPreview();
-  if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false));
-  return drawRasterScene(onlySun);
+  if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false,interactive));
+  return drawRasterScene(onlySun,interactive);
 }
-function drawRasterScene(onlySun){
+function drawRasterScene(onlySun,interactive){
   if(!onlySun)prepareRasterScene();
   const sunScrubbing=!!opt.sunPreview;
   const qualityChanged=sunMapPreview!==sunScrubbing;
@@ -3351,7 +3356,7 @@ function drawRasterScene(onlySun){
     if(linear||ao||bloom||smaa){
       const effects=viewportEffects();
       const drawn=effects.draw(scene,camera,{aoEnabled:ao,contactOnly:settledMaterial,bloomRevision:bloom?bloomRevision:undefined,
-        smaaEnabled:smaa,linearHDR:linear,withLinearColor:withLinearViewport});
+        smaaEnabled:smaa,linearHDR:linear,moving:linear&&interactive&&daylightGesture(),withLinearColor:withLinearViewport});
       if((ao&&!effects.available())||(bloom&&!effects.bloomAvailable())||(smaa&&!effects.smaaAvailable()))updateEffectControls();
       if(drawn)return;
     }
@@ -3405,7 +3410,7 @@ function loop(){
   selHelper?.children.forEach(h => {if(h.userData.layerMeshes){h.box.makeEmpty();for(const o of h.userData.layerMeshes)if(sceneObjectShown(o))h.box.union(new THREE.Box3().setFromObject(o));}else h.update?.();});
   clearanceG.visible=opt.clearances&&opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting();
   applyObservationLayers();
-  renderScene();
+  renderScene(false,true);
   clearanceG.traverse(o=>{if(o.isCSS2DObject)o.visible=clearanceG.visible&&!anim;});
   for(const group of [elevationG,issueG]){const visible=opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim;group.visible=visible;group.traverse(o=>{if(o.isCSS2DObject)o.visible=visible;});}
   for(const o of wallLabelG.children)if(o.userData.wallTileLabel){const f=o.userData.wallTileLabel;o.visible=active&&opt.wallNumbers&&opt.mode==='orbit'&&!anim&&!stage.classList.contains('animating')&&(f.normal===0?camera.position.x-o.position.x:camera.position.z-o.position.z)*f.side>0;}

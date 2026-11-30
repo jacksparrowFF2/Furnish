@@ -10,12 +10,12 @@ require('../src/render/viewport-smaa.js');
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const imports=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
  const T=await import(imports.three);
- let target=null,width=2841,height=1555,status=1,failSmaa=false,allowHDR=true,failHDR=false;
+ let target=null,width=2841,height=1555,status=1,failSmaa=false,allowHDR=true,failHDR=false,failMotion=false;
  const recorded=[];
  const gl={SAMPLES:1,FRAMEBUFFER:2,FRAMEBUFFER_COMPLETE:1,
   getParameter:()=>4,getExtension:()=>allowHDR?{}:null,getInternalformatParameter:()=>[8,4,2],
   checkFramebufferStatus:()=>target?.width===200||(failSmaa&&target?.texture.format===T.RGFormat)||
-   (failHDR&&target?.texture.type===T.HalfFloatType)?0:status,
+   (failHDR&&target?.texture.type===T.HalfFloatType)||(failMotion&&target?.width===917)?0:status,
   isContextLost:()=>false};
  const renderer={
   capabilities:{isWebGL2:true,maxSamples:4},
@@ -156,6 +156,32 @@ require('../src/render/viewport-smaa.js');
  assert.equal(recorded[3].linear,1);
  assert.equal(recorded[3].target.texture.internalFormat,'RGBA8');
  assert.equal(recorded[3].target.isXRRenderTarget,true);
+ let nativeDisposed=false;
+ linearTarget.target.addEventListener('dispose',()=>{nativeDisposed=true;});
+ const movingHDR={...hdrOptions,moving:true};
+ recorded.length=0;
+ assert.equal(hdr.draw(model,camera,movingHDR),true);
+ assert(nativeDisposed);
+ const movingTarget=recorded[0].target;
+ assert.deepEqual([movingTarget.width,movingTarget.height,movingTarget.samples],[917,740,4]);
+ assert.equal(movingTarget.texture.magFilter,T.LinearFilter);
+ assert.equal(recorded.at(-1).target,null);
+ recorded.length=0;
+ assert.equal(hdr.draw(model,camera,movingHDR),true);
+ assert.equal(recorded[0].target,movingTarget);
+ let motionDisposed=false;
+ movingTarget.addEventListener('dispose',()=>{motionDisposed=true;});
+ recorded.length=0;
+ assert.equal(hdr.draw(model,camera,hdrOptions),true);
+ assert(motionDisposed);
+ assert.deepEqual([recorded[0].target.width,recorded[0].target.height,recorded[0].target.samples],[1176,949,4]);
+ assert.equal(recorded[0].target.texture.magFilter,T.NearestFilter);
+ recorded.length=0;failMotion=true;
+ console.warn=()=>{};
+ try{assert.equal(hdr.draw(model,camera,movingHDR),true);}finally{console.warn=warn;}
+ failMotion=false;
+ assert.equal(recorded[0].target.width,1176);
+ assert.equal(hdr.linearSamples(),4);
  width=1500;height=1200;recorded.length=0;
  assert.equal(hdr.draw(model,camera,hdrOptions),true);
  assert.equal(recorded[0].target.samples,2);

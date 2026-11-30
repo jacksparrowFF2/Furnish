@@ -21,14 +21,14 @@ curtain.cur=1;vm.runInContext('invalidate(true)',ctx);frame();assert.equal(shado
 for(let i=0;i<5;i++)frame();assert.equal(shadowPasses,5,'settled scene retains cached shadows');
 assert(html.includes('renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;'));
 {
- let now=0,ratio=2,draws=0;
+ let now=0,ratio=2,draws=0,redraws=0;
  const listeners={};
  const surface={addEventListener:(name,handler)=>{listeners[name]=handler;}};
  const viewport=vm.createContext({window:surface,cv:surface,devicePixelRatio:2,anim:null,opt:{mode:'orbit'},
   performance:{now:()=>now},PLAN:{id:'custom_mv37igji'},FurnishProgressiveView:{mode:()=>'smooth'},
   materialLook:false,gtaoEnabled:false,bloomEnabled:false,smaaEnabled:false,bloomNight:true,localStorage:{getItem:()=>null},
   renderer:{getPixelRatio:()=>ratio,setPixelRatio:value=>{ratio=value;},domElement:{toDataURL:()=>String(ratio)}},
-  renderScene:()=>{draws++;},invalidate(){}});
+  renderScene:()=>{draws++;},invalidate(){redraws++;}});
  const state=html.slice(html.indexOf('let viewportPointer='),html.indexOf('function updateEffectControls(){'));
  const events=html.slice(html.indexOf("  cv.addEventListener('pointerdown',e=>{"),html.indexOf('  sceneMeasure=FurnishSceneMeasure.create'));
  const capture=html.slice(html.indexOf('function viewportCaptureCanvas(){'),html.indexOf('function viewportCaptureAvailable(){'));
@@ -48,5 +48,15 @@ assert(html.includes('renderer.shadowMap.autoUpdate=false;renderer.shadowMap.nee
  assert.equal(draws,1);
  touch('pointerdown');move();viewport.syncViewportPixelRatio();touch('pointerup');
  viewport.bloomNight=false;viewport.syncViewportPixelRatio();assert.equal(ratio,2);
+ viewport.opt.lamps=true;
+ touch('pointerdown');move();
+ assert(!vm.runInContext('daylightGesture()',viewport));
+ vm.runInContext('viewportPointer.orbitDrag=true',viewport);
+ assert.equal(vm.runInContext('daylightGesture()',viewport),true);
+ const beforeRelease=redraws;
+ touch('pointerup');
+ assert.equal(redraws,beforeRelease+1,'ending a daylight gesture requests a native redraw');
+ assert(!vm.runInContext('daylightGesture()',viewport));
+ viewport.syncViewportPixelRatio();assert.equal(ratio,2);
 }
 console.log('PASS production scene loop: camera-only redraws reuse shadows; swing/sliding doors, curtains and explicit scene changes refresh; settled scene stops drawing');

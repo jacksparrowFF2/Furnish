@@ -169,6 +169,7 @@ const resolve=`
 
 // RGBA16F and depth, including both the multisample and resolved attachments.
 const linearTargetBudget=64*1024*1024;
+const motionRenderScale=.78;
 
 function create(T,renderer,{onSmaaChange=()=>{}}={}){
  const screen=new T.Vector2();
@@ -194,7 +195,7 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
  triangle.frustumCulled=false;scene.add(triangle);
  const gl=renderer.getContext();
  let beauty,buffer,filtered,bloom,smaa,smaaInput,failed=false,bloomFailed=false,smaaFailed=false;
- let linearFormats,linearFailed=false;
+ let linearFormats,linearFailed=false,motionFailed=false;
  // r160's offscreen output normally omits material tone mapping. This
  // internal path gives the beauty target the same color output as the canvas.
  // RGBA8 stores the resulting encoded bytes without an additional sRGB step.
@@ -242,17 +243,20 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
   if(background?.isColor)main.background=background.getRGB(encodedBackground,renderer.outputColorSpace);
   try{renderer.render(main,camera);}finally{main.background=background;}
  }
- function sizeTargets(hdrSamples){
+ function sizeTargets(hdrSamples,moving){
   renderer.getDrawingBufferSize(screen);
-  const {x:w,y:h}=screen;
+  const scale=moving?motionRenderScale:1;
+  const w=Math.floor(screen.x*scale),h=Math.floor(screen.y*scale);
   const linear=hdrSamples>0;
   const type=linear?T.HalfFloatType:T.UnsignedByteType;
-  if(beauty&&beauty.width===w&&beauty.height===h&&beauty.texture.type===type)return true;
+  const colorFilter=moving?T.LinearFilter:T.NearestFilter;
+  if(beauty&&beauty.width===w&&beauty.height===h&&(!linear||beauty.samples===hdrSamples)&&
+   beauty.texture.type===type&&beauty.texture.magFilter===colorFilter)return true;
   if(w<2||h<2)return false;
   releaseColor();
   const samples=hdrSamples||Math.min(renderer.capabilities.maxSamples,gl.getParameter(gl.SAMPLES));
   beauty=new T.WebGLRenderTarget(w,h,{samples,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),
-   minFilter:T.NearestFilter,magFilter:T.NearestFilter,format:T.RGBAFormat,type});
+   minFilter:colorFilter,magFilter:colorFilter,format:T.RGBAFormat,type});
   if(!linear)displayTarget(beauty);
   uniforms.sceneDepth.value=beauty.depthTexture;
   ao.uniforms.pixel.value.set(1/w,1/h);
@@ -290,11 +294,11 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
   fullscreen(smaaInput,linear?linearComposite:composite);
   return smaa.draw(smaaInput,checkTarget,fullscreen);
  }
- function drawTarget(main,camera,{aoEnabled,contactOnly,bloomRevision,smaaEnabled,withLinearColor},hdrSamples){
+ function drawTarget(main,camera,{aoEnabled,contactOnly,bloomRevision,smaaEnabled,withLinearColor},hdrSamples,moving=false){
   const linear=hdrSamples>0;
   const autoReset=renderer.info.autoReset;
   try{
-   if(!sizeTargets(hdrSamples))return false;
+   if(!sizeTargets(hdrSamples,moving))return false;
    renderer.info.reset();renderer.info.autoReset=false;
    renderer.setRenderTarget(beauty);renderBeauty(main,camera,linear,withLinearColor);
    if(aoEnabled){
@@ -334,20 +338,25 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
    return true;
   }catch(error){
    console.warn(linear?'Furnish viewport HDR:':'Furnish GTAO:',error);
-   if(linear)linearFailed=true;
+   if(moving)motionFailed=true;
+   else if(linear)linearFailed=true;
    else failed=true;
    return false;
   }finally{
    renderer.setRenderTarget(null);
    renderer.info.autoReset=autoReset;
-   if(failed||linear&&linearFailed)release();
+   if(failed||linear&&(moving?motionFailed:linearFailed))release();
   }
  }
- function draw(main,camera,{aoEnabled=true,contactOnly=false,bloomRevision,smaaEnabled=false,linearHDR=false,withLinearColor=render=>render()}={}){
+ function draw(main,camera,{aoEnabled=true,contactOnly=false,bloomRevision,smaaEnabled=false,linearHDR=false,moving=false,withLinearColor=render=>render()}={}){
   if(!supported||failed||renderer.getRenderTarget()||gl.isContextLost())return false;
   const hdrSamples=linearHDR?linearSamples():0;
   const options={aoEnabled,contactOnly,bloomRevision,smaaEnabled,withLinearColor};
-  if(hdrSamples&&drawTarget(main,camera,options,hdrSamples))return true;
+  // Keep the native HDR sample count and output canvas through the gesture.
+  if(hdrSamples){
+   if(moving&&!motionFailed&&drawTarget(main,camera,options,hdrSamples,true))return true;
+   if(drawTarget(main,camera,options,hdrSamples))return true;
+  }
   if(linearHDR&&!(aoEnabled||smaaEnabled||bloomRevision!==undefined)){
    if(beauty)releaseColor();
    return false;
