@@ -26,17 +26,17 @@ function inside(point,poly){
  return result;
 }
 function includes(room,x,z){return (room.polys||[room.poly]).some(poly=>inside([x,z],poly));}
-function exteriorOpenings(rooms,openings){
- return openings.filter(({axis,plane,near,far,start,end})=>{
-  const other=axis===0?2:0;
-  const point=[0,0,0];
-  point[other]=(start+end)/2;
-  const interior=face=>[.025,.09,.18].some(offset=>{
-   point[axis]=plane+(face===near?near-plane-offset:far-plane+offset);
-   return rooms.some(room=>includes(room,point[0],point[2]));
-  });
-  return interior(near)!==interior(far);
+function openingInteriorSide(rooms,{axis,near,far,start,end}){
+ const other=axis===0?2:0,point=[0,0,0];
+ point[other]=(start+end)/2;
+ const interior=(face,sign)=>[.025,.09,.18].some(offset=>{
+  point[axis]=face+sign*offset;
+  return rooms.some(room=>includes(room,point[0],point[2]));
  });
+ return Number(interior(far,1))-Number(interior(near,-1));
+}
+function exteriorOpenings(rooms,openings){
+ return openings.filter(opening=>openingInteriorSide(rooms,opening));
 }
 function triangles(values){
  const result=[];
@@ -1151,6 +1151,6 @@ function* bake(scene,light,{bounces}={}){
  return {volume,fixtureVolume,windowVolume,windowWidth,windowHeight,windows,receiverField,width,depth:nz,height,mask,mw,mh,bounds,origin,step,nx,ny,nz,samples,apertures:scene.portals.length,dayOrders,fixtureOrders,
   transportBytes:scene.reflectionTransport?.bytes??0,reusedTransport:!!cached};
 }
-const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings};
+const api={stride,maxGlossyWindows,prepare,bake,exteriorOpenings,openingInteriorSide};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishIndoorDaylightCore=api;
 })(globalThis);

@@ -142,6 +142,25 @@ require('../src/render/indoor-daylight.js');
  }).receivers.charts.map(c=>[c.face,c.step]));
  assert.deepEqual(chartSpacing(25),{2:.68,3:.68},'a full receiver atlas keeps the base resolution');
  assert.deepEqual(chartSpacing(32),{2:.68,3:.68*Math.SQRT1_2},'free atlas space refines only the ceiling');
+ const windowWalls=new T.Group();
+ function addWallForRefinement(z,angle=0){
+  const mesh=new T.Mesh(new T.PlaneGeometry(6,2.7),material);
+  mesh.position.set(2,1.35,z);mesh.rotation.y=angle;
+  mesh.userData.wallFinish=true;
+  windowWalls.add(mesh);
+ }
+ addWallForRefinement(.025);
+ addWallForRefinement(-.24,Math.PI);
+ for(let i=0;i<62;i++)addWallForRefinement(1+i*.055);
+ const windowWallSnapshot=FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,walls:[],doors:[],slides:[]},floor:budgetFloor,walls:windowWalls,furniture:receiverFurniture,
+  wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256
+ });
+ const windowCharts=windowWallSnapshot.receivers.charts;
+ assert.equal(windowCharts.find(c=>c.plane===.025).step,.24,'spare space resolves the inside finished window surround');
+ assert.equal(windowCharts.find(c=>c.plane===-.24).step,.48,'the outward surface uses base spacing');
+ assert.equal(windowCharts.find(c=>c.plane===1).step,.48,'unrelated walls use base spacing');
+ assert(windowCharts.reduce((n,c)=>n+c.rows*c.cols,0)<=10240,'refinement stays within the original atlas budget');
  const cutoutWalls=new T.Group();
  for(const x of [.125,1.875]){
   const piece=new T.Mesh(new T.PlaneGeometry(.25,.25),material);

@@ -708,7 +708,7 @@ function receiverSurfacePoints(T,chart,faces){
  }
  return points;
 }
-function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
+function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,rooms){
  prepareReceiverGeometry(T,groups);
  const charts=new Map(),positions=new Map(),surfaces=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
  for(const group of groups)group.traverse(mesh=>{
@@ -773,6 +773,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
  const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[];
  for(const chart of charts.values())(chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
  const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
+ const finerWalls=new Map();
  function panelPriority(chart){
   const center=[0,0,0];center[chart.axis]=chart.plane;
   center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
@@ -786,7 +787,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
  function pack(step,ceilingStep=step,tableStep=step){
   let x=1,y=1,rowHeight=0,samples=0,panelSamples=0;
   for(const chart of ordered){
-   const spacing=chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:step;
+   const spacing=chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:finerWalls.get(chart)??step;
    const cols=Math.ceil((chart.U-chart.u)/spacing)+2,rows=Math.ceil((chart.V-chart.v)/spacing)+2;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
    Object.assign(chart,{x,y,cols,rows,step:spacing});
@@ -829,6 +830,32 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows){
   const packedHeight=pack(baseStep,ceilingStep,tableStep);
   if(packedHeight)height=packedHeight;
   else ordered.pop();
+ }
+ // Resolve the window surround before its visible soft penumbra can be
+ // averaged with a sample behind a jamb or furniture. Use spare atlas space.
+ if(baseStep>.24&&exteriorWindows.length){
+  const priorities=new Map();
+  for(const opening of exteriorWindows){
+   const {axis,near,far,start,end,bottom,top}=opening,side=core.openingInteriorSide(rooms,opening);
+   if(!side)continue;
+   const face=2*axis+Number(side<0),plane=side>0?far:near;
+   for(const chart of ordered){
+    const offset=(chart.plane-plane)*side;
+    if(chart.face!==face||!surfaces.has(chart)||offset<-.001||offset>.04)continue;
+    const width=Math.min(end,chart.U)-Math.max(start,chart.u);
+    const height=Math.min(top,chart.V)-Math.max(bottom,chart.v);
+    if(width>0&&height>0)priorities.set(chart,Math.max(priorities.get(chart)??0,width*height*(1+offset)));
+   }
+  }
+  for(const [chart] of [...priorities].sort((a,b)=>b[1]-a[1])){
+   for(const spacing of new Set([Math.max(.24,baseStep/2),Math.max(.24,baseStep*Math.SQRT1_2)])){
+    finerWalls.set(chart,spacing);
+    const refined=pack(baseStep,ceilingStep,tableStep);
+    if(refined){height=refined;break;}
+    finerWalls.delete(chart);
+    height=pack(baseStep,ceilingStep,tableStep);
+   }
+  }
  }
  if(!ordered.length)return null;
  const packed=new Set(ordered);
@@ -1022,7 +1049,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  if(!xy.length)return null;
  const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
  const exteriorWindows=core.exteriorOpenings(rooms,openings);
- const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows);
+ const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;
