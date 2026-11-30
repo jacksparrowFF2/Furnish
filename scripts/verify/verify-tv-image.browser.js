@@ -22,6 +22,11 @@ async (page,V)=>{
   await p.locator('#tv-image-file').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('not a png')});await p.waitForFunction(()=>document.querySelector('#tv-image-choose')?.textContent!=='正在处理…');check(await p.evaluate(s=>getF('tv-image-test').tvImage===s,saved),'broken upload replaced current picture');
   await p.evaluate(()=>setView('3d'));await p.waitForFunction(()=>is3D()&&!switching);
   await p.waitForFunction(()=>window.__tvScene?.children.find(g=>g.userData.fid==='tv-image-test')?.children[2]?.material.userData.tvImageReady);
+  const screen=await p.evaluate(()=>{
+   const {material}=__tvScene.children.find(g=>g.userData.fid==='tv-image-test').children[2];
+   return {reflectance:material.color.r,emission:material.emissiveIntensity,sharedImage:material.map===material.emissiveMap};
+  });
+  check(screen.reflectance>0&&screen.reflectance<.04&&screen.emission===.65&&screen.sharedImage,'the uploaded picture should use an emitting display on a low-reflectance surface');
   const pixels=await p.evaluate(()=>{const m=__tvScene.children.find(g=>g.userData.fid==='tv-image-test').children[2].material,c=m.map.image,x=c.getContext('2d');return {left:[...x.getImageData(50,288,1,1).data],top:[...x.getImageData(512,80,1,1).data],bottom:[...x.getImageData(512,500,1,1).data]};});
   check(pixels.left[0]===0&&pixels.left[1]===0&&pixels.left[2]===0,'portrait picture needs black side bars');check(pixels.top[2]>pixels.top[0]+80&&pixels.bottom[0]>pixels.bottom[2]+80,'picture stretched, flipped or blank');
   await p.evaluate(()=>View3D.focusSelection());await p.waitForTimeout(1000);await p.screenshot({path:V.output('playwright/tv-image/'+mode+'-custom.png')});

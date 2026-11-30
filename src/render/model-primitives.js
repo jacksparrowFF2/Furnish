@@ -299,6 +299,12 @@ const woodM = c => mat(c, {roughness:.55});
 const screenMat = (glow = '#1a2636') => mat('#0b0e13', {roughness:.1, metalness:.3, emissive:glow, emissiveIntensity:.35});
 // One offline, deterministic landscape per production primitive set; no project state.
 let televisionMaterial;
+const televisionPicture=texture=>({
+  // The picture is emitted by the display. Keep its diffuse reflection
+  // subdued while retaining the base texture in exports.
+  color:'#303030',map:texture,emissive:'#ffffff',emissiveMap:texture,
+  emissiveIntensity:.65,roughness:.65,metalness:0
+});
 function tvScreenMat(imageData,onUpdate){
   if(imageData&&root.document&&THREE.CanvasTexture){
     const canvas=root.document.createElement('canvas');canvas.width=1024;canvas.height=576;
@@ -307,7 +313,8 @@ function tvScreenMat(imageData,onUpdate){
       ctx.fillStyle='#000';ctx.fillRect(0,0,1024,576);
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       // Custom textures belong to their screen, outside the global material cache.
-      const material=createMaterial(THREE,'#ffffff',{map:texture,emissive:'#ffffff',emissiveMap:texture,emissiveIntensity:.65,roughness:.65,metalness:0});
+      const {color,...finish}=televisionPicture(texture);
+      const material=createMaterial(THREE,color,finish);
       material.name='Furnish TV picture';material.userData.tvImageReady=false;
       const image=new root.Image();let disposed=false;
       material.addEventListener('dispose',()=>{disposed=true;image.onload=image.onerror=null;texture.dispose();});
@@ -334,7 +341,8 @@ function tvScreenMat(imageData,onUpdate){
   ridge([[0,420],[90,432],[180,470],[280,492],[400,576]],'#284e57');
   ridge([[740,576],[820,506],[930,456],[1024,441]],'#355f64');
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
-  televisionMaterial=mat('#ffffff',{map:texture,emissive:'#ffffff',emissiveMap:texture,emissiveIntensity:.65,roughness:.65,metalness:0});
+  const {color,...finish}=televisionPicture(texture);
+  televisionMaterial=mat(color,finish);
   return televisionMaterial;
 }
 const glowMat = (c = '#fff4dc', e = '#ffdca0', k = .5) => mat(c, {emissive:e, emissiveIntensity:k, roughness:.9, side:THREE.DoubleSide});
