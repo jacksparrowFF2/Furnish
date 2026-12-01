@@ -263,6 +263,22 @@ require('../src/render/indoor-daylight.js');
  assert.equal(windowCharts.find(c=>c.plane===-.24).step,.48,'the outward surface uses base spacing');
  assert.equal(windowCharts.find(c=>c.plane===1).step,.48,'unrelated walls use base spacing');
  assert(windowCharts.reduce((n,c)=>n+c.rows*c.cols,0)<=10240,'refinement stays within the original atlas budget');
+ for(const [x,z,side] of [[.025,1.5,1],[3.74,1.5,1],[1.6,2.5,1],[4,1.5,-1]]){
+  const wall=new T.Mesh(new T.PlaneGeometry(3,2.7),material);
+  wall.rotation.y=side*Math.PI/2;
+  wall.position.set(x,1.35,z);
+  wall.userData.wallFinish=true;
+  windowWalls.add(wall);
+ }
+ const sideWallCharts=FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,wins:[plan.wins[0]],walls:[],doors:[],slides:[]},floor:budgetFloor,walls:windowWalls,
+  furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256
+ }).receivers.charts;
+ const sideStep=plane=>sideWallCharts.find(c=>c.axis===0&&c.plane===plane).step;
+ assert.equal(sideStep(.025),.34,'the perpendicular wall next to the window uses the spare atlas budget');
+ assert.equal(sideStep(3.74),.48,'a wall pointing away from the window retains base spacing');
+ assert.equal(sideStep(1.6),.48,'an interior wall beyond the window surround retains base spacing');
+ assert.equal(sideStep(4),.48,'a wall in the next room retains base spacing');
  const narrowFloors=new T.Group();
  for(const [room,x] of [[id,1.95],[plan.rooms[2].id,4.1]]){
   const mesh=new T.Mesh(new T.PlaneGeometry(room===id?3.3:.58,1.2),floorMaterial);

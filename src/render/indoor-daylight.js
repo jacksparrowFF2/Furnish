@@ -1037,7 +1037,8 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[],beams=[],beamSides=[];
  for(const chart of charts.values())(chart.beam?beams:chart.beamSide?beamSides:chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
  const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
- const refinedSpacing=new Map(),floorRefinementBudget=192,beamSampleBudget=128,beamSideSampleBudget=256;
+ const refinedSpacing=new Map(),refinedSideWalls=new Set();
+ const floorRefinementBudget=192,sideWallRefinementBudget=192,beamSampleBudget=128,beamSideSampleBudget=256;
  function panelPriority(chart){
   const center=[0,0,0];center[chart.axis]=chart.plane;
   center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
@@ -1049,7 +1050,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   return area(chart)/(1+(Number.isFinite(distance)?distance:0));
  }
  function pack(step,ceilingStep=step,tableStep=step){
-  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,beamSamples=0,beamSideSamples=0;
+  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,sideWallExtra=0,beamSamples=0,beamSideSamples=0;
   for(const chart of ordered){
    const spacing=chart.beam?.12:chart.beamSide?.16:chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
    const span=chart.U-chart.u,depth=chart.V-chart.v;
@@ -1061,10 +1062,12 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(chart.beam)beamSamples+=cells;
    if(chart.beamSide)beamSideSamples+=cells;
    if(chart.floorRoom!==undefined&&spacing<step)floorExtra+=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
+   if(refinedSideWalls.has(chart))sideWallExtra+=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
   }
   const height=y+rowHeight+1;
-  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-beamSamples-beamSideSamples<=10240&&
-   panelSamples<=768&&floorExtra<=floorRefinementBudget&&beamSamples<=beamSampleBudget&&beamSideSamples<=beamSideSampleBudget?height:0;
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-sideWallExtra-beamSamples-beamSideSamples<=10240&&
+   panelSamples<=768&&floorExtra<=floorRefinementBudget&&sideWallExtra<=sideWallRefinementBudget&&
+   beamSamples<=beamSampleBudget&&beamSideSamples<=beamSideSampleBudget?height:0;
  }
  let height=0,baseStep,ceilingStep;
  for(const step of [.24,.34,.48,.68]){
@@ -1103,7 +1106,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  // Resolve the window surround with spare atlas space. Use a separate
  // allowance for the adjoining floors so their samples keep that detail.
  if(exteriorWindows.length){
-  const wallsByWindow=new Map(),floorsByWindow=new Map();
+  const wallsByWindow=new Map(),floorsByWindow=new Map(),sideWallsByWindow=new Map();
   for(const opening of exteriorWindows){
    const {axis,near,far,start,end,bottom,top}=opening,side=core.openingInteriorSide(rooms,opening);
    if(!side)continue;
@@ -1116,6 +1119,23 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
      const depth=axis===0?chart.U-chart.u:chart.V-chart.v;
      if(span>0)floorsByWindow.set(chart,Math.max(floorsByWindow.get(chart)??0,span*(top-bottom)/(1+depth)));
      continue;
+    }
+    if(adjacent>=0&&chart.axis!==1&&chart.axis!==axis){
+     const faces=surfaces.get(chart),height=Math.min(top,chart.V)-Math.max(bottom,chart.v);
+     const depth=Math.max(0,chart.u-plane,plane-chart.U),across=Math.max(0,start-chart.plane,chart.plane-end);
+     const positive=chart.face%2===0,facing=positive?end>chart.plane:start<chart.plane;
+     if(faces&&facing&&height>0&&depth<=.60){
+      const near=Math.max(chart.u,Math.min(plane,plane+.30*side));
+      const far=Math.min(chart.U,Math.max(plane,plane+.30*side));
+      // A continuous wall can span the balcony and the next room. Its end
+      // by the window still needs detail even without a single room code.
+      const room=far-near>.002?core.wallSpanRoom(rooms,chart.axis,chart.plane+(positive?.045:-.045),near+.001,far-.001):0;
+      if(room===adjacent+1||faces.some((code,i)=>i%7===6&&code===adjacent+1)){
+       const spanWeight=Math.min(1,(chart.U-chart.u)/2.4);
+       const priority=(end-start)*height*spanWeight/(1+2*depth+across);
+       sideWallsByWindow.set(chart,Math.max(sideWallsByWindow.get(chart)??0,priority));
+      }
+     }
     }
     const offset=(chart.plane-plane)*side;
     if(chart.face!==face||!surfaces.has(chart)||offset<-.001||offset>.04)continue;
@@ -1136,6 +1156,21 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
     }
     if(refined)height=refined;
     else if(refinedSpacing.delete(chart))height=pack(baseStep,ceilingStep,tableStep);
+   }
+  }
+  // Resolve light gradients on perpendicular walls within the window's room.
+  // Reserve these samples separately so existing floor and wall charts keep their resolution.
+  const sideSpacing=Math.ceil(diagonal*100)/100;
+  if(sideSpacing<baseStep)for(const [chart] of [...sideWallsByWindow].sort((a,b)=>b[1]-a[1])){
+   if(refinedSpacing.has(chart))continue;
+   refinedSpacing.set(chart,sideSpacing);
+   refinedSideWalls.add(chart);
+   const refined=pack(baseStep,ceilingStep,tableStep);
+   if(refined)height=refined;
+   else{
+    refinedSideWalls.delete(chart);
+    refinedSpacing.delete(chart);
+    height=pack(baseStep,ceilingStep,tableStep);
    }
   }
  }
