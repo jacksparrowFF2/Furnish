@@ -143,10 +143,12 @@ function install(T){
    vec2 at=receiver.xy*size;
    float blockers=0.0,gapSum=0.0;
    vec2 rawRange=vec2(1.0,0.0);
+   float taps[9];
    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
     vec2 texel=clamp(floor(at+vec2(float(x),float(y))*(0.7071*search)),vec2(0.0),size-1.0);
     vec2 uv=(texel+0.5)/size;
     float depth=unpackRGBAToDepth(texture2D(depths,uv));
+    taps[(y+1)*3+x+1]=depth;
     float rawGap=receiver.z-depth;
     rawRange=vec2(min(rawRange.x,rawGap),max(rawRange.y,rawGap));
     float planeGap=receiver.z+dot(slope,uv-receiver.xy)-depth;
@@ -161,6 +163,23 @@ function install(T){
    if(rawRange.x>0.5*texelDepth&&(scale*rawRange.y<0.5||rawRange.x>2.0*depthVariation))return -2.0;
    if(blockers==0.0)return -1.0;
    if(blockers==9.0)return -2.0;
+   // At a junction, the search can sample one nearby occluder all the way
+   // across its footprint. Fit that plane in light space rather than
+   // extrapolating the perpendicular receiver above part of the occluder.
+   vec2 lo=clamp(floor(at-0.7071*search),vec2(0.0),size-1.0);
+   vec2 hi=clamp(floor(at+0.7071*search),vec2(0.0),size-1.0);
+   vec2 center=floor(at);
+   if(all(greaterThan(hi,lo))){
+    vec2 blockerSlope=vec2(taps[5]-taps[3],taps[7]-taps[1])/(hi-lo);
+    float tolerance=0.125*texelDepth;
+    float centerGap=receiver.z-taps[4]-dot(blockerSlope,at-center-0.5);
+    if(centerGap>tolerance&&scale*centerGap<0.5&&
+       any(greaterThan(abs(blockerSlope-slope/size),vec2(tolerance)))){
+     vec2 a=blockerSlope*(lo-center),b=blockerSlope*(hi-center);
+     vec4 predicted=taps[4]+vec4(a.x+a.y,b.x+a.y,a.x+b.y,b.x+b.y);
+     if(all(lessThan(abs(predicted-vec4(taps[0],taps[2],taps[6],taps[8])),vec4(tolerance))))return -2.0;
+    }
+   }
    return min(search,scale*gapSum/blockers);
   }
   float furnishFilterSun(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float radius,float disc){

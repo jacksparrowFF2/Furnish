@@ -1343,6 +1343,35 @@ function create(T,scene,{wx,wz,inside}){
   lastPose='';lastNichePose=null;lastPillowPose=null;lastStonePose=null;
   setLight(daylight);
  }
+ const paneBlend=`
+  // Two rendered interfaces pass the same normal-incidence fraction as
+  // the pane in the daylight solver.
+  diffuseColor.a=1.0-sqrt(max(0.0,1.0-opacity))*(1.0-windowFresnel);
+ `;
+ const slidingGlassMaterials=new WeakSet();
+ function prepareSlidingGlass(material){
+  if(slidingGlassMaterials.has(material))return;
+  slidingGlassMaterials.add(material);
+  const before=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'|indoor-sliding-glass';
+  material.onBeforeCompile=function(shader,renderer){
+   before.call(this,shader,renderer);
+   shader.uniforms.furnishDaylightTransportActive=uniforms.furnishDaylightTransportActive;
+   shader.fragmentShader=`
+    uniform float furnishDaylightTransportActive;
+   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    if(furnishDaylightTransportActive>0.0){
+     float glassFacing=abs(dot(normalize(vViewPosition),normal));
+     float windowFresnel=pow(1.0-clamp(glassFacing,0.0,1.0),5.0);
+     ${paneBlend}
+     // Add the reflected light without a layer of lit diffuse paint.
+     outgoingLight=totalSpecular/max(diffuseColor.a,0.01);
+    }
+    #include <opaque_fragment>
+   `);
+  };
+  material.needsUpdate=true;
+ }
  // Keep the production pane material identity for picking and export.
  function prepareGlass(material){
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
@@ -1375,11 +1404,8 @@ function create(T,scene,{wx,wz,inside}){
       float glassFacing=abs(dot(windowView,normal));
       float windowFresnel=pow(1.0-clamp(glassFacing,0.0,1.0),5.0);
       if(furnishDaylightTransportActive>0.0){
-       // A closed pane is drawn twice. At normal incidence the two layers
-       // must pass the same total fraction as the daylight transport pane.
-       diffuseColor.a=1.0-sqrt(max(0.0,1.0-opacity))*(1.0-windowFresnel);
-       // With linear blending, emit only the glass reflection. Normal blending
-       // applies the pane alpha again, so compensate the BRDF's reflected term.
+       ${paneBlend}
+       // Undo the later alpha multiplication for linear specular blending.
        if(furnishWindowDisplayHDR>0.0)outgoingLight=totalSpecular/max(diffuseColor.a,0.01);
       }else diffuseColor.a=mix(diffuseColor.a,1.0,0.33*windowFresnel);
       vec2 pane=furnishWindowPosition.xz;
@@ -1475,7 +1501,7 @@ function create(T,scene,{wx,wz,inside}){
   uniforms.furnishDaylightTransportActive.value=active?1:0;
   if(patch)patch.visible=!active;
  };
- return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass,
+ return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass,prepareSlidingGlass,
   setDisplayHDR:active=>{uniforms.furnishWindowDisplayHDR.value=active?1:0;},
   sourceMaterial:mesh=>decorated.get(mesh)?.source};
 }

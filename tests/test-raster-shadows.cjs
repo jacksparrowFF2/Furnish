@@ -226,9 +226,11 @@ async function checkWebGL(){
    seamSun.shadow.bias=-.00001;seamSun.shadow.normalBias=.001;
    seamSun.shadow.radius=FurnishRasterShadows.solarRadius(seamSun.shadow.camera);
    seamScene.add(fascia,covering,seamSun,seamSun.target,new T.AmbientLight(0xffffff,.25));
-   const extrapolated={...fixed,shadowmap_pars_fragment:fixed.shadowmap_pars_fragment.replace(
+   const beforeJunction={...fixed,shadowmap_pars_fragment:fixed.shadowmap_pars_fragment.replace(
+    /   \/\/ At a junction[^]*?(?=   return min\(search)/,'')};
+   const extrapolated={...beforeJunction,shadowmap_pars_fragment:beforeJunction.shadowmap_pars_fragment.replace(
     /if\(rawRange\.x>0\.5\*texelDepth[^\n]+return -2\.0;/,'')};
-   const nearOnly={...fixed,shadowmap_pars_fragment:fixed.shadowmap_pars_fragment.replace(
+   const nearOnly={...beforeJunction,shadowmap_pars_fragment:beforeJunction.shadowmap_pars_fragment.replace(
     '(scale*rawRange.y<0.5||rawRange.x>2.0*depthVariation)','scale*rawRange.y<0.5')};
    if(extrapolated.shadowmap_pars_fragment===fixed.shadowmap_pars_fragment||nearOnly.shadowmap_pars_fragment===fixed.shadowmap_pars_fragment)throw Error('Missing solar guard in regression shader');
    const fasciaLight=(chunks,program,covered,intensity=3)=>{
@@ -242,6 +244,14 @@ async function checkWebGL(){
    const ambient=fasciaLight(fixed,'fascia ambient',true,0);
    const fasciaSamples={ambient,old:fasciaLight(extrapolated,'fascia old',true),fixed:fasciaLight(fixed,'fascia fixed',true),
     open:fasciaLight(fixed,'fascia fixed',false)};
+   seamSun.position.set(3,20,18);
+   const junctionSamples=[.984,.988,.991,.994,.997].map(y=>{
+    fascia.position.y=y;seamCamera.lookAt(0,y,0);
+    return {y,ambient:fasciaLight(fixed,'fascia fixed',true,0),
+     old:fasciaLight(beforeJunction,'fascia before junction',true),
+     fixed:fasciaLight(fixed,'fascia fixed',true),open:fasciaLight(fixed,'fascia fixed',false)};
+   });
+   fascia.position.y=.976;seamCamera.lookAt(0,.976,0);
    // A grazing smooth receiver under a distant, continuous roof. The
    // contact-only guard leaves the broad blocker in the extrapolation path.
    covering.position.y=2.8;
@@ -388,7 +398,7 @@ async function checkWebGL(){
    const ownPane={withoutSelf,withSelf,assigned,grazing};
    renderer.dispose();
    target.dispose();
-   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,distantFascia,solarTransmission,sheerEdges,twoSidedVoile,ownPane};
+   return {results,manySpots,edges,daylightSamples,solarNear,solarFar,fasciaSamples,junctionSamples,distantFascia,solarTransmission,sheerEdges,twoSidedVoile,ownPane};
   });
   assert.deepEqual(errors,[]);
   for(const sample of results.results){
@@ -407,6 +417,10 @@ async function checkWebGL(){
   assert(fascia.old>fascia.ambient+5,'The old projected plane admits false sunlight: '+JSON.stringify(fascia));
   assert(Math.abs(fascia.fixed-fascia.ambient)<=1,'The complete roof shadow matches ambient fill: '+JSON.stringify(fascia));
   assert(fascia.open>fascia.fixed+10,'The same receiver still lights up without a roof: '+JSON.stringify(fascia));
+  assert(results.junctionSamples.slice(1).every(row=>row.old>row.ambient+5),
+   'The previous filter leaks at several roof contact distances');
+  assert(results.junctionSamples.every(row=>Math.abs(row.fixed-row.ambient)<=1&&row.open>row.fixed+10),
+   'A continuous nearby roof blocks direct sun while an open ray still reaches the receiver');
   const distant=results.distantFascia;
   assert(distant.old>distant.ambient+5,'The original contact-only guard leaks beneath a distant roof: '+JSON.stringify(distant));
   assert(Math.abs(distant.fixed-distant.ambient)<=1,'The separate blocker fully shades the grazing receiver: '+JSON.stringify(distant));

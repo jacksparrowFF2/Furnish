@@ -1388,7 +1388,7 @@ const applianceModels = FurnishApplianceModel.create(THREE,RoundedBoxGeometry,{p
 
 /* ======================= 家具模型（局部坐标：背面朝 -z） ======================= */
 // Local X runs along the opening; each leaf has its own depth track.
-const slidingModels = FurnishSlidingOpeningModel.create(THREE,{primitives});
+const slidingModels = FurnishSlidingOpeningModel.create(THREE,{primitives,prepareGlass:glass=>interiorDaylight?.prepareSlidingGlass(glass)});
 // Architectural openings retain their existing metre-based call signature.
 function buildSlidingDoor(...args){return slidingModels.buildOpening(...args);}
 function animateCurtains(dt){

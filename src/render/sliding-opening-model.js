@@ -8,7 +8,7 @@ const supported=f=>['pocketdoor_triple','pocketdoor_double','slidingdoor','teles
 function create(THREE,options={}){
  const products=options.products||root.FurnishProducts||(typeof require==='function'?require('../core/product-rules.js'):null);
  const primitives=options.primitives||(root.FurnishModelPrimitives||(typeof require==='function'?require('./model-primitives.js'):null)).create(THREE);
- const {mat,box}=primitives;
+ const {mat,box}=primitives,{prepareGlass}=options;
  // Rail prism only. Door leaves remain rectangular at every opening position.
  function prism(poly,bottom,h,material){
   const n=poly.length,vertices=[...poly.map(([x,z])=>[x,bottom,z]),...poly.map(([x,z])=>[x,bottom+h,z])].flat(),indices=[];
@@ -20,6 +20,7 @@ function create(THREE,options={}){
 function buildSlidingDoor(w,d,h,count,color='#41474b',options={}){
   const group=new THREE.Group(),frame=mat(color,{metalness:.65,roughness:.35});
   const glass=mat(products.slidingGlass.color,{transparent:true,opacity:products.slidingGlass.opacity,depthWrite:false,roughness:products.slidingGlass.roughness,side:THREE.DoubleSide});
+  prepareGlass?.(glass);
   const slim=options.slim??count===3,bottom=options.floorTrack??!slim,floorTrackMode=options.floorTrackMode??(count>=3?'moving':'all');
   const layout=products.slidingLayout({w:w*1000,d:d*1000,h:h*1000},options.corner,{panels:count,slim,order:options.trackOrder,stackSide:options.stackSide,allMoving:options.allMoving,leafDepth:options.leafDepth,floorTrack:bottom,floorTrackMode}),edge=layout.edge/1000,jamb=layout.jamb/1000;
   const rail=Math.min(slim?.024:edge,h/10);
