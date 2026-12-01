@@ -71,7 +71,8 @@ require('../src/render/indoor-daylight.js');
  require('../src/data/daylight-window-landscape.js');
  const landscape=globalThis.FurnishWindowLandscape;
  const png=Buffer.from(landscape.image.split(',')[1],'base64');
- assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[2048,256]);
+ assert.deepEqual([landscape.width,landscape.height],[4096,512]);
+ assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[landscape.width,landscape.height]);
  const nativeImage=globalThis.Image,photos=[];
  globalThis.Image=class {set src(value){assert(value.startsWith('data:image/png;base64,'));photos.push(this);}};
  try{

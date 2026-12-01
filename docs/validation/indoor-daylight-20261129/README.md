@@ -3026,3 +3026,21 @@ macOS 正式桌面隔离使用 1601 同一 81° 客餐厅机位、Sunny Rose Gar
 候选冷启动约 4.19 s，首次完整取图阶段整应用工作集约 3,066 MiB。两次重新切入之间包含转镜、拖动、撤销及缓存，未独立测两版峰值。断网 Chrome `file://` 验证真实生产路径及 1601 墙角样点的房间和位置。通过室内日光、场景阴影缓存、模块语法及差异检查。新增回归覆盖窄缺口的真实几何取样和宽缺口回退。未测全仓、窄屏和其他显卡。
 
 桌面对照、图像样点和性能日志见 `verification.noindex/desktop-verification/living-webgl-daylight-wall-guard-validation-unHnBs.noindex/`，断网见同级 `living-webgl-daylight-wall-guard-offline-V42CYc.noindex/`，初始消融见 `living-webgl-daylight-wall-edge-probe-VvQlBb.noindex/`。登记的测试源副本和缓存已清理。
+
+## 1601 窗外全景的显示分辨率
+
+2026-12-01，基线 `10870b36`。从同一 Sunny Rose Garden 官方 4K Radiance 原档提取 ±22.5° 仰角带，显示纹理由 2,048 × 256 提升到 4,096 × 512。保留方位偏移、原天空辐亮度标定 0.756425 和显示量程 8。在线性值除以量程后按 sRGB 量化并写入 RGB PNG，源图中有 10 个通道值超过量程。脚本以旧 2K 原档重建过原显示数据，解码后的像素逐项一致。新 4K 原档 SHA-256 为 `31463c1221d804b606c2b16c3aadf151056a6946871a03952658213011af7529`。窗景的显示曲线、天空和室外入射光数据、地砖倒影方向辐亮度分别沿用原设置，除显示图像与尺寸外的资源字段逐项一致。[Poly Haven 原图及 CC0 许可](https://polyhaven.com/a/sunny_rose_garden)
+
+同一隔离正式桌面、同一已收敛的 313 件 1601 光场，81° 客餐厅宽景、12:00、关灯、曝光 1.05。三处树冠的横向相邻像素亮度差 RMS 分别由 3.10、3.09、2.55 增至 5.43、5.06、4.31 色阶，选区平均亮度变化 0.73–1.08 个色阶。窗内枝叶和细枝可辨认。室内墙面、天花和亮砖反光的抽查区逐像素一致。切回 4K 后完整候选截图逐像素复现。正式方案哈希一致。
+
+| 同一隔离桌面 WebGL 2 | 2K | 4K |
+| --- | ---: | ---: |
+| 转镜帧间隔 P95 | 22.0 ms | 21.0 ms |
+| 拖动茶几帧间隔 P95 | 28.7 ms | 28.6 ms |
+| 松手至日光重新就绪 | 3.91 s | 3.76 s |
+| PNG 载荷 | 0.70 MiB | 2.66 MiB |
+| GPU 窗景纹理含缩小层，RGBA8 估算 | 2.67 MiB | 10.67 MiB |
+
+候选首次启用约 4.40 s，Worker 求解约 3.76 s。两版照片切换在同一光照代次，均读回 85 张实时纹理。候选冷启动的整应用工作集取样最高约 3,367 MiB，两版整应用峰值未独立测量。断网 Chrome `file://` 恢复同一方案，原生上限下实际分配并上传 4,096 × 512、13 级纹理。模拟 2,048 上限时，实际分配并上传 2,048 × 256、12 级纹理。两个场景都以 WebGL 2 HDR 完成绘制。通过室内日光、灯光预览和模块语法专项。未执行其他实际 GPU 或全量回归。
+
+桌面原图、像素与性能记录、编码脚本和源摘要见 `verification.noindex/desktop-verification/living-webgl-daylight-window-resolution-M5F3x7.noindex/`，断网与容量限制验收在同级 `living-webgl-daylight-window-resolution-offline-lu1VkW.noindex/`。登记的可重建程序副本、缓存和下载暂存件已清理。
