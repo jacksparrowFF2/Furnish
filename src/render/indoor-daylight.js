@@ -1471,6 +1471,8 @@ const fragmentCode=`
  uniform sampler2D furnishIrradianceRooms;
  uniform vec4 furnishIrradianceBounds;
  uniform vec3 furnishIrradianceOrigin, furnishIrradianceStep, furnishIrradianceGrid, furnishIrradianceSize;
+ uniform vec3 furnishCutawaySky;
+ uniform float furnishCutawayWeight;
  uniform float furnishIrradianceActive;
  uniform float furnishFixtureIrradianceActive;
  // Use nearest lookup for room ID and height. Alpha is filtered separately.
@@ -1849,7 +1851,17 @@ ${floorProjection?`   float spread=roughness*roughness*travel;
 const receiverVarying='varying vec2 furnishReceiverAtlasUv;\n';
 const receiverUvAssignment='furnishReceiverAtlasUv=furnishReceiverUv;';
 const receiverUniforms='uniform sampler2D furnishReceiverAtlas;\nuniform float furnishReceiverAtlasActive;\n';
-const indirectDiffuse='reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);';
+const indirectDiffuse=`
+    // The observation camera can see through the roof, while the daylight
+    // solve still treats it as opaque. Use a limited diffuse sky contribution
+    // on the surfaces exposed by that view, before the contact terms.
+    if(furnishCutawayWeight>0.0){
+     vec3 sky=furnishCutawaySky*(0.055*(0.28+0.72*clamp(worldNormal.y,0.0,1.0)));
+     vec3 luma=vec3(0.2126,0.7152,0.0722);
+     float reach=max(0.001,2.0*dot(sky,luma));
+     e+=sky*(furnishCutawayWeight*(1.0-smoothstep(0.0,reach,dot(e,luma))));
+    }
+    reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);`;
 const receiverCorrection=`vec3 correction=texture2D(furnishReceiverAtlas,furnishReceiverAtlasUv).rgb;
      e=max(vec3(0.0),e+correction);`;
 const useReceiver='furnishReceiverAtlasActive>0.0&&furnishReceiverAtlasUv.x>0.0';
@@ -2067,6 +2079,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  }
  const uniform={
   ...tabletop.uniforms,...rugs.uniforms,
+  furnishCutawaySky:groundSky,furnishCutawayWeight:{value:0},
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
   furnishFloorSeamCount:{value:0},
@@ -2714,8 +2727,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   lightCapabilities:()=>{
    const caps=renderer.capabilities;
    const solarUniforms=solar?root.FurnishRasterShadows.solarPaneUniforms:0;
-   return {...caps,maxFragmentUniforms:caps.maxFragmentUniforms-solarUniforms-(2*maxRugContacts+1)};
+   return {...caps,maxFragmentUniforms:caps.maxFragmentUniforms-solarUniforms-(2*maxRugContacts+3)};
   },
+  setCutawayWeight:value=>{uniform.furnishCutawayWeight.value=value;},
   setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
   roomContact?.update(group);
   if(texture){rugs.update(group);tabletop.update(group);}

@@ -3098,3 +3098,20 @@ macOS 正式桌面隔离使用 1601 同一 81° 客餐厅机位、Sunny Rose Gar
 Chrome 断网直接打开 `file://` 验证六种状态。新配置使用真实 WebGL 2 主画布，实时日光求解至 `ready`，没有启动 WebGPU iframe。1.2 m 剖切时日光场关闭，旧 `smooth` 保持原选项，旧 `auto` 和 `detail` 仍按直接打开文件的原规则回退。模拟 `MAX_3D_TEXTURE_SIZE=0` 时日光状态为 `unsupported`，主画布继续显示并提示「使用流畅观察光照」。记录见 `verification.noindex/desktop-verification/living-webgl-daylight-adoption-offline-yjDNrv.noindex/adoption.json`。
 
 最终版复用正式 Electron 可执行文件，在隔离实例中关闭灯光并复验两个手势。相机环绕位移 279 mm，72 帧均保持 1176 × 949，光场代次保持稳定。拖动茶几的 72 帧均使用 917 × 740，帧间隔 P95 为 26.0 ms，输入到提交 P95 为 23.1 ms，松手至就绪约 3.96 s。撤销后的全尺寸截图与初始截图 SHA-256 一致，空偏好及显式流畅观察入口均通过。这次只跑最终版，速度对照沿用上面的交替测试。正式 1601 工作区仍为 313 件，副本试验前后文件 SHA-256 均为 `bd922d79e8c300e2f9302174b3a078dcb8212b5ba6f5f17673e89d4307031c27`。复验记录和截图位于 `verification.noindex/desktop-verification/living-webgl-daylight-adoption-final-desktop-7c4mpZ.noindex/`。
+
+## 1601 鸟瞰剖开的阴影
+
+2026-12-01。正式 1601 的 313 件方案复制到隔离目录，以 12:00、太阳高度 73°、1.05 曝光、主灯关闭复现用户的整案鸟瞰。实际拾取确认主卧衣柜的黑色长条是朝上的木饰顶板。次卧隔墙附近和过道也出现接近纯黑的可见表面。关闭太阳或隐藏吊顶仍能重现柜顶黑块。停用阴影的诊断图出现大片直射亮斑。
+
+鸟瞰在视觉上让开屋顶，室内照度场仍计算屋顶的遮挡。屋顶上方的半透与隐藏视图增加有限的天空漫射。补光采用现有日光的天空辐照度，按法线方向和原有漫射照度减弱。补光在接触遮蔽之前计算，太阳与阴影贴图沿用原路径。相机接近室内高度时平滑降为零。实体吊顶模式、室内高度、夜景和渐进高清沿用各自的渲染。这个漫射项用于剖开观察，近似开顶后的散射。
+
+桌面基线、日光变量诊断和强度试验分别位于 `living-webgl-daylight-bird-shadow-audit-ZjoSGC.noindex/`、`living-webgl-daylight-bird-cutaway-0jrKD9.noindex/` 和 `living-webgl-daylight-bird-cutaway-final-rjaCMX.noindex/`。最终强度用断网 Chrome 直接打开 `file://` 复验，证据位于 `verification.noindex/desktop-verification/living-webgl-daylight-bird-cutaway-offline-f5UlQD.noindex/`。同机位前后对照 `bird-shadow-comparison.png` 左为修复前，右为修复后。
+
+| 斜鸟瞰采样点，8 位亮度 | 修复前 | 修复后 |
+| --- | ---: | ---: |
+| 主卧柜顶，两点 | 0.0、0.0 | 54.4、53.6 |
+| 次卧隔墙旁 | 0.0 | 107.7 |
+| 过道柜顶 | 0.0 | 107.4 |
+| 过道暗区 | 0.2 | 107.9 |
+
+整案斜鸟瞰、近鸟瞰和正俯视通过。同机位客餐厅平视的 1,116,024 个像素逐一相同。切换机位及吊顶显示保留同一照度场代次，光照缓冲为 5,725,452 字节。专项日光回归通过，正式方案 SHA-256 一致。此次未重新测量拖动帧率或整进程内存。
