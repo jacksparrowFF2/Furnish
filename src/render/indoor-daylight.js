@@ -1958,7 +1958,7 @@ const tabletopContactShader=`
   return occluded;
  }
 `;
-const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,cookwareReflection)=>`
+const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,roomReflection)=>`
  ${grainAxis?`
  vec3 furnishGrain=vec3(0.0);
  #ifdef USE_MAP
@@ -2005,9 +2005,8 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,cookwareReflec
     ${glossy?`
     vec3 reflectedRay=normalize((vec4(reflect(-geometryViewDir,normal),0.0)*viewMatrix).xyz);
     vec3 reflectance=max(vec3(0.0),EnvironmentBRDF(normal,geometryViewDir,material.specularColor,material.specularF90,material.roughness));
-    ${cookwareReflection?`
-    // The studio map is for unlit previews. Use the solved room irradiance
-    // as a broad reflected lobe, then retain the directional window term.
+    ${roomReflection?`
+    // Approximate broad reflections of room surfaces from their solved light.
     reflectedLight.indirectSpecular=furnishDirectionalIrradiance(p,reflectedRay,room)*RECIPROCAL_PI*reflectance;
     `:''}
     reflectedLight.indirectSpecular+=furnishGlossyWindowLight(p,room,reflectedRay,material.roughness${grainAxis?',furnishGrain':''})
@@ -2019,8 +2018,12 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,cookwareReflec
       float coatRoughness=clamp(material.clearcoatRoughness+0.12*(roughnessFactor-0.5),0.09,0.86);
       `:''}
       vec3 coatRay=normalize((vec4(reflect(-geometryViewDir,${woodCoat?'coatNormal':'clearcoatNormal'}),0.0)*viewMatrix).xyz);
+      vec3 coatReflectance=max(vec3(0.0),EnvironmentBRDF(${woodCoat?'coatNormal':'clearcoatNormal'},geometryViewDir,material.clearcoatF0,material.clearcoatF90,${woodCoat?'coatRoughness':'material.clearcoatRoughness'}));
+      ${roomReflection?`
+      clearcoatSpecularIndirect=furnishDirectionalIrradiance(p,coatRay,room)*RECIPROCAL_PI*coatReflectance;
+      `:''}
       clearcoatSpecularIndirect+=furnishGlossyWindowLight(p,room,coatRay,${woodCoat?'coatRoughness':'material.clearcoatRoughness'}${grainAxis?',vec3(0.0)':''})
-       *max(vec3(0.0),EnvironmentBRDF(${woodCoat?'coatNormal':'clearcoatNormal'},geometryViewDir,material.clearcoatF0,material.clearcoatF90,${woodCoat?'coatRoughness':'material.clearcoatRoughness'}));
+       *coatReflectance;
      }
     #endif
     `:''}
@@ -2202,7 +2205,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
-    const cookwareReflection=glossy&&!!material.envMap&&material.userData.cookwareFinish===true;
+    const panel=o.userData.fotilePart;
+    const roomReflection=glossy&&(panel==='sloped-glass'||panel==='fixed-lower-glass'||panel==='glass-panel'||
+     !!material.envMap&&material.userData.cookwareFinish===true);
     const sheen=material.sheen>0;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey(),beforeRender=material.onBeforeRender;
     material.defaultAttributeValues={...material.defaultAttributeValues,furnishReceiverUv:[0,0]};
@@ -2219,7 +2224,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.floorReceiver?'|daylight-floor-field-v2':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+(state.rugContact?'|daylight-rug-edge':'')+
      (state.seatContact?'|daylight-seat-contact':'')+
-     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+(cookwareReflection?'|cookware-room-reflection':'')+
+     (glossy?'|window-cloud-sky':'')+(glossy&&state.floor?'|window-floor-projection-v5':'')+(roomReflection?'|room-surface-reflection':'')+
      (grainAxis?'|wood-window-v1|'+grainAxis+'|'+woodCoat:'')+(sheen?'|fabric-sheen-v1':'')+(sheer?'|sheer-daylight-v3':'');
     };
     material.onBeforeCompile=function(shader,activeRenderer){
@@ -2238,7 +2243,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
       const depthGuard=state.floor?planarDepthGuard(shader.fragmentShader,renderer.capabilities.maxTextures??16):'';
       shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis,state.floor,depthGuard):'')+
-       shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer,cookwareReflection));
+       shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer,roomReflection));
      }
      // Room finishes may wrap an already patched base material after an
      // edit or undo. Add the surface term even when that base supplied GI.

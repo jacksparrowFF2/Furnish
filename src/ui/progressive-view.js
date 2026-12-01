@@ -1,8 +1,10 @@
-/* Default progressive observation. The existing canvas keeps all editing input and picking. */
+/* Select the 3D display mode while the main canvas owns editing and picking. */
 (function(root){'use strict';
-let current=null,mode='auto';try{const saved=localStorage.getItem('furnish-observation-v1');mode=['smooth','detail','raster-daylight'].includes(saved)?saved:'auto';}catch{}
+const preferenceKey='furnish-observation-v1';
+let current=null,mode='raster-daylight';
+try{const saved=localStorage.getItem(preferenceKey);if(['auto','smooth','detail','raster-daylight'].includes(saved))mode=saved;}catch{}
 function enter(){if(current)return;const host=document.querySelector('#view3d');if(!host)return;
- const bar=document.createElement('div');bar.id='progressive-controls';bar.innerHTML='<select aria-label="三维观察画质" id="progressive-mode"><option value="auto">自动 · 快速渐进</option><option value="detail">精细渐进</option><option value="smooth">流畅观察</option><option value="raster-daylight">实时日光（试用）</option></select><span id="progressive-status" role="status"></span><button class="btn" id="progressive-retry" hidden>重试高清</button>';host.append(bar);
+ const bar=document.createElement('div');bar.id='progressive-controls';bar.innerHTML='<select aria-label="三维观察画质" id="progressive-mode"><option value="raster-daylight">实时日光</option><option value="smooth">流畅观察</option><option value="auto">自动 · 快速渐进</option><option value="detail">精细渐进</option></select><span id="progressive-status" role="status"></span><button class="btn" id="progressive-retry" hidden>重试高清</button>';host.append(bar);
  const s={bar,host,frame:null,token:0,active:true,blocked:false,held:false,quiet:performance.now(),sceneKey:null,viewKey:null,sentView:null,building:false,ready:false,policy:FurnishProgressivePolicy.performancePolicy(mode),pause:false};current=s;
  const statusText=bar.querySelector('#progressive-status');
  const status=text=>{if(statusText.textContent!==text)statusText.textContent=text;};
@@ -40,7 +42,7 @@ function enter(){if(current)return;const host=document.querySelector('#view3d');
  sun.addEventListener('input',interact);
  host.addEventListener('pointerdown',interact,true);host.addEventListener('wheel',interact,{capture:true,passive:true});window.addEventListener('pointerup',release,true);window.addEventListener('pointercancel',release,true);window.addEventListener('blur',release);
  function retry(){dispose();s.blocked=false;s.quiet=performance.now();s.policy=FurnishProgressivePolicy.performancePolicy(mode);bar.querySelector('#progressive-retry').hidden=true;status('准备渐进预览…');root.View3D?.sync();}
- const select=bar.querySelector('select');select.value=mode;select.onchange=()=>{mode=select.value;try{localStorage.setItem('furnish-observation-v1',mode);}catch{}retry();};bar.querySelector('#progressive-retry').onclick=()=>{mode='auto';select.value=mode;try{localStorage.setItem('furnish-observation-v1',mode);}catch{}retry();};
+ const select=bar.querySelector('select');select.value=mode;select.onchange=()=>{mode=select.value;try{localStorage.setItem(preferenceKey,mode);}catch{}retry();};bar.querySelector('#progressive-retry').onclick=()=>{mode='auto';select.value=mode;try{localStorage.setItem(preferenceKey,mode);}catch{}retry();};
  async function build(state){dispose();const token=s.token;s.building=true;s.sceneKey=state.sceneKey;bar.dataset.state='preparing';status('准备渐进预览…');s.policy.reset();
   try{const data=await root.View3D.progressiveScene();if(!s.active||s.token!==token)return;const fresh=root.View3D.progressiveState();if(!fresh||fresh.sceneKey!==state.sceneKey){dispose();s.quiet=performance.now();return;}
    const frame=document.createElement('iframe');frame.id='progressive-frame';frame.title='渐进高清观察';frame.setAttribute('allow','webgpu');frame.src='src/render/lighting-preview.html';frame.hidden=true;s.frame=frame;s.pending={...data,mode:'live',quality:mode,token,viewKey:fresh.viewKey,camera:fresh.camera,edge:s.policy.sample({now:0,samples:0}).edge};s.pending.sceneKey=fresh.sceneKey;s.sentView=fresh.viewKey;s.viewKey=fresh.viewKey;host.prepend(frame);s.watchdog=setTimeout(()=>{if(s.token===token)fallback('初始化超时');},90000);

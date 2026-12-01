@@ -11,7 +11,9 @@ module.exports=async(p,V)=>{
   await p.setViewportSize({width:1640,height:1060});await p.locator('#tgLib').click();await p.locator('#tgPanel').click();
   await call('set_camera',{...write(),view:'3d',mode:'orbit',horizontalFov:70,position:{x:8410,y:6270,z:1660},target:{x:8410,y:3400,z:1880}});
  }else await p.evaluate(()=>setView('3d'));
- const observationStarted=Date.now();await p.evaluate(()=>View3D.automationReady());await p.locator('#progressive-mode').waitFor();assert.equal(await p.locator('#progressive-mode').inputValue(),'auto');
+ await p.evaluate(()=>View3D.automationReady());await p.locator('#progressive-mode').waitFor();
+ assert.equal(await p.locator('#progressive-mode').inputValue(),'raster-daylight');
+ const observationStarted=Date.now();await p.locator('#progressive-mode').selectOption('auto');
  if(V.mode==='file'){
   await p.waitForFunction(()=>document.querySelector('#progressive-controls')?.dataset.state==='fallback');assert.match(await p.locator('#progressive-status').textContent(),/直接打开文件/);assert.equal(await p.locator('#progressive-frame').count(),0);
  }else{
@@ -57,5 +59,5 @@ module.exports=async(p,V)=>{
  }
  await p.setViewportSize({width:390,height:844});await p.evaluate(()=>closeDrawers());await p.waitForFunction(()=>{const a=document.querySelector('#progressive-controls').getBoundingClientRect(),b=document.querySelector('.scene-light').getBoundingClientRect();return !(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top);});await V.screenshot('fallback-narrow');assert(await p.locator('#progressive-controls').evaluate(e=>e.getBoundingClientRect().right<=innerWidth));
  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
- return [V.mode+': default progressive, real WebGPU samples and camera reuse where supported; pointer pause/resume, preference, exit cleanup, unsupported-device/file fallback, narrow UI, no remote requests'];
+ return [V.mode+': default real-time daylight and selectable progressive, WebGPU camera reuse where supported, preference, fallback and exit cleanup'];
 };

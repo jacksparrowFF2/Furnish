@@ -245,15 +245,16 @@ function hitsBoundsWithParallelAxis(bounds,at,origin,inverse,limit){
  }
  return true;
 }
-function hitsBoundsFinite(bounds,at,ox,oy,oz,ix,iy,iz,limit){
- const x0=(bounds[at]-ox)*ix,x1=(bounds[at+3]-ox)*ix;
- let near=Math.max(0,Math.min(x0,x1)),far=Math.min(limit,Math.max(x0,x1));
+function hitsBoundsFinite(bounds,at,ox,oy,oz,ix,iy,iz,nx,ny,nz,limit){
+ // The ray signs determine the near face once for the entire tree walk.
+ const x0=(bounds[at+nx]-ox)*ix,x1=(bounds[at+3-nx]-ox)*ix;
+ let near=Math.max(0,x0),far=Math.min(limit,x1);
  if(near>far+1e-7)return false;
- const y0=(bounds[at+1]-oy)*iy,y1=(bounds[at+4]-oy)*iy;
- near=Math.max(near,Math.min(y0,y1));far=Math.min(far,Math.max(y0,y1));
+ const y0=(bounds[at+ny]-oy)*iy,y1=(bounds[at+5-ny]-oy)*iy;
+ near=Math.max(near,y0);far=Math.min(far,y1);
  if(near>far+1e-7)return false;
- const z0=(bounds[at+2]-oz)*iz,z1=(bounds[at+5]-oz)*iz;
- near=Math.max(near,Math.min(z0,z1));far=Math.min(far,Math.max(z0,z1));
+ const z0=(bounds[at+nz]-oz)*iz,z1=(bounds[at+7-nz]-oz)*iz;
+ near=Math.max(near,z0);far=Math.min(far,z1);
  return near<=far+1e-7;
 }
 function intersect(edges,at,ox,oy,oz,dx,dy,dz,limit){
@@ -278,9 +279,10 @@ function closest(bvh,origin,direction,limit){
  const ix=1/dx,iy=1/dy,iz=1/dz;
  const finite=Number.isFinite(ix)&&Number.isFinite(iy)&&Number.isFinite(iz);
  const inverse=finite?null:[ix,iy,iz];
+ const nx=ix<0?3:0,ny=iy<0?4:1,nz=iz<0?5:2;
  let nearest=-1,distance=limit,node=0,depth=0;
  while(node>=0){
-  if(finite?hitsBoundsFinite(bounds,6*node,ox,oy,oz,ix,iy,iz,distance):hitsBoundsWithParallelAxis(bounds,6*node,origin,inverse,distance)){
+  if(finite?hitsBoundsFinite(bounds,6*node,ox,oy,oz,ix,iy,iz,nx,ny,nz,distance):hitsBoundsWithParallelAxis(bounds,6*node,origin,inverse,distance)){
    const at=3*node,axis=nodes[at];
    if(axis<0){
     const first=nodes[at+1],end=first-axis;

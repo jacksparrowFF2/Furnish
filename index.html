@@ -931,8 +931,8 @@ function settleMaterialLook(){
 }
 const nightInteraction=()=>bloomNight&&viewportEffectScope()&&!anim&&opt.mode==='orbit'&&
   (viewportPointer?.moving||performance.now()<viewportRestoreAt);
-const daylightGesture=()=>opt.lamps&&!anim&&!opt.sunPreview&&opt.mode==='orbit'&&viewportPointer?.moving&&
-  (furnitureBodyDragging||viewportPointer.orbitDrag);
+const daylightGesture=()=>!anim&&!opt.sunPreview&&opt.mode==='orbit'&&viewportPointer?.moving&&
+  (furnitureBodyDragging||opt.lamps&&viewportPointer.orbitDrag);
 function syncViewportPixelRatio(){
   const ratio=Math.min(devicePixelRatio,opt.sunPreview ? .75 : nightInteraction() ? 1.25 : 2);
   if(renderer.getPixelRatio()===ratio)return;

@@ -1,5 +1,18 @@
 'use strict';
 const assert=require('node:assert/strict'),P=require('../src/core/progressive-view-core.js');
+const fs=require('node:fs'),vm=require('node:vm');
+const observationUi=fs.readFileSync(require.resolve('../src/ui/progressive-view.js'),'utf8');
+function observationMode(value){
+ const context={localStorage:{getItem(key){
+  assert.equal(key,'furnish-observation-v1');
+  if(value instanceof Error)throw value;
+  return value;
+ }}};
+ vm.runInNewContext(observationUi,context);
+ return context.FurnishProgressiveView.mode();
+}
+for(const empty of [null,'unknown',new Error('storage unavailable')])assert.equal(observationMode(empty),'raster-daylight');
+for(const saved of ['auto','detail','smooth','raster-daylight'])assert.equal(observationMode(saved),saved);
 const a={matrixWorld:Array(16).fill(1),projectionMatrix:Array(16).fill(2)},b=structuredClone(a);
 b.matrixWorld[4]+=1e-11;assert.equal(P.cameraKey(a),P.cameraKey(b),'orbit floating point noise does not restart sampling');
 b.matrixWorld[4]+=.001;assert.notEqual(P.cameraKey(a),P.cameraKey(b));
