@@ -18,8 +18,8 @@ function subtractRectangle([u,v,U,V],[a,b,A,B]){
   .filter(([x,y,X,Y])=>X-x>coplanarTolerance&&Y-y>coplanarTolerance);
 }
 
-function resolveWallSurfaces(T,group){
- const walls=group.children.filter(o=>o.isMesh&&o.userData.recessWall&&!o.userData.walkOnly&&o.geometry.type==='BoxGeometry')
+function resolveWallSurfaces(T,group,{ceilingCoverage=[],planOrigin=[0,0],substrate}={}){
+ const walls=group.children.filter(o=>o.isMesh&&(o.userData.recessWall||o.userData.bayHeaderPart)&&!o.userData.walkOnly&&o.geometry.type==='BoxGeometry')
   .map(mesh=>{
    const {width,height,depth}=mesh.geometry.parameters;
    const center=mesh.position.toArray(),size=[width,height,depth];
@@ -35,7 +35,8 @@ function resolveWallSurfaces(T,group){
  });
  walls.forEach(({mesh,center,size,lo,hi},wallIndex)=>{
   let changed=false;
-  const patches=planes.map(faces=>{
+  const hidden=planes.map(()=>[]);
+  const patches=planes.map((faces,face)=>{
    const {at,rect,priority}=faces[wallIndex];
    let kept=[rect];
    for(const [i,other] of faces.entries()){
@@ -50,11 +51,31 @@ function resolveWallSurfaces(T,group){
     });
     if(!kept.length)break;
    }
+   if(substrate&&ceilingCoverage.length&&(face>>1)!==1&&kept.length){
+    const axis=face<2?1:0,normal=1-axis,origin=planOrigin[axis],side=face%2?-1:1;
+    const F=root.FurnishWallFinish||require('../core/wall-finish-core.js');
+    const spans=F.concealedWallSpans(ceilingCoverage,axis,1000*at+planOrigin[normal],side,1000*rect[0]+origin,1000*rect[2]+origin);
+    for(const {start,end,height} of spans){
+     const clip=[(start-origin)/1000,height/1000,(end-origin)/1000,rect[3]];
+     kept=kept.flatMap(piece=>{
+      const remaining=subtractRectangle(piece,clip);
+      if(!remaining)return [piece];
+      changed=true;
+      hidden[face].push([Math.max(piece[0],clip[0]),Math.max(piece[1],clip[1]),Math.min(piece[2],clip[2]),Math.min(piece[3],clip[3])]);
+      return remaining;
+     });
+    }
+   }
    return kept;
   });
   if(!changed)return;
+  const hasSubstrate=hidden.some(p=>p.length);
+  if(hasSubstrate){
+   mesh.material=[...(Array.isArray(mesh.material)?mesh.material:Array(6).fill(mesh.material)),substrate];
+   mesh.userData.wallSubstrateMaterial=mesh.material.length-1;
+  }
   const position=[],normal=[],uv=[],index=[],geometry=new T.BufferGeometry();
-  patches.forEach((rectangles,face)=>{
+  function append(rectangles,face,materialIndex){
    const [u,v,uDir,vDir]=boxFaces[face],axis=face>>1,sign=face%2?-1:1,start=index.length;
    const n=[0,0,0];n[axis]=sign;
    for(const [a,b,A,B] of rectangles){
@@ -66,8 +87,10 @@ function resolveWallSurfaces(T,group){
     }
     index.push(vertex,vertex+2,vertex+1,vertex+2,vertex+3,vertex+1);
    }
-   if(index.length>start)geometry.addGroup(start,index.length-start,face);
-  });
+   if(index.length>start)geometry.addGroup(start,index.length-start,materialIndex);
+  }
+  patches.forEach((rectangles,face)=>append(rectangles,face,face));
+  if(hasSubstrate)hidden.forEach((rectangles,face)=>append(rectangles,face,mesh.userData.wallSubstrateMaterial));
   mesh.geometry.dispose();
   if(!index.length){mesh.removeFromParent();return;}
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));

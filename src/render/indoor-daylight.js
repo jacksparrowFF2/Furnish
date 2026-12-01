@@ -6,7 +6,7 @@ const {exteriorGroundColor,horizontalSkyIrradiance,directionalSkyRadiance,cloudS
 const workerUrl='src/render/indoor-daylight-worker.js';
 const daylightDefine='FURNISH_BAKED_DAYLIGHT';
 const voileScatter=.32;
-const ceilingStructure=new Set(['flat','section','end-cap','panel','panel-backing','panel-trim']);
+const ceilingStructure=new Set(['flat','flat-back','section','end-cap','panel','panel-backing','panel-trim']);
 const skyFaceSize=32;
 const hdrRadianceGain=ground=>1.65*luminance(ground);
 const floorReflectionRoughness=.15;
@@ -2249,7 +2249,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const fixedWallRoom=wall&&fixedWallRoomGeometry.has(o.geometry);
    const ceiling=receiver&&ceilingReceiver(o.userData);
    const ceilingPart=o.userData.ceiling?.part;
-   const cutawayCeiling=ceilingStructure.has(ceilingPart)||ceilingPart==='flat-edge'||o.userData.furnishPartSource==='bath-heater:light-housing';
+   const cutawayCeiling=ceilingStructure.has(ceilingPart)||ceilingPart==='flat-edge'||ceilingPart==='flat-edge-back'||o.userData.furnishPartSource==='bath-heater:light-housing';
    const floorReceiver=receiver&&roomFloorReceiver(o.userData);
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    const tabletopContact=tabletop.receives(o);

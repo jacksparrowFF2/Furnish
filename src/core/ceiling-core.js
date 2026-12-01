@@ -428,7 +428,7 @@ function flatEdgeClosures(plan,data){
     // Miter at original corners; split points must align across the strip.
     const strip=[edgeStart,edgeEnd,inset&&end===1?inset[next]:inner(edgeEnd),inset&&start===0?inset[index]:inner(edgeStart)];
     const pieces=inset?[strip]:Z.decompose([poly,strip],p=>Z.inside(p,poly)&&Z.inside(p,strip));
-    for(const [piece,polygon] of pieces.entries())closures.push({id:board.id,key:index+'-'+span+'-'+piece,polygon,bottom,top});
+    for(const [piece,polygon] of pieces.entries())closures.push({id:board.id,key:index+'-'+span+'-'+piece,polygon,bottom,top,inward:normal.map(v=>v||0)});
    }
   }
  }
@@ -596,7 +596,7 @@ function aluminumLayout(c){
  }
  const trim=c.aluminum.trim?Z.decompose([c.polygon,inner],p=>Z.inside(p,c.polygon)&&!Z.inside(p,inner)):[];return {...grid,panels,trim,stats:{whole:panels.filter(p=>p.full).length,cut:panels.filter(p=>!p.full).length}};
 }
-function signature(data,furniture=[]){const P=root.FurnishProducts||require('./product-rules.js'),panelDevices=furniture.some(f=>!f.obj&&P.definition(f)?.ceilingPanel);return data?data.items.map(({name,...geometry})=>{const g=clone(geometry);if(!panelDevices)delete g.aluminum;else if(g.aluminum)g.aluminum={direction:g.aluminum.direction,trim:g.aluminum.trim,...(g.aluminum.origin?{origin:clone(g.aluminum.origin)}:{})};if(g.section){delete g.section.template;delete g.section.material;}const closures=data.closures?.filter(edge=>edge.id===g.id);if(closures?.length)g.closures=closures;return g;}):null;}
+function signature(data,furniture=[]){const P=root.FurnishProducts||require('./product-rules.js'),panelDevices=furniture.some(f=>!f.obj&&P.definition(f)?.ceilingPanel);return data?data.items.map(({name,...geometry})=>{const g=clone(geometry);if(!panelDevices)delete g.aluminum;else if(g.aluminum)g.aluminum={direction:g.aluminum.direction,trim:g.aluminum.trim,...(g.aluminum.origin?{origin:clone(g.aluminum.origin)}:{})};if(g.section){delete g.section.template;delete g.section.material;}const closures=data.closures?.filter(edge=>edge.id===g.id).map(({inward,...edge})=>edge);if(closures?.length)g.closures=closures;return g;}):null;}
 function shift(work,offset){if(!work.ceilings)return;for(const r of work.ceilings.regions||[]){r.polygon=r.polygon.map(p=>p.map(v=>v+offset));if(r.aluminum?.origin)r.aluminum.origin=r.aluminum.origin.map(v=>v+offset);}for(const c of work.ceilings.items){if(c.aluminum?.origin)c.aluminum.origin=c.aluminum.origin.map(v=>v+offset);if(c.kind==='profile'){for(const p of route(c))for(const k of ['a','b'])p[k]=p[k].map(v=>v+offset);if(!c.path.segments){c.path.a=c.path.a.map(v=>v+offset);c.path.b=c.path.b.map(v=>v+offset);}}else c.polygon=c.polygon.map(p=>p.map(v=>v+offset));}}
 function requiresV6(work){return !!work?.ceilings?.items.some(c=>c.kind==='profile'&&(c.path?.segments||c.section?.light?.cornerSetback!==undefined));}
 function requiresV7(work){return !!work?.ceilings?.items.some(c=>c.section?.light?.corner!==undefined);}

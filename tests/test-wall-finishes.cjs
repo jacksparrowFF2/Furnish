@@ -122,4 +122,33 @@ console.log('PASS finish boundaries, snapping, numeric placement, rooms, thresho
  M.resolveWallSurfaces(THREE,junction);
  assert.deepEqual(hits(.31,.8).map(h=>h.object.userData.paintFaces.id),['return']);
  console.log('PASS overlapping wall faces retain one paint owner, their UVs, and their remaining surfaces');
+
+ const rect=(x,y,X,Y)=>[[x,y],[X,y],[X,Y],[x,Y]];
+ const coverage=F.ceilingPaintCoverage({items:[
+  {kind:'flat',polygon:rect(0,100,1200,1600),height:2400},
+  {kind:'flat',polygon:rect(800,100,1500,600),height:2550},
+  {kind:'flat',polygon:rect(1500,115,2000,800),height:2300},
+  {kind:'profile',height:2200},
+ ]});
+ const roof=F.roofFinishParts({poly:rect(0,100,2000,1600)},2700,coverage);
+ const Z=require('../src/core/zone-geometry.js');
+ near(Z.area(roof.bare),2292500); // 1,800,000 + 150,000 + 342,500, without overlap
+ near(Z.area(roof.painted)+Z.area(roof.bare),3000000);
+ const walls=new THREE.Group(),paint=new THREE.MeshStandardMaterial({color:'#faf7ef'}),substrate=new THREE.MeshStandardMaterial({color:'#b4ab9c'});
+ const testWall=new THREE.Mesh(new THREE.BoxGeometry(2,2.7,.2),Array(6).fill(paint));
+ testWall.position.set(1,1.35,0);testWall.userData={recessWall:true,paintFaces:{id:'ceiling-test',faces:[4,5]}};walls.add(testWall);
+ M.resolveWallSurfaces(THREE,walls,{ceilingCoverage:coverage,substrate});walls.updateMatrixWorld(true);
+ const finishAt=(x,y,side=1)=>{
+  const hit=new THREE.Raycaster(new THREE.Vector3(x,y,side*.3),new THREE.Vector3(0,0,-side)).intersectObject(testWall)[0];
+  assert(hit);return testWall.material[hit.face.materialIndex];
+ };
+ assert.equal(finishAt(.6,2.55),substrate);
+ assert.equal(finishAt(.6,2.35),paint);
+ assert.equal(finishAt(1.3,2.52),paint);
+ assert.equal(finishAt(1.3,2.6),substrate);
+ assert.equal(finishAt(1.8,2.6),paint,'a floating panel does not conceal the adjacent wall');
+ assert.equal(finishAt(.6,2.55,-1),paint,'coverage stops at the receiving side');
+ const box=new THREE.Box3().setFromObject(testWall);
+ near(box.min.y,0);near(box.max.y,2.7);
+ console.log('PASS ceiling coverage splits only concealed wall and roof finishes');
 })().catch(e=>{console.error(e);process.exitCode=1;});

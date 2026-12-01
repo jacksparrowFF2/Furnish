@@ -1855,6 +1855,9 @@ const syncIdentity=FurnishPartIdentity;
   const appearanceWork=globalThis.FurnishMaterialUI?.work(state)||state;
   const finishPlan=FurnishProject.effectivePlan(PLAN,appearanceWork);floorScenePlan=finishPlan;
   const paintColor=FurnishStyles.architecturalPaint(finishPlan);
+  const ceilingCoverage=FurnishWallFinish.ceilingPaintCoverage(finishPlan.ceilings);
+  const substrate=mat('#b4ab9c',{roughness:.98,name:'Unpainted plaster substrate'});
+  const wallFinishes={ceilingCoverage,planOrigin:[OX,OY],substrate};
   const wallColor=paintColor??(DK()?'#37332b':'#f4f1eb');
   wallMat=mat(wallColor,{roughness:.92});
   beamMat=mat(wallColor,{roughness:.92,name:'Structural beam paint'});
@@ -1906,8 +1909,15 @@ const syncIdentity=FurnishPartIdentity;
     if(!bay){fl.position.y=(floor?.finishedZ??floor?.rawZ??0)/1000;fl.userData.floor=true;const layers=floor?FurnishFloorFinishModel.layers(THREE,r,floor,{wx,wz}):null;if(layers)archFloor.add(layers);}
     if (bay){ fl.castShadow = true; fl.userData.bayPlatform = true; archUp.add(fl); } else archFloor.add(fl);
     // 天花：法线朝下，只在室内仰视时可见
-    const cg = new THREE.ShapeGeometry((r.polys||[r.poly]).map(p=>shapeOf(p,true))); cg.rotateX(Math.PI/2);
-    const ceil = syncIdentity.produce("index:site-224",()=>new THREE.Mesh(cg, mat(paintColor??(DK()?'#2c2924':'#fbfaf7'), {roughness:1}))); ceil.position.y = roomH; ceil.visible = opt.cut===2.8 || top >= roomH; archUp.add(observationLayer(ceil,'roomCeiling:'+r.id));
+    const roof=FurnishWallFinish.roofFinishParts(r,roomH*1000,ceilingCoverage);
+    const putRoof=(polygons,material,site)=>{
+      if(!polygons.length)return;
+      const geometry=new THREE.ShapeGeometry(polygons.map(p=>shapeOf(p,true)));geometry.rotateX(Math.PI/2);
+      const mesh=syncIdentity.produce(site,()=>new THREE.Mesh(geometry,material));
+      mesh.position.y=roomH;mesh.visible=opt.cut===2.8||top>=roomH;archUp.add(observationLayer(mesh,'roomCeiling:'+r.id));
+    };
+    putRoof(roof.painted,mat(paintColor??(DK()?'#2c2924':'#fbfaf7'),{roughness:1}),'index:site-224');
+    putRoof(roof.bare,substrate,'index:roof-substrate');
   });
   // Fill the actual door opening with each adjoining room's floor, including
   // its own grid and finished height. Legacy projects keep schematic sills.
@@ -1959,7 +1969,9 @@ const syncIdentity=FurnishPartIdentity;
   },(item,slot)=>item.id||"plan-slot:"+slot);
   if(typeof FurnishBayWindowModel!=='undefined'){
     const faces=cap=>[wallMat,wallMat,cap,wallMat,wallMat,wallMat];
-    archUp.add(FurnishBayWindowModel.buildHeaders(THREE,finishPlan,{wx,wz,top:opt.cut===2.8?Infinity:top*1000,material:faces(wallTop),cutMaterial:faces(capMat)}));
+    const headers=FurnishBayWindowModel.buildHeaders(THREE,finishPlan,{wx,wz,top:opt.cut===2.8?Infinity:top*1000,material:faces(wallTop),cutMaterial:faces(capMat)});
+    FurnishWallFinishModel.resolveWallSurfaces(THREE,headers,wallFinishes);
+    archUp.add(headers);
     for(const mesh of FurnishBayWindowModel.buildHeaders(THREE,finishPlan,{wx,wz,material:solarEnvelopeMaterial}).children){
       addSolarOccluder(mesh.geometry,mesh.position.x,mesh.position.y,mesh.position.z);
     }
@@ -2040,7 +2052,7 @@ const syncIdentity=FurnishPartIdentity;
   ceilingWashNeeded=!!finishPlan.ceilings?.items.some(item=>item.section?.light);
   FurnishCeilingModel.setLights(archUp,opt.lamps);
   archUp.scale.setScalar(1);
-  FurnishWallFinishModel.resolveWallSurfaces(THREE,archUp);
+  FurnishWallFinishModel.resolveWallSurfaces(THREE,archUp,wallFinishes);
   cutElectricalBoxWalls();
   applyLight(); applyGrow();
 }

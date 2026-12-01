@@ -11,6 +11,7 @@ function build(THREE,data,{wx=v=>v/1000,wz=v=>v/1000,top=Infinity,lamps=true,bod
  // A flush finished ceiling wins the depth tie with a structural beam underside.
  // Raster depth bias keeps the saved height and production vertices unchanged.
  const flatSurface=surface.clone();flatSurface.polygonOffset=true;flatSurface.polygonOffsetFactor=-1;flatSurface.polygonOffsetUnits=-1;
+ const boardBack=flatSurface.clone();boardBack.color.set('#bdb4a6');boardBack.name='Unpainted gypsum board back';
  const panelSurface=flatSurface.clone();panelSurface.color.set('#f5f5f0');panelSurface.roughness=.48;panelSurface.metalness=.12;
  // At whole-home camera distances the 0.5 mm top separation can quantize
  // to one depth value. Give the panel a distinct raster priority over backing.
@@ -20,6 +21,25 @@ function build(THREE,data,{wx=v=>v/1000,wz=v=>v/1000,top=Infinity,lamps=true,bod
  let conflictLight=null;const lightMaterial=layout=>{if(!layout.pending.some(m=>m.includes('相交')))return light;if(!conflictLight){conflictLight=light.clone();conflictLight.color.set('#e96842');conflictLight.emissive.set('#e35030');conflictLight.emissiveIntensity=lamps?1:0;}return conflictLight;};
  const shape=(p,s=new THREE.Shape())=>{p.forEach(([x,y],i)=>s[i?'lineTo':'moveTo'](x/1000,y/1000));s.closePath();return s;};
  function mesh(geometry,material,c,part){const m=syncIdentity.produce("ceiling-model:site-1",()=>new THREE.Mesh(geometry,material));m.userData.ceiling={id:c.id,part};m.userData.ceilingPaint=material===surface||material===flatSurface;m.userData.ceilingOwnMaterial=true;m.castShadow=part!=='light';m.receiveShadow=true;group.add(m);return m;}
+ function splitBoardBack(geometry,inward){
+  const normal=geometry.attributes.normal,finish=[],back=[];
+  for(let i=0;i<normal.count;i+=3){
+   const behind=normal.getY(i)>.99||inward&&normal.getX(i)*inward[0]+normal.getZ(i)*inward[1]>.99;
+   (behind?back:finish).push(i,i+1,i+2);
+  }
+  const backing=new THREE.BufferGeometry();
+  for(const [name,{array,itemSize,normalized}] of Object.entries(geometry.attributes)){
+   const subset=vertices=>{
+    const data=new array.constructor(vertices.length*itemSize);
+    for(const [i,vertex] of vertices.entries())data.set(array.subarray(vertex*itemSize,(vertex+1)*itemSize),i*itemSize);
+    return new THREE.BufferAttribute(data,itemSize,normalized);
+   };
+   backing.setAttribute(name,subset(back));
+   geometry.setAttribute(name,subset(finish));
+  }
+  geometry.clearGroups();
+  return backing;
+ }
  function sweep(c,p,material,part){
   const L=Math.hypot(c.path.b[0]-c.path.a[0],c.path.b[1]-c.path.a[1]),t=c.path.b.map((v,i)=>(v-c.path.a[i])/L),n=c.path.normal;
   const g=new THREE.ExtrudeGeometry(shape(p.map(([u,d])=>[u,-d])),{depth:L/1000,bevelEnabled:false,steps:1});
@@ -113,13 +133,19 @@ function build(THREE,data,{wx=v=>v/1000,wz=v=>v/1000,top=Infinity,lamps=true,bod
    const outline=shape(c.polygon.map(([x,y])=>[x,-y]));
    for(const h of C.downlightHoles(c,bodies)){const hole=new THREE.Path();hole.absellipse(h.x/1000,-h.y/1000,h.r/1000,h.r/1000,0,Math.PI*2,false,0);outline.holes.push(hole);}
    const g=new THREE.ExtrudeGeometry(outline,{depth:c.thickness/1000,bevelEnabled:false,curveSegments:32});g.rotateX(-Math.PI/2);
-   g.translate(wx(0),c.height/1000,wz(0));if(c.height>=top){g.dispose();continue;}syncIdentity.produce("ceiling-model:site-4",()=>mesh(g,flatSurface,c,'flat'));
+   g.translate(wx(0),c.height/1000,wz(0));if(c.height>=top){g.dispose();continue;}
+   const backing=splitBoardBack(g);
+   syncIdentity.produce("ceiling-model:site-4",()=>mesh(g,flatSurface,c,'flat'));
+   syncIdentity.produce('ceiling-model:flat-backing',()=>mesh(backing,boardBack,c,'flat-back'));
    for(const edge of (data.closures||[]).filter(edge=>edge.id===c.id&&edge.bottom<top)){
     const profile=shape(edge.polygon.map(([x,y])=>[x,-y]));
     const geometry=new THREE.ExtrudeGeometry(profile,{depth:(edge.top-edge.bottom)/1000,bevelEnabled:false});
     geometry.rotateX(-Math.PI/2);geometry.translate(wx(0),edge.bottom/1000,wz(0));
+    const back=splitBoardBack(geometry,edge.inward);
     const closure=syncIdentity.produce('ceiling-flat-edge',()=>mesh(geometry,flatSurface,c,'flat-edge'));
     closure.userData.furnishStablePart='flat-edge:'+edge.key;
+    const lining=syncIdentity.produce('ceiling-flat-edge-backing',()=>mesh(back,boardBack,c,'flat-edge-back'));
+    lining.userData.furnishStablePart='flat-edge-back:'+edge.key;
    }
   }
  }
@@ -129,7 +155,7 @@ function build(THREE,data,{wx=v=>v/1000,wz=v=>v/1000,top=Infinity,lamps=true,bod
   else{const piece=layout.pieces.find(p=>p.legId===m.userData.ceiling.legId),p=C.lightPolygon(c.section.light);if(piece)illuminate(m,c,[piece.path.a,piece.path.b].map(a=>p.map(([u])=>a.map((v,i)=>v+piece.path.normal[i]*u))));}
  }
  if(wash)applyWash(THREE,group);
- for(const material of [surface,flatSurface,panelSurface,seamSurface,light,diffuser,diffuserOff,conflictLight])if(material&&!group.children.some(m=>m.material===material))material.dispose();return group;
+ for(const material of [surface,flatSurface,boardBack,panelSurface,seamSurface,light,diffuser,diffuserOff,conflictLight])if(material&&!group.children.some(m=>m.material===material))material.dispose();return group;
 }
 function setLights(group,on){
  group.traverse(o=>{

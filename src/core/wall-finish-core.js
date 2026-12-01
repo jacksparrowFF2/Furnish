@@ -185,6 +185,43 @@ function spatial(plan){
  if(!data&&!headers.length)return plan;
  return {...plan,finishSpatial:true,finishSurveyRooms:plan.rooms,walls:[...plan.walls,...headers.map(s=>[...s.rect,'bay-header',{vertical:{bottom:s.bottom,top:s.top},bayHeader:s.id}]),...(data?.solids||[]).map(s=>[...s.rect,'finish',{vertical:{bottom:s.bottom,top:s.top},index:s.index,normal:s.normal,side:s.side}])],rooms:data?.rooms||plan.rooms,physicalRooms:data?.physicalRooms||plan.physicalRooms};
 }
+// A continuous suspended board hides the original roof within its footprint
+// and the wall only where the board actually meets its receiving side.
+function ceilingPaintCoverage(ceilings){
+ return (ceilings?.items||[]).filter(c=>c.kind==='flat'&&finite(c.height)).map(c=>({polygon:c.polygon,height:c.height}));
+}
+function concealedWallSpans(coverage,axis,position,side,lo,hi){
+ const normal=1-axis,line=position+side*.01,spans=[];
+ for(const {polygon,height} of coverage){
+  const crossings=[];
+  for(const [i,a] of polygon.entries()){
+   const b=polygon[(i+1)%polygon.length];
+   if((a[normal]>line)===(b[normal]>line))continue;
+   crossings.push(a[axis]+(b[axis]-a[axis])*(line-a[normal])/(b[normal]-a[normal]));
+  }
+  crossings.sort((a,b)=>a-b);
+  for(let i=0;i+1<crossings.length;i+=2){
+   const start=Math.max(lo,crossings[i]),end=Math.min(hi,crossings[i+1]);
+   if(end-start>EPS)spans.push({start,end,height});
+  }
+ }
+ return spans;
+}
+function roofFinishParts(room,roofHeight,coverage){
+ let painted=room.polys||[room.poly];
+ const bare=[],Z=zones();
+ for(const {polygon,height} of coverage){
+  if(height>=roofHeight-EPS)continue;
+  painted=painted.flatMap(piece=>{
+   const inside=p=>Z.inside(p,piece),under=p=>Z.inside(p,polygon);
+   const hidden=Z.decompose([piece,polygon],p=>inside(p)&&under(p));
+   if(!hidden.length)return [piece];
+   bare.push(...hidden);
+   return Z.decompose([piece,polygon],p=>inside(p)&&!under(p));
+  });
+ }
+ return {painted,bare};
+}
 // Rear-mounted service equipment uses the structural face as its zero datum,
 // including before it reaches the wall and creates the actual finish opening.
 // In plan view show the service opening's projection, including raised equipment.
@@ -230,6 +267,6 @@ function remapBuiltin(work,before,after,shift){
  }
  work.wallFinishes={version:1,surfaces:mapped};validate(work.wallFinishes);
 }
-const api={planSolids,measurementWallRelevant,serviceOpenings,trimServiceSections,roomsAtHeight,joined,tileSections,snapFaces,rules,validate,sources,faces,same,edit,editFields,derive,spatial,vertical,faceSections,onlyFinishChange,has,remapBuiltin};
+const api={planSolids,measurementWallRelevant,serviceOpenings,trimServiceSections,roomsAtHeight,joined,tileSections,snapFaces,rules,validate,sources,faces,same,edit,editFields,derive,spatial,ceilingPaintCoverage,concealedWallSpans,roofFinishParts,vertical,faceSections,onlyFinishChange,has,remapBuiltin};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishWallFinish=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
