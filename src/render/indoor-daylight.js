@@ -1863,6 +1863,13 @@ const indirectDiffuse=`
      vec3 luma=vec3(0.2126,0.7152,0.0722);
      float reach=max(0.001,2.0*dot(sky,luma));
      e+=sky*(furnishCutawayWeight*(1.0-smoothstep(0.0,reach,dot(e,luma))));
+     #ifdef FURNISH_CUTAWAY_CEILING
+      // The visible backs of ceiling panels face the observation opening.
+      // Interior probes in the closed ceiling cavity do not describe them.
+      float topWeight=furnishCutawayWeight*smoothstep(0.65,0.95,worldNormal.y);
+      float backLight=mix(0.078*dot(furnishCutawaySky,luma),dot(e,luma),0.12);
+      e=mix(e,vec3(backLight),topWeight);
+     #endif
     }
     reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);`;
 const receiverCorrection=`vec3 correction=texture2D(furnishReceiverAtlas,furnishReceiverAtlasUv).rgb;
@@ -1900,7 +1907,7 @@ const roomFixtureField=`
   return texture(furnishFixtureIrradiance,uv).rgb*(projected/weight);
  }
 `;
-const blendReceiverDaylight=`
+const receiverDaylight=(softenWall=false)=>`
       float coverage=smoothstep(0.05,0.5,localDay.a);
       vec3 localE=localDay.rgb/max(0.001,localDay.a);
       if(furnishFixtureIrradianceActive>0.0&&coverage>0.0){
@@ -1908,11 +1915,20 @@ const blendReceiverDaylight=`
               +furnishReceiverFixtureFace(p,n.y>=0.0?2.0:3.0,room,weight.y)
               +furnishReceiverFixtureFace(p,n.z>=0.0?4.0:5.0,room,weight.z);
       }
+      ${softenWall?`
+      // Preserve local wall detail, but soften the darkening from the closed
+      // room when the observation opening admits sky above the wall.
+      vec3 luma=vec3(0.2126,0.7152,0.0722);
+      if(furnishCutawayWeight>0.0&&abs(worldNormal.y)<0.5&&dot(localE,luma)<dot(e,luma)){
+       coverage*=1.0-0.47*furnishCutawayWeight;
+      }
+      `:''}
       e=mix(e,localE,coverage);
 `;
+const blendReceiverDaylight=receiverDaylight();
 const absoluteReceiverCorrection=(wall,ceiling)=>`
      if(furnishReceiverAtlasUv.y>0.0&&(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'})){
-      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);${blendReceiverDaylight}     }else{
+      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);${receiverDaylight(wall)}     }else{
       ${receiverCorrection}
      }
 `;
@@ -2190,6 +2206,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const wall=receiver&&(wallReceiver(o.userData)||!!o.userData.beam);
    const fixedWallRoom=wall&&fixedWallRoomGeometry.has(o.geometry);
    const ceiling=receiver&&ceilingReceiver(o.userData);
+   const ceilingPart=o.userData.ceiling?.part;
+   const cutawayCeiling=ceilingStructure.has(ceilingPart)||ceilingPart==='flat-edge'||o.userData.furnishPartSource==='bath-heater:light-housing';
    const floorReceiver=receiver&&roomFloorReceiver(o.userData);
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    const tabletopContact=tabletop.receives(o);
@@ -2209,15 +2227,15 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       previous.seatContact=seatContact;material.needsUpdate=true;
      }
      if(contact&&!previous.contact||rugContact&&!previous.rugContact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
-        wall&&!previous.wall||fixedWallRoom&&!previous.fixedWallRoom||ceiling&&!previous.ceiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
+        wall&&!previous.wall||fixedWallRoom&&!previous.fixedWallRoom||ceiling&&!previous.ceiling||cutawayCeiling&&!previous.cutawayCeiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
       previous.contact||=contact;previous.rugContact||=rugContact;previous.receiver||=receiver;previous.floor||=floor;
       previous.wall||=wall;previous.ceiling||=ceiling;previous.floorReceiver||=floorReceiver;
-      previous.fixedWallRoom||=fixedWallRoom;
+      previous.fixedWallRoom||=fixedWallRoom;previous.cutawayCeiling||=cutawayCeiling;
       previous.anchored||=anchored;previous.tabletopContact||=tabletopContact;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,rugContact,receiver,floor,wall,fixedWallRoom,ceiling,floorReceiver,anchored,tabletopContact,seatContact};
+    const state={contact,rugContact,receiver,floor,wall,fixedWallRoom,ceiling,cutawayCeiling,floorReceiver,anchored,tabletopContact,seatContact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -2237,6 +2255,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
      (state.fixedWallRoom?'|daylight-fixed-wall-room':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
+     (state.cutawayCeiling?'|daylight-cutaway-ceiling':'')+
      (state.floorReceiver?'|daylight-floor-field-v2':'')+
      (state.tabletopContact?'|daylight-tabletop-contact':'')+(state.rugContact?'|daylight-rug-edge':'')+
      (state.seatContact?'|daylight-seat-contact':'')+
@@ -2250,6 +2269,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      Object.assign(shader.uniforms,uniform);
      if(!usesDaylightProgram(this))return;
      if(sheer)shader.fragmentShader='#define FURNISH_VOILE_SCATTER '+voileScatter+'\n'+shader.fragmentShader;
+     if(state.cutawayCeiling)shader.fragmentShader='#define FURNISH_CUTAWAY_CEILING\n'+shader.fragmentShader;
      if(solar){
       Object.assign(shader.uniforms,solar.uniforms);
       if(sheer)shader.uniforms.furnishSolarReceiverPane=solar.receiverPane(this);
