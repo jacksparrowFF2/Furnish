@@ -7,7 +7,7 @@ const Core=require('../src/core/mcp-core.js'),Bridge=require('../scripts/desktop
  const message=async(method,params={},id=1)=>{text='';input.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');await session.idle();return JSON.parse(text);};
  assert.equal((await message('tools/list')).error.code,-32002);
  assert.equal((await message('initialize',{protocolVersion:'2025-11-25'})).result.protocolVersion,'2025-11-25');
- const discovered=(await message('tools/list')).result.tools;assert.equal(discovered.length,Core.tools.length);for(const name of ['get_ceilings','configure_ceilings','remove_furniture','configure_scene'])assert(discovered.some(t=>t.name===name));
+ const discovered=(await message('tools/list')).result.tools;assert.equal(discovered.length,Core.tools.length);for(const name of ['get_ceilings','configure_ceilings','remove_furniture','configure_scene','set_work_mode'])assert(discovered.some(t=>t.name===name));
  assert.equal((await message('execute_code')).error.code,-32601);
  const dossier=path.join(root,'assets/models/mcp-example');fs.mkdirSync(dossier,{recursive:true});fs.writeFileSync(path.join(dossier,'asset.json'),JSON.stringify({format:1,id:'mcp-example',references:[],sourceLinks:[]}));
  const reference=(await message('tools/call',{name:'get_product_dossier',arguments:{productId:'mcp-example'}})).result;assert.equal(reference.structuredContent.product.id,'mcp-example');
@@ -36,6 +36,9 @@ const Core=require('../src/core/mcp-core.js'),Bridge=require('../scripts/desktop
   Core.validate('configure_ceilings',{...write,regions:[{id:'ceiling-a'}]});
   for(const args of [{},{regions:[]},{regions:[{}]},{regions:[{id:'a'},{id:'a'}]},{regions:[{id:'a'}],removeIds:['a']},{removeIds:['a','a']},{regions:[JSON.parse('{"id":"a","__proto__":{}}')]}])assert.throws(()=>Core.validate('configure_ceilings',{...write,...args}));
   Core.validate('remove_furniture',{...write,ids:['a']});assert.throws(()=>Core.validate('remove_furniture',{...write,ids:['a','a']}));
+  for(const mode of ['furniture','electrical','ceiling'])Core.validate('set_work_mode',{...write,mode});
+  assert.throws(()=>Core.validate('set_work_mode',{...write,mode:'walk'}),/选项无效/);
+  assert.throws(()=>Core.validate('set_work_mode',{...write,mode:'furniture',force:true}),/不支持字段/);
   Core.validate('configure_scene',{...write,settings:{night:true,lamps:false,hour:12}});
   for(const settings of [{},{night:1},{hour:19},{cut:2.4},{code:'arbitrary'}])assert.throws(()=>Core.validate('configure_scene',{...write,settings}));
   assert.throws(()=>Core.validate('set_camera',{...write,view:'3d',position:{x:0,y:0,z:0}}));

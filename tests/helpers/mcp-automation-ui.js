@@ -8,6 +8,21 @@ module.exports=async(p,V)=>{
  const white=(await call('list_catalog',{query:'VIHALS'})).items.find(item=>item.name.includes('（白色／展开）'));
  const added=await call('add_furniture',{...args(await read()),catalogKey:white.catalogKey,cx:3000,cy:3500});
  const chairId=added.addedIds[0];
+ const beforeMode=await read(),electricalRequest={...args(beforeMode),mode:'electrical'};
+ const electrical=await call('set_work_mode',electricalRequest);
+ assert.deepEqual(electrical,{workMode:'electrical',modeChanged:true,undoable:false,revision:beforeMode.revision});
+ assert.deepEqual(await call('set_work_mode',electricalRequest),electrical);
+ assert.equal(await p.locator('[data-plan-mode="electrical"]').getAttribute('aria-pressed'),'true');
+ const protectedEdit={updates:[{id:chairId,parameters:{color:'#123456'}}]};
+ await assert.rejects(()=>call('configure_furniture',{...args(beforeMode),...protectedEdit}),/插座工作模式.*set_work_mode/);
+ const inElectrical=await read();
+ assert.equal(inElectrical.workMode,'electrical');assert.deepEqual(inElectrical.undo,beforeMode.undo);assert.deepEqual(inElectrical.work,beforeMode.work);
+ await assert.rejects(()=>call('set_work_mode',{...args(beforeMode),revision:'stale',mode:'furniture'}),/revision/);
+ assert.equal((await call('set_work_mode',{...args(beforeMode),mode:'ceiling'})).workMode,'ceiling');
+ assert.equal((await call('set_work_mode',{...args(beforeMode),mode:'furniture'})).modeChanged,true);
+ assert.equal((await call('set_work_mode',{...args(beforeMode),mode:'furniture'})).modeChanged,false);
+ assert.equal(await p.locator('[data-plan-mode="furniture"]').getAttribute('aria-pressed'),'true');
+ assert.deepEqual((await read()).work,beforeMode.work);
  const recolored=await call('configure_furniture',{...args(await read()),updates:[{id:chairId,parameters:{replacementCatalogKey:green.catalogKey}}]});
  assert(recolored.persisted);
  const chair=(await call('get_product_info',{ids:[chairId]})).items[0];
@@ -33,6 +48,6 @@ module.exports=async(p,V)=>{
  c=await read();const renamed=await call('rename_design',{...args(c),designId:d.activeDesign.id,name:'Automation B renamed'});assert(renamed.persisted);assert.equal(renamed.undoable,false);assert.equal(renamed.activeDesign.name,'Automation B renamed');
  if(V.mode==='desktop')for(const format of ['project','quote_csv','plan_svg','plan_png','report_html']){const snapshot=await read(),result=await call('export_artifact',{...args(snapshot),format});assert(result.exported);assert.equal(result.revision,snapshot.revision);assert(result.artifact.file.startsWith(path.join(root,'.local/mcp-exports/')));assert(fs.statSync(result.artifact.file).size>0);if(format==='project'){const project=require('../../src/core/project-core.js').unpack(JSON.parse(fs.readFileSync(result.artifact.file,'utf8')));assert.equal(project.planId,snapshot.plan.id);assert(project.designs.some(d=>d.id===a.activeDesign.id));}if(format==='plan_png')assert.equal(fs.readFileSync(result.artifact.file).subarray(1,4).toString(),'PNG');}
  await p.evaluate(()=>repositoryClient.flush());await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>!repositoryBooting);assert.equal((await read()).activeDesign.name,'Automation B renamed');await V.screenshot('automation-2d');
- if(V.mode==='desktop'&&process.env.FURNISH_MCP_SKIP_GLB!=='1'){c=await read();await call('set_camera',{...args(c),view:'3d',preset:'whole'});c=await read();const glb=await call('export_artifact',{...args(c),format:'scene_glb',includeCeilings:true}),bytes=fs.readFileSync(glb.artifact.file);assert.equal(bytes.readUInt32LE(0),0x46546c67);assert.equal(bytes.readUInt32LE(8),bytes.length);const json=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());assert(json.meshes.length>0);await V.screenshot('automation-3d');c=await read();await call('set_camera',{...args(c),view:'2d'});}
- return {passed:true,glb:process.env.FURNISH_MCP_SKIP_GLB==='1'?'not-executed':'checked-on-desktop',checks:['stable cabinet component identities and actual production-board move','original undo redo and request replay','invalid geometry and identity changes rejected atomically','same-core clearances / finished-floor derivation and rejection','read-only scheme comparison and original rename save chain','five native artifact formats, full project readback and reload']};
+ if(V.mode==='desktop'&&process.env.FURNISH_MCP_SKIP_GLB!=='1'){c=await read();await call('set_camera',{...args(c),view:'3d',preset:'whole'});c=await read();await assert.rejects(()=>call('set_work_mode',{...args(c),mode:'ceiling'}),/切回2D/);const glb=await call('export_artifact',{...args(c),format:'scene_glb',includeCeilings:true}),bytes=fs.readFileSync(glb.artifact.file);assert.equal(bytes.readUInt32LE(0),0x46546c67);assert.equal(bytes.readUInt32LE(8),bytes.length);const json=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());assert(json.meshes.length>0);await V.screenshot('automation-3d');c=await read();await call('set_camera',{...args(c),view:'2d'});}
+ return {passed:true,glb:process.env.FURNISH_MCP_SKIP_GLB==='1'?'not-executed':'checked-on-desktop',checks:['work mode switch preserves plan and undo, and restores furniture editing','stable cabinet component identities and actual production-board move','original undo redo and request replay','invalid geometry and identity changes rejected atomically','same-core clearances / finished-floor derivation and rejection','read-only scheme comparison and original rename save chain','five native artifact formats, full project readback and reload']};
 };

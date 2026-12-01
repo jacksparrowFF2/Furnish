@@ -14,6 +14,10 @@
   }
  }if(FurnishProducts.supports(f,'paperArray'))Object.assign(fields.paperArray,{value:FurnishProducts.paperArrayConfig(f),limits:def.paperArray,description:'完整阵列对象；单件尺寸和间距为mm。编辑自动计算w/d/h；null恢复原单层排列，保留单件尺寸。'});return {id,type:f.type,parameters:clone(fields),furniture:clone(f),semantics:'null 删除可选覆盖；嵌套对象整体替换。使用 update_furniture 调整位置和机身尺寸。'};}
  function visualReady(){ready();if(typeof drag!=='undefined'&&drag||ui.mA||!$('#dlg').hidden||globalThis.FurnishCatalog?.active()||globalThis.FurnishMaterialUI?.dirty()||globalThis.FurnishMaterialUI?.lighting())throw Error('请先结束拖动、绘制、模态编辑或临时预览');}
+ function assertFurnitureEditable(f){
+  if(FurnishElectricalUI.blocked(f))throw Error('插座工作模式下此家具只读，请先通过 set_work_mode 切换到 furniture：'+f.id);
+  if(furnitureLocked(f))throw Error('家具或所在图层已锁定：'+f.id);
+ }
  function cabinetModules(f){return f.kitchen?FurnishCabinetAssembly.modules(f).map(r=>({moduleId:r.id,label:r.label,editable:!!r.furniture&&FurnishCabinetBuilder.is(r.furniture),furniture:r.furniture})): [{moduleId:'body',label:f.name,editable:FurnishCabinetBuilder.is(f),furniture:f}];}
  async function camera(){const r=$('#stage').getBoundingClientRect();return {view:is3D()?'3d':'2d',camera:is3D()?await window.View3D.automationCamera():null,planView:clone(view),viewport:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};}
  function applyWork(work){FurnishElectrical.migratePointNames(work.furniture);FurnishProject.validateWork(work);const preview=clone(work);normalizeFurnitureEdit(preview,state);FurnishLayers.assertEditable(state,preview);FurnishProject.validateWork(preview);FurnishProject.validatePlanWork(PLAN,preview);mutate(()=>{state.furniture=work.furniture;if(work.objectLayers)state.objectLayers=work.objectLayers;else delete state.objectLayers;});}
@@ -81,11 +85,11 @@
  }
  async function read(includeDetails=false){
   ready();const p=FurnishProject.effectivePlan(PLAN,state),active=FurnishDesign.activeDesign(store,PLAN.id);
-  const source=revisionSource(),result={plan:{id:PLAN.id,name:PLAN.name,bounds:clone(p.bounds),rooms:clone(p.rooms||[]),walls:clone(p.walls||[]),doors:clone(p.doors||[]),windows:clone(p.wins||[])},coordinates:{unit:'mm',position:'cx/cy 为户型模型坐标中的家具中心',dimensions:'w/d 为局部宽深；h 为机身高度，缺失高度保持未知；旋转与镜像按现有模型解释',rotationUnit:'degree'},activeDesign:active?{id:active.id,name:active.name}:null,designs:store.designs.filter(d=>d.planId===PLAN.id&&d.editable).map(d=>({id:d.id,name:d.name})),furniture:clone(state.furniture),electricalPoints:electricalRead(p),save:saving(),mcp:{version:core.capabilityVersion,tools:core.tools.map(t=>t.name)},undo:{available:undoStack.length,redoAvailable:redoStack.length},...(includeDetails?{work:clone(state)}:{})};result.revision=await revision(source);return result;
+  const source=revisionSource(),result={plan:{id:PLAN.id,name:PLAN.name,bounds:clone(p.bounds),rooms:clone(p.rooms||[]),walls:clone(p.walls||[]),doors:clone(p.doors||[]),windows:clone(p.wins||[])},coordinates:{unit:'mm',position:'cx/cy 为户型模型坐标中的家具中心',dimensions:'w/d 为局部宽深；h 为机身高度，缺失高度保持未知；旋转与镜像按现有模型解释',rotationUnit:'degree'},activeDesign:active?{id:active.id,name:active.name}:null,workMode:ui.planMode,designs:store.designs.filter(d=>d.planId===PLAN.id&&d.editable).map(d=>({id:d.id,name:d.name})),furniture:clone(state.furniture),electricalPoints:electricalRead(p),save:saving(),mcp:{version:core.capabilityVersion,tools:core.tools.map(t=>t.name)},undo:{available:undoStack.length,redoAvailable:redoStack.length},...(includeDetails?{work:clone(state)}:{})};result.revision=await revision(source);return result;
  }
  function space(args){const passage=state.spaceThreshold||800,plan=FurnishProject.effectivePlan(PLAN,state),options={passage,...(args.focusIds?{focusIds:args.focusIds}:{}),scanPassages:true};if(args.focusIds?.some(id=>!getF(id)))throw Error('空间核对包含不存在的家具');const issues=FurnishProject.spaceCheck(plan,state.furniture,options).map(issue=>({...issue,confirmed:(state.spaceIgnored||[]).includes(FurnishProject.checkFingerprint(issue,plan,state.furniture,passage))}));return {passage,issues:clone(issues),count:issues.length,pending:issues.filter(i=>i.pending).length,limit:'按现有空间算法输出；未知信息不代表通过，未自动确认或移动家具。'};}
  async function execute(name,args,staged){
-  core.validate(name,args);ready(writes.has(name));
+  core.validate(name,args);ready(writes.has(name)&&name!=='set_work_mode');
   if(['get_product_dossier','archive_product_reference','get_connection_status'].includes(name))throw Error('产品档案及连接检查须通过本机stdio入口调用，不在网页里直接执行');
   if(name==='get_current_plan')return read(args.includeDetails);
   if(name==='inspect_project_source'){const result=await inspectSource(args,staged);return result.public||result;}
@@ -121,6 +125,14 @@
   await assertRevision(args);
   if(name==='export_artifact')return exportArtifact(args);
   if(['configure_presentation','configure_product_info','configure_procurement','configure_cabinet_components','configure_building','rename_design','history_action','import_project_source','configure_material_surfaces'].includes(name))visualReady();
+  if(name==='set_work_mode'){
+   visualReady();
+   if(switching)throw Error('请等待2D／3D视图切换结束');
+   const modeChanged=ui.planMode!==args.mode;
+   if(modeChanged&&args.mode==='ceiling'&&is3D())throw Error('请先使用 set_camera 切回2D，再进入吊顶工作模式');
+   if(modeChanged)FurnishElectricalUI.setMode(args.mode);
+   return {workMode:ui.planMode,modeChanged,undoable:false,revision:await revision()};
+  }
   if(name==='set_camera'){visualReady();if(args.focusIds?.some(id=>!getF(id)))throw Error('取景家具不存在');if(args.roomId&&!ROOMS.some(r=>r.id===args.roomId))throw Error('取景房间不存在');await setView(args.view);await assertRevision(args);if((is3D()?'3d':'2d')!==args.view)throw Error('视图切换失败');if(is3D())await window.View3D.automationCamera(args);return {viewChanged:true,undoable:false,revision:await revision(),...await camera()};}
   if(name==='switch_design')visualReady();
   await autosave.flush();await repositoryClient.flush();ready(true);
@@ -193,10 +205,10 @@
    if(structureLocked){undoStack.length=redoStack.length=0;snapshot(true,state,'锁定原始结构');renderAll();}
   }
   else if(name==='configure_cabinet_components'){
-   const work=clone(state);for(const edit of args.edits){const index=work.furniture.findIndex(f=>f.id===edit.id),f=work.furniture[index];if(!f)throw Error('家具不存在');if(furnitureLocked(getF(f.id)))throw Error('家具或所在图层已锁定');const row=cabinetModules(f).find(r=>r.moduleId===edit.moduleId);if(!row?.editable)throw Error('模块不存在或并非可编辑v2组件');const selected=FurnishCabinetBuilder.selection(row.furniture,edit.selection);if(!selected.box||edit.selection.componentId&&!selected.component)throw Error('柜箱或组件身份已变化');const next=edit.position!==undefined?FurnishCabinetBuilder.adjustComponent(row.furniture,edit.selection,edit.position):FurnishCabinetBuilder.update(row.furniture,edit.selection,edit.changes);work.furniture[index]=f.kitchen?FurnishCabinetAssembly.setPart(f,edit.moduleId,next):next;}applyWork(work);
+   const work=clone(state);for(const edit of args.edits){const index=work.furniture.findIndex(f=>f.id===edit.id),f=work.furniture[index];if(!f)throw Error('家具不存在');assertFurnitureEditable(getF(f.id));const row=cabinetModules(f).find(r=>r.moduleId===edit.moduleId);if(!row?.editable)throw Error('模块不存在或并非可编辑v2组件');const selected=FurnishCabinetBuilder.selection(row.furniture,edit.selection);if(!selected.box||edit.selection.componentId&&!selected.component)throw Error('柜箱或组件身份已变化');const next=edit.position!==undefined?FurnishCabinetBuilder.adjustComponent(row.furniture,edit.selection,edit.position):FurnishCabinetBuilder.update(row.furniture,edit.selection,edit.changes);work.furniture[index]=f.kitchen?FurnishCabinetAssembly.setPart(f,edit.moduleId,next):next;}applyWork(work);
   }
   else if(name==='configure_product_info'){
-   let work=clone(state);for(const update of args.updates){for(const id of update.ids){if(!getF(id))throw Error('家具不存在：'+id);if(furnitureLocked(getF(id)))throw Error('家具或所在图层已锁定：'+id);}work=FurnishProject.updatePurchaseGroup(work,update.ids,update.values);}applyWork(work);
+   let work=clone(state);for(const update of args.updates){for(const id of update.ids){if(!getF(id))throw Error('家具不存在：'+id);assertFurnitureEditable(getF(id));}work=FurnishProject.updatePurchaseGroup(work,update.ids,update.values);}applyWork(work);
   }else if(name==='configure_procurement'){
    const work=clone(state),orders=clone(work.purchaseOrders||[]),removed=new Set(args.removeOrderIds||[]);for(const id of removed)if(!orders.some(o=>o.id===id))throw Error('订单不存在：'+id);
    for(const order of args.orders||[]){const i=orders.findIndex(o=>o.id===order.id);if(i<0)orders.push(clone(order));else orders[i]=clone(order);}
@@ -209,7 +221,7 @@
   else if(name==='configure_scene'){
    const scene3d=FurnishDesign.patchSceneSettings(state.scene3d,args.settings);FurnishProject.validateWork({...state,scene3d});mutate(()=>{state.scene3d=scene3d;});
   }else if(name==='remove_furniture'){
-   for(const id of args.ids){const f=getF(id);if(!f)throw Error('家具不存在：'+id);if(furnitureLocked(f))throw Error('家具或所在图层已锁定：'+id);}
+   for(const id of args.ids){const f=getF(id);if(!f)throw Error('家具不存在：'+id);assertFurnitureEditable(f);}
    const ids=new Set(args.ids),work=clone(state);work.furniture=work.furniture.filter(f=>!ids.has(f.id));if(work.objectLayers)for(const id of ids)delete work.objectLayers.assignments['furniture:'+id];applyWork(work);ui.sel=null;
   }
   else if(name==='add_furniture_batch'){
@@ -226,14 +238,14 @@
    const items=createCatalogFurniture(entry.it,args.cx,args.cy),work=clone(state);work.furniture.push(...items);applyWork(work);addedIds=items.map(f=>f.id);
   }else if(name==='configure_furniture'){
    let work=clone(state);
-   for(const update of args.updates){let f=work.furniture.find(f=>f.id===update.id);if(!f)throw Error('家具不存在：'+update.id);if(furnitureLocked(getF(f.id)))throw Error('家具或所在图层已锁定：'+f.id);if(Object.hasOwn(update.parameters,'replacementCatalogKey')){const entry=catalog().find(c=>c.catalogKey===update.parameters.replacementCatalogKey);if(!entry||FurnishCatalogData.isAssemblyItem(entry.it))throw Error('替换须使用有效的单件家具库条目');if(f.kitchen?.laundry||f.laundryHostId)throw Error('关联洗衣组合须通过原组合编辑器替换');const items=createCatalogFurniture(entry.it,f.cx,f.cy);if(items.length!==1)throw Error('组合模型不支持单件替换');const candidate={...items[0]};if(entry.it[7])candidate.id=entry.it[7];else delete candidate.id;const index=work.furniture.indexOf(f);f=FurnishDesign.replaceFurniture(f,candidate,{anchor:'center'});work.furniture[index]=f;}const allowed=parameters(f.id,f).parameters;if(Object.hasOwn(update.parameters,'cabinetUpgrade')){if(!allowed.cabinetUpgrade||update.parameters.cabinetUpgrade!==true||['cabinet','replacementCatalogKey'].some(k=>Object.hasOwn(update.parameters,k)))throw Error('柜体升级须为true，且不能与结构替换混用');const index=work.furniture.indexOf(f);f=FurnishCabinetBuilder.upgrade(f,{referencePrice:priceOf(f)});work.furniture[index]=f;}FurnishProducts.editCurtainOpening(f,update.parameters);
+   for(const update of args.updates){let f=work.furniture.find(f=>f.id===update.id);if(!f)throw Error('家具不存在：'+update.id);assertFurnitureEditable(getF(f.id));if(Object.hasOwn(update.parameters,'replacementCatalogKey')){const entry=catalog().find(c=>c.catalogKey===update.parameters.replacementCatalogKey);if(!entry||FurnishCatalogData.isAssemblyItem(entry.it))throw Error('替换须使用有效的单件家具库条目');if(f.kitchen?.laundry||f.laundryHostId)throw Error('关联洗衣组合须通过原组合编辑器替换');const items=createCatalogFurniture(entry.it,f.cx,f.cy);if(items.length!==1)throw Error('组合模型不支持单件替换');const candidate={...items[0]};if(entry.it[7])candidate.id=entry.it[7];else delete candidate.id;const index=work.furniture.indexOf(f);f=FurnishDesign.replaceFurniture(f,candidate,{anchor:'center'});work.furniture[index]=f;}const allowed=parameters(f.id,f).parameters;if(Object.hasOwn(update.parameters,'cabinetUpgrade')){if(!allowed.cabinetUpgrade||update.parameters.cabinetUpgrade!==true||['cabinet','replacementCatalogKey'].some(k=>Object.hasOwn(update.parameters,k)))throw Error('柜体升级须为true，且不能与结构替换混用');const index=work.furniture.indexOf(f);f=FurnishCabinetBuilder.upgrade(f,{referencePrice:priceOf(f)});work.furniture[index]=f;}FurnishProducts.editCurtainOpening(f,update.parameters);
    const {panelVariant,...params}=update.parameters;
    if(panelVariant!==undefined)applyPanelVariant(f,panelVariant);
    for(const [key,value]of Object.entries(params)){if(['replacementCatalogKey','cabinetUpgrade','curtainOpen',...FurnishProducts.curtainOpening.sideFields].includes(key))continue;if(key==='arrayEdit'){if(!Object.hasOwn(allowed,key))throw Error('此物品不支持物品阵列');work=FurnishDesign.applyInventoryArray(work,f.id,value,uid);f=work.furniture.find(item=>item.id===f.id);continue;}if(key==='inventoryArray')throw Error('阵列参数请通过arrayEdit操作');if(!Object.hasOwn(allowed,key))throw Error('不支持的产品参数：'+key);if(Object.hasOwn(core.commonParameters,key)&&value!==null)core.validateCommonParameter(key,value);if(value===null&&['name','color'].includes(key))throw Error('名称与颜色须显式填写');if(key==='paperArray'&&value===null){const next=FurnishProducts.clearPaperArray(f);delete f.paperArray;Object.assign(f,next);}else if(key==='paperArray'&&value!==null){FurnishProducts.validateField(f,key,value);Object.assign(f,FurnishProducts.editPaperArray(f,clone(value)));}else if(value===null)delete f[key];else f[key]=clone(value);}}
    applyWork(work);
   }else{
    const candidates=args.updates.map(update=>{
-    const f=getF(update.id);if(!f)throw Error('家具不存在：'+update.id);if(furnitureLocked(f))throw Error('家具或所在图层已锁定：'+update.id);
+    const f=getF(update.id);if(!f)throw Error('家具不存在：'+update.id);assertFurnitureEditable(f);
     const sizes=Object.fromEntries(['w','d','h'].filter(k=>Object.hasOwn(update,k)).map(k=>[k,update[k]]));
     const next=Object.keys(sizes).length?FurnishDesign.resizeFurniture(f,sizes):clone(f);
     for(const k of ['cx','cy','rot'])if(Object.hasOwn(update,k))next[k]=k==='rot'?((update[k]%360)+360)%360:update[k];

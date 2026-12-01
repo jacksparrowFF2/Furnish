@@ -4,6 +4,8 @@
 
 方案操作技能源文件位于 [`skills/furnish-operation/SKILL.md`](../skills/furnish-operation/SKILL.md)。安装到 Codex 技能目录后可用 `$furnish-operation`，也可由方案操作请求自动匹配；内容覆盖读取／复制／编辑、revision 与请求去重、空间与目视复核、保存异常处理及按需采购／交付。技能不替代工具当前 schema，也不因安装而刷新已有聊天的工具或技能清单。
 
+2026-12-01（能力版本 5）。`get_current_plan` 返回 `workMode`。`set_work_mode` 支持家具、插座和吊顶，当前共 41 项工具。需要同时更新桌面传输层、页面及 stdio 工具清单。
+
 2026-11-26（能力版本 3）：当前 40 项工具。户型首建、连续动线、逐面选材和同版本图册见[全屋设计与交底](WHOLE-HOME-WORKFLOW.md)，方案讲解另见[PRESENTATION.md](PRESENTATION.md)。新增资料归档／采购、组件编辑、净距、文件导出、建筑及方案管理的完整契约见 [MCP-CAPABILITIES.md](MCP-CAPABILITIES.md)；旧版本数量与验收日期保留为历史。
 
 MCP 连接正在运行的 Furnish 桌面主窗口。它读取的是当前画布和保存状态，包括尚在保存中的编辑，不是重新解析一份磁盘项目来代替桌面状态。默认连接本仓库；桌面快捷方式的 `furnish-desktop.json` 须指向相同工作目录。
@@ -21,6 +23,7 @@ MCP 连接正在运行的 Furnish 桌面主窗口。它读取的是当前画布�
 | `add_furniture_batch` | 最多100个单件库条目，连同普通尺寸／参数整批预演，一次撤销与保存；返回顺序对应输入。组合及结构动作走原专用入口。 |
 | `get_furniture_parameters` | 按 `id` 返回当前家具、通用参数与产品能力、范围、默认值；普通柜另提供完整 `cabinet`。 |
 | `configure_furniture` | `updates:[{id,parameters:{...}}]` 批量配置名称、颜色、镜像、前方预留及产品支持的安装、开合、照明、柜体／厨房等参数。完整预演后一次 `mutate`、撤销和保存。 |
+| `set_work_mode` | 切换 `mode: furniture/electrical/ceiling`，吊顶入口用于 2D。沿用界面选择及本机偏好。返回 `workMode`、`modeChanged` 及 revision，切换本身不产生方案修订或撤销项。 |
 | `get_camera` | 返回二维／三维模式、当前视口、二维视图及三维生产相机的实际位姿、FOV和临时聚焦裁切标记。 |
 | `set_camera` | 切换 `view:2d/3d`；三维支持鸟瞰／漫游、预设、家具／房间聚焦、显式位置与目标及水平 FOV。相机调整不写项目、不进撤销栈。 |
 | `take_screenshot` | `target:viewport/window`，默认画布。桌面原生 PNG 以 MCP `image` 内容块返回，并附 revision、相机、保存状态及图片宽高；没有任意路径写入或自动下载。 |
@@ -32,7 +35,7 @@ MCP 连接正在运行的 Furnish 桌面主窗口。它读取的是当前画布�
 
 输入使用 mm，`cx/cy` 是户型模型坐标中的家具中心，`w/d` 是家具局部宽深，`h` 是机身高度，`rot` 是角度。屏幕旋转、缩放、镜像不改变这些输入的解释。尺寸调整复用 `resizeFurniture` 及原尺寸基准；尺寸可能联动中心或关联家具，调用者应读取返回的实际结果。省略字段保持原值，不把缺失高度补成厂家尺寸。安装高度、开合、灯光和柜体／厨房结构由参数接口按原产品能力编辑；墙体编辑和新材质节点仍不在此接口范围。
 
-新增、配置、尺寸编辑、复制、方案切换和相机控制请求需要 `planId`、读取时的 `revision` 和唯一 `requestId`。先读取，再复制方案，使用复制结果的新 revision 调整家具。方案被手工修改、撤销／重做或页面重载后，旧 revision 失效；不会自动重读后强行套用旧请求。完全相同的 requestId 重试返回原回执，同一 ID 携带不同参数则拒绝；回执缓存仅限本次页面会话最近 200 次修改，重载后须重新读取，不盲目重放。
+新增、配置、尺寸编辑、复制、方案切换、工作模式和相机控制请求需要 `planId`、读取时的 `revision` 和唯一 `requestId`。先读取，再复制方案，使用复制结果的新 revision 调整家具。方案被手工修改、撤销／重做或页面重载后，旧 revision 失效；不会自动重读后强行套用旧请求。完全相同的 requestId 重试返回原回执，同一 ID 携带不同参数则拒绝；回执缓存仅限本次页面会话最近 200 次修改，重载后须重新读取，不盲目重放。
 
 ```json
 {
@@ -79,11 +82,11 @@ node scripts/register-codex-mcp.cjs --no-automatic
 
 工具会从 PATH 和本机 Codex 安装目录发现 CLI；特殊位置可用 `FURNISH_CODEX_CLI` 或 `--codex` 指定实际程序，桌面程序可用 `--desktop` 指定，工作目录可用 `--root` 指定。已有同目录注册直接保留命令、超时、工具限制和禁用设置，不重复注册；同名 `furnish` 指向其它目录时拒绝覆盖。首次写入前备份现有 Codex 配置到被 Git 忽略的 `.local/codex-mcp-backups`，实际写入交给 `codex mcp add`，不自行重写 TOML，也不把全局配置纳入仓库。
 
-菜单“检查 Codex 注册与工具”及 CLI `--status` 为只读注册检查，验证的是**新 stdio 连接**。注册／启动不等于刷新当前 Codex 聊天：已经加载的旧进程仍可能只显示4工具，需由 Codex 重载 MCP。新服务应返回35工具；若已有 `enabled_tools/disabled_tools` 限制，另报有效数量并保留原限制。自动检查失败只记录诊断，不妨碍 Furnish 编辑；可随时再次点击连接入口。`FURNISH_MCP_DISABLE=1` 继续禁止桌面端点和一键启动。
+菜单“检查 Codex 注册与工具”及 CLI `--status` 为只读注册检查，验证的是**新 stdio 连接**。注册／启动不等于刷新当前 Codex 聊天：已经加载的旧进程仍可能只显示4工具，需由 Codex 重载 MCP。新服务应返回当前 41 项工具；若已有 `enabled_tools/disabled_tools` 限制，另报有效数量并保留原限制。自动检查失败只记录诊断，不妨碍 Furnish 编辑；可随时再次点击连接入口。`FURNISH_MCP_DISABLE=1` 继续禁止桌面端点和一键启动。
 
 ## 连接与本机配置
 
-入口为 `node scripts/furnish-mcp.cjs`，或 `npm run mcp`。它使用 MCP 2025-11-25 的 stdio 生命周期和换行 JSON-RPC，协商兼容 2025-06-18、2025-03-26、2024-11-05；宣告当前35个工具，不提供脚本执行、任意文件或远程网络访问工具。无新增 npm 依赖。
+入口为 `node scripts/furnish-mcp.cjs`，或 `npm run mcp`。它使用 MCP 2025-11-25 的 stdio 生命周期和换行 JSON-RPC，协商兼容 2025-06-18、2025-03-26、2024-11-05；宣告当前 41 项工具，不提供脚本执行、任意文件或远程网络访问工具。无新增 npm 依赖。
 
 在 Codex 配置中添加 stdio 服务，例如从本仓库运行：
 
