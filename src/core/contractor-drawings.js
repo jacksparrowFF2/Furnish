@@ -45,15 +45,9 @@ function dimensions(plan,settings){
  const opposite={...settings,rotation:(settings.rotation+180)%360,openings:false};
  return [...D.dimensions(plan,settings),...D.dimensions(plan,opposite)].flatMap(dimensionGeometry);
 }
-function furnitureDimensions(furniture){
- return furniture.filter(f=>f.w>=700&&f.d>=350).flatMap(f=>{
-  const point=(x,y)=>add(center(f),D.rotate([x,y],f.rot||0));
-  const x=f.w/2,y=f.d/2,gap=170;
-  return [
-   {a:point(-x,y+gap),b:point(x,y+gap),refs:[point(-x,y),point(x,y)],value:f.w},
-   {a:point(x+gap,-y),b:point(x+gap,y),refs:[point(x,-y),point(x,y)],value:f.d}
-  ].flatMap(dimensionGeometry);
- });
+// The location drawings show pieces large enough to establish a layout.
+function layoutFurniture(f){
+ return f.w*f.d>=250000&&Math.min(f.w,f.d)>=260;
 }
 function structure(base,plan,work,settings){
  const {baseline,draft}=work.architecture||{};
@@ -134,7 +128,8 @@ function data(base,plan,work){
  const settings={...D.settings(work.drawing),dimensions:'auto',openings:true},s=structure(base,plan,work,settings),
   context=walls(plan,'CONTEXT'),dark=walls(plan,'WALL');
  const furniture=work.furniture.filter(f=>!E.panel(f)),rooms=(plan.rooms||[]).filter(r=>r.at).map(r=>label('TEXT',r.at,r.name,1.8,'above'));
- const furnitureOutline=furniture.flatMap(f=>G.footprints(f,{plan,furniture:work.furniture}).map(poly=>closed('FURN',poly)));
+ const outlines=furniture.map(f=>G.footprints(f,{plan,furniture:work.furniture}).map(poly=>closed('FURN',poly)));
+ const furnitureOutline=outlines.flat(),layoutOutline=furniture.flatMap((f,i)=>layoutFurniture(f)?outlines[i]:[]);
  const position=at=>'；X '+mm(at[0]-s.origin[0])+' Y '+mm(at[1]-s.origin[1]);
  const datum=mark('DIM',s.origin,'datum');
  const service=(work.notes||[]).filter(n=>Object.hasOwn(serviceKinds,n.serviceKind)).map((n,index)=>({
@@ -158,7 +153,7 @@ function data(base,plan,work){
    return [closed('CEILING',poly),...(j===0?[label('CEILING',at,'C'+(i+1)+' 底 '+mm(bottom),1.7,'above')]:[])];
   });
  });
- const overall=dimensions(plan,settings);
+ const overall=dimensions(plan,settings),clearDimensions=dimensions(plan,{...settings,dimensions:'overall',openings:false});
  const origin=s.origin;
  const north=settings.northAngle===null?null:D.rotate([0,-1],settings.northAngle+settings.rotation);
  const frame=(name,geometry,guide,callouts=[],legend=[],locate=false)=>({name,geometry:locate?[...geometry,datum]:geometry,guide,callouts,legend,locate});
@@ -178,11 +173,13 @@ function data(base,plan,work){
   frame('新建墙体定位图',[...context,...s.added.map(w=>closed('ADD',w.poly)),...s.dimensioned],
    s.added.length?[]:s.originalKnown?['当前无新增墙体记录。']:['原始结构待确认。'],s.added),
   frame('平面布置图',[...dark,...furnitureOutline,...rooms,...overall],[],notes),
-  frame('家私尺寸图',[...context,...furnitureOutline,...overall,...furnitureDimensions(furniture)],['尺寸单位 mm；型号及安装净距现场核对。'],
-   furniture.map((f,i)=>{
-    const vertical=B.furnitureVerticalBounds(f);
-    return {layer:'FURN',at:center(f),code:'F'+(i+1),symbol:'none',text:f.name+' '+[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join('×')};
-   })),
+  {...frame('家私尺寸图',[...context,...layoutOutline,...rooms,...clearDimensions],
+   ['主要家具在图内编号；详见后附 PL-05 明细。'],[],[],true),
+   schedule:furniture.map((f,i)=>{
+    const vertical=B.furnitureVerticalBounds(f),at=center(f);
+    return {layer:'FURN',at,code:'F'+(i+1),symbol:'none',pin:layoutFurniture(f),
+     name:f.name,measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
+   })},
   frame('给排水点位图',[...context,...furnitureOutline,...overall],['H 为接口中心距完成地面；XY 自 O 点沿源户型轴量取。'],[...service,...water],[],true),
   frame('天花综合布置图',[...context,...ceiling,...overall],['吊顶底为模型绝对标高。',...(ceiling.length?[]:['当前无吊顶构件记录。'])]),
   frame('天花灯具定位图',[...context,...ceiling,...fixtureGeometry,...overall],['H 为灯具模型绝对底标高；XY 自 O 点沿源户型轴量取。'],fixtureCalls,
@@ -191,13 +188,25 @@ function data(base,plan,work){
    ...identified.map(f=>label('LIGHT',f.at,f.code,1.7,'above'))],
    ['虚线为控制关系，实际线管及电气回路现场确认。',...(missing.size?['部分开关目标缺失，待复核。']:[])],
    switches.map(p=>pointCallout(p,false)),legend('POWER',[['switch','开关面板'],['control','灯控关系']])),
-  frame('插座点位图',[...context,...furnitureOutline,...overall],['H 为面板底边离完成地面；面板中心 XY 自 O 点沿源户型轴量取。'],
-   points.filter(p=>!p.variant.gangs).map(p=>pointCallout(p)),
-   legend('POWER',[['socket','插座'],['socket-nine','九孔插座'],['network','网络及信息接口']]),true)
+  {...frame('插座点位图',[...context,...layoutOutline,...rooms,...clearDimensions],
+   ['图内编号对应后附 PL-10 明细。H 为面板底边距完成地面。'],[],
+   legend('POWER',[['socket','插座'],['socket-nine','九孔插座'],['network','网络及信息接口']]),true),
+   schedule:points.filter(p=>!p.variant.gangs).map(p=>({layer:'POWER',at:p.at,code:p.number,
+    symbol:socketSymbol(p),pin:true,name:[p.name,p.variant.label].filter((v,i,a)=>a.indexOf(v)===i).join(' · '),
+    measure:'H '+mm(p.finishedBottom)}))}
+
  ]};
 }
 const [left,top,right,bottom]=page.plot;
 const add=(a,b)=>a.map((v,i)=>v+b[i]);
+const overlaps=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+function annotationBoxes(geometry){
+ return geometry.filter(e=>e.value&&['DIM','TEXT'].includes(e.layer)).map(e=>{
+  const [x,y]=e.at,w=e.value.length*e.size*.48+.6;
+  return e.angle?[x-e.size,y-w,x+.7,y+w]:[x-w,y-e.size-.7,x+w,y+.55];
+ });
+}
+
 function makeStamp(entities,{name,number,project,design,date,scale,index}){
  const divider=259.27,right=291.34,outer=rect([3.54,3.54,293.46,206.46]);
  entities.push(closed('BORDER',outer),closed('FRAME',rect([14.14,5.66,right,204.34])),
@@ -295,12 +304,8 @@ function drawLegend(items){
  return entities;
 }
 function placeCallouts(calls,project,geometry,preferSides){
- const occupied=geometry.filter(e=>e.layer==='DIM'&&e.value).map(e=>{
-  const [x,y]=e.at,w=e.value.length*e.size*.32+.45;
-  return e.angle?[x-e.size,y-w,x+.65,y+w]:[x-w,y-e.size-.7,x+w,y+.5];
- }),out=[],size=1.68,pitch=2.35;
+ const occupied=annotationBoxes(geometry),out=[],size=1.68,pitch=2.35;
  const bounds=[left+1,top+1,right-1,bottom-1];
- const boxesOverlap=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
  for(const c of calls){
   const at=project(c.at),lines=wrap((c.code?c.code+'  ':'')+c.text,26);
   const w=Math.max(...lines.map(part=>[...part].reduce((n,ch)=>n+(/[⺀-￿]/.test(ch)?1:.58),0)))*size;
@@ -316,7 +321,7 @@ function placeCallouts(calls,project,geometry,preferSides){
   const box=([x,y])=>[x-1,y,x+w+1,y+h];
   const placed=options.find(p=>{
    const b=box(p);
-   return b[0]>=bounds[0]&&b[1]>=bounds[1]&&b[2]<=bounds[2]&&b[3]<=bounds[3]&&!occupied.some(q=>boxesOverlap(b,q));
+   return b[0]>=bounds[0]&&b[1]>=bounds[1]&&b[2]<=bounds[2]&&b[3]<=bounds[3]&&!occupied.some(q=>overlaps(b,q));
   });
   const q=placed||[Math.max(bounds[0],Math.min(bounds[2]-w,at[0]+3)),Math.max(bounds[1],Math.min(bounds[3]-h,at[1]))];
   occupied.push(box(q));
@@ -332,6 +337,62 @@ function placeCallouts(calls,project,geometry,preferSides){
  }
  return out;
 }
+function placePins(rows,project,geometry){
+ const locations=rows.filter(row=>row.pin).map(row=>({row,at:project(row.at)})).sort((a,b)=>a.at[1]-b.at[1]||a.at[0]-b.at[0]);
+ const occupied=annotationBoxes(geometry);
+ for(const {row,at:[x,y]} of locations)if(row.symbol!=='none')occupied.push([x-1.25,y-1.25,x+1.25,y+1.25]);
+ const offsets=[0,60,120,180,240,300].map(angle=>D.rotate([1,0],angle));
+ const out=[],placed=new Set();
+ for(const {row,at} of locations){
+  const furniture=row.symbol==='none',size=1.8,w=row.code.length*size*.35+.65,h=1.32;
+  if(!furniture)out.push(mark(row.layer,at,row.symbol));
+  const candidates=[...(furniture?[at]:[]),...[4,6,8,10].flatMap(distance=>offsets.map(p=>add(at,p.map(v=>v*distance))))];
+  const q=candidates.find(([x,y])=>{
+   const box=[x-w,y-h,x+w,y+h];
+   return box[0]>left&&box[1]>top&&box[2]<right&&box[3]<bottom&&!occupied.some(b=>overlaps(box,b));
+  });
+  if(!q)continue;
+  const [x,y]=q,dx=x-at[0],dy=y-at[1],length=Math.hypot(dx,dy);
+  occupied.push([x-w,y-h,x+w,y+h]);
+  if(length){
+   const pad=Math.min(w/(Math.abs(dx)/length||Infinity),h/(Math.abs(dy)/length||Infinity));
+   const edge=Number.isFinite(pad)&&pad<length?add(q,[-dx*pad/length,-dy*pad/length]):q;
+   out.push(path(row.layer,[at,edge]));
+  }
+  out.push({...label(row.layer,q,row.code,size,'center'),font:'hei',halo:true});
+  placed.add(row.code);
+ }
+ return {out,placed};
+}
+function scheduleSheets(sheet,rows,placed,metadata,index){
+ const limits=[20,43,166,206,251],usableBottom=181,font=2.06,line=3.1;
+ const pages=[];
+ let entity,y;
+ const start=()=>{
+  const number=sheet.number+'-'+String(pages.length+1).padStart(2,'0');
+  const name=sheet.name==='家私尺寸图'?'家私尺寸明细':'插座点位明细';
+  entity=[];
+  makeStamp(entity,{...metadata,name,number,scale:'—',index});
+  entity.push(label('TITLE',[20,14],sheet.number+' · '+name,3.3),
+   label('TEXT',[20,20],'标注单位 mm；XY 自 O 点沿户型原始轴量取。○ 表示主图内有编号。',2.25));
+  const headers=['编号','对象及备注',sheet.name==='家私尺寸图'?'宽 × 深 × 高':'离完成面高度','定位 XY'];
+  headers.forEach((name,i)=>entity.push(label('TITLE',[limits[i]+2,28],name,2.25)));
+  entity.push(path('TITLE',[[limits[0],24],[limits.at(-1),24]]),path('TITLE',[[limits[0],30],[limits.at(-1),30]]));
+  y=30;
+  pages.push({number,name,entities:entity});
+ };
+ const finish=()=>limits.forEach(x=>entity.push(path('TITLE',[[x,24],[x,y]])));
+ for(const row of rows){
+  const fields=[wrap(row.code+(placed.has(row.code)?' ○':''),9),wrap(row.name,55),wrap(row.measure,17),wrap(row.xy,19)];
+  const height=Math.max(...fields.map(items=>items.length),1)*line+1;
+  if(!entity||y+height>usableBottom){if(entity)finish();start();}
+  fields.forEach((items,i)=>items.forEach((text,j)=>entity.push({...label('TEXT',[limits[i]+2,y+2.9+j*line],text,font),font:'song'})));
+  y+=height;
+  entity.push(path('TITLE',[[limits[0],y],[limits.at(-1),y]]));
+ }
+ if(entity)finish();
+ return pages;
+}
 function drawingSet({base,plan,work,project=base.name,design='当前布置',date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())}){
  const source=data(base,plan,work),rotate=p=>D.rotate(p,source.rotation);
  const hull=source.sheets.flatMap(s=>[...s.geometry.flatMap(e=>e.points||[e.at]),...s.callouts.map(c=>c.at)]).map(rotate);
@@ -342,6 +403,7 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
  const mid=middle(low,high),plotCenter=middle([left,top],[right,bottom]);
  const projectPoint=p=>rotate(p).map((v,i)=>plotCenter[i]+(v-mid[i])/ratio);
  const metadata={project,design,date};
+ const details=[];
  const sheets=source.sheets.map((s,i)=>{
   const {name}=s,number='PL-'+String(i+1).padStart(2,'0'),entities=[];
   makeStamp(entities,{...metadata,name,number,scale:'1:'+ratio,index:i});
@@ -357,7 +419,13 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
    }
    entities.push({...e,at});
   }
-  entities.push(...placeCallouts(s.callouts,projectPoint,entities,[5,8,9].includes(i)));
+  entities.push(...placeCallouts(s.callouts,projectPoint,entities,[5,8].includes(i)));
+  if(s.schedule?.length){
+   const rows=s.schedule.map(row=>({...row,xy:'X '+mm(row.at[0]-source.origin[0])+' Y '+mm(row.at[1]-source.origin[1])}));
+   const pins=placePins(rows,projectPoint,entities);
+   entities.push(...pins.out);
+   details.push(...scheduleSheets({name,number},rows,pins.placed,metadata,i));
+  }
   entities.push(...drawLegend(s.legend));
   if(s.locate)entities.push(label('DIM',add(projectPoint(source.origin),[1.4,-1]),'O',1.65));
   const guide=wrap(s.guide.join(' '),84);
@@ -368,7 +436,7 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
   }
   return {...s,number,entities};
  });
- return {title:project+' · 施工交底图册',ratio,sheets:sheets.map(s=>({...s,entities:s.entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e)}))};
+ return {title:project+' · 施工交底图册',ratio,sheets:[...sheets,...details].map(s=>({...s,entities:s.entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e)}))};
 }
 const api={drawingSet,page,palette};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishContractorDrawings=api;

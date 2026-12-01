@@ -41,11 +41,18 @@ function core(){
  assert(water.entities.some(e=>e.layer==='LEADER'&&e.points?.length===3&&e.points[1][1]===e.points[2][1]));
  assert(water.entities.some(e=>e.layer==='WATER'&&e.closed));
  assert(control.entities.some(e=>e.layer==='CONTROL'&&e.dashed));
- assert(electric.callouts.some(c=>c.text.includes('厨房插座')));
- assert.deepEqual(set.sheets.map(s=>s.number),names.map((_,i)=>'PL-'+String(i+1).padStart(2,'0')));
+ assert(electric.schedule.some(c=>c.name.includes('厨房插座')));
+ const outletDetails=set.sheets.filter(s=>s.number.startsWith('PL-10-'));
+ assert(outletDetails.some(sheet=>sheet.entities.some(e=>e.value?.includes('厨房插座'))));
+ for(const sheet of [set.sheets[4],electric]){
+  assert(!sheet.entities.some(e=>e.layer==='LEADER'));
+  assert(sheet.entities.filter(e=>(e.layer==='FURN'||e.layer==='POWER')&&e.points?.length===2)
+   .every(e=>Math.hypot(e.points[0][0]-e.points[1][0],e.points[0][1]-e.points[1][1])<=10));
+ }
+ assert.deepEqual(set.sheets.slice(0,10).map(s=>s.number),names.map((_,i)=>'PL-'+String(i+1).padStart(2,'0')));
  assert(control.entities.some(e=>e.layer==='LEADER'&&e.value?.includes('切换 L1')));
  assert(set.sheets[3].entities.some(e=>e.layer==='LEADER'&&e.value==='普通标注'));
- for(const sheet of set.sheets){
+ for(const sheet of set.sheets.slice(0,10)){
   assert(sheet.entities.some(e=>e.layer==='FRAME'&&e.value==='审定'));
   assert(sheet.entities.some(e=>e.layer==='TITLE'&&e.value===sheet.name&&e.at[1]>180));
  }
@@ -61,6 +68,11 @@ function core(){
  const firstWall=parsed.records.find(e=>e.closed&&e.layer==='SHEET_WALL').segments[0];
  const wall=base.walls[0];
  assert(Math.abs(Math.hypot(firstWall.b[0]-firstWall.a[0],firstWall.b[1]-firstWall.a[1])-(wall[2]-wall[0]))<1e-6);
+ const dense={...work,furniture:Array.from({length:180},(_,i)=>({...lamp,id:'dense-'+i,name:'测试家私 '+(i+1),cx:4000+(i%8)*10,cy:5000,w:650,d:450}))};
+ const denseSet=D.drawingSet({base,plan:P.effectivePlan(base,dense),work:dense});
+ const rows=denseSet.sheets.filter(s=>s.number.startsWith('PL-05-')).flatMap(s=>s.entities);
+ for(let i=1;i<=180;i++)assert(rows.some(e=>e.value==='F'+i||e.value==='F'+i+' ○'));
+ assert(!denseSet.sheets[4].entities.some(e=>e.layer==='LEADER'));
  const packed=P.pack({planId:base.id,current:work,designs:[{id:'copy',name:'交底备用方案',planId:base.id,work}],catalog:[]});
  const unpacked=P.unpack(packed),restored=unpacked.current;
  assert.deepEqual(unpacked.designs[0].work.notes,restored.notes);

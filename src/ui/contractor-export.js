@@ -45,7 +45,7 @@ function open(){
    return true;
   }catch(error){toast(error.message);return false;}
  }
- openDialog({title:tr('导出施工交底图册','Export contractor drawings'),body:`<p>${tr('按参考 DWG 的图框、图签和分图样式生成十张专业图。DXF 在模型空间从左到右排图；打开 HTML 可按 A4 横向打印或另存 PDF。','Exports ten discipline sheets using the reference drawing style. The DXF is arranged left to right in model space. Open the HTML to print or save an A4 landscape PDF.')}</p><p>${tr('给排水接口可通过「文字标注」添加；灯具连线图读取已保存的按键控制和双控关系。','Add plumbing connections through Text notes. The lighting control sheet uses saved button actions and two-way control links.')}</p>`,
+ openDialog({title:tr('导出施工交底图册','Export contractor drawings'),body:`<p>${tr('按参考 DWG 生成十张专业主图，家私与插座明细随后附页。DXF 在模型空间从左到右排图；打开 HTML 可按 A4 横向打印或另存 PDF。','Exports ten reference-style plan sheets followed by furniture and outlet schedules. The DXF is arranged left to right in model space. Open the HTML to print or save an A4 landscape PDF.')}</p><p>${tr('给排水接口可通过「文字标注」添加；灯具连线图读取已保存的按键控制和双控关系。','Add plumbing connections through Text notes. The lighting control sheet uses saved button actions and two-way control links.')}</p>`,
   actions:[{label:tr('取消','Cancel')},{label:tr('下载 CAD 图册','Download CAD set'),fn:()=>save(true)},{label:tr('下载打印图册','Download printable set'),cls:'primary',fn:()=>save(false)}]});
 }
 window.FurnishContractorExport={html,current,open};
