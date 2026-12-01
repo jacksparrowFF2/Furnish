@@ -519,8 +519,11 @@ require('../src/render/indoor-daylight.js');
  const ceilingMaterial=new T.MeshStandardMaterial();
  const ceiling=new T.Mesh(new T.BoxGeometry(1,.1,1),ceilingMaterial),ceilingCamera=new T.PerspectiveCamera();
  ceiling.userData.ceiling={part:'flat'};
- const upperWall=new T.Mesh(new T.BoxGeometry(.12,2.7,2).translate(0,1.35,0),new T.MeshStandardMaterial());
- upperWall.userData.paintFaces={id:'cutaway-wall',faces:[0,1]};
+ const wallPaint=new T.MeshStandardMaterial(),plaster=new T.MeshStandardMaterial();
+ const upperGeometry=new T.BoxGeometry(.12,2.7,2).translate(0,1.35,0);
+ upperGeometry.groups[1].materialIndex=6;
+ const upperWall=new T.Mesh(upperGeometry,[...Array(6).fill(wallPaint),plaster]);
+ upperWall.userData={paintFaces:{id:'cutaway-wall',faces:[0,1]},wallSubstrateMaterial:6};
  activeGroups[1].add(ceiling,upperWall);
  ceilingCamera.position.y=3;
  ceilingDisplay.update(activeGroups[1],ceilingCamera,'ghost');
@@ -548,10 +551,14 @@ require('../src/render/indoor-daylight.js');
   assert.equal(ceiling.material,ceilingMaterial);
   assert.match(shaderFor(ceiling.material).fragmentShader,/sampler3D furnishIrradiance/,
    'the solid ceiling receives the already-solved daylight after moving below it');
-  const wallShader=shaderFor(upperWall.material),ceilingShader=shaderFor(ceiling.material);
+  const wallShader=shaderFor(wallPaint),plasterShader=shaderFor(plaster),ceilingShader=shaderFor(ceiling.material);
   assert.match(wallShader.fragmentShader,/^#define FURNISH_CUTAWAY_WALL\n[\s\S]*float furnishCutawayWallSeam\(/,
    'the wall define also reaches the shared shader helpers');
   assert.match(ceilingShader.fragmentShader,/^#define FURNISH_CUTAWAY_CEILING\n/);
+  assert.match(plasterShader.fragmentShader,/#define FURNISH_CUTAWAY_CEILING\n/,
+   'the hidden wall finish uses the same open-sky response as the back of the closure');
+  assert.doesNotMatch(wallShader.fragmentShader,/#define FURNISH_CUTAWAY_CEILING\n/,
+   'painted groups on the same wall keep the ordinary wall response');
   assert.doesNotMatch(shaderFor(activeMesh.material).fragmentShader,/#define FURNISH_CUTAWAY_(?:WALL|CEILING)/);
   const cutawayGeneration=materialDaylight.status().generation;
   materialDaylight.setCutawayView(1,2.7);

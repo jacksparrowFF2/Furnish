@@ -2101,7 +2101,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,roomReflection
     // In the roof opening a continuous vertical return sees the same sky
     // even where the enclosed-room probe changes across a plan boundary.
     float sideWeight=1.0-smoothstep(0.05,0.45,abs(worldNormal.y));
-    #ifdef FURNISH_CUTAWAY_WALL
+    #if defined(FURNISH_CUTAWAY_WALL) && !defined(FURNISH_CUTAWAY_CEILING)
      if(!cutawayInteriorWall)sideWeight=0.0;
      else{
       sideWeight*=1.0-smoothstep(0.10,0.32,furnishCutawayRoofHeight-furnishIrradiancePosition.y);
@@ -2249,15 +2249,18 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const fixedWallRoom=wall&&fixedWallRoomGeometry.has(o.geometry);
    const ceiling=receiver&&ceilingReceiver(o.userData);
    const ceilingPart=o.userData.ceiling?.part;
-   const cutawayCeiling=ceilingStructure.has(ceilingPart)||ceilingPart==='flat-edge'||ceilingPart==='flat-edge-back'||o.userData.furnishPartSource==='bath-heater:light-housing';
+   const ceilingBack=ceilingStructure.has(ceilingPart)||ceilingPart==='flat-edge'||ceilingPart==='flat-edge-back'||o.userData.furnishPartSource==='bath-heater:light-housing';
    const floorReceiver=receiver&&roomFloorReceiver(o.userData);
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    const tabletopContact=tabletop.receives(o);
    const seatContact=seats.get(o);
    // A ceiling may be displayed as transparent while the daylight solve runs.
    // Bind the solid material so it is ready when the camera moves below it.
-   for(const material of [materialForMesh(o)].flat()){
+   for(const [slot,material] of [materialForMesh(o)].flat().entries()){
     if(!material?.isMeshStandardMaterial)continue;
+    // Only the geometry group above the suspended board uses the exposed
+    // cavity lighting. Painted faces on the same wall still use room light.
+    const cutawayCeiling=ceilingBack||slot===o.userData.wallSubstrateMaterial;
     const sheer=sheerCurtain(o,material);
     if(material.transparent&&!sheer)continue;
     materials.add(material);
