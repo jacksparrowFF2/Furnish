@@ -3363,7 +3363,8 @@ function drawRasterScene(onlySun,interactive){
   const bloom=effectsAllowed&&manualEffects&&bloomEnabled&&bloomNight&&(!viewportAO||viewportAO.bloomAvailable());
   const smaa=effectsAllowed&&(settledMaterial||manualEffects&&smaaEnabled)&&(!viewportAO||viewportAO.smaaAvailable());
   const linear=!!viewportDaylight();
-  const cutaway=linear&&opt.mode==='orbit'&&ui.ceilingMode!=='solid'&&camera.position.y>H;
+  // The one-sided structural roof is culled from above in every raster ceiling mode.
+  const cutaway=linear&&opt.mode==='orbit'&&camera.position.y>H;
   const cutawayWeight=cutaway?THREE.MathUtils.smoothstep(camera.position.y-H,0,.6)*
     THREE.MathUtils.smoothstep((camera.position.y-orbit.target.y)/camera.position.distanceTo(orbit.target),.15,.5):0;
   indoorDaylight?.setCutawayWeight(cutawayWeight);
