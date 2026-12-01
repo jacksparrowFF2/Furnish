@@ -1898,11 +1898,10 @@ const syncIdentity=FurnishPartIdentity;
   }
   syncIdentity.each("index.html:generator-40",finishRooms.filter(r=>r.poly.length),r => {
     const floor=finishPlan.floorFinish?.areas[r.id];
-    const surfaceColor=FurnishStyles.surfaceColor(appearanceWork,r.counted===false?'bay':'floor',r.id);
     const bay=r.counted===false,roomH=FurnishProject.roomCeilingHeight(state,r)/1000,m=finishMaterial(r.id,floor?.layout,r,!bay);
     const geo = bay ? new THREE.ExtrudeGeometry((r.polys||[r.poly]).map(p=>shapeOf(p)), {depth:r.height??.45, bevelEnabled:false}) : null;
     if(geo)geo.rotateX(-Math.PI/2);
-    const fl=bay?syncIdentity.produce("index:site-223",()=>new THREE.Mesh(geo,[m,mat(surfaceColor||'#e9e4da')])):FurnishFloorFinishModel.surface(THREE,r,floor||{},{wx,wz,material:m});
+    const fl=bay?syncIdentity.produce("index:site-223",()=>new THREE.Mesh(geo,[m,wallMat])):FurnishFloorFinishModel.surface(THREE,r,floor||{},{wx,wz,material:m});
     fl.receiveShadow = true; fl.userData.room = r.id; fl.userData.layerObject="floor:"+r.id;
     if(!bay){fl.position.y=(floor?.finishedZ??floor?.rawZ??0)/1000;fl.userData.floor=true;const layers=floor?FurnishFloorFinishModel.layers(THREE,r,floor,{wx,wz}):null;if(layers)archFloor.add(layers);}
     if (bay){ fl.castShadow = true; fl.userData.bayPlatform = true; archUp.add(fl); } else archFloor.add(fl);
