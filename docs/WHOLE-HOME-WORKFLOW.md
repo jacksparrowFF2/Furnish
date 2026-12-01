@@ -26,6 +26,7 @@
 - 切换到 3D 后使用 `get_material_surfaces` 获取实际可编辑的表面、当前搭配和样片。通过 `configure_material_surfaces` 提交预设、逐面改色、材质、美缝和门扇包套，或附上 `selections` 关联商品、规格和来源。沿同一事务保存一次，保留原撤销路径。
 - 材料选型以现有项目附件保存。地面与可计算墙面的面积按正式模型估算，按同一商品与包装规格合并取整。表面变化会提示复核。实际铺砖裁切、余料、确认价及订单继续读取铺装和采购台账。
 - 交底使用 `export_artifact(handoff_html)`，可通过 `roomIds` 和 `cabinetIds` 限定重点范围。输出离线可打印 HTML，按同一 revision 包含拆改图、铺装、吊顶、墙面立面、房间剖面、柜体板件尺寸、收口事项、材料表与现场复尺，并内嵌完整项目。另导出 `plan_dxf` 交接 CAD 平面、`report_html` 讲解方案。节点构造、柜体制造、材料签样和现场审批沿项目责任人确认。
+- 装修公司的十张专业图可另出 `contractor_dxf` 或 `contractor_html`，含原始、拆改、新墙、布置、家私、给排水、天花、灯具和插座等图以及点位附表。见 [装修公司交底图册](CONTRACTOR-DRAWINGS.md)。
 
 桌面壳、页面与 MCP 服务版本必须一致。查看 `get_connection_status` 的清单和保存状态。正式文件未保存时保留回执及现场。
 

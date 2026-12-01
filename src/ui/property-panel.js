@@ -773,25 +773,51 @@ function multiPanel(items){
 /* ======================= 文字标注 ======================= */
 const getNote = id => (state.notes || []).find(n => n.id === id);
 function openNoteEditor(note, at){
-  const cur = note || {text:'', color:'accent', size:1};
+  const cur = note || {text:'', color:'accent', size:1}, points = FurnishDesign;
   openDialog({title:note ? tr('编辑标注', 'Edit note') : tr('添加标注', 'Add note'), body:`
     <div class="form"><label class="full">${tr('文字（最多 40 字）', 'Text (max 40 chars)')}<input id="nT" maxlength="40" value="${esc(cur.text)}" placeholder="${tr('如：此处预留插座 / 吊顶高度 2.6m', 'e.g. outlet here / ceiling 2.6m')}"></label></div>
+    <div class="form"><label>${tr('标注类型','Note type')}<select id="nKind">
+    <option value="">${tr('普通标注','General note')}</option>${Object.entries(points.serviceKinds).map(([kind,names])=>`<option value="${kind}" ${cur.serviceKind===kind?'selected':''}>${tr(...names)}</option>`).join('')}</select></label>
+    <div id="nPointFields" class="full" ${cur.serviceKind?'':'hidden'}><div class="form">
+    <label>X (mm)<input id="nX" type="number" step="any" value="${esc(String(cur.x??Math.round(at?.x??0)))}"></label>
+    <label>Y (mm)<input id="nY" type="number" step="any" value="${esc(String(cur.y??Math.round(at?.y??0)))}"></label>
+    <label class="full">${tr('接口中心距完成地面 mm','Connection center above finished floor, mm')}
+    <input id="nHeight" type="number" min="-2000" max="10000" step="any" value="${esc(String(cur.serviceHeight??''))}" placeholder="${tr('待核对','To verify')}"></label></div></div></div>
     <div class="lbl">${tr('颜色', 'Color')}</div><div class="chiprow" id="nC">${Object.entries(NOTE_COLORS).map(([k, [bg]]) => `<button class="btn chip ${cur.color === k ? 'on' : ''}" data-c="${k}"><i class="ndot" style="background:${bg}"></i>${tr({accent:'朱红', teal:'青绿', ink:'墨色', paper:'纸白'}[k], {accent:'Vermilion', teal:'Teal', ink:'Ink', paper:'Paper'}[k])}</button>`).join('')}</div>
     <div class="lbl">${tr('字号', 'Size')}</div><div class="chiprow" id="nS">${[[0.8, '小', 'S'], [1, '中', 'M'], [1.4, '大', 'L']].map(([v, zh, en]) => `<button class="btn chip ${cur.size === v ? 'on' : ''}" data-s="${v}">${tr(zh, en)}</button>`).join('')}</div>`,
-    onOpen:() => ['#nC', '#nS'].forEach(g => $(g).onclick = e => { const b = e.target.closest('.btn'); if (!b) return; $(g).querySelectorAll('.btn').forEach(x => x.classList.toggle('on', x === b)); }),
+    onOpen:() => {
+      $('#nKind').onchange = () => { $('#nPointFields').hidden = !$('#nKind').value; };
+      for (const g of ['#nC', '#nS']) $(g).onclick = e => {
+        const b = e.target.closest('.btn'); if (!b) return;
+        $(g).querySelectorAll('.btn').forEach(x => x.classList.toggle('on', x === b));
+      };
+    },
     actions:[...(note ? [{label:tr('删除', 'Delete'), cls:'danger left', fn:() => deleteNote(note.id)}] : []), {label:tr('取消', 'Cancel')},
       {label:tr('保存', 'Save'), cls:'primary', fn:() => {
         const text = $('#nT').value.trim(); if (!text){ toast(tr('请输入标注文字', 'Enter some text')); return false; }
         const color = $('#nC .on')?.dataset.c || 'accent', size = +($('#nS .on')?.dataset.s || 1);
-        if (note) mutate(() => Object.assign(getNote(note.id), {text, color, size}));
-        else { if((state.notes||[]).length>=2000){toast(tr('每个方案最多 2000 条文字标注。','Up to 2000 text notes per design.'));return false;}const n = {id:uid(), x:Math.round(at.x), y:Math.round(at.y), text, color, size}; mutate(() => (state.notes ||= []).push(n)); select({kind:'note', id:n.id}); }
+        const kind = $('#nKind').value || undefined, input = $('#nHeight');
+        if(kind && input.validity.badInput){toast(tr('请输入有效标高','Enter a valid elevation'));return false;}
+        const height = kind && input.value.trim() ? Number(input.value) : undefined;
+        try{points.validateServicePoint(kind,height);}catch(error){toast(error.message);return false;}
+        const xy = ['#nX','#nY'].map(selector=>$(selector).valueAsNumber);
+        if(kind && !xy.every(Number.isFinite)){toast(tr('请输入有效的 X、Y 坐标','Enter valid X and Y coordinates'));return false;}
+        const apply = n => {
+          Object.assign(n, {text,color,size});
+          if(kind) Object.assign(n,{serviceKind:kind,x:xy[0],y:xy[1]}); else delete n.serviceKind;
+          if(height!==undefined) n.serviceHeight=height; else delete n.serviceHeight;
+          return n;
+        };
+        if (note) mutate(() => apply(getNote(note.id)));
+        else { if((state.notes||[]).length>=2000){toast(tr('每个方案最多 2000 条文字标注。','Up to 2000 text notes per design.'));return false;}const n = apply({id:uid(), x:Math.round(at.x), y:Math.round(at.y)}); mutate(() => (state.notes ||= []).push(n)); select({kind:'note', id:n.id}); }
       }}]});
 }
 function deleteNote(id){ ui.sel = null; mutate(() => state.notes = state.notes.filter(n => n.id !== id)); toast(tr('已删除标注', 'Note deleted'), {label:tr('撤销', 'Undo'), fn:undo}); }
 function notePanel(n){
-  return `${propertyObjectHeader('',tr('文字标注','Note'))}<section><h3>${tr('内容','Content')}</h3>
+  const {serviceKinds}=FurnishDesign, service=Object.hasOwn(serviceKinds,n.serviceKind)?serviceKinds[n.serviceKind]:null;
+  return `${propertyObjectHeader('',service?tr(...service):tr('文字标注','Note'))}<section><h3>${tr('内容','Content')}</h3>
     <div class="notecard" style="--nb:${NOTE_COLORS[n.color][0]};--nf:${NOTE_COLORS[n.color][1]}">${esc(n.text)}</div>
-    ${propertyMetrics([[tr('位置 X','Position X'),n.x,'mm'],[tr('位置 Y','Position Y'),n.y,'mm']])}
+    ${propertyMetrics([[tr('位置 X','Position X'),n.x,'mm'],[tr('位置 Y','Position Y'),n.y,'mm'],...(service?[[tr('接口中心距完成地面','Center above finished floor'),n.serviceHeight??tr('待核对','To verify'),'mm']]:[])])}
     <div class="actions"><button class="btn" data-act="editNote">${ico('note')}${tr('编辑', 'Edit')}</button>
       <button class="btn danger" data-act="delNote">${ico('trash')}${tr('删除', 'Delete')}</button></div></section>`;
 }

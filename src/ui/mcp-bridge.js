@@ -32,6 +32,12 @@
   else if(format==='quote_csv'){const {rows,B}=quoteRows();content=FurnishProject.csv([['类别','名称','规格','数量','单位','单价','小计','价格依据'],...rows,[],['','合计','','','','',B.total,'']]);mimeType='text/csv';}
   else if(format==='report_html'){content=FurnishDesignUI.reportHTML(PLAN.name+' · 装修方案',state.designNote||'',false,{dimensions:true,measurements:true,notes:true});mimeType='text/html';}
   else if(format==='plan_dxf'){content=FurnishDXFExport.drawing(FurnishProject.effectivePlan(PLAN,state),state);mimeType='application/dxf';}
+  else if(format==='contractor_dxf'||format==='contractor_html'){
+   const set=FurnishContractorExport.current();
+   const cad=format==='contractor_dxf';
+   content=cad?FurnishDXFExport.contractor(set):FurnishContractorExport.html(set);
+   mimeType=cad?'application/dxf':'text/html';
+  }
   else if(format==='handoff_html'){
    const version=await revision(start);
    if(start!==revisionSource())throw Error('导出期间方案发生变化，请重新读取后重试');

@@ -192,8 +192,24 @@
   const exact=candidates.filter(c=>c.w===f.w&&c.d===f.d&&(f.h===undefined||c.h===f.h)&&(!f.brand||c.brand===f.brand)&&(!f.model||c.model===f.model));
   return exact.length===1?exact[0]:null;
  }
+
+ const serviceKinds={cold:['冷水','Cold water'],hot:['热水','Hot water'],drain:['排水','Drain']};
+ function validateServicePoint(kind,height){
+  if(kind===undefined&&height===undefined)return;
+  if(!Object.hasOwn(serviceKinds,kind)||height!==undefined&&(!Number.isFinite(height)||height< -2000||height>10000))
+   throw Error('给排水点位须选择类型；接口中心标高留空或填写 −2000～10000 mm');
+ }
  function restoreNotes(list,makeId){
-  const ids=new Set(),reserved=new Set(list.map(n=>n.id));return list.map(n=>{const note={...n,x:Number(n.x),y:Number(n.y),color:['accent','teal','ink','paper'].includes(n.color)?n.color:'accent',size:[.8,1,1.4].includes(n.size)?n.size:1};if(typeof note.id!=='string'||!note.id||ids.has(note.id)){do{note.id=makeId();}while(ids.has(note.id)||reserved.has(note.id));}ids.add(note.id);return note;});
+  const ids=new Set(),reserved=new Set(list.map(n=>n.id));
+  return list.map(n=>{
+   const note={...n,x:Number(n.x),y:Number(n.y),color:['accent','teal','ink','paper'].includes(n.color)?n.color:'accent',size:[.8,1,1.4].includes(n.size)?n.size:1};
+   try{validateServicePoint(note.serviceKind,note.serviceHeight);}catch{
+    // Recover the text of a damaged local cache note. File validation is strict.
+    delete note.serviceKind;delete note.serviceHeight;
+   }
+   if(typeof note.id!=='string'||!note.id||ids.has(note.id)){do{note.id=makeId();}while(ids.has(note.id)||reserved.has(note.id));}
+   ids.add(note.id);return note;
+  });
  }
  function restoreFurniture(list,{makeId,colorFor,onUpgrade}){
   const valid=(Array.isArray(list)?list:[]).filter(f=>f&&typeof f==='object'&&[f.cx,f.cy].every(Number.isFinite)&&Number.isFinite(Number(f.w))&&Number.isFinite(Number(f.d))&&Number(f.w)>0&&Number(f.d)>0),ids=new Set(),reserved=new Set(valid.map(f=>f.id));const result=(root.FurnishFurnitureUpgrade||require('./furniture-upgrade.js')).upgradeList(valid.map(item=>{
@@ -486,7 +502,7 @@
   workspace.designs=manageDesign(workspace.designs,planId,'create',{name,work,editable:true});
   (workspace.activeDesigns||={})[planId]=workspace.designs.at(-1).id;
  }
- root.FurnishDesign={applyInventoryArray,inventoryMembers,attachInventoryArray,editInventoryArray,validateInventoryArrays,normalizeInventoryArrays,transformFurniture,products,showerInstallation,laundryStack,normalizeLaundryStacks,uses,inferUse,styleFloor,bounds,resizeAnchors,resizeAnchorPosition,cabinetResizeAnchors,resizeAnchorChoices,resizeFurniture,replaceFurniture,expandGroups,groupFurniture,ungroupFurniture,pasteFurniture,catalogSnapshot,catalogSource,restoreNotes,restoreFurniture,deliveryBounds,measurementGeometry,wallGaps,furnitureVerticalBounds,furnitureHeightMeasurements,planFurnitureOrder,waterheaterClearances,placeAtGap,placeAtDirectionalGap,placeSelectionAtDirectionalGap,sceneSettings,patchSceneSettings,validateSceneSettings,manageDesign,activeDesign,saveActiveDesign,preserveCurrentDesign};
+ root.FurnishDesign={applyInventoryArray,inventoryMembers,attachInventoryArray,editInventoryArray,validateInventoryArrays,normalizeInventoryArrays,transformFurniture,products,showerInstallation,laundryStack,normalizeLaundryStacks,uses,inferUse,styleFloor,bounds,resizeAnchors,resizeAnchorPosition,cabinetResizeAnchors,resizeAnchorChoices,resizeFurniture,replaceFurniture,expandGroups,groupFurniture,ungroupFurniture,pasteFurniture,catalogSnapshot,catalogSource,serviceKinds,validateServicePoint,restoreNotes,restoreFurniture,deliveryBounds,measurementGeometry,wallGaps,furnitureVerticalBounds,furnitureHeightMeasurements,planFurnitureOrder,waterheaterClearances,placeAtGap,placeAtDirectionalGap,placeSelectionAtDirectionalGap,sceneSettings,patchSceneSettings,validateSceneSettings,manageDesign,activeDesign,saveActiveDesign,preserveCurrentDesign};
  Object.assign(root.FurnishDesign,{applyCabinetTemplate,deleteDesignRecords});
  if(typeof module!=='undefined')module.exports=root.FurnishDesign;
 })(typeof window==='undefined'?globalThis:window);

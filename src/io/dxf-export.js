@@ -2,14 +2,10 @@
 (function(root){
 'use strict';
 function drawing(plan,work,{furniture=true,labels=true,measurements=true,dimensions=true}={}){
- const P=root.FurnishProject||require('../core/project-core.js'),pairs=[],put=(...a)=>pairs.push(...a.map(String)),number=v=>{if(!Number.isFinite(v))throw Error('图纸包含无效坐标');return Number(v.toFixed(6));},point=p=>[number(p[0]),number(-p[1])],text=s=>String(s).replace(/[\r\n\x00-\x1f]/g,' ').slice(0,200);
- const poly=(points,layer,closed=true)=>{put(0,'LWPOLYLINE',100,'AcDbEntity',8,layer,100,'AcDbPolyline',90,points.length,70,closed?1:0);for(const p of points){const [x,y]=point(p);put(10,x,20,y);}};
- const label=(at,value,layer='LABELS',angle=0)=>{const [x,y]=point(at);put(0,'TEXT',100,'AcDbEntity',8,layer,100,'AcDbText',10,x,20,y,30,0,40,120,1,text(value),50,angle);};
+ const P=root.FurnishProject||require('../core/project-core.js');
  const joints=plan.floorFinish?.joints||[],layers=[['FLOOR_TILES',30],['WALLS',7],['WALL_FINISHES',30],['OPENINGS',4],['ROOMS',8],['FURNITURE',3],['LABELS',7],['MEASURES',2],['NOTES',6],['DIMENSIONS',8],['NORTH',1]];
  if(joints.some(j=>j.active==='threshold'||j.active==='strip'))layers.push(['FLOOR_TRANSITIONS',32]);
- put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1021',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1,0,'ENDSEC',0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',70,layers.length);
- for(const [name,color] of layers)put(0,'LAYER',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,color,6,'CONTINUOUS');
- put(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
+ const {poly,label,finish}=writer(layers);
  for(const w of plan.walls){const [x,y,X,Y]=w;poly([[x,y],[X,y],[X,Y],[x,Y]],'WALLS');}
  for(const s of plan.wallFinish?.solids||[])if(s.bottom===0)poly(s.poly||[[s.rect[0],s.rect[1]],[s.rect[2],s.rect[1]],[s.rect[2],s.rect[3]],[s.rect[0],s.rect[3]]],'WALL_FINISHES');
  for(const o of [...plan.doors||[],...plan.wins||[],...plan.slides||[]]){const [x,y,X,Y]=o.rect;poly([[x,y],[X,y],[X,Y],[x,Y]],'OPENINGS');}
@@ -38,7 +34,87 @@ function drawing(plan,work,{furniture=true,labels=true,measurements=true,dimensi
  const D=root.FurnishDrawing||require('../core/drawing-core.js');
  if(dimensions)for(const d of D.dimensions(plan,work.drawing)){poly([d.a,d.b],'DIMENSIONS',false);for(let i=0;i<2;i++){const p=[d.a,d.b][i];poly([d.refs[i],p],'DIMENSIONS',false);poly([[p[0]-65,p[1]+65],[p[0]+65,p[1]-65]],'DIMENSIONS',false);}label([(d.a[0]+d.b[0])/2-(!d.h?70:0),(d.a[1]+d.b[1])/2-(d.h?70:0)],Math.round(d.value)+' mm','DIMENSIONS',d.h?0:90);}
  const north=D.settings(work.drawing).northAngle;if(north!==null){const box=D.drawingBounds(plan,work.drawing),tail=[box.x+box.w-500,box.y+600],v=D.rotate([0,-350],north),tip=[tail[0]+v[0],tail[1]+v[1]];poly([tail,tip],'NORTH',false);poly([D.rotate([-65,-230],north),[0,-350],D.rotate([65,-230],north)].map((p,i)=>i===1?tip:[tail[0]+p[0],tail[1]+p[1]]),'NORTH',false);label(tip,'N','NORTH');}
- put(0,'ENDSEC',0,'EOF');return pairs.join('\r\n')+'\r\n';
+ return finish();
 }
-const api={drawing};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishDXFExport=api;
+function writer(layers,dash){
+ const pairs=[],put=(...values)=>pairs.push(...values.map(String));
+ const number=v=>{if(!Number.isFinite(v))throw Error('图纸包含无效坐标');return Number(v.toFixed(6));};
+ const point=p=>[number(p[0]),number(-p[1])];
+ const text=s=>String(s).replace(/[\r\n\x00-\x1f]/g,' ').slice(0,200);
+ const entityHandles=!!dash,records=[['*Model_Space','1F','20','21'],['*Paper_Space','23','24','25']];
+ let nextHandle=0x100;
+ const handle=()=>(nextHandle++).toString(16).toUpperCase();
+ const common=(type,owner,id)=>{put(0,type);if(entityHandles)put(5,id||handle(),330,owner);};
+ const beginTable=(name,id,count)=>{
+  put(0,'TABLE',2,name);
+  if(entityHandles)put(5,id,330,0,100,'AcDbSymbolTable');
+  put(70,count);
+ };
+ put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1021',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1);
+ let seedIndex;
+ if(entityHandles){put(9,'$DWGCODEPAGE',3,'ANSI_936',9,'$HANDSEED',5,'0');seedIndex=pairs.length-1;}
+ put(0,'ENDSEC',0,'SECTION',2,'TABLES');
+ if(entityHandles){
+  beginTable('LTYPE','5',2);
+  common('LTYPE','5','14');put(100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',2,'CONTINUOUS',70,0,3,'Solid line',72,65,73,0,40,0);
+  common('LTYPE','5','15');put(100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',2,'HANDOFF_DASH',70,0,3,'Control link',72,65,73,2,40,3*dash,49,1.8*dash,74,0,49,-1.2*dash,74,0,0,'ENDTAB');
+ }
+ beginTable('LAYER','2',layers.length+Number(entityHandles));
+ for(const [name,color] of entityHandles?[['0',7],...layers]:layers){
+  common('LAYER','2');put(100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,color,6,'CONTINUOUS');
+ }
+ put(0,'ENDTAB');
+ if(entityHandles){
+  beginTable('STYLE','3',1);
+  common('STYLE','3','11');put(100,'AcDbSymbolTableRecord',100,'AcDbTextStyleTableRecord',2,'STANDARD',70,0,40,0,41,1,50,0,71,0,42,2.5,3,'txt.shx',4,'');
+  put(0,'ENDTAB');
+  beginTable('BLOCK_RECORD','1',records.length);
+  for(const [name,id] of records){
+   common('BLOCK_RECORD','1',id);put(100,'AcDbSymbolTableRecord',100,'AcDbBlockTableRecord',2,name,70,0,280,1,281,0);
+  }
+  put(0,'ENDTAB');
+ }
+ put(0,'ENDSEC');
+ if(entityHandles){
+  put(0,'SECTION',2,'BLOCKS');
+  for(const [name,id,start,end] of records){
+   common('BLOCK',id,start);put(100,'AcDbEntity',8,'0',100,'AcDbBlockBegin',2,name,70,0,10,0,20,0,30,0,3,name,1,'');
+   common('ENDBLK',id,end);put(100,'AcDbEntity',8,'0',100,'AcDbBlockEnd');
+  }
+  put(0,'ENDSEC');
+ }
+ put(0,'SECTION',2,'ENTITIES');
+ function poly(points,layer,closed=true,dashed=false){
+  common('LWPOLYLINE','1F');put(100,'AcDbEntity',8,layer);
+  if(dashed)put(6,'HANDOFF_DASH');
+  put(100,'AcDbPolyline',90,points.length,70,closed?1:0);
+  for(const p of points){const [x,y]=point(p);put(10,x,20,y);}
+ }
+ function label(at,value,layer='LABELS',angle=0,size=120,center=false){
+  const [x,y]=point(at);
+  common('TEXT','1F');put(100,'AcDbEntity',8,layer,100,'AcDbText',10,x,20,y,30,0,40,number(size),1,text(value),50,angle);
+  if(center)put(72,1,11,x,21,y,31,0);
+  if(entityHandles)put(100,'AcDbText',73,0);
+ }
+ function finish(){if(entityHandles)pairs[seedIndex]=handle();put(0,'ENDSEC',0,'EOF');return pairs.join('\r\n')+'\r\n';}
+ return {poly,label,finish};
+}
+function contractor({sheets,ratio}){
+ const C=root.FurnishContractorDrawings||require('../core/contractor-drawings.js');
+ const layers=Object.entries(C.palette).map(([key,[,color]])=>['SHEET_'+key,color]);
+ const {poly,label,finish}=writer(layers,ratio);
+ for(const [i,sheet] of sheets.entries()){
+  const offset=i*(C.page.w+12),model=([x,y])=>[(offset+x)*ratio,y*ratio];
+  for(const e of sheet.entities){
+   const layer='SHEET_'+e.layer;
+   if(e.points)poly(e.points.map(model),layer,!!e.closed,!!e.dashed);
+   else{
+    const dy=e.align==='center'?e.size*.35:e.align==='above'?-1:0;
+    label(model([e.at[0],e.at[1]+dy]),e.value,layer,0,e.size*ratio,e.align!=='left');
+   }
+  }
+ }
+ return finish();
+}
+const api={drawing,contractor};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishDXFExport=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

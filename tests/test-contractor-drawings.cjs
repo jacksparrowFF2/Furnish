@@ -1,0 +1,164 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {pathToFileURL}=require('node:url'),{execFileSync}=require('node:child_process'),net=require('node:net');
+const P=require('../src/core/project-core.js'),D=require('../src/core/contractor-drawings.js');
+const DXF=require('../src/io/dxf-export.js'),Import=require('../src/io/dxf-import.js');
+const Plans=require('../src/data/plans.js');
+const names=['原始平面图','墙体拆改图','新建墙体定位图','平面布置图','家私尺寸图','给排水点位图','天花综合布置图','天花灯具定位图','天花灯具连线图','插座点位图'];
+const svc={id:'service',text:'洗手盆给水',x:4000,y:4000,serviceKind:'cold',serviceHeight:0};
+const panel={id:'switch',name:'走廊开关',type:'panel_bull_g12',w:86,d:10,h:86,cx:4500,cy:4300,rot:0,color:'#fff',mountHeight:1200,panelVariant:'switch1-single',
+ panelActions:[{key:0,gesture:'press',action:'toggle',targetId:'lamp'}]};
+const lamp={id:'lamp',name:'走廊吸顶灯',type:'surface_light',w:260,d:260,h:50,cx:5000,cy:4500,rot:0,color:'#fff',mountHeight:2500};
+const socket={...panel,id:'socket',name:'厨房插座',cx:4300,cy:4000,mountHeight:500,panelVariant:'socket5-diagonal',panelActions:undefined};
+function core(){
+ const Draft=require('../src/core/floorplan-core.js');
+ const fixture=fs.readFileSync(path.resolve(__dirname,'../examples/sample-centerlines.dxf'),'utf8');
+ const baseline=Import.draft(Import.parse(fixture),{layers:['WALL_CENTER'],mmPerUnit:1,id:'custom_contractor',name:'墙体测试'});
+ const draft=structuredClone(baseline);
+ const oldWall=baseline.walls.at(-1),newWall=draft.walls.at(-1);
+ oldWall.kind=newWall.kind='n';
+ newWall.a[0]+=250/draft.scale;newWall.b[0]+=250/draft.scale;
+ const workWithDraft={rooms:{},furniture:[],architecture:{phase:'design',draft,baseline}},originalPlan=Draft.build(baseline);
+ const changes=D.drawingSet({base:originalPlan,plan:P.effectivePlan(originalPlan,workWithDraft),work:workWithDraft});
+ assert.equal(changes.sheets[1].entities.filter(e=>e.layer==='REMOVE'&&e.closed).length,1);
+ assert.match(changes.sheets[2].callouts[0].text,/墙厚.*中心线起点.*终点/);
+ const survey={...workWithDraft,architecture:{phase:'survey',draft}};
+ assert(D.drawingSet({base:originalPlan,plan:P.effectivePlan(originalPlan,survey),work:survey}).sheets[0].guide.includes('原始结构基线待确认。'));
+ for(const base of Plans){
+  const work={rooms:{},furniture:[],notes:[]},plan=P.effectivePlan(base,work);
+  assert.deepEqual(D.drawingSet({base,plan,work}).sheets.map(s=>s.name),names);
+ }
+ const base=Plans[0],work={rooms:{},furniture:[panel,lamp,socket],demolished:['w0'],notes:[svc,{id:'old',x:4000,y:4000,text:'普通标注'}],
+  drawing:{rotation:90,northAngle:0}};
+ const plan=P.effectivePlan(base,work),before=JSON.stringify([base,plan,work]);
+ const set=D.drawingSet({base,plan,work,date:'2026-12-01'});
+ assert.equal(JSON.stringify([base,plan,work]),before);
+ const [original,remove,,,,water,,,control,electric]=set.sheets;
+ assert(original.entities.some(e=>e.layer==='WALL'&&e.closed));
+ assert(remove.entities.some(e=>e.layer==='REMOVE'&&e.closed));
+ assert(water.entities.some(e=>e.layer==='WATER'&&e.value==='W1'));
+ assert(control.entities.some(e=>e.layer==='CONTROL'&&e.dashed));
+ assert(electric.callouts.some(c=>c.text.includes('厨房插座')));
+ const annex=set.sheets.slice(10).flatMap(s=>s.entities.map(e=>e.value).filter(Boolean));
+ assert(annex.some(v=>v.includes('洗手盆给水 H0')));
+ assert(annex.some(v=>v.includes('切换 L1')));
+ assert(!annex.includes('普通标注'));
+ const dxf=DXF.contractor(set);
+ assert(dxf.includes('$INSUNITS\r\n70\r\n4'));
+ assert(dxf.includes('HANDOFF_DASH'));
+ const parsed=Import.parse(dxf);
+ assert(parsed);
+ const frames=parsed.records.filter(e=>e.layer==='SHEET_FRAME'&&e.closed);
+ assert.equal(frames.length,set.sheets.length);
+ const xs=frames.map(e=>Math.min(...e.segments.map(s=>s.a[0])));
+ assert(xs.every((x,i)=>i===0||Math.abs(x-xs[i-1]-(D.page.w+12)*set.ratio)<1e-6));
+ const firstWall=parsed.records.find(e=>e.closed&&e.layer==='SHEET_WALL').segments[0];
+ const wall=base.walls[0];
+ assert(Math.abs(Math.hypot(firstWall.b[0]-firstWall.a[0],firstWall.b[1]-firstWall.a[1])-(wall[2]-wall[0]))<1e-6);
+ const packed=P.pack({planId:base.id,current:work,designs:[{id:'copy',name:'交底备用方案',planId:base.id,work}],catalog:[]});
+ const unpacked=P.unpack(packed),restored=unpacked.current;
+ assert.deepEqual(unpacked.designs[0].work.notes,restored.notes);
+ assert.equal(restored.notes[0].serviceKind,'cold');assert.equal(restored.notes[0].serviceHeight,0);
+ assert.throws(()=>P.validateWork({...structuredClone(work),notes:[{...svc,serviceKind:'gas'}]}),/给排水点位/);
+ assert.throws(()=>P.validateWork({...structuredClone(work),notes:[{...svc,serviceKind:undefined}]}),/给排水点位/);
+ assert.throws(()=>P.validateWork({...structuredClone(work),notes:[{...svc,serviceHeight:10001}]}),/给排水点位/);
+ console.log('PASS sheet order, document geometry, demolition, plumbing metadata and project round-trip, controls and DXF');
+}
+async function browser(){
+ const root=path.resolve(__dirname,'..'),Artifacts=require('../scripts/lib/test-artifacts.cjs'),V=require('../scripts/lib/browser-verification.cjs');
+ const job=Artifacts.createRun({parent:path.join(root,'verification.noindex/contractor-drawings'),prefix:'drawing-'}),run=job.dir;
+ let server,chrome,passed=false;
+ console.log('Verification evidence: '+run);
+ try{
+  const isolated=job.workspace('workspace',root,{directories:['src','styles','vendor','assets','scripts'],files:['index.html','manifest.webmanifest']});
+  const official=process.env.FURNISH_TEST_PROJECT;
+  if(official)job.copy(official,'workspace/projects/workspace.furnish.json',{disposable:false});
+  const modes=process.argv.includes('--desktop')?['desktop']:['http','file'];
+  if(modes.includes('http')){
+   server=await V.staticServer(isolated);
+   chrome=await V.loadPlaywright().chromium.launch(V.configuration().launchOptions);
+  }
+  for(const mode of modes){
+   let desktop,context;
+   try{
+    let page;const errors=[];
+    if(mode==='desktop'){
+     const port=await new Promise((resolve,reject)=>{
+      const probe=net.createServer().once('error',reject);
+      probe.listen(0,'127.0.0.1',()=>{const {port}=probe.address();probe.close(()=>resolve(port));});
+     });
+     const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port)};
+     delete env.ELECTRON_RUN_AS_NODE;
+     desktop=await require('playwright')._electron.launch({executablePath:require('../scripts/launch-desktop.cjs').desktopExecutable(root),env,timeout:60000});
+     page=await desktop.firstWindow();page.on('pageerror',e=>errors.push(e.message));
+     await desktop.evaluate(({BrowserWindow},dir)=>BrowserWindow.getAllWindows()[0].webContents.session.on('will-download',(_e,item)=>item.setSavePath(dir+'/'+item.getFilename())),run);
+    }else{
+     context=await chrome.newContext({viewport:{width:1440,height:960},offline:mode==='file',acceptDownloads:true});
+     page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+     await page.goto(mode==='file'?pathToFileURL(path.join(isolated,'index.html')).href:server.baseURL);
+    }
+    try{await page.waitForFunction(()=>!repositoryBooting&&!!window.FurnishContractorExport);}catch(error){throw Error(error.message+'\n'+errors.join('\n'));}
+    await page.evaluate(()=>openNoteEditor(null,{x:4000,y:4000}));
+    assert(await page.locator('#nX').isHidden());
+    await page.locator('#nT').fill('水盆接口验收');
+    await page.locator('#nKind').selectOption('hot');
+    assert(await page.locator('#nX').isVisible());
+    await page.locator('#nHeight').fill('0');
+    await page.locator('#nX').fill('4012.5');
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>{const n=state.notes.find(n=>n.text==='水盆接口验收');return [n?.serviceHeight,n?.x];}),[0,4012.5]);
+    await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.notes.some(n=>n.text==='水盆接口验收')),false);
+    await page.evaluate(()=>redo());
+    await page.evaluate(async()=>{if(window.FurnishRepository)await FurnishRepository.flush();else await autosave.flush();});
+    await page.reload();await page.waitForFunction(()=>!repositoryBooting&&!!window.FurnishContractorExport);
+    assert.equal(await page.evaluate(()=>state.notes.find(n=>n.text==='水盆接口验收')?.serviceKind),'hot');
+    const set=await page.evaluate(()=>FurnishContractorExport.current());
+    assert.deepEqual(set.sheets.slice(0,10).map(s=>s.name),names);
+    for(const [button,extension] of [['下载 CAD 图册','dxf'],['下载打印图册','html']]){
+     await page.locator('#fileMenu > summary').click();
+     await page.locator('#file-contractor').click();
+     const action=page.getByRole('button',{name:button,exact:true});
+     const target=path.join(run,mode+'.'+extension);
+     if(desktop){
+      const result=await desktop.evaluate(({BrowserWindow,app},extension)=>new Promise(resolve=>{
+       const session=BrowserWindow.getAllWindows()[0].webContents.session;
+       session.once('will-download',(_e,item)=>item.once('done',(_e,status)=>resolve({status,file:item.getSavePath()})));
+       const window=BrowserWindow.getAllWindows()[0];window.webContents.executeJavaScript(`[...document.querySelectorAll('#dlg button')].find(b=>b.textContent.trim()===${JSON.stringify(extension==='dxf'?'下载 CAD 图册':'下载打印图册')}).click()`);
+      }),extension);
+      assert.equal(result.status,'completed');fs.copyFileSync(result.file,target);
+     }else{
+      const download=page.waitForEvent('download');await action.click();await (await download).saveAs(target);
+     }
+    }
+    assert.match(fs.readFileSync(path.join(run,mode+'.dxf'),'utf8'),/水盆接口验收 H0/);
+    if(mode!=='desktop'){
+     const print=await context.newPage();await print.goto(pathToFileURL(path.join(run,mode+'.html')).href);
+     assert.equal(await print.locator('section').count(),set.sheets.length);
+     assert.equal(await print.getByRole('img',{name:'S-06 给排水点位图'}).count(),1);
+     await print.locator('#S-06').screenshot({path:path.join(run,mode+'-water.png')});
+     const pdf=path.join(run,mode+'.pdf');await print.pdf({path:pdf,preferCSSPageSize:true,printBackground:true});
+     if(process.env.FURNISH_VERIFY_PDFINFO){
+      const info=execFileSync(process.env.FURNISH_VERIFY_PDFINFO,[pdf],{encoding:'utf8'});
+      assert.match(info,new RegExp('Pages:\\s+'+set.sheets.length+'\\b'));
+      assert.match(info,/Page size:\s+119[01][\d.]* x 84[01][\d.]* pts/);
+     }
+    }else{
+     const result=await page.evaluate(async()=>{
+      const current=await FurnishMcp.execute('get_current_plan',{});
+      const output=[];
+      for(const format of ['contractor_dxf','contractor_html']){
+       output.push(await FurnishMcp.execute('export_artifact',{planId:current.plan.id,revision:current.revision,requestId:'sheets-'+format,format}));
+      }
+      return output.map(r=>r.artifact.mimeType);
+     });
+     assert.deepEqual(result,['application/dxf','text/html']);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS '+mode+' note edit, undo/redo, save/reload and menu downloads');
+   }finally{if(context)await context.close();if(desktop)await desktop.close();}
+  }
+  passed=true;
+ }finally{if(chrome)await chrome.close();if(server)await server.close();job.finish(passed);}
+}
+core();
+if(process.argv.includes('--browser')||process.argv.includes('--desktop'))browser().catch(error=>{console.error(error.stack);process.exitCode=1;});

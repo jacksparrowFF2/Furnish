@@ -584,13 +584,15 @@ function renderNotes(){
   const g = $('#gNotes');
   g.setAttribute('display', ui.layers.notes ? 'inline' : 'none');
   g.innerHTML = (state.notes || []).map(n => {
-    const fs = 210*n.size, w = [...n.text].reduce((a, c) => a + (/[\u2e80-\uffff]/.test(c) ? 1 : .58), 0)*fs + fs*1.3, h = fs*1.75;
+    const kinds=FurnishDesign.serviceKinds,kind=Object.hasOwn(kinds,n.serviceKind)?kinds[n.serviceKind]:null;
+    const content=kind?tr(...kind)+' · '+n.text:n.text;
+    const fs = 210*n.size, w = [...content].reduce((a, c) => a + (/[\u2e80-\uffff]/.test(c) ? 1 : .58), 0)*fs + fs*1.3, h = fs*1.75;
     const [bg, fg] = NOTE_COLORS[n.color] || NOTE_COLORS.accent, x0 = n.x - fs*.5, y0 = n.y - h/2;
     noteBox[n.id] = [x0, y0, x0 + w, y0 + h];
     return `<g class="note" data-note="${n.id}">
       <rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="${h/2}" fill="${bg}" stroke="${n.color === 'paper' ? '#2a2622' : 'none'}" stroke-width="1" vector-effect="non-scaling-stroke"/>
       <circle cx="${n.x}" cy="${n.y}" r="${fs*.2}" fill="${fg}" opacity=".9"/>
-      <text x="${n.x + fs*.45}" y="${n.y}" font-size="${fs}" font-weight="700" dominant-baseline="central" fill="${fg}">${esc(n.text)}</text></g>`;
+      <text x="${n.x + fs*.45}" y="${n.y}" font-size="${fs}" font-weight="700" dominant-baseline="central" fill="${fg}">${esc(content)}</text></g>`;
   }).join('');
 }
 function openingDimensionSVG(dimension,scale=1,font=160){

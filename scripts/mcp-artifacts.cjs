@@ -1,7 +1,7 @@
 /* Desktop-owned exports only; callers cannot select filesystem paths. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const formats={project:['application/json','furnish.json'],quote_csv:['text/csv','csv'],plan_svg:['image/svg+xml','svg'],plan_png:['image/png','png'],scene_glb:['model/gltf-binary','glb'],report_html:['text/html','html'],plan_dxf:['application/dxf','dxf'],handoff_html:['text/html','html']};
+const formats={project:['application/json','furnish.json'],quote_csv:['text/csv','csv'],plan_svg:['image/svg+xml','svg'],plan_png:['image/png','png'],scene_glb:['model/gltf-binary','glb'],report_html:['text/html','html'],plan_dxf:['application/dxf','dxf'],handoff_html:['text/html','html'],contractor_html:['text/html','html'],contractor_dxf:['application/dxf','dxf']};
 function readStagedSource(root,name,limit){
  const directory=path.join(fs.realpathSync(root),'.local','mcp-imports');
  if(typeof name!=='string'||path.basename(name)!==name||!/\.(dxf|json)$/.test(name))throw Error('请提供导入目录下的 DXF 或 JSON 文件名');
