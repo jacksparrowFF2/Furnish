@@ -6,13 +6,14 @@ const n=v=>Number(v.toFixed(4));
 function svg(sheet){
  const {w,h}=C.page;
  const shapes=sheet.entities.map(e=>{
-  const [color,,fill='none']=C.palette[e.layer];
+  const [color,,weight]=C.palette[e.layer];
   if(e.points){
    const tag=e.closed?'polygon':'polyline',points=e.points.map(p=>p.map(n).join(',')).join(' ');
-   return `<${tag} points="${points}" stroke="${color}" stroke-width="${e.layer==='FRAME'?.32:.23}" fill="${fill}"${e.dashed?' stroke-dasharray="1.8 1.2"':''}/>`;
+   return `<${tag} points="${points}" stroke="${color}" stroke-width="${weight/100}" fill="none"${e.dashed?' stroke-dasharray="2.1 1.1"':''}/>`;
   }
-  const center=e.align!=='left',y=e.at[1]+(e.align==='center'?e.size*.35:e.align==='above'?-1:0);
-  return `<text x="${n(e.at[0])}" y="${n(y)}" text-anchor="${center?'middle':'start'}" font-size="${e.size}" fill="${color}"${center?' stroke="white" stroke-width=".6" paint-order="stroke" stroke-linejoin="round"':''}>${esc(e.value)}</text>`;
+  const center=e.align!=='left',x=n(e.at[0]),y=n(e.at[1]+(e.align==='center'?e.size*.35:e.align==='above'?-.6:0));
+  const font=e.font==='song'?'song':e.font==='hei'?'hei':'';
+  return `<text x="${x}" y="${y}" text-anchor="${center?'middle':'start'}" font-size="${e.size}" fill="${color}" class="${font}"${e.angle?` transform="rotate(${e.angle} ${x} ${n(e.at[1])})"`:''}${e.halo?' stroke="white" stroke-width=".48" paint-order="stroke" stroke-linejoin="round"':''}>${esc(e.value)}</text>`;
  }).join('');
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(sheet.number+' '+sheet.name)}">${shapes}</svg>`;
 }
@@ -25,11 +26,12 @@ function html(set){
  header{max-width:1240px;margin:auto;padding:24px 24px 2px}h1{font-size:25px;margin:0 0 12px}p{margin:8px 0 12px}
  nav{display:flex;flex-wrap:wrap;gap:8px 16px}a{color:#174e7b}button{font:inherit;padding:6px 12px;cursor:pointer}
  section{max-width:1200px;margin:20px auto;background:white;padding:12px;box-shadow:0 2px 12px #17283a22;scroll-margin:12px}svg{display:block;width:100%;height:auto}
- @page{size:A3 landscape;margin:8mm}
- @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:404mm;height:280.9mm;break-inside:avoid}section+section{break-before:page}svg{width:404mm;height:281mm;overflow:visible}}
+ .song{font-family:SimSun,NSimSun,"Songti SC","Noto Serif CJK SC",serif}.hei{font-family:SimHei,"Heiti SC","Noto Sans CJK SC",sans-serif}
+ @page{size:A4 landscape;margin:0}
+ @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:297mm;height:209.5mm;break-inside:avoid}section+section{break-before:page}svg{width:297mm;height:210mm;overflow:visible}}
  </style>
  <header><h1>${esc(set.title)}</h1><button type="button" onclick="window.print()">打印或另存为 PDF</button>
- <p>请选择 A3 横向、100% 比例并关闭页眉页脚。先核对图上比例尺，再量读图纸。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main></html>`;
+ <p>请选择 A4 横向、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main></html>`;
 }
 function current(){
  const plan=FurnishProject.effectivePlan(PLAN,state);
@@ -43,7 +45,7 @@ function open(){
    return true;
   }catch(error){toast(error.message);return false;}
  }
- openDialog({title:tr('导出施工交底图册','Export contractor drawings'),body:`<p>${tr('按参考图顺序生成十张专业图及点位附表。DXF 在模型空间从左到右排图；打开 HTML 可按 A3 横向打印或另存 PDF。','Exports ten discipline sheets and supporting schedules. The DXF is arranged left to right in model space. Open the HTML to print or save an A3 landscape PDF.')}</p><p>${tr('给排水接口可通过「文字标注」添加；灯具连线图读取已保存的按键控制和双控关系。','Add plumbing connections through Text notes. The lighting control sheet uses saved button actions and two-way control links.')}</p>`,
+ openDialog({title:tr('导出施工交底图册','Export contractor drawings'),body:`<p>${tr('按参考 DWG 的图框、图签和分图样式生成十张专业图。DXF 在模型空间从左到右排图；打开 HTML 可按 A4 横向打印或另存 PDF。','Exports ten discipline sheets using the reference drawing style. The DXF is arranged left to right in model space. Open the HTML to print or save an A4 landscape PDF.')}</p><p>${tr('给排水接口可通过「文字标注」添加；灯具连线图读取已保存的按键控制和双控关系。','Add plumbing connections through Text notes. The lighting control sheet uses saved button actions and two-way control links.')}</p>`,
   actions:[{label:tr('取消','Cancel')},{label:tr('下载 CAD 图册','Download CAD set'),fn:()=>save(true)},{label:tr('下载打印图册','Download printable set'),cls:'primary',fn:()=>save(false)}]});
 }
 window.FurnishContractorExport={html,current,open};

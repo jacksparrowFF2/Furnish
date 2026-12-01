@@ -60,13 +60,16 @@ function writer(layers,dash){
   common('LTYPE','5','15');put(100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',2,'HANDOFF_DASH',70,0,3,'Control link',72,65,73,2,40,3*dash,49,1.8*dash,74,0,49,-1.2*dash,74,0,0,'ENDTAB');
  }
  beginTable('LAYER','2',layers.length+Number(entityHandles));
- for(const [name,color] of entityHandles?[['0',7],...layers]:layers){
+ for(const [name,color,weight] of entityHandles?[['0',7],...layers]:layers){
   common('LAYER','2');put(100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,color,6,'CONTINUOUS');
+  if(entityHandles&&weight!==undefined)put(370,weight);
  }
  put(0,'ENDTAB');
  if(entityHandles){
-  beginTable('STYLE','3',1);
-  common('STYLE','3','11');put(100,'AcDbSymbolTableRecord',100,'AcDbTextStyleTableRecord',2,'STANDARD',70,0,40,0,41,1,50,0,71,0,42,2.5,3,'txt.shx',4,'');
+  beginTable('STYLE','3',3);
+  for(const [id,name,font] of [['11','STANDARD','txt.shx'],['12','PL_SONG','SimSun.ttf'],['13','PL_HEI','simhei.ttf']]){
+   common('STYLE','3',id);put(100,'AcDbSymbolTableRecord',100,'AcDbTextStyleTableRecord',2,name,70,0,40,0,41,1,50,0,71,0,42,2.5,3,font,4,'');
+  }
   put(0,'ENDTAB');
   beginTable('BLOCK_RECORD','1',records.length);
   for(const [name,id] of records){
@@ -90,9 +93,10 @@ function writer(layers,dash){
   put(100,'AcDbPolyline',90,points.length,70,closed?1:0);
   for(const p of points){const [x,y]=point(p);put(10,x,20,y);}
  }
- function label(at,value,layer='LABELS',angle=0,size=120,center=false){
+ function label(at,value,layer='LABELS',angle=0,size=120,center=false,font){
   const [x,y]=point(at);
   common('TEXT','1F');put(100,'AcDbEntity',8,layer,100,'AcDbText',10,x,20,y,30,0,40,number(size),1,text(value),50,angle);
+  if(font)put(7,font);
   if(center)put(72,1,11,x,21,y,31,0);
   if(entityHandles)put(100,'AcDbText',73,0);
  }
@@ -101,16 +105,18 @@ function writer(layers,dash){
 }
 function contractor({sheets,ratio}){
  const C=root.FurnishContractorDrawings||require('../core/contractor-drawings.js');
- const layers=Object.entries(C.palette).map(([key,[,color]])=>['SHEET_'+key,color]);
+ const layers=Object.entries(C.palette).map(([key,[,color,weight]])=>['SHEET_'+key,color,weight]);
  const {poly,label,finish}=writer(layers,ratio);
  for(const [i,sheet] of sheets.entries()){
-  const offset=i*(C.page.w+12),model=([x,y])=>[(offset+x)*ratio,y*ratio];
+  const offset=i*C.page.pitch,model=([x,y])=>[(offset+x)*ratio,y*ratio];
   for(const e of sheet.entities){
    const layer='SHEET_'+e.layer;
    if(e.points)poly(e.points.map(model),layer,!!e.closed,!!e.dashed);
    else{
-    const dy=e.align==='center'?e.size*.35:e.align==='above'?-1:0;
-    label(model([e.at[0],e.at[1]+dy]),e.value,layer,0,e.size*ratio,e.align!=='left');
+    const dy=e.align==='center'?e.size*.35:e.align==='above'?-.6:0,angle=e.angle||0;
+    const radians=angle*Math.PI/180,at=[e.at[0]-Math.sin(radians)*dy,e.at[1]+Math.cos(radians)*dy];
+    const font=e.font==='song'?'PL_SONG':e.font==='hei'?'PL_HEI':undefined;
+    label(model(at),e.value,layer,-angle,e.size*ratio,e.align!=='left',font);
    }
   }
  }

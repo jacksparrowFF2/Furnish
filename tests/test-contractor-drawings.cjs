@@ -20,10 +20,10 @@ function core(){
  newWall.a[0]+=250/draft.scale;newWall.b[0]+=250/draft.scale;
  const workWithDraft={rooms:{},furniture:[],architecture:{phase:'design',draft,baseline}},originalPlan=Draft.build(baseline);
  const changes=D.drawingSet({base:originalPlan,plan:P.effectivePlan(originalPlan,workWithDraft),work:workWithDraft});
- assert.equal(changes.sheets[1].entities.filter(e=>e.layer==='REMOVE'&&e.closed).length,1);
+ assert.equal(changes.sheets[1].entities.filter(e=>e.layer==='REMOVE'&&e.closed&&e.points[0][1]<170).length,1);
  assert.match(changes.sheets[2].callouts[0].text,/墙厚.*中心线起点.*终点/);
  const survey={...workWithDraft,architecture:{phase:'survey',draft}};
- assert(D.drawingSet({base:originalPlan,plan:P.effectivePlan(originalPlan,survey),work:survey}).sheets[0].guide.includes('原始结构基线待确认。'));
+ assert(D.drawingSet({base:originalPlan,plan:P.effectivePlan(originalPlan,survey),work:survey}).sheets[0].guide.includes('原始结构待确认，暂列当前轮廓。'));
  for(const base of Plans){
   const work={rooms:{},furniture:[],notes:[]},plan=P.effectivePlan(base,work);
   assert.deepEqual(D.drawingSet({base,plan,work}).sheets.map(s=>s.name),names);
@@ -36,22 +36,28 @@ function core(){
  const [original,remove,,,,water,,,control,electric]=set.sheets;
  assert(original.entities.some(e=>e.layer==='WALL'&&e.closed));
  assert(remove.entities.some(e=>e.layer==='REMOVE'&&e.closed));
- assert(water.entities.some(e=>e.layer==='WATER'&&e.value==='W1'));
+ const waterLabel=water.entities.find(e=>e.layer==='LEADER'&&e.value?.includes('洗手盆给水 H0'));
+ assert(waterLabel&&(waterLabel.at[0]<25||waterLabel.at[0]>200));
+ assert(water.entities.some(e=>e.layer==='LEADER'&&e.points?.length===3&&e.points[1][1]===e.points[2][1]));
+ assert(water.entities.some(e=>e.layer==='WATER'&&e.closed));
  assert(control.entities.some(e=>e.layer==='CONTROL'&&e.dashed));
  assert(electric.callouts.some(c=>c.text.includes('厨房插座')));
- const annex=set.sheets.slice(10).flatMap(s=>s.entities.map(e=>e.value).filter(Boolean));
- assert(annex.some(v=>v.includes('洗手盆给水 H0')));
- assert(annex.some(v=>v.includes('切换 L1')));
- assert(!annex.includes('普通标注'));
+ assert.deepEqual(set.sheets.map(s=>s.number),names.map((_,i)=>'PL-'+String(i+1).padStart(2,'0')));
+ assert(control.entities.some(e=>e.layer==='LEADER'&&e.value?.includes('切换 L1')));
+ assert(set.sheets[3].entities.some(e=>e.layer==='LEADER'&&e.value==='普通标注'));
+ for(const sheet of set.sheets){
+  assert(sheet.entities.some(e=>e.layer==='FRAME'&&e.value==='审定'));
+  assert(sheet.entities.some(e=>e.layer==='TITLE'&&e.value===sheet.name&&e.at[1]>180));
+ }
  const dxf=DXF.contractor(set);
  assert(dxf.includes('$INSUNITS\r\n70\r\n4'));
  assert(dxf.includes('HANDOFF_DASH'));
  const parsed=Import.parse(dxf);
  assert(parsed);
- const frames=parsed.records.filter(e=>e.layer==='SHEET_FRAME'&&e.closed);
+ const frames=parsed.records.filter(e=>e.layer==='SHEET_BORDER'&&e.closed);
  assert.equal(frames.length,set.sheets.length);
  const xs=frames.map(e=>Math.min(...e.segments.map(s=>s.a[0])));
- assert(xs.every((x,i)=>i===0||Math.abs(x-xs[i-1]-(D.page.w+12)*set.ratio)<1e-6));
+ assert(xs.every((x,i)=>i===0||Math.abs(x-xs[i-1]-D.page.pitch*set.ratio)<1e-6));
  const firstWall=parsed.records.find(e=>e.closed&&e.layer==='SHEET_WALL').segments[0];
  const wall=base.walls[0];
  assert(Math.abs(Math.hypot(firstWall.b[0]-firstWall.a[0],firstWall.b[1]-firstWall.a[1])-(wall[2]-wall[0]))<1e-6);
@@ -134,13 +140,13 @@ async function browser(){
     if(mode!=='desktop'){
      const print=await context.newPage();await print.goto(pathToFileURL(path.join(run,mode+'.html')).href);
      assert.equal(await print.locator('section').count(),set.sheets.length);
-     assert.equal(await print.getByRole('img',{name:'S-06 给排水点位图'}).count(),1);
-     await print.locator('#S-06').screenshot({path:path.join(run,mode+'-water.png')});
+     assert.equal(await print.getByRole('img',{name:'PL-06 给排水点位图'}).count(),1);
+     await print.locator('#PL-06').screenshot({path:path.join(run,mode+'-water.png')});
      const pdf=path.join(run,mode+'.pdf');await print.pdf({path:pdf,preferCSSPageSize:true,printBackground:true});
      if(process.env.FURNISH_VERIFY_PDFINFO){
       const info=execFileSync(process.env.FURNISH_VERIFY_PDFINFO,[pdf],{encoding:'utf8'});
       assert.match(info,new RegExp('Pages:\\s+'+set.sheets.length+'\\b'));
-      assert.match(info,/Page size:\s+119[01][\d.]* x 84[01][\d.]* pts/);
+      assert.match(info,/Page size:\s+84[012][\d.]* x 59[456][\d.]* pts/);
      }
     }else{
      const result=await page.evaluate(async()=>{
