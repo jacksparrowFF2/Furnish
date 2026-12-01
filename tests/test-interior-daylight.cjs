@@ -396,9 +396,12 @@ require('../src/render/indoor-daylight.js');
  boxAt([.04,1.65,.01],[1.91,1.475,-.12],new T.MeshPhysicalMaterial({transmission:1}));
  const movingSash=boxAt([.04,1.65,.06],[2,1.475,-.12],material,{door:{kind:'slide'}});
  boxAt([.04,1.65,.06],[2.2,1.475,-.05]);
+ const painted=boxAt([2.8,2,.06],[1.9,1.1,4.5],material,{bayWindowIndex:undefined,wallFinish:true});
+ const movingPainted=boxAt([2.8,2,.06],[1.9,1.1,3.9],material,{bayWindowIndex:undefined,wallFinish:true});
  floorMaterial.roughness=.13;
  const frameScene=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,wins:[plan.wins[0]],rooms:[plan.rooms[0]],walls:[],doors:[],slides:[]},
-  floor:receiverFloor,walls:framedWall,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,movingParts:[movingSash]});
+  floor:receiverFloor,walls:framedWall,furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,
+  movingParts:[movingSash,movingPainted]});
  floorMaterial.roughness=.48;
  assert.equal(frameScene.windowDetail,true,'the production shiny floor requests refined reflection visibility');
  assert.equal(frameScene.reflectionFloor,.06,'the reflection uses the top of the actual glossy floor');
@@ -740,6 +743,29 @@ require('../src/render/indoor-daylight.js');
     assert.equal(surface.depthTexture.image.height,surface.height);
     assert(batch.children[0].geometry.attributes.reflectance.normalized);
     assert(batch.children[1].geometry.attributes.pane.normalized);
+    const opaque=batch.children[0],{position,planarReceiver}=opaque.geometry.attributes;
+    assert(planarReceiver?.normalized&&planarReceiver.array instanceof Uint16Array);
+    assert(!batch.children[1].geometry.hasAttribute('planarReceiver'),'transparent panes only transmit mirror light');
+    assert.match(opaque.material.fragmentShader,/furnishReceiverInRoom\(surfaceReceiver.xy,room\)/);
+    const verticesOn=mesh=>Array.from({length:position.count},(_,i)=>i)
+     .filter(i=>Math.abs(position.getZ(i)-mesh.position.z)<.031);
+    const fixed=verticesOn(painted).filter(i=>planarReceiver.getX(i)>0);
+    assert(fixed.length,'fixed painted geometry reads its surface chart');
+    assert(verticesOn(movingPainted).every(i=>planarReceiver.getX(i)===0),'a moving surface stays on the volume fallback');
+    const authored=painted.geometry.attributes.position,chart=painted.geometry.attributes.furnishReceiverUv;
+    for(const i of fixed){
+     const indices=Array.from({length:authored.count},(_,j)=>j).filter(j=>chart.getY(j)>0&&
+      Math.abs(authored.getX(j)+painted.position.x-position.getX(i))<1e-6&&
+      Math.abs(authored.getY(j)+painted.position.y-position.getY(i))<1e-6&&
+      Math.abs(authored.getZ(j)+painted.position.z-position.getZ(i))<1e-6);
+     assert(indices.some(j=>{
+      const room=Math.floor(chart.getX(j));
+      return Math.abs(chart.getX(j)-room-planarReceiver.getX(i))<1e-5&&
+       Math.abs(chart.getY(j)-planarReceiver.getY(i))<1e-5&&
+       planarReceiver.array[3*i+2]===room;
+     }),'the reflected triangle carries the same chart coordinates as the visible wall');
+    }
+    assert.equal(opaque.material.uniforms.furnishReceiverAtlasActive.value,Number(warming.status().state==='ready'));
     assert.equal(batch.children[1].material.depthWrite,false,'a pane attenuates color without replacing the solid hit depth');
     assert.equal(batch.children[1].material.blendDstAlpha,T.SrcAlphaFactor);
     assert.equal(compileRenderer.shadowMap.enabled,false);

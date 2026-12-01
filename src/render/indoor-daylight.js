@@ -16,6 +16,7 @@ const floorSkyBandEnd=Math.sin(floorPhotoElevationSpan/2)**2;
 const reflectionClipOffset=.006,reflectionMapSize=640;
 // Scene nodes stay on the main thread when triangle data goes to the worker.
 const reflectionMotionSources=new WeakMap();
+const reflectionReceiverSources=new WeakMap();
 const fixedWallRoomGeometry=new WeakSet();
 // Preintegrate the rough HDR reflection of a horizontal floor. The window
 // response still limits how much of this radiance is visible in the room.
@@ -116,10 +117,17 @@ function planarWindowMask(T,renderer,camera,lighting){
  const vertexShader=`
   attribute float pane;
   attribute vec3 reflectance;
+  #ifndef REFLECTION_PANE
+   attribute vec3 planarReceiver;
+   varying vec3 surfaceReceiver;
+  #endif
   varying float transmission;
   varying vec3 furnishIrradiancePosition, surfaceColor;
   void main(){
    transmission=pane;furnishIrradiancePosition=position;surfaceColor=reflectance;
+   #ifndef REFLECTION_PANE
+    surfaceReceiver=planarReceiver;
+   #endif
    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
   }`;
  const fragmentShader=fragmentCode+`
@@ -127,6 +135,12 @@ function planarWindowMask(T,renderer,camera,lighting){
   uniform float furnishPlanarRadianceScale;
   varying float transmission;
   varying vec3 surfaceColor;
+  #ifndef REFLECTION_PANE
+   varying vec3 surfaceReceiver;
+   ${receiverUniforms}
+   ${roomReceiverField}
+   ${roomFixtureField}
+  #endif
   void main(){
    if(furnishIrradiancePosition.y<plane)discard;
    #ifdef REFLECTION_PANE
@@ -139,9 +153,19 @@ function planarWindowMask(T,renderer,camera,lighting){
     vec3 radiance=vec3(0.0);
     if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
      float room=floor(furnishRoomData(uv).r*255.0+0.5)-1.0;
+     bool useSurface=furnishReceiverAtlasActive>0.0&&surfaceReceiver.x>0.0&&gl_FrontFacing;
+     float fixedRoom=floor(surfaceReceiver.z*65535.0+0.5)-1.0;
+     if(useSurface&&fixedRoom>=0.0)room=fixedRoom;
      if(room>=0.0){
       vec3 p=clamp((world+n*0.145-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
-      radiance=furnishDirectionalIrradiance(p,n,room)*surfaceColor*0.31830988618;
+      vec4 localDay=useSurface?furnishReceiverInRoom(surfaceReceiver.xy,room):vec4(0.0);
+      // At full blend weight the atlas replaces the fallback volume.
+      vec3 e=localDay.a>=0.5?vec3(0.0):furnishDirectionalIrradiance(p,n,room);
+      if(useSurface){
+       vec3 weight=n*n;
+       ${blendReceiverDaylight}
+      }
+      radiance=e*surfaceColor*0.31830988618;
      }
     }
     gl_FragColor=vec4(radiance/furnishPlanarRadianceScale,0.0);
@@ -176,13 +200,32 @@ function planarWindowMask(T,renderer,camera,lighting){
    return;
   }
   const data=snapshot.geometry,counts=[0,0],ranges=reflectionMotionSources.get(snapshot)??[];
+  const receiverRanges=reflectionReceiverSources.get(snapshot)??[];
   for(let i=0;i<data.length;i+=core.stride)counts[Number(data[i+12]>0)]+=3;
   const positions=counts.map(count=>new Float32Array(3*count));
   const panes=new Uint8Array(counts[1]),colors=new Uint8Array(3*counts[0]),write=[0,0];
+  const receiverCoordinates=receiverRanges.length?new Uint16Array(3*counts[0]):null;
   let rangeIndex=0,range=ranges[0],start;
+  let receiverIndex=0,receiver=receiverRanges[0];
   for(let i=0;i<data.length;i+=core.stride){
    if(i===range?.first)start=write.slice();
    const pane=data[i+12],group=Number(pane>0),at=write[group];
+   if(i===receiver?.end)receiver=receiverRanges[++receiverIndex];
+   if(!group&&receiver&&i>=receiver.first){
+    const {coords,index,first,indexStart}=receiver;
+    const base=indexStart+3*(i-first)/core.stride;
+    const vertices=index?[index.getX(base),index.getX(base+1),index.getX(base+2)]:[base,base+1,base+2];
+    const room=Math.floor(coords.getX(vertices[0]));
+    if(vertices.every(vertex=>coords.getY(vertex)>0&&coords.getY(vertex)<1&&
+     coords.getX(vertex)>room&&Math.floor(coords.getX(vertex))===room)){
+     for(const [j,vertex] of vertices.entries()){
+      const offset=3*(at+j);
+      receiverCoordinates[offset]=Math.round((coords.getX(vertex)-room)*65535);
+      receiverCoordinates[offset+1]=Math.round(coords.getY(vertex)*65535);
+      receiverCoordinates[offset+2]=room;
+     }
+    }
+   }
    for(let j=0;j<9;j++)positions[group][3*at+j]=data[i+j];
    if(group)panes.fill(Math.round(255*pane),at,at+3);
    else for(let j=0;j<3;j++){
@@ -212,17 +255,21 @@ function planarWindowMask(T,renderer,camera,lighting){
    geometry.setAttribute('position',attributes[group]);
    const transparent=group===1;
    if(transparent)geometry.setAttribute('pane',new T.BufferAttribute(panes,1,true));
-   else geometry.setAttribute('reflectance',new T.BufferAttribute(colors,3,true));
+   else{
+    geometry.setAttribute('reflectance',new T.BufferAttribute(colors,3,true));
+    if(receiverCoordinates)geometry.setAttribute('planarReceiver',new T.BufferAttribute(receiverCoordinates,3,true));
+   }
    const material=materials[group]??=new T.ShaderMaterial({uniforms:{...lighting,plane,furnishPlanarRadianceScale:radianceScale},
     defines:transparent?{REFLECTION_PANE:1}:{},vertexShader,fragmentShader,side:T.DoubleSide,
     transparent,depthWrite:!transparent,blending:transparent?T.CustomBlending:T.NoBlending,
     blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.SrcAlphaFactor,
     forceSinglePass:true,toneMapped:false});
+   material.defaultAttributeValues.planarReceiver=[0,0,0];
    // All coordinates already use the same geometry snapshot as the light solve.
    const mesh=new T.Mesh(geometry,material);
    mesh.frustumCulled=false;
    scene.add(mesh);
-   meshBytes+=positions[group].byteLength+(transparent?panes.byteLength:colors.byteLength);
+   meshBytes+=positions[group].byteLength+(transparent?panes.byteLength:colors.byteLength+(receiverCoordinates?.byteLength??0));
   }
  }
  function updatePositions(){
@@ -1147,6 +1194,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
 }
 function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown,movingParts=[]}){
  const values=[],solids=[],ceilings=[],color=new T.Color(),mapColor=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
+ const receiverRanges=[];
  const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
  const cube=new T.BoxGeometry(1,1,1);
  const windowOpenings=plan.wins.map(w=>aperture(w.rect,w.sill,w.head??2.4,wx,wz));
@@ -1183,18 +1231,19 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   const attenuation=material.transmission|| (material.transparent?1-material.opacity:0);
   return Math.sqrt(Math.max(0,Math.min(.98,attenuation)));
  }
- function add(geometry,transform,material){
+ function add(geometry,transform,material,receives=false,indexStart=0,indexCount=Infinity){
   const positions=geometry.getAttribute('position'),indices=geometry.index;
   if(!positions||!material?.color)return;
   const perFace=opticalMaterial(material);
-  const count=indices?.count??positions.count;
-  for(let i=0;i+2<count;i+=3){
+  const end=Math.min(indices?.count??positions.count,indexStart+indexCount),first=values.length;
+  for(let i=indexStart;i+2<end;i+=3){
    for(let j=i;j<i+3;j++){
     v.fromBufferAttribute(positions,indices?indices.getX(j):j).applyMatrix4(transform);
     values.push(v.x,v.y,v.z);
    }
    values.push(color.r,color.g,color.b,perFace);
   }
+  if(receives&&!perFace&&values.length>first)receiverRanges.push({geometry,first,end:values.length,indexStart});
  }
  function recordSolid(transform,material,exactBox=false){
   if(material.transparent||material.transmission>0)return;
@@ -1202,7 +1251,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   const aabb=new T.Box3(new T.Vector3(-.5,-.5,-.5),new T.Vector3(.5,.5,.5)).applyMatrix4(transform);
   solids.push({lo:aabb.min.toArray(),hi:aabb.max.toArray(),inverse,exactBox});
  }
- function mesh(o,proxy){
+ function mesh(o,proxy,receives=false){
   const g=o.geometry;
   if(!g?.attributes.position||o.userData.modelError)return;
   const materials=[o.material].flat(),candidate=materials.find(m=>m?.color);
@@ -1234,20 +1283,10 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
     recordSolid(matrix.multiplyMatrices(o.matrixWorld,adjustment),candidate,true);
    }
   }
-  if(materials.length===1||!g.groups.length){add(g,o.matrixWorld,candidate);return;}
+  if(materials.length===1||!g.groups.length){add(g,o.matrixWorld,candidate,receives);return;}
   // Actual wall box groups carry the paint of each individual side.
-  const positions=g.attributes.position;
   for(const {start,count,materialIndex} of g.groups){
-   const m=materials[materialIndex]||candidate;
-   const transmit=opticalMaterial(m);
-   const end=Math.min(g.index?.count??positions.count,start+count);
-   for(let i=start;i+2<end;i+=3){
-    for(let j=i;j<i+3;j++){
-     v.fromBufferAttribute(positions,g.index?g.index.getX(j):j).applyMatrix4(o.matrixWorld);
-     values.push(v.x,v.y,v.z);
-    }
-    values.push(color.r,color.g,color.b,transmit);
-   }
+   add(g,o.matrixWorld,materials[materialIndex]||candidate,receives,start,count);
   }
  }
  for(const group of [floor,walls,furniture])group.updateWorldMatrix(true,true);
@@ -1271,11 +1310,14 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const floorTriangles=values.length/core.stride;
  const motionNodes=windowDetail?new Set(shown?[...furniture.children,...movingParts]:movingParts):null;
  const motionRanges=[];
- function recordMotion(mesh,first,root){
-  if(!motionNodes||first===values.length)return;
+ function movingSource(mesh,root){
+  if(!motionNodes)return null;
   let object=mesh;
   while(object&&object!==root&&!motionNodes.has(object))object=object.parent;
-  if(!object||object===root)return;
+  return object!==root?object:null;
+ }
+ function recordMotion(object,first,root){
+  if(!object||first===values.length)return;
   const current=motionRanges.at(-1);
   if(current?.object===object&&current.end===first)current.end=values.length;
   else motionRanges.push({object,first,end:values.length,root});
@@ -1289,16 +1331,18 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
    // Closed cove rings and ceiling cutouts need their actual openings. A box
    // proxy across a ring seals its center and can isolate a working luminaire.
    // Keep wall junctions and electrical recesses in the real surface data.
-   mesh(o,o.isInstancedMesh||!ceiling&&!d.recessWall&&o.geometry.attributes.position.count>320);
+   const source=movingSource(o,walls);
+   mesh(o,o.isInstancedMesh||!ceiling&&!d.recessWall&&o.geometry.attributes.position.count>320,
+    windowDetail&&!source&&(wallReceiver(d)||ceilingReceiver(d)));
    if(ceiling&&values.length>first)ceilings.push([first/core.stride,values.length/core.stride]);
-   recordMotion(o,first,walls);
+   recordMotion(source,first,walls);
   }
  });
  const furnitureTriangleStart=values.length/core.stride;
  if(shown)furniture.traverseVisible(o=>{
   if(!o.isMesh)return;
   const first=values.length;
-  mesh(o,true);recordMotion(o,first,furniture);
+  mesh(o,true);recordMotion(movingSource(o,furniture),first,furniture);
  });
  cube.dispose();
  const point=([x,z])=>[wx(x),wz(z)];
@@ -1329,6 +1373,13 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  const reflectionLayout=Number.isFinite(reflectionFloor)?JSON.stringify([bounds,exteriorWindows,reflectionFloor]):null;
  const result={rooms,openings,geometry:new Float32Array(values),solids,ceilings,floorTriangles,furnitureTriangleStart,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor,reflectionLayout};
  if(reflectionLayout&&motionRanges.length)reflectionMotionSources.set(result,motionRanges);
+ if(reflectionLayout&&receivers){
+  const ranges=receiverRanges.flatMap(({geometry,first,end,indexStart})=>{
+   const coords=geometry.attributes.furnishReceiverUv;
+   return coords?[{first,end,indexStart,coords,index:geometry.index}]:[];
+  });
+  if(ranges.length)reflectionReceiverSources.set(result,ranges);
+ }
  return result;
 }
 const vertexCode=`
