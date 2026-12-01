@@ -94,6 +94,25 @@ assert.equal(R.initial({type:f.type}).mountHeight,2500);assert.equal(R.vertical(
  const clearGroup=html.match(/^function clearGroup\(g\).*$/m)[0];
  require('node:vm').runInNewContext(clearGroup+'\nclearGroup(floorLamp);',{floorLamp});
  assert.equal(materialDisposals,2,'rebuilding a floor lamp releases its private emissive materials');
+ const vanity=new T.Group(),mirrorLight=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({emissive:'#ffe9c4'}));
+ vanity.userData.fid='vanity';mirrorLight.userData.vanityMirrorEmitter=.9;vanity.add(mirrorLight);fixtures.add(vanity);
+ const mirrorSource=mirrorLight.material.clone();
+ Model.setLights(vanity,false,{sourceMaterial:()=>mirrorSource});
+ assert.equal(mirrorLight.material.emissiveIntensity,0);
+ assert.equal(mirrorSource.emissiveIntensity,0);
+ Model.withPreviewLights(fixtures,new Map([['vanity',true]]),()=>{
+  assert.equal(mirrorLight.material.emissiveIntensity,.9);
+  assert.equal(mirrorSource.emissiveIntensity,0);
+ });
+ assert.equal(mirrorLight.material.emissiveIntensity,0);
+ Model.setLights(vanity,true,{sourceMaterial:()=>mirrorSource});
+ assert.equal(mirrorLight.material.emissiveIntensity,.9);
+ assert.equal(mirrorSource.emissiveIntensity,.9);
+ let mirrorDisposed=false;
+ mirrorLight.material.addEventListener('dispose',()=>{mirrorDisposed=true;});
+ require('node:vm').runInNewContext(clearGroup+'\nclearGroup(vanity);',{vanity});
+ assert(mirrorDisposed);
+ mirrorSource.dispose();
  Model.setLights(o,true);o.removeFromParent();
  const E=require('../src/io/blender-export.js');o.position.set(1,2,3);o.rotation.y=.7;o.updateMatrixWorld(true);const snapshot=E.snapshot(T,{groups:[o],camera:new T.PerspectiveCamera(45,1,.1,20)});const exported=snapshot.scene.getObjectByProperty('isSpotLight',true);assert(exported,'actual spotlight exported');exported.updateWorldMatrix(true,true);const lightAt=exported.getWorldPosition(new T.Vector3()),targetAt=exported.target.getWorldPosition(new T.Vector3());assert(targetAt.y<lightAt.y-.9);near(exported.intensity,lamp.intensity*683);snapshot.dispose();
  const ceiling=Ceiling.build(T,plan.ceilings,{bodies:[body(f)]});ceiling.updateMatrixWorld(true);

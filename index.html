@@ -1612,17 +1612,25 @@ const syncIdentity=FurnishPartIdentity;
     }
     case 'vanity': {
       const stone = mat('#fafafa', {roughness:.18}), nb = w >= 1.1 ? 2 : 1, cm = chrome();
+      // Keep the basin's daylight program separate from other glazed ceramics.
+      const basinMaterial = mat('#fbfbf9', {roughness:.12, side:THREE.DoubleSide}, .5);
       {const body=FurnishCabinetModel.build(THREE,f,box,{furniture});body.position.y=M(FurnishProducts.cabinetBase(f));g.add(body);}
       const decor=new THREE.Group();decor.position.y=f.cabinet?M(FurnishCabinet.height(f)-FurnishProducts.cabinetSpec(f).bodyHeight):0;g.add(decor);
       decor.add(syncIdentity.produce("index:site-75",()=>rbox(w, .03, d, stone, 0, .78, 0, .006)));
       const rb = Math.min(.19, w/nb*.36);
       for(let i of syncIdentity.range("index.html:generator-11",0,nb,1,false)){
         const x = nb === 1 ? 0 : (i ? w/4 : -w/4);
-        decor.add(syncIdentity.produce("index:site-76",()=>lathe([[0, 0], [rb*.55, 0], [rb*.85, .03], [rb, .1], [rb*.97, .12]], ceramic({side:THREE.DoubleSide}), x, .81, .03, 40)), syncIdentity.produce("index:site-77",()=>cyl(.018, .018, .003, cm, x, .812, .03, 16)));
+        const basin = syncIdentity.produce("index:site-76",()=>lathe([[0, 0], [rb*.55, 0], [rb*.85, .03], [rb, .1], [rb*.97, .12]], basinMaterial, x, .81, .03, 40));
+        basin.userData.vanityBasin = true;
+        decor.add(basin, syncIdentity.produce("index:site-77",()=>cyl(.018, .018, .003, cm, x, .812, .03, 16)));
         decor.add(syncIdentity.produce("index:site-78",()=>cyl(.02, .022, .02, cm, x, .81, bz + .06, 16)), syncIdentity.produce("index:site-79",()=>tube([[x, .83, bz + .06], [x, 1.03, bz + .06], [x, 1.07, bz + .11], [x, 1.03, bz + .15]], .01, cm)), rot(syncIdentity.produce("index:site-80",()=>box(.01, .01, .06, cm, x, 1.05, bz + .04)), .4));
       }
       const mw = Math.min(w*.9, nb*.7);
-      decor.add(syncIdentity.produce("index:site-81",()=>rbox(mw + .02, .82, .02, glowMat('#fff7e6', '#ffe9c4', .9), 0, 1.14, bz + .01, .01)), syncIdentity.produce("index:site-82",()=>box(mw, .8, .01, mirror(), 0, 1.15, bz + .025)));
+      const mirrorLight = syncIdentity.produce("index:site-81",()=>rbox(mw + .02, .82, .02, FurnishModelPrimitives.createMaterial(THREE,'#fff7e6',{
+        emissive:'#ffe9c4',emissiveIntensity:.9,roughness:.9,side:THREE.DoubleSide
+      }), 0, 1.14, bz + .01, .01));
+      mirrorLight.userData.vanityMirrorEmitter = .9;
+      decor.add(mirrorLight, syncIdentity.produce("index:site-82",()=>box(mw, .8, .01, mirror(), 0, 1.15, bz + .025)));
       decor.add(syncIdentity.produce("index:site-83",()=>cyl(.028, .028, .12, mat('#c8b8a6', {roughness:.3}), w/2 - .08, .81, bz + .1, 16)), syncIdentity.produce("index:site-84",()=>rbox(.18, .03, .12, fabric('#e9e2d6'), -w/2 + .12, .81, .05, .012)));
       break;
     }
@@ -1759,7 +1767,7 @@ const syncIdentity=FurnishPartIdentity;
 }
 
 /* ======================= 建筑 ======================= */
-function clearGroup(g){ g.traverse(o => { for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m?.userData.styleSurfaceOwned){m.map?.dispose();m.dispose();} if(o.isLight)o.shadow?.dispose(); if(o.isCSS2DObject)o.element.remove(); if (o.geometry) o.geometry.dispose(); if(o.userData.artGlassOwnMaterial){for(const m of new Set(Array.isArray(o.material)?o.material:[o.material])){m.map?.dispose();m.normalMap?.dispose();m.roughnessMap?.dispose();m.dispose();}} if(o.userData.tvScreenOwnMaterial||o.userData.floorLampOwnMaterial)o.material.dispose(); if((o.userData.wallTilingOwnMaterial||o.userData.floorFinishOwnMaterial)&&!o.material.userData.styleSurfaceOwned){if(!o.material.userData.floorSample)o.material.map?.dispose();o.material.dispose();} if(o.userData.wallFinishOwnMaterial||o.userData.cabinetOwnMaterial||o.userData.ceilingOwnMaterial||o.userData.beamDimension)o.material.dispose(); }); g.clear(); }
+function clearGroup(g){ g.traverse(o => { for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m?.userData.styleSurfaceOwned){m.map?.dispose();m.dispose();} if(o.isLight)o.shadow?.dispose(); if(o.isCSS2DObject)o.element.remove(); if (o.geometry) o.geometry.dispose(); if(o.userData.artGlassOwnMaterial){for(const m of new Set(Array.isArray(o.material)?o.material:[o.material])){m.map?.dispose();m.normalMap?.dispose();m.roughnessMap?.dispose();m.dispose();}} if(o.userData.tvScreenOwnMaterial||o.userData.floorLampOwnMaterial||o.userData.vanityMirrorEmitter)o.material.dispose(); if((o.userData.wallTilingOwnMaterial||o.userData.floorFinishOwnMaterial)&&!o.material.userData.styleSurfaceOwned){if(!o.material.userData.floorSample)o.material.map?.dispose();o.material.dispose();} if(o.userData.wallFinishOwnMaterial||o.userData.cabinetOwnMaterial||o.userData.ceilingOwnMaterial||o.userData.beamDimension)o.material.dispose(); }); g.clear(); }
 function addSolarOccluder(geometry,x,y,z){
   const {index,attributes:{position}}=geometry;
   for(let i=0;i<(index?.count??position.count);i++){
@@ -1790,7 +1798,7 @@ const syncIdentity=FurnishPartIdentity;
   // 只保留踢脚线；墙体分块用于切洞，其内部拼接边不作为可见装饰线。
   if (yb <= .001){
     const p = o.geometry.parameters, sh = Math.min(.12, yt), sk = syncIdentity.produce("index:site-222",()=>new THREE.Mesh(new THREE.BoxGeometry(p.width + .02, sh, p.depth + .02), skirtMat));
-    sk.position.set(o.position.x, sh/2, o.position.z); sk.userData.recessWall=true;sk.userData.walkOnly = true; sk.visible = opt.mode === 'walk'; archUp.add(sk);
+    sk.position.set(o.position.x, sh/2, o.position.z); sk.receiveShadow=true;sk.userData.recessWall=true;sk.userData.walkOnly = true; sk.visible = opt.mode === 'walk'; archUp.add(sk);
   }
 }
 const skirtMat = new THREE.MeshStandardMaterial({color:'#8b7f6e', roughness:.6});

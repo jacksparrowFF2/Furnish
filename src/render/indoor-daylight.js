@@ -2206,7 +2206,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
     const panel=o.userData.fotilePart;
-    const roomReflection=glossy&&(panel==='sloped-glass'||panel==='fixed-lower-glass'||panel==='glass-panel'||
+    const roomReflection=glossy&&(o.userData.vanityBasin||panel==='sloped-glass'||panel==='fixed-lower-glass'||panel==='glass-panel'||
      !!material.envMap&&material.userData.cookwareFinish===true);
     const sheen=material.sheen>0;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey(),beforeRender=material.onBeforeRender;

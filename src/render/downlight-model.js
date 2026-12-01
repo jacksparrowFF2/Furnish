@@ -52,10 +52,10 @@ function setLights(group,on,{night=false,nightLights=on,sourceMaterial}={}){
    o.visible=on&&flags.panelSample!=='tile';
   }
   if(flags.pathLight)o.visible=flags.previewLightEnabled=pathOn;
-  if(emission?.pathLightEmitter||emission?.downlightEmitter||emission?.ceilingPanelEmitter||emission?.floorLampEmitter){
+  if(emission?.pathLightEmitter||emission?.downlightEmitter||emission?.ceilingPanelEmitter||emission?.floorLampEmitter||flags.vanityMirrorEmitter){
    // A room-light material can be replaced when the ceiling wash finishes.
    const source=sourceMaterial?.(o)??material;
-   const intensity=emission.pathLightEmitter?(pathOn?.8:0):(on?(emission.emissionOn??1.5):0);
+   const intensity=emission.pathLightEmitter?(pathOn?.8:0):(on?(flags.vanityMirrorEmitter??emission.emissionOn??1.5):0);
    source.emissiveIntensity=material.emissiveIntensity=intensity;
   }
  });
@@ -76,10 +76,10 @@ function withPreviewLights(group,overrides,draw){
      flags.previewLightEnabled=enabled;
      o.visible=enabled&&flags.panelSample!=='tile';
     }
-    if(emission?.downlightEmitter||emission?.ceilingPanelEmitter||emission?.floorLampEmitter){
+    if(emission?.downlightEmitter||emission?.ceilingPanelEmitter||emission?.floorLampEmitter||flags.vanityMirrorEmitter){
      const previous=material.emissiveIntensity;
      restore.push(()=>{material.emissiveIntensity=previous;});
-     material.emissiveIntensity=enabled?(emission.emissionOn??1.5):0;
+     material.emissiveIntensity=enabled?(flags.vanityMirrorEmitter??emission.emissionOn??1.5):0;
     }
    });
   }
