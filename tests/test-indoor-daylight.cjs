@@ -572,6 +572,21 @@ assert(partiallyVisible,'transmissive probe links retain optical attenuation aft
 const opaqueFirst=bake({insidePane:0},1);
 assert(sample(opaqueFirst,0,[-.40,.90,.19],towardLeft)<.001,
  'the first-bounce surface cache does not reuse light across an opaque divider');
+{
+ // Read downward from just above the continuous floor at the shadow of
+ // the window sill. Both sides of the shadow share a reflection-cache cell.
+ const plane=.039,points=[-1.77,-1.58,-1.43],width=5;
+ const receivers={width,height:points.length+2,charts:points.map((u,i)=>({
+  face:3,axis:1,uAxis:0,vAxis:2,plane,x:1,y:1+i,cols:1,rows:1,step:.014,u,v:.31
+ }))};
+ const solarOnly={...light,world:[0,0,0],sky:0,skyIrradiance:[0,0,0],sun:10};
+ const field=finish(C.bake(prepare({},receivers),solarOnly,{bounces:2})).receiverField;
+ const [dark,edge,lit]=points.map((_,i)=>halfValue(field.data[4*(1+(i+1)*width)]));
+ const height=plane-.006,distance=-2+outside.bottom-.006-points[1];
+ const visible=.5*(1-distance/Math.hypot(distance,height));
+ const expected=dark+visible*(lit-dark);
+ assert(Math.abs(edge-expected)<.08,'the first solar bounce resolves the sill shadow within a cache cell');
+}
 assert(sample(glazed,0,[-.40,.90,.19],towardLeft)>.015&&sample(partitioned,0,[-.40,.90,.19],towardLeft)<.001,
  'glass transmits diffuse light into the same room and an opaque pane blocks it');
 const absorption=bake({floor:0,open:false,windowOpen:false},1,{...lamp,fixtures:{spots:[{position:[-1.2,2.6,0],

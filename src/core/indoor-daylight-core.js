@@ -830,12 +830,16 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0,onlyFixt
   }
  }
  const reuseSurface=surfaceCache(scene.bvh);
- function firstBounce(triangle,p,n,fixtures=false){
+ function solarReflection(triangle,p,n){
+  const energy=onlyFixtures?black:sunEnergy(p,n);
+  return energy===black?black:mul(energy,triangle.color);
+ }
+ function firstBounce(triangle,p,n,fixtures=false,includeSun=true){
   const key=[triangle.id,dot(n,triangle.normal)>0?1:0,...p.map(v=>Math.floor(v/.26))].join(',');
-  return reuseSurface(key,p,n,origin=>{
+  const cached=reuseSurface(key,p,n,origin=>{
    let day=black;
    if(!onlyFixtures){
-    const energy=[...sunEnergy(p,n)];
+    const energy=[0,0,0];
     // Retain the cheaper aperture integral for distant, low-solid-angle paths.
     windows(origin,n,(c,d,w)=>emit(energy,c,Math.max(0,dot(n,d))*w),null,0,firstBouncePaneAngle);
     day=mul(energy,triangle.color,1/pi);
@@ -843,6 +847,10 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0,onlyFixt
    return {day,fixture:fixtures?
     mul(fixtureEnergy(scene,sources,origin,n),triangle.color,1/pi):black};
   });
+  // A cached window integral can span a solar shadow on the same triangle.
+  // Evaluate the direct sun at the actual reflection point.
+  const sunlight=includeSun?solarReflection(triangle,p,n):black;
+  return sunlight===black?cached:{day:cached.day.map((v,i)=>v+sunlight[i]/pi),fixture:cached.fixture};
  }
  function estimate(point,direct,reflected,fixture,directMoments,dayMoments,fixtureMoments,offset,hits,hitStart,visibility,windowOffset){
   if(direct)windows(point,null,(color,direction,weight)=>{
@@ -861,7 +869,7 @@ function evaluator(scene,light,sources,windowPaths,windowDetailOffset=0,onlyFixt
    if(fixtureMoments)depositCrossMoments(fixtureMoments,offset/2,radiance.fixture,bounceCrossWeights[i],transmission);
   }
  }
- return {estimate,windows,firstBounce};
+ return {estimate,windows,firstBounce,solarReflection};
 }
 function emit(to,from,weight){for(let i=0;i<3;i++)to[i]+=from[i]*weight;}
 function deposit(to,offset,color,direction,weight,normalization,colorOffset=0){
@@ -1231,7 +1239,7 @@ function* receiverLinks(scene,chart,normal,exact,width,radius){
  }
  return {links,span,stride,center};
 }
-function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,windows,receiver,gather,cache){
+function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,solarReflection,windows,receiver,gather,cache){
  const {exact,width,height,concealed}=receiver,data=new Uint16Array(exact.length);
  const correction=gather?new Float32Array(exact.length):null;
  const nearbyGeometry=gather?new Float32Array(exact.length/4):null;
@@ -1248,18 +1256,23 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,windo
   const hit=reuseSurface(key,point,normal,()=>{
    const bouncedLight=checkVisibility?reflectedProbeIrradiance(scene,probes,point,normal,bounced):
     probeIrradiance(scene,point,normal,grid,probes,bounced)??black;
-   const {day}=firstBounce(triangle,point,normal);
+   const {day}=firstBounce(triangle,point,normal,false,false);
    const radiance=day.map((value,i)=>value*pi+bouncedLight[i]*triangle.color[i]);
    return {radiance,day,point,visibleReturn:null};
   });
-  if(!ceiling||!upward)return hit.radiance;
-  // A ceiling can see a floor patch that its room probes cannot illuminate
-  // through the intervening cabinetry or beams. Keep the direct term shared.
-  if(!hit.visibleReturn){
-   const incident=reflectedProbeIrradiance(scene,probes,hit.point,normal,bounced);
-   hit.visibleReturn=hit.day.map((value,i)=>value*pi+incident[i]*triangle.color[i]);
+  let radiance=hit.radiance;
+  if(ceiling&&upward){
+   // A ceiling can see a floor patch that its room probes cannot illuminate
+   // through the intervening cabinetry or beams.
+   if(!hit.visibleReturn){
+    const incident=reflectedProbeIrradiance(scene,probes,hit.point,normal,bounced);
+    hit.visibleReturn=hit.day.map((value,i)=>value*pi+incident[i]*triangle.color[i]);
+   }
+   radiance=hit.visibleReturn;
   }
-  return hit.visibleReturn;
+  // Keep the solar shadow out of the receiver's smaller spatial cache too.
+  const sunlight=solarReflection(triangle,point,normal);
+  return sunlight===black?radiance:radiance.map((v,i)=>v+sunlight[i]);
  }
  function gatherFlux(flux,origin,rays,buffer,start,checkVisibility,ceiling=false){
   let proximity=0;
@@ -1460,7 +1473,7 @@ function* bake(scene,light,{bounces,fixturesOnly=false}={}){
   visibility.fill(128,detailOffset);
   windowVolume.fill(128,windowBytes);
  }
- const {estimate,windows:windowIrradiance,firstBounce}=evaluator(scene,light,sources,windowPaths,detailOffset,onlyFixtures);
+ const {estimate,windows:windowIrradiance,firstBounce,solarReflection}=evaluator(scene,light,sources,windowPaths,detailOffset,onlyFixtures);
  const fixture=sources.length?new Float32Array(samples*18):null;
  const useMoments=maxOrders>1||hasCrossMoments;
  const directMoments=volume&&hasCrossMoments?new Float32Array(samples*9):null;
@@ -1503,7 +1516,7 @@ function* bake(scene,light,{bounces,fixturesOnly=false}={}){
  const receiverHits=cached?.receiverHits??(gather?new Float32Array(Math.min(receiver.rayCount*hitStride,Math.floor(available/Float32Array.BYTES_PER_ELEMENT))):null);
  // Reuse the first-order scratch buffer for the sum of indirect orders.
  if(gather)for(let i=0;i<reflected.length;i++)reflected[i]=Math.max(0,direct[i]-legacy[i]);
- const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,reflected,firstBounce,windowIrradiance,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
+ const receiverField=receiver?yield* receiverIrradiance(scene,probes,legacy,direct,reflected,firstBounce,solarReflection,windowIrradiance,receiver,gather,{hits:receiverHits,reuse:!!cached}):null;
  if(transport&&!cached&&transportBytes<=maxCachedTransportBytes){
   scene.reflectionTransport={...transport,paths:retained,receiverHits,bytes:transportBytes+(receiverHits?.byteLength??0)};
  }
