@@ -165,6 +165,28 @@ require('../src/render/indoor-daylight.js');
  walnut.userData.floorReflectance='#808080';
  const explicit=new T.Color('#808080').r;
  assert(transportColor().every(value=>Math.abs(value-explicit)<1e-6),'an explicit measured finish takes precedence');
+ {
+  const walls=new T.Group(),furniture=new T.Group(),duvet=new T.Group();
+  const drape=new T.BoxGeometry(1.4,.2,1.9,8,2,8);
+  const drapedMesh=new T.Mesh(drape,plain);
+  drapedMesh.position.y=.6;
+  duvet.add(drapedMesh);furniture.add(duvet);
+  const bay=new T.Mesh(new T.BoxGeometry(1.2,.45,.6),plain);
+  bay.position.set(.7,.225,.3);
+  bay.castShadow=true;bay.userData.bayPlatform=true;walls.add(bay);
+  const snapshot=()=>FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),
+   walls,furniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
+  const approximate=snapshot();
+  assert.equal(approximate.geometry.length/13-approximate.furnitureTriangleStart,12);
+  assert(approximate.receivers.charts.some(chart=>chart.face===4&&chart.plane===.6&&Math.abs(chart.V-.45)<1e-6));
+  assert(approximate.receivers.charts.every(chart=>chart.axis!==1),'bay tops keep their existing surface path');
+  for(const asset of ['duvet-y83b33@1','duvet-y17b02@1']){
+   duvet.userData.furnishAsset=asset;
+   const exact=snapshot();
+   assert.equal(exact.geometry.length/13-exact.furnitureTriangleStart,drape.index.count/3);
+   assert.equal(exact.solids.length,approximate.solids.length-1,'the cloth does not exclude probes inside a false box');
+  }
+ }
  const budgetFloor=new T.Group(),budgetWalls=new T.Group();
  const wideFloor=new T.Mesh(new T.PlaneGeometry(6,6),floorMaterial);
  wideFloor.rotation.x=-Math.PI/2;

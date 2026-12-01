@@ -671,7 +671,8 @@ function windowFrame(opening,stiles,rails){
   .map(([lo,hi])=>[Math.max(lo,left),Math.min(hi,right)]).filter(([lo,hi])=>lo<hi)
   .sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])).slice(0,maxWindowMullions).map(([lo,hi])=>[lo-u,hi-u])};
 }
-const wallReceiver=d=>!!(d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
+const wallReceiver=d=>!!(d.bayPlatform||d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
+const duvetAssets=new Set(['duvet-y83b33@1','duvet-y17b02@1']);
 const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint||!!d.beam;
 const roomFloorReceiver=d=>d.floor&&!d.doorway&&d.room!==undefined;
 const floorWindowProjection=(d,material)=>!!roomFloorReceiver(d)&&(material.roughness<.23||!!material.roughnessMap||
@@ -1416,7 +1417,9 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  if(shown)furniture.traverseVisible(o=>{
   if(!o.isMesh)return;
   const first=values.length;
-  mesh(o,true);recordMotion(movingSource(o,furniture),first,furniture);
+  // A box over a draped duvet covers its own exposed folds in the ray solve.
+  mesh(o,!duvetAssets.has(o.parent?.userData.furnishAsset));
+  recordMotion(movingSource(o,furniture),first,furniture);
  });
  cube.dispose();
  const point=([x,z])=>[wx(x),wz(z)];

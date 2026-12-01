@@ -1905,7 +1905,7 @@ const syncIdentity=FurnishPartIdentity;
     const fl=bay?syncIdentity.produce("index:site-223",()=>new THREE.Mesh(geo,[m,mat(surfaceColor||'#e9e4da')])):FurnishFloorFinishModel.surface(THREE,r,floor||{},{wx,wz,material:m});
     fl.receiveShadow = true; fl.userData.room = r.id; fl.userData.layerObject="floor:"+r.id;
     if(!bay){fl.position.y=(floor?.finishedZ??floor?.rawZ??0)/1000;fl.userData.floor=true;const layers=floor?FurnishFloorFinishModel.layers(THREE,r,floor,{wx,wz}):null;if(layers)archFloor.add(layers);}
-    if (bay){ fl.castShadow = true; archUp.add(fl); } else archFloor.add(fl);
+    if (bay){ fl.castShadow = true; fl.userData.bayPlatform = true; archUp.add(fl); } else archFloor.add(fl);
     // 天花：法线朝下，只在室内仰视时可见
     const cg = new THREE.ShapeGeometry((r.polys||[r.poly]).map(p=>shapeOf(p,true))); cg.rotateX(Math.PI/2);
     const ceil = syncIdentity.produce("index:site-224",()=>new THREE.Mesh(cg, mat(paintColor??(DK()?'#2c2924':'#fbfaf7'), {roughness:1}))); ceil.position.y = roomH; ceil.visible = opt.cut===2.8 || top >= roomH; archUp.add(observationLayer(ceil,'roomCeiling:'+r.id));
