@@ -73,6 +73,16 @@ function core(){
  const rows=denseSet.sheets.filter(s=>s.number.startsWith('PL-05-')).flatMap(s=>s.entities);
  for(let i=1;i<=180;i++)assert(rows.some(e=>e.value==='F'+i||e.value==='F'+i+' ○'));
  assert(!denseSet.sheets[4].entities.some(e=>e.layer==='LEADER'));
+ const cabinet={id:'host',type:'cabinet',name:'展示柜',cx:4600,cy:4600,w:1200,d:650,h:1800,rot:30,flip:true};
+ const stored={id:'stored',type:'custom',name:'柜内盒',cx:4600,cy:4600,w:540,d:480,h:200,rot:30,mountHeight:100};
+ const onTop={...stored,id:'top',name:'柜顶物品',mountHeight:1800};
+ const crossing={...stored,id:'cross',name:'部分外露物品',cx:5110,cy:4600};
+ const containedWork={...work,furniture:[cabinet,stored,onTop,crossing,{...socket,cx:4600,cy:4600}]};
+ const contained=D.drawingSet({base,plan:P.effectivePlan(base,containedWork),work:containedWork});
+ for(const i of [3,4,5,8,9])assert.equal(contained.sheets[i].geometry.filter(e=>e.layer==='FURN').length,3);
+ assert.deepEqual(contained.sheets[4].schedule.map(row=>[row.name,row.pin]),
+  [['展示柜',true],['柜内盒',false],['柜顶物品',true],['部分外露物品',true]]);
+ assert.equal(contained.sheets[9].schedule.length,1);
  const packed=P.pack({planId:base.id,current:work,designs:[{id:'copy',name:'交底备用方案',planId:base.id,work}],catalog:[]});
  const unpacked=P.unpack(packed),restored=unpacked.current;
  assert.deepEqual(unpacked.designs[0].work.notes,restored.notes);

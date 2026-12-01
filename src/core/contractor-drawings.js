@@ -7,7 +7,12 @@ const D=root.FurnishDrawing||require('./drawing-core.js'),
  G=root.FurnishGeometry||require('./layout-geometry.js'),
  E=root.FurnishElectrical||require('./electrical-core.js'),
  C=root.FurnishCeiling||require('./ceiling-core.js'),
- B=root.FurnishDesign||require('./design-core.js'),products=B.products();
+ B=root.FurnishDesign||require('./design-core.js'),products=B.products(),
+ Cabinet=root.FurnishCabinet||require('./cabinet-core.js'),
+ Builder=root.FurnishCabinetBuilder||require('./cabinet-builder-core.js'),
+ Kitchen=root.FurnishKitchen||require('./kitchen-core.js'),
+ Zones=root.FurnishZoneGeometry||require('./zone-geometry.js'),
+ Drawer=root.FurnishDrawerContents||require('./drawer-contents.js');
 const page={w:297,h:210,pitch:315.92,plot:[17,11,254,181]};
 const {serviceKinds}=B;
 // CAD index, print color and lineweight in hundredths of a millimetre.
@@ -48,6 +53,42 @@ function dimensions(plan,settings){
 // The location drawings show pieces large enough to establish a layout.
 function layoutFurniture(f){
  return f.w*f.d>=250000&&Math.min(f.w,f.d)>=260;
+}
+const isCabinet=f=>!f.obj&&(!!f.kitchen||Cabinet.supported(f));
+function cabinetVolumes(f,pieces,plan,furniture){
+ const floor=products.floorBase(plan,f,furniture);
+ if(!floor.known)return [];
+ if(f.kitchen)return Kitchen.bodyParts(f).map(({p,vertical})=>({p,bottom:vertical.bottom+floor.z,top:vertical.top+floor.z}));
+ const vertical=B.furnitureVerticalBounds(f,plan,furniture);
+ if(!vertical)return [];
+ if(f.cabinet?.version===2)return Builder.layout(f).map(({box,x,y,z})=>({
+  p:rect([x-box.w/2,z-box.d/2,x+box.w/2,z+box.d/2]).map(([u,v])=>Kitchen.world(f,u,v)),
+  bottom:vertical.bottom+y,top:vertical.bottom+y+box.h
+ }));
+ return pieces.map(p=>({p,bottom:vertical.bottom,top:vertical.top}));
+}
+function cabinetSilhouette(pieces){
+ if(pieces.length<2||pieces.reduce((count,p)=>count+p.length,0)>2000)return pieces;
+ return Zones.outline(Zones.decompose(pieces,p=>pieces.some(r=>Zones.inside(p,r)))).rings;
+}
+function cabinetContents(furniture,footprints,plan,all){
+ const volumes=furniture.flatMap((f,i)=>isCabinet(f)?cabinetVolumes(f,footprints[i],plan,all):[])
+  .map(volume=>({...volume,bounds:G.bbox(volume.p)}));
+ const hidden=new Set();
+ for(const [i,f] of furniture.entries()){
+  if(isCabinet(f)||f.counterLink||f.laundryHostId||!footprints[i].length)continue;
+  const [x,y,X,Y]=G.bbox(footprints[i].flat());
+  const candidates=volumes.filter(({bounds:[l,t,r,b]})=>x>=l-1e-6&&y>=t-1e-6&&X<=r+1e-6&&Y<=b+1e-6);
+  if(candidates.length){
+   const vertical=B.furnitureVerticalBounds(f,plan,all);
+   if(vertical&&candidates.some(({p,bottom,top})=>vertical.bottom>=bottom-1e-6&&vertical.top<top-1e-6&&footprints[i].every(poly=>
+    Zones.area(Zones.decompose([poly,p],q=>Zones.inside(q,poly)&&!Zones.inside(q,p)))<.01))){
+    hidden.add(f.id);continue;
+   }
+  }
+  if(Drawer.attachment(f,all,plan))hidden.add(f.id);
+ }
+ return hidden;
 }
 function structure(base,plan,work,settings){
  const {baseline,draft}=work.architecture||{};
@@ -128,7 +169,13 @@ function data(base,plan,work){
  const settings={...D.settings(work.drawing),dimensions:'auto',openings:true},s=structure(base,plan,work,settings),
   context=walls(plan,'CONTEXT'),dark=walls(plan,'WALL');
  const furniture=work.furniture.filter(f=>!E.panel(f)),rooms=(plan.rooms||[]).filter(r=>r.at).map(r=>label('TEXT',r.at,r.name,1.8,'above'));
- const outlines=furniture.map(f=>G.footprints(f,{plan,furniture:work.furniture}).map(poly=>closed('FURN',poly)));
+ const footprints=furniture.map(f=>G.footprints(f,{plan,furniture:work.furniture}));
+ const hidden=cabinetContents(furniture,footprints,plan,work.furniture);
+ const outlines=furniture.map((f,i)=>{
+  if(hidden.has(f.id))return [];
+  const pieces=isCabinet(f)?cabinetSilhouette(footprints[i]):footprints[i];
+  return pieces.map(poly=>closed('FURN',poly));
+ });
  const furnitureOutline=outlines.flat(),layoutOutline=furniture.flatMap((f,i)=>layoutFurniture(f)?outlines[i]:[]);
  const position=at=>'；X '+mm(at[0]-s.origin[0])+' Y '+mm(at[1]-s.origin[1]);
  const datum=mark('DIM',s.origin,'datum');
@@ -177,7 +224,7 @@ function data(base,plan,work){
    ['主要家具在图内编号；详见后附 PL-05 明细。'],[],[],true),
    schedule:furniture.map((f,i)=>{
     const vertical=B.furnitureVerticalBounds(f),at=center(f);
-    return {layer:'FURN',at,code:'F'+(i+1),symbol:'none',pin:layoutFurniture(f),
+    return {layer:'FURN',at,code:'F'+(i+1),symbol:'none',pin:layoutFurniture(f)&&!hidden.has(f.id),
      name:f.name,measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
    })},
   frame('给排水点位图',[...context,...furnitureOutline,...overall],['H 为接口中心距完成地面；XY 自 O 点沿源户型轴量取。'],[...service,...water],[],true),
