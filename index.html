@@ -3367,7 +3367,7 @@ function drawRasterScene(onlySun,interactive){
   const cutaway=linear&&opt.mode==='orbit'&&camera.position.y>H;
   const cutawayWeight=cutaway?THREE.MathUtils.smoothstep(camera.position.y-H,0,.6)*
     THREE.MathUtils.smoothstep((camera.position.y-orbit.target.y)/camera.position.distanceTo(orbit.target),.15,.5):0;
-  indoorDaylight?.setCutawayWeight(cutawayWeight);
+  indoorDaylight?.setCutawayView(cutawayWeight,H);
   if(sunScrubbing&&(qualityChanged||!onlySun))collectSunPreviewDetails();
   for(const mesh of sunPreviewDetails)mesh.visible=false;
   try{

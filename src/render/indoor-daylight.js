@@ -1476,6 +1476,7 @@ const fragmentCode=`
  uniform vec3 furnishIrradianceOrigin, furnishIrradianceStep, furnishIrradianceGrid, furnishIrradianceSize;
  uniform vec3 furnishCutawaySky;
  uniform float furnishCutawayWeight;
+ uniform float furnishCutawayRoofHeight;
  uniform float furnishIrradianceActive;
  uniform float furnishFixtureIrradianceActive;
  // Use nearest lookup for room ID and height. Alpha is filtered separately.
@@ -1483,6 +1484,23 @@ const fragmentCode=`
   ivec2 size=textureSize(furnishIrradianceRooms,0);
   return texelFetch(furnishIrradianceRooms,min(ivec2(uv*vec2(size)),size-1),0);
  }
+ #ifdef FURNISH_CUTAWAY_WALL
+  float furnishCutawayWallSeam(vec2 uv,vec2 normal){
+   // Look along the wall face, on its receiving side. Find the room-mask
+   // boundary without blending through the wall or into the exterior.
+   vec2 reach=vec2(-normal.y,normal.x)*furnishIrradianceBounds.zw*0.24;
+   if(any(lessThan(uv-abs(reach),vec2(0.0)))||any(greaterThanEqual(uv+abs(reach),vec2(1.0))))return 0.0;
+   float left=furnishRoomData(uv-reach).r,right=furnishRoomData(uv+reach).r;
+   if(left<=0.0||right<=0.0||left==right)return 0.0;
+   float lo=-1.0,hi=1.0;
+   for(int i=0;i<6;i++){
+    float mid=(lo+hi)*0.5;
+    if(furnishRoomData(uv+reach*mid).r==left)lo=mid;
+    else hi=mid;
+   }
+   return 1.0-smoothstep(0.12,1.0,abs((lo+hi)*0.5));
+  }
+ #endif
  vec3 furnishIrradianceFace(vec3 p,float face,float room){
   vec3 at=vec3(p.x+face*furnishIrradianceGrid.x,p.z,p.y+room*furnishIrradianceGrid.y);
   vec3 uv=(at+0.5)/furnishIrradianceSize;
@@ -2004,12 +2022,18 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,roomReflection
  `:''}
  if(furnishIrradianceActive>0.0){
   vec3 worldNormal=normalize((vec4(geometryNormal,0.0)*viewMatrix).xyz);
+  #ifdef FURNISH_CUTAWAY_WALL
+   bool cutawayInteriorWall=false;
+  #endif
   vec3 receiver=furnishIrradiancePosition+worldNormal*0.045;
   vec2 uv=(receiver.xz-furnishIrradianceBounds.xy)*furnishIrradianceBounds.zw;
   if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
    vec4 furnishRoomCell=furnishRoomData(uv);
    float room=floor(furnishRoomCell.r*255.0+0.5)-1.0;
    if(room>=0.0){
+    #ifdef FURNISH_CUTAWAY_WALL
+     cutawayInteriorWall=true;
+    #endif
     vec3 p=clamp((receiver+worldNormal*0.10-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
     vec3 n=normalize((vec4(normal,0.0)*viewMatrix).xyz);
     vec3 weight=n*n;
@@ -2072,6 +2096,24 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,roomReflection
     `:''}
    }
   }
+  #if defined(FURNISH_CUTAWAY_CEILING) || defined(FURNISH_CUTAWAY_WALL)
+   if(furnishCutawayWeight>0.0){
+    // In the roof opening a continuous vertical return sees the same sky
+    // even where the enclosed-room probe changes across a plan boundary.
+    float sideWeight=1.0-smoothstep(0.05,0.45,abs(worldNormal.y));
+    #ifdef FURNISH_CUTAWAY_WALL
+     if(!cutawayInteriorWall)sideWeight=0.0;
+     else{
+      sideWeight*=1.0-smoothstep(0.10,0.32,furnishCutawayRoofHeight-furnishIrradiancePosition.y);
+      if(sideWeight>0.0)sideWeight*=furnishCutawayWallSeam(uv,worldNormal.xz);
+     }
+    #endif
+    // The open sky contributes less on a vertical face than on the top.
+    float incident=0.047*dot(furnishCutawaySky,vec3(0.2126,0.7152,0.0722));
+    vec3 openSky=incident*BRDF_Lambert(material.diffuseColor);
+    reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,openSky,furnishCutawayWeight*sideWeight);
+   }
+  #endif
  }
  #include <aomap_fragment>
 `;
@@ -2098,7 +2140,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
  }
  const uniform={
   ...tabletop.uniforms,...rugs.uniforms,
-  furnishCutawaySky:groundSky,furnishCutawayWeight:{value:0},
+  furnishCutawaySky:groundSky,furnishCutawayWeight:{value:0},furnishCutawayRoofHeight:{value:0},
   furnishIrradiance:{value:null},furnishIrradianceRooms:{value:null},furnishIrradianceActive:{value:0},
   furnishReceiverAtlas:{value:null},furnishReceiverAtlasActive:{value:0},
   furnishFloorSeamCount:{value:0},
@@ -2269,7 +2311,6 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      Object.assign(shader.uniforms,uniform);
      if(!usesDaylightProgram(this))return;
      if(sheer)shader.fragmentShader='#define FURNISH_VOILE_SCATTER '+voileScatter+'\n'+shader.fragmentShader;
-     if(state.cutawayCeiling)shader.fragmentShader='#define FURNISH_CUTAWAY_CEILING\n'+shader.fragmentShader;
      if(solar){
       Object.assign(shader.uniforms,solar.uniforms);
       if(sheer)shader.uniforms.furnishSolarReceiverPane=solar.receiverPane(this);
@@ -2363,6 +2404,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
        #include <aomap_fragment>
       `);
      }
+     if(state.cutawayCeiling)shader.fragmentShader='#define FURNISH_CUTAWAY_CEILING\n'+shader.fragmentShader;
+     else if(state.wall)shader.fragmentShader='#define FURNISH_CUTAWAY_WALL\n'+shader.fragmentShader;
     };
     if(compile.furnishRoomDaylight)material.onBeforeCompile.furnishRoomDaylight=true;
     patched.set(material,state);
@@ -2750,9 +2793,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   lightCapabilities:()=>{
    const caps=renderer.capabilities;
    const solarUniforms=solar?root.FurnishRasterShadows.solarPaneUniforms:0;
-   return {...caps,maxFragmentUniforms:caps.maxFragmentUniforms-solarUniforms-(2*maxRugContacts+3)};
+   return {...caps,maxFragmentUniforms:caps.maxFragmentUniforms-solarUniforms-(2*maxRugContacts+4)};
   },
-  setCutawayWeight:value=>{uniform.furnishCutawayWeight.value=value;},
+  setCutawayView:(weight,roofHeight)=>{
+   uniform.furnishCutawayWeight.value=weight;
+   uniform.furnishCutawayRoofHeight.value=roofHeight;
+  },
   setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
   roomContact?.update(group);
   if(texture){rugs.update(group);tabletop.update(group);}
