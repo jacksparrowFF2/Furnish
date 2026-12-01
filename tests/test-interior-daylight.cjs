@@ -279,6 +279,30 @@ require('../src/render/indoor-daylight.js');
  assert.equal(sideStep(3.74),.48,'a wall pointing away from the window retains base spacing');
  assert.equal(sideStep(1.6),.48,'an interior wall beyond the window surround retains base spacing');
  assert.equal(sideStep(4),.48,'a wall in the next room retains base spacing');
+ const guardWalls=new T.Group();
+ for(const wall of windowWalls.children)if(wall.position.x===2)guardWalls.add(wall.clone());
+ for(const [low,high] of [[0,1.32],[1.32,1.39],[1.39,1.85],[1.85,2.24],[2.24,3]]){
+  const wall=new T.Mesh(new T.PlaneGeometry(high-low,2.7),material);
+  wall.rotation.y=Math.PI/2;
+  wall.position.set(.025,1.35,(low+high)/2);
+  wall.userData.wallFinish=true;
+  guardWalls.add(wall);
+ }
+ const roomWithNotches={...plan.rooms[0],poly:[
+  [0,0],[3800,0],[3800,5000],[0,5000],[0,2240],[180,2240],[180,1850],[0,1850],
+  [0,1390],[180,1390],[180,1320],[0,1320]
+ ]};
+ const guarded=FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,wins:[plan.wins[0]],rooms:[roomWithNotches,...plan.rooms.slice(1)],walls:[],doors:[],slides:[]},
+  floor:budgetFloor,walls:guardWalls,furniture:receiverFurniture,
+  wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256
+ }).receivers.charts.find(c=>c.face===0&&c.plane===.025);
+ assert.equal(guarded.step,.34);
+ const closeGuard=4+5*guarded.cols,wideGap=6+5*guarded.cols;
+ assert.equal(guarded.surfaceRooms[closeGuard],1,'the nearby guard uses the room on the exposed wall');
+ assert(Math.abs(guarded.surfacePoints[2*closeGuard]-1.391)<1e-5,'the guard samples slightly inside the real triangle');
+ assert.equal(guarded.surfaceRooms[wideGap],0,'the guard does not extend across a wide gap');
+ assert(Math.abs(guarded.surfacePoints[2*wideGap]-2.04)<1e-5);
  const narrowFloors=new T.Group();
  for(const [room,x] of [[id,1.95],[plan.rooms[2].id,4.1]]){
   const mesh=new T.Mesh(new T.PlaneGeometry(room===id?3.3:.58,1.2),floorMaterial);

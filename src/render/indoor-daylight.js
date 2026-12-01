@@ -945,6 +945,39 @@ function receiverSurfacePoints(T,chart,faces){
  chart.surfacePoints=points;
  if(rooms)chart.surfaceRooms=rooms;
 }
+function fillRefinedWallGuards(T,chart,faces,roomLayouts){
+ const {axis,face,plane,u,v,step,cols,rows,surfacePoints:points,surfaceRooms:codes}=chart;
+ if(!codes)return;
+ const receivingPlane=plane+(face%2?-.045:.045);
+ const roomAt=x=>core.wallSpanRoom(roomLayouts,axis,receivingPlane,x-.00001,x+.00001);
+ const gaps=[];
+ for(let i=0;i<cols*rows;i++){
+  if(codes[i]||!Number.isFinite(points[2*i])||roomAt(points[2*i]))continue;
+  gaps.push({i,u:u+(i%cols)*step,v:v+Math.floor(i/cols)*step,distance:Infinity});
+ }
+ if(!gaps.length)return;
+ const triangle=new T.Triangle(),center=new T.Vector3(),sample=new T.Vector3(),candidate=new T.Vector3();
+ // An unassigned strip at a room outline can leave the lit face without
+ // its own edge sample. A short guard can reuse a point inside that face.
+ const maxDistance=Math.min(.09,step*.30)**2;
+ for(let i=0;i<faces.length;i+=7){
+  const [a,b,c,d,e,f,room]=faces.slice(i,i+7);
+  if(!room)continue;
+  triangle.a.set(a,b,0);triangle.b.set(c,d,0);triangle.c.set(e,f,0);triangle.getMidpoint(center);
+  for(const gap of gaps){
+   sample.set(gap.u,gap.v,0);
+   triangle.closestPointToPoint(sample,candidate);
+   // Move one millimetre inside the face so a ray does not start on the shared edge.
+   const lateral=Math.abs(center.x-candidate.x);
+   if(lateral>0)candidate.lerp(center,Math.min(1,.001/lateral));
+   const distance=sample.distanceToSquared(candidate);
+   if(distance>=gap.distance||distance>maxDistance||roomAt(candidate.x)!==room)continue;
+   gap.distance=distance;
+   points[2*gap.i]=candidate.x;points[2*gap.i+1]=candidate.y;
+   codes[gap.i]=room;
+  }
+ }
+}
 function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,rooms){
  prepareReceiverGeometry(T,groups);
  const charts=new Map(),positions=new Map(),surfaces=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
@@ -1185,7 +1218,10 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  }
  if(!ordered.length)return null;
  const packed=new Set(ordered);
- for(const [chart,faces] of surfaces)if(packed.has(chart))receiverSurfacePoints(T,chart,faces);
+ for(const [chart,faces] of surfaces)if(packed.has(chart)){
+  receiverSurfacePoints(T,chart,faces);
+  if(refinedSideWalls.has(chart))fillRefinedWallGuards(T,chart,faces,rooms);
+ }
  const floors=ordered.filter(chart=>chart.floorRoom!==undefined);
  for(const chart of floors)if(refinedSpacing.has(chart))chart.windowFloor=true;
  // Keep the normal receiver charts and fit the shared floor samples in
