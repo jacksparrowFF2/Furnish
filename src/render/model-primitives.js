@@ -3,7 +3,7 @@
 'use strict';
 // Stable authoring-site labels: keep existing labels when moving code; allocate new labels for new sites.
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
-const rugTextureCache=new WeakMap(),rugRepeat=.48;
+const rugTextureCache=new WeakMap(),rugRepeat=.16;
 
 function rugTextures(T){
  if(rugTextureCache.has(T))return rugTextureCache.get(T);

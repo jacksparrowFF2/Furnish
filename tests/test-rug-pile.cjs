@@ -40,11 +40,24 @@ async function checkRug(){
  assert.equal(outer.material.roughness,1);
  assert.equal(outer.material.userData.floorReflectance,'#d9cbb8');
  for(const channel of ['r','g','b'])assert(Math.abs(color[channel]*asset.linearMean-tint.color[channel])<1e-7);
+ const bytes=Buffer.from(asset.pixels,'base64');
+ for(let channel=0;channel<3;channel++){
+  const values=Array.from({length:asset.size**2},(_,i)=>bytes[3*i+channel]);
+  const mean=values.reduce((sum,value)=>sum+value,0)/values.length;
+  let repeat=0,energy=0;
+  for(let i=0;i<values.length;i++){
+   const x=i%asset.size,row=i-x;
+   const value=values[i]-mean;
+   repeat+=value*(values[row+(x+8)%asset.size]-mean);
+   energy+=value*value;
+  }
+  assert(energy>0&&repeat/energy<.65,'the scanned tuft variation is retained without the old strong repeat');
+ }
  for(const surface of [outer,inner]){
   const {uv,position,normal}=surface.geometry.attributes;
   const corner=Array.from({length:normal.count},(_,i)=>i).find(i=>normal.getY(i)===1&&position.getX(i)>0&&position.getZ(i)>0);
-  assert(Math.abs(uv.getX(corner)*.48-position.getX(corner))<1e-7);
-  assert(Math.abs(uv.getY(corner)*.48+position.getZ(corner))<1e-7);
+  assert(Math.abs(uv.getX(corner)*.16-position.getX(corner))<1e-7);
+  assert(Math.abs(uv.getY(corner)*.16+position.getZ(corner))<1e-7);
  }
  console.log('rug pile: shared offline maps, material tint, metre UVs and contact flags passed');
 }
