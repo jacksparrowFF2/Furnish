@@ -8,17 +8,24 @@
 
 | 内容 | 文件 |
 |---|---|
-| 可编辑源 | [BLEND](source/arrow-ae59120-2-v1.blend) |
-| 交换模型 | [GLB](source/arrow-ae59120-2-v1.glb) |
+| 可编辑源 | [BLEND](source/arrow-ae59120-2-v2.blend) |
+| 交换模型 | [GLB](source/arrow-ae59120-2-v2.glb) |
 | 离线运行资产 | [JS](../../../src/data/arrow-ae59120-2-blender-asset.js) |
 | 生产构造器 | [代码](../../../src/render/sink-model.js) |
-当前源GLB SHA256：f6142b1ebe76af0832cab2377d45db4b6e792dec4eeb5b5a82815619d9b9327e。历史版本及材质工程见[总索引](../index.json)，保留原版本目录。
+当前源GLB SHA256：ec989c6bd4fa908a4016834bb52ecde786891db04343bf0aa4e94401ec59062b。历史版本及材质工程见[总索引](../index.json)，保留原版本目录。
 
 ## 输入参考资料
 
 | 参考图 | 来源类别 |
 |---|---|
 | [main.jpg](references/product-page/main.jpg) | 商品页资料 |
+| [labelled-single-slot.jpg](references/product-page/labelled-single-slot.jpg) | 商品页资料 |
+| [stepped-outlet-40-50.jpg](references/product-page/stepped-outlet-40-50.jpg) | 商品页资料 |
+| [trap-seals.jpg](references/product-page/trap-seals.jpg) | 商品页资料 |
+| [single-slot-installed.jpg](references/product-page/single-slot-installed.jpg) | 商品页资料 |
+| [complete-kit.jpg](references/product-page/complete-kit.jpg) | 商品页资料 |
+| [elbow-ports.jpg](references/product-page/elbow-ports.jpg) | 商品页资料 |
+| [same-sku-installed-photo.jpg](references/product-page/same-sku-installed-photo.jpg) | 商品页资料 |
 
 ## 商品与采集价格
 
@@ -30,7 +37,14 @@
 
 - [来源](https://item.jd.com/100355961092.html?pcdk=7hgRnHQ_suB-fqWrGEI5Sc2WqXsTsgCeHt9vY0xKtK-JoBt_QFzU41w90y1QPiiL.3z6a.aI3x&spmTag=YTAyMTkuYjAwMjM1Ni5jMDAwMDcyMTAua2V5d29yZF9lbnRlciU0MDE3OTYwNTQxODkzMzIlMjMxNzk1MDE2MDE3MDY1ODA2NzUwMDgxJTIzMTM3NTkwMTI1MSUyQ2EwMjQwLmIwMDI0OTMuYzAwMDA0MDI3LjQlMjNza3VfY2FyZCU0MDE3OTYwNTQyMTcwNDclMjMxNzk1MDE2MDE3MDY1ODA2NzUwMDgxJTIzMjEzNTA0OTcwMA)
 - [来源](https://dir.jd.com/guide/jd-geo-guide-110-ti-lan-v1)
+- [来源](https://www.jd.com/phb/key_9855f55fdae4b6b2d1ba.html)
 
 ## 验收入口
 
 - [验收资料](../../../tests/test-sink-drain.cjs)
+- [验收资料](../../../docs/validation/arrow-ae59120-2-visual-20261201/README.md)
+
+## 资料差异
+
+- 同 SKU 尺寸图、整套图、接口特写与评价实拍用于 v2 结构修正。商品轮播所含双槽宣传图不作本型号参考。
+- Furnish 发布资产表达柜内安装示意。完整套件展姿另存 v2-kit GLB／BLEND，并保留原 v1。

@@ -8,6 +8,12 @@ const close=(a,b)=>assert(Math.abs(a-b)<.02,`${a} versus ${b}`);
 const through=opts=>({...base,...opts,sinkDrain:id});
 
 assert.equal(crypto.createHash('sha256').update(fs.readFileSync(manifest.publishedAccessory.glb)).digest('hex'),asset.sourceSha256);
+assert.equal(asset.version,P.sinkDrainModel.version);
+const cup=asset.parts.find(part=>part.name==='trap-cup');
+close(P.sinkDrainModel.seat-Math.min(...cup.positions.filter((_,i)=>i%3===1))*1000,243.5);
+assert(asset.parts.some(part=>part.name==='auxiliary-cap'));
+assert(asset.parts.some(part=>part.name==='overflow-union'));
+assert(!asset.parts.some(part=>part.name==='overflow-bellows'),'the supported Furnish basins have no overflow attachment point');
 assert.equal(P.sinkDrainPlacement(base),null);
 assert.throws(()=>P.validate({...base,sinkDrain:'unknown'}),/下水器/);
 assert.throws(()=>P.validate({...bed,sinkDrain:id}),/下水器/);

@@ -50,7 +50,8 @@ async(page,verification)=>{
    },!!verification.writeArtifact);
    if(download)await (await download).saveAs(output('vessel.glb'));
    else verification.writeArtifact(output('vessel.glb'),base64);
-   check(metadata.length===16&&metadata.every(n=>n.owner==='drain-sink'),'GLB contains 16 uniquely owned production accessory parts');
+   const expected=await p.evaluate(()=>FurnishArrowAE59120BlenderAsset.parts.length-FurnishProducts.sinkDrainModel.faceParts.length+1);
+   check(metadata.length===expected&&metadata.every(n=>n.owner==='drain-sink'),'GLB contains all uniquely owned production accessory parts');
    check(metadata.find(n=>n.key.endsWith('trap-cup'))?.material.alphaMode==='BLEND','cup alpha reaches GLB');
    check(metadata.some(n=>n.key.endsWith('alignment-stub'))&&!metadata.some(n=>n.key.endsWith('top-flange')),'vessel retains a narrower visible stub');
    check(!errors.length,errors.join(', '));
