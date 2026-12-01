@@ -530,7 +530,8 @@ document.addEventListener('keydown', e => {
   if (k === '[' || k === ']'){ drawer(k === '[' ? 'lib' : 'panel'); return; }
   if (k === 'f' && e.shiftKey){ toggleFullscreen(); return; }
   if (k === 't') setView(is3D() ? '2d' : '3d');
-  else if (is3D() && ['v','b','m','x','n','f','z','+','=','-'].includes(k)) return;
+  else if (is3D() && k === 'f'){if(!e.repeat&&!e.altKey&&!e.target.isContentEditable)window.View3D?.focusSelection();return;}
+  else if (is3D() && ['v','b','m','x','n','z','+','=','-'].includes(k)) return;
   else if (k === 'n') setTool('note');
   else if (k === 'v') setTool('select');
   else if (k === 'b') setTool('marquee');
@@ -693,9 +694,9 @@ function updateNavigationInput(e){
 }
 function openHelp(){
   const g = (title, rows) => `<h4>${title}</h4>` + rows.map(([k, zh, en]) => `<div><span>${tr(zh, en)}</span><kbd>${k}</kbd></div>`).join('');
-  openDialog({title:tr('快捷键与操作', 'Shortcuts & Controls'), wide:true, body:`${navigationInput('navigation-input')}<p class="muted">${tr('鼠标滚轮缩放。触摸板双指滑动平移，捏合缩放。3D 按住空格拖动平移，拖动空白处旋转。操作设备也可在顶部「显示」菜单切换，仅保存在本机。','Mouse wheel zooms. On a touchpad, two-finger scrolling pans and pinching zooms. In 3D, Space-drag pans and dragging empty space orbits. Use the View menu to change the input device. This setting is stored on this device.')}</p><div class="keys">
+  openDialog({title:tr('快捷键与操作', 'Shortcuts & Controls'), wide:true, body:`${navigationInput('navigation-input')}<p class="muted">${tr('鼠标滚轮缩放，触摸板双指滑动平移、捏合缩放。3D 鸟瞰朝指针缩放，聚焦后围绕选中物体旋转和缩放。拖动空白处旋转，按住空格拖动平移。操作设备可在顶部「显示」菜单切换，仅保存在本机。','Mouse wheel zooms. On a touchpad, two-finger scrolling pans and pinching zooms. In 3D orbit view, zoom follows the pointer. After focusing, zoom and orbit center on the selection. Drag empty space to orbit or Space-drag to pan. Change the input device in the View menu. This setting is stored on this device.')}</p><div class="keys">
     ${g(tr('工具与视图', 'Tools & view'), [['V','选择 / 移动','Select / move'],['Alt','拖动家具时临时关闭吸附','Temporarily disable snapping while moving furniture'],['Shift','拖动家具时锁定水平／垂直方向','Lock horizontal/vertical movement while dragging furniture'],['B','框选','Box select'],['M','测量（Shift 水平/垂直）','Measure (Shift = straight)'],['X','拆改非承重墙','Demolish walls'],['N','文字标注','Text note'],['Ctrl+K','命令面板：搜索一切','Command palette'],
-      ['T','切换 2D / 3D','Toggle 2D / 3D'],['F','适应窗口','Fit to window'],['Z','缩放到所选','Zoom to selection'],['+ / −','放大 / 缩小','Zoom in / out'],
+      ['T','切换 2D / 3D','Toggle 2D / 3D'],['F','2D 适应窗口 / 3D 聚焦选中','Fit 2D to window / focus 3D selection'],['Z','缩放到所选','Zoom to selection'],['+ / −','放大 / 缩小','Zoom in / out'],
       [tr('空格+拖动','Space+drag'),'平移画面（也可用中键）','Pan (or middle mouse)'],['[ / ]','收起 / 展开左右面板','Toggle side panels'],['Shift+F','全屏','Fullscreen'],['Esc','取消选择 / 退出工具','Deselect / exit tool']])}
     ${g(tr('编辑', 'Editing'), [['Ctrl+S','保存当前方案','Save current workspace'],['Ctrl+Z','撤销','Undo'],['Ctrl+Shift+Z','重做','Redo'],['Ctrl+C / X / V','复制 / 剪切 / 粘贴到指针处','Copy / cut / paste at pointer'],['Ctrl+D','创建副本','Duplicate'],['Ctrl+G / Ctrl+Shift+G','打组 / 解组','Group / ungroup'],
       ['Ctrl+A','全选家具','Select all'],['Delete','删除','Delete'],['R / Shift+R','旋转 90°','Rotate 90°'],['H','左右镜像','Mirror'],['L','锁定 / 解锁','Lock / unlock'],

@@ -125,7 +125,7 @@
       <button class="btn" id="vIso" data-en="Iso">斜视</button>
       <button class="btn" id="vTop" data-en="Top">俯视</button>
       <button class="btn" id="vCamera" aria-controls="cameraPanel" aria-expanded="false" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg><span data-en="View settings">视角</span></button>
-      <button class="btn" id="vSelection" data-en="Focus selection">定位选中</button>
+      <button class="btn" id="vSelection" title="聚焦选中（F）" data-en-title="Focus selection (F)" data-en="Focus selection">聚焦选中</button>
       <button class="btn" id="vMeasure" aria-pressed="false" title="3D 两点测量 (M)" data-en-title="3D surface measurement (M)"><svg class="i"><use href="#i-ruler"/></svg><span data-en="Measure">测量</span></button>
       <button class="btn" id="vRestoreWalls" hidden data-en="Restore walls">恢复墙体</button>
       <button class="btn" id="vBlender" onclick="FurnishBlenderRender.open()" data-en="Blender render">Blender 渲染</button>
@@ -882,7 +882,7 @@ const framingScale = () => Math.tan(Math.PI/8)/Math.tan(camera.fov*Math.PI/360);
 const wx = x => (x - OX) / 1000, wz = y => (y - OY) / 1000, M = v => v / 1000;
 const SW = () => stage.clientWidth, SH = () => stage.clientHeight;
 const opt = {...FurnishDesign.sceneSettings(), mode:'orbit'};
-const orbitMinDistance=1.5,panelFocusMinDistance=.36;
+const orbitMinDistance=.15,panelFocusDistance=.36,panelFallbackDistance=1.5;
 
 let inited = false, active = false, raf = 0, anim = false, fly = null;
 let capturedView=null;
@@ -1032,7 +1032,10 @@ function init(){
     interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly)});
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
-  FurnishNavigation.bindOrbit(renderer.domElement,()=>orbit);
+  FurnishNavigation.bindOrbit(renderer.domElement,()=>orbit,{
+    zoomToPointer:()=>!observationTarget&&!materialObservation,
+    onNavigate:()=>{fly=null;},
+  });
   orbit.enableDamping = false; orbit.maxPolarAngle = Math.PI*.995; orbit.minDistance = orbitMinDistance; orbit.maxDistance = 45;
   let orbitGesture = false;
   orbit.addEventListener('start', () => {
@@ -2516,7 +2519,6 @@ function clearObservation(){
  electricalOrbitRoom=null;
  ceilingDisplay.clear();
  observationTarget=null;observationSelection='';observationCutaway=true;if(observation.clear())invalidate(true);
- if(orbit)orbit.minDistance=orbitMinDistance;
  $('#vRestoreWalls').hidden=true;syncHint3d();
 }
 function clearPanelPose(next,id){
@@ -2534,23 +2536,24 @@ function frameObservation(front=false){
  let marginY=Math.min(160,SH()*.22);
  const stageRect=stage.getBoundingClientRect();
  for(const element of [$('#fab'),$('#hint3d'),$('#property-peek'),$('.scene-light'),$('.canvas-rail')]){if(!element||!element.getClientRects().length)continue;const r=element.getBoundingClientRect();if(r.bottom<=stageRect.top||r.top>=stageRect.bottom||r.left>stageRect.left+SW()*.7||r.right<stageRect.left+SW()*.3)continue;const depth=r.top<stageRect.top+SH()/2?r.bottom-stageRect.top:stageRect.bottom-r.top;marginY=Math.max(marginY,Math.min(depth+24,SH()*.43));}
- const primary=front&&getF(ui.sel?.id),angle=primary?(primary.rot||0)*Math.PI/180:0;
+ const primary=front&&getF(observationTarget.includes(ui.sel?.id)?ui.sel.id:observationTarget[0]),angle=primary?(primary.rot||0)*Math.PI/180:0;
  const dir=primary?new THREE.Vector3(-Math.sin(angle),.22,Math.cos(angle)):camera.position.clone().sub(orbit.target).normalize();
  // A shallow view shows both base and upper units without looking down behind them.
  if(dir.lengthSq()<.01)dir.set(0,.2,1);dir.y=THREE.MathUtils.clamp(dir.y,.12,.45);dir.normalize();
  const frame=(direction,minDistance=orbitMinDistance)=>FurnishSceneObservation.fit(THREE,camera,bounds,direction,{width:SW(),height:SH(),marginX:Math.min(48,SW()*.1),marginY,minDistance});
  let next=frame(dir);
  const panel=observationTarget.length===1&&getF(observationTarget[0]);
- observationCutaway=true;orbit.minDistance=orbitMinDistance;
+ observationCutaway=true;
  if(globalThis.FurnishElectrical?.panel(panel)){
   for(const group of [archUp,archFloor,furnG])group.updateWorldMatrix(true,true);
   const angle=(panel.rot||0)*Math.PI/180,normal=new THREE.Vector3(-Math.sin(angle),.10,Math.cos(angle)).normalize();
   const up=new THREE.Vector3(0,1,0);
-  for(const minDistance of [panelFocusMinDistance,orbitMinDistance]){
+  next=frame(dir,panelFallbackDistance);
+  for(const minDistance of [panelFocusDistance,panelFallbackDistance]){
    const clear=[0,20,-20,40,-40].map(yaw=>frame(normal.clone().applyAxisAngle(up,yaw*Math.PI/180),minDistance))
     .find(candidate=>clearPanelPose(candidate,panel.id));
    if(clear){
-    next=clear;observationCutaway=false;orbit.minDistance=minDistance;
+    next=clear;observationCutaway=false;
     if(observation.clear())invalidate(true);
     break;
    }
@@ -3525,7 +3528,8 @@ async function automationCamera(options){
   await automationReady();
   const mode=options.mode||((options.preset||options.focusIds||options.roomId)?'orbit':opt.mode);
   if(options.preset&&mode!=='orbit')throw Error('预设取景需要 orbit 模式');
-  if(options.position&&mode==='orbit'&&Math.hypot(options.position.x-options.target.x,options.position.y-options.target.y,options.position.z-options.target.z)<1500-1e-6)throw Error('鸟瞰相机距离至少1500mm');
+  const minimumOrbitMm=orbitMinDistance*1000;
+  if(options.position&&mode==='orbit'&&Math.hypot(options.position.x-options.target.x,options.position.y-options.target.y,options.position.z-options.target.z)<minimumOrbitMm-1e-6)throw Error(`鸟瞰相机距离至少 ${minimumOrbitMm} mm`);
   if(mode!==opt.mode)setMode(mode);
   if(options.horizontalFov!==undefined){const calibration=FurnishNavigation.cameraCalibration();if(calibration)FurnishNavigation.setCameraCalibration({...calibration,[mode==='orbit'?'orbitEnabled':'enabled']:false});horizontalFov=FurnishNavigation.setCameraFov(options.horizontalFov);updateProjection();}
   if(options.focusIds){selectIds(options.focusIds);focusSelection();if(options.position)await automationReady();}

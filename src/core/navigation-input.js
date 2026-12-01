@@ -16,22 +16,39 @@
   return [box[0]+inverse.a*x+inverse.c*y,box[1]+inverse.b*x+inverse.d*y,box[2],box[3]];
  }
  // Capture before OrbitControls: keep its pointer handling, but use continuous wheel zoom/pan.
- function bindOrbit(element,getControls){
+ function bindOrbit(element,getControls,{zoomToPointer=()=>false,onNavigate=()=>{}}={}){
   const handler=e=>{
    const c=getControls();if(!c?.enabled)return;e.preventDefault();e.stopImmediatePropagation();
    const action=wheel(e),camera=c.object;
+   if(action.kind==='pan'?!c.enablePan:!c.enableZoom)return;
+   onNavigate();
    c.update();camera.updateMatrixWorld();
    if(action.kind==='pan'){
-    if(!c.enablePan)return;
     const height=Math.max(1,element.clientHeight),span=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:2*camera.position.distanceTo(c.target)*Math.tan(camera.fov*Math.PI/360);
     const delta=camera.position.clone().set(0,0,0),axis=camera.position.clone();
     delta.addScaledVector(axis.setFromMatrixColumn(camera.matrix,0),action.x*span/height);
     delta.addScaledVector(axis.setFromMatrixColumn(camera.matrix,1),-action.y*span/height);
     camera.position.add(delta);c.target.add(delta);
    }else{
-    if(!c.enableZoom)return;
     if(camera.isOrthographicCamera){camera.zoom=Math.max(c.minZoom,Math.min(c.maxZoom,camera.zoom*action.factor));camera.updateProjectionMatrix();}
-    else {const offset=camera.position.clone().sub(c.target),length=offset.length();if(length)camera.position.copy(c.target).add(offset.multiplyScalar(Math.max(c.minDistance,Math.min(c.maxDistance,length/action.factor))/length));}
+    else {
+     const offset=camera.position.clone().sub(c.target),length=offset.length();
+     if(length){
+      const scale=Math.max(c.minDistance,Math.min(c.maxDistance,length/action.factor))/length;
+      if(scale!==1&&zoomToPointer()){
+       const rect=element.getBoundingClientRect();
+       if(rect.width&&rect.height){
+        // Anchor to the cursor on the plane through the current orbit target.
+        const anchor=c.target.clone().project(camera);
+        anchor.x=2*(e.clientX-rect.left)/rect.width-1;
+        anchor.y=1-2*(e.clientY-rect.top)/rect.height;
+        const shift=anchor.unproject(camera).sub(c.target).multiplyScalar(1-scale);
+        c.target.add(shift);
+       }
+      }
+      camera.position.copy(c.target).addScaledVector(offset,scale);
+     }
+    }
    }
    c.update();c.dispatchEvent({type:'change'});
   };
