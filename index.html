@@ -1027,6 +1027,7 @@ function init(){
   interiorDaylight=FurnishInteriorDaylight.create(THREE,scene,{wx,wz,inside:FurnishGeometry.inPoly});
   camera = new THREE.PerspectiveCamera(45, SW()/SH(), .05, 300);
   indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight,compileScene:scene,compileCamera:camera,withCompileLights,
+    materialForMesh:ceilingDisplay.sourceMaterial,
     linearDisplay:()=>viewportEffects().linearSamples()>0,
     interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly)});
   updateProjection();
@@ -2047,12 +2048,12 @@ function sameObjPositions(a,b){
 }
 function buildFurn(work=state){
   // 增量重建：只重建尺寸 / 颜色 / 类型变化的家具，其余只更新位姿（几十件模型时明显更快）
-  const byId = new Map(furnG.children.map(o => [o.userData.fid, o])), keep = new Set(), validFurniture=work.furniture.filter(f=>!furnitureError(f));
+  const byId = new Map(furnG.children.map(o => [o.userData.fid, o])), order = new Map(), validFurniture=work.furniture.filter(f=>!furnitureError(f));
   const plan=FurnishProject.effectivePlan(PLAN,work);
   let servicePipes;
   for (const saved of work.furniture){
     const f=FurnishDrawerContents.pose(saved,validFurniture,plan);
-    keep.add(f.id);
+    order.set(f.id,order.size);
     try{
     const error=furnitureError(f);if(error)throw Error(error);
     const base=FurnishProducts.floorBase(plan,f,validFurniture);
@@ -2063,7 +2064,10 @@ function buildFurn(work=state){
       renderedObjPositions.set(o,positions);
       if(f.pose3D)continue;
       if(FurnishProducts.supports(f,'slidingOpen')&&o.userData.slidingDoor)o.userData.slidingDoor.open=FurnishProducts.value(f,'slidingOpen');
-      o.position.set(wx(f.cx),f.obj?0:FurnishProducts.definition(f)?.garden&&FurnishProducts.supports(f,'mountHeight')?M(FurnishProducts.value(f,'mountHeight')):FurnishProducts.family(f,'window-covering')?M(FurnishProducts.value(f,'mountHeight')):FurnishProducts.family(f,'under-sink-purifier')?M(FurnishProducts.value(f,'mountHeight')):f.type==='kitchenwall'?M(FurnishProducts.value(f,'mountHeight')):FurnishProducts.family(f,'laundry')?M(f.mountHeight??0):f.counterElevation!==undefined&&f.type!=='stove_fotile_th36b'&&!FurnishProducts.family(f,'arrow-sink')?M(f.counterElevation)-.862:typeof FurnishSinkModel!=='undefined'&&FurnishSinkModel.supported(f)?M(FurnishProducts.value(f,'counterElevation')):0, wz(f.cy)); o.rotation.y = -f.rot * Math.PI/180; o.scale.x = f.flip ? -1 : 1;o.position.y+=M(base.z+FurnishProducts.elevationDelta(f));
+      o.position.set(wx(f.cx),f.obj?0:FurnishProducts.definition(f)?.garden&&FurnishProducts.supports(f,'mountHeight')?M(FurnishProducts.value(f,'mountHeight')):FurnishProducts.family(f,'window-covering')?M(FurnishProducts.value(f,'mountHeight')):FurnishProducts.family(f,'under-sink-purifier')?M(FurnishProducts.value(f,'mountHeight')):f.type==='kitchenwall'?M(FurnishProducts.value(f,'mountHeight')):FurnishProducts.family(f,'laundry')?M(f.mountHeight??0):f.counterElevation!==undefined&&f.type!=='stove_fotile_th36b'&&!FurnishProducts.family(f,'arrow-sink')?M(f.counterElevation)-.862:typeof FurnishSinkModel!=='undefined'&&FurnishSinkModel.supported(f)?M(FurnishProducts.value(f,'counterElevation')):0, wz(f.cy));
+      o.rotation.y = -f.rot * Math.PI/180;
+      o.scale.x = Math.abs(o.scale.x)*(f.flip?-1:1);
+      o.position.y+=M(base.z+FurnishProducts.elevationDelta(f));
       continue;
     }
     if (o){ clearGroup(o); furnG.remove(o); }
@@ -2077,7 +2081,9 @@ function buildFurn(work=state){
       mesh.position.y=M(height)/2;g.add(mesh);g.position.set(wx(f.cx),M(FurnishProducts.floorBase(plan,f,validFurniture).z),wz(f.cy));g.rotation.y=-f.rot*Math.PI/180;g.scale.x=f.flip?-1:1;g.userData.fid=f.id;g.userData.modelError=true;furnG.add(g);
     }
   }
-  furnG.children.slice().forEach(o => { if (!keep.has(o.userData.fid)){ clearGroup(o); furnG.remove(o); } });
+  furnG.children.slice().forEach(o => { if (!order.has(o.userData.fid)){ clearGroup(o); furnG.remove(o); } });
+  // Rebuilding a model appends it to the group. Keep daylight ray input in saved order.
+  furnG.children.sort((a,b)=>order.get(a.userData.fid)-order.get(b.userData.fid));
   furnG.visible = opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting(); selKey = null; applyGrow();
   const light=sceneSun();
   FurnishDownlightModel.setLights(furnG,opt.lamps,{night:light.night,nightLights:opt.nightLights,sourceMaterial:interiorDaylight?.sourceMaterial});

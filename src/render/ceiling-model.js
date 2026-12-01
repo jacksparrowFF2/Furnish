@@ -314,7 +314,8 @@ function createDisplay(THREE){
    }
   });return changed;
  }
- return {restore,clear,update,progressiveKey};
+ const sourceMaterial=mesh=>overrides.get(mesh)?.material??mesh.material;
+ return {restore,clear,update,progressiveKey,sourceMaterial};
 }
 const api={build,preview,applyWash,washSteps,setLights,createDisplay,washMask:mesh=>washMasks.get(mesh)};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishCeilingModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

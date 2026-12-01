@@ -2035,7 +2035,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer)=>`
  }
  #include <aomap_fragment>
 `;
-function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withCompileLights,linearDisplay,interacting}){
+function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withCompileLights,linearDisplay,interacting,materialForMesh=mesh=>mesh.material}){
  const solar=root.FurnishRasterShadows?.solarTransmission(T,renderer.capabilities);
  const patched=new WeakMap();
  const groundMaterials=new WeakSet();
@@ -2169,7 +2169,9 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const anchored=receiver&&!!o.geometry.attributes.furnishReceiverAnchor;
    const tabletopContact=tabletop.receives(o);
    const seatContact=seats.get(o);
-   for(const material of [o.material].flat()){
+   // A ceiling may be displayed as transparent while the daylight solve runs.
+   // Bind the solid material so it is ready when the camera moves below it.
+   for(const material of [materialForMesh(o)].flat()){
     if(!material?.isMeshStandardMaterial)continue;
     const sheer=sheerCurtain(o,material);
     if(material.transparent&&!sheer)continue;

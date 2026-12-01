@@ -489,8 +489,16 @@ require('../src/render/indoor-daylight.js');
  original.onBeforeCompile=()=>{};
  original.onBeforeCompile.furnishRoomDaylight=true;
  const defaultKey=original.customProgramCacheKey();
+ const ceilingDisplay=require('../src/render/ceiling-model.js').createDisplay(T);
+ const ceilingMaterial=new T.MeshStandardMaterial();
+ const ceiling=new T.Mesh(new T.BoxGeometry(1,.1,1),ceilingMaterial),ceilingCamera=new T.PerspectiveCamera();
+ ceiling.userData.ceiling={part:'flat'};
+ activeGroups[1].add(ceiling);
+ ceilingCamera.position.y=3;
+ ceilingDisplay.update(activeGroups[1],ceilingCamera,'ghost');
  let notify;
- const materialDaylight=FurnishIndoorDaylight.create(T,renderer,{invalidate(){},onChange(){notify?.();}});
+ const materialDaylight=FurnishIndoorDaylight.create(T,renderer,{invalidate(){},onChange(){notify?.();},
+  materialForMesh:ceilingDisplay.sourceMaterial});
  const shaderFor=mat=>{
   const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <aomap_fragment>'};
   mat.onBeforeCompile(shader,renderer);return shader;
@@ -506,6 +514,14 @@ require('../src/render/indoor-daylight.js');
   materialDaylight.request(job);
   await ready;
   assert(materialDaylight.active());
+  assert(ceiling.material.transparent,'the overhead camera retains its transparent preview during the solve');
+  ceilingCamera.position.y=-1;
+  ceilingDisplay.update(activeGroups[1],ceilingCamera,'ghost');
+  assert.equal(ceiling.material,ceilingMaterial);
+  assert.match(shaderFor(ceiling.material).fragmentShader,/sampler3D furnishIrradiance/,
+   'the solid ceiling receives the already-solved daylight after moving below it');
+  ceilingDisplay.clear();
+  ceiling.removeFromParent();
   assert.equal(original.defines.FURNISH_BAKED_DAYLIGHT,1);
   const daylightFragment=shaderFor(original).fragmentShader;
   assert.match(daylightFragment,/sampler3D furnishIrradiance/);
