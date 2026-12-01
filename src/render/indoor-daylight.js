@@ -418,6 +418,9 @@ const horizonShader=`
   float dv=-1.0/(0.78539816339*sqrt(horizontal));
   vec3 dx=dFdx(ray),dy=dFdy(ray);
   vec3 photo=textureGrad(furnishOutdoorPhoto,uv,vec2(dot(du,dx.xz),dv*dx.y),vec2(dot(du,dy.xz),dv*dy.y)).rgb*furnishOutdoorPhotoGain;
+  // Keep foliage contrast before the HDR highlight shoulder. This gain
+  // belongs to the visible panorama, separate from the lighting and reflections.
+  if(furnishOutdoorDisplayHDR>0.0)photo*=0.70;
   vec3 displaySky=mix(furnishOutdoorDisplay(sky),sky,smoothstep(-0.028,0.0,ray.y));
   return mix(displaySky,furnishOutdoorDisplay(photo),coverage);
  }

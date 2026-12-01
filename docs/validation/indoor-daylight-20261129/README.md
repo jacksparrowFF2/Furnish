@@ -2966,3 +2966,18 @@ macOS 正式应用包在隔离目录加载冻结的 313 件 1601。Sunny Rose Ga
 16 × 16 WebGL 2 夹具链接并运行实际不透明、玻璃两个着色器，验证表面图、背面、过期图、房间不符、灯具回光和玻璃衰减。断网 Chrome 直接打开 `file://` 恢复同一 313 件快照，主线程日光约 6.24 s 就绪，切回基线逐像素复现。通过日光、场景阴影缓存、语法和差异检查。未执行全仓、窄屏、其他显卡及现场照度验证。
 
 桌面原图、像素差异和逐帧数据见本机 `verification.noindex/desktop-verification/living-webgl-daylight-mirror-receiver-webgl-zzZVyK.noindex/`，断网记录见同级 `living-webgl-daylight-mirror-receiver-offline-5DRNcu.noindex/`，CPU 线性辐亮度回放见 `living-webgl-daylight-mirror-receiver-cpu-EMoIE2.noindex/`。登记的可重建程序副本和测试缓存已清理。
+
+## 1601 窗景照片的高光曲线
+
+2026-12-01。窗外照片在正午有大面积树叶进入原高光曲线的平缓段。浏览器隔离对照中，单独提前高光拐点时树冠细节进一步收窄。将照片进入曲线前的显示增益设为原来的 70% 时，树冠明暗起伏增加，明亮的外部地面保持原有层次。增益仅用于线性 HDR 绘制中的照片。解析天空、近地面、无浮点缓冲模式、玻璃透光和全局曝光沿用原路径。窗光、地面反射和室内回光继续使用物理辐亮度。
+
+正式 macOS 程序隔离使用 313 件 1601，原 81° 宽景、Sunny Rose Garden HDR、关灯和曝光 1.05。在同一完成的光场中切换原增益和 70% 增益，再恢复原增益。表中是三个树冠选区的水平相邻像素亮度差 RMS，单位为 8 位显示色阶。
+
+| 时间 | 左窗树冠 | 中间树冠 | 右窗树冠 |
+| --- | ---: | ---: | ---: |
+| 12:00 | 1.50 → 2.73 | 2.00 → 3.30 | 1.78 → 2.80 |
+| 09:00 | 1.95 → 3.42 | 2.56 → 3.87 | 2.22 → 3.23 |
+
+两组变化集中在同一窗洞区域。墙、天花与地砖亮反光抽查区逐像素一致，切回原增益全画面逐像素复现。正式方案哈希一致。断网 Chrome 通过 `file://` 加载同一快照，用未插桩的生产着色器确认 WebGL 2 HDR 出图，树冠的 2,508 个抽查像素与浏览器候选逐像素一致。该增益由当前窗景对照选定，未测其他全景素材。日光、视口 HDR 和场景阴影缓存专项通过。此局部着色改动未重复测试拖动和两版整机峰值差异，未执行其他 GPU、窄屏或全仓验证。
+
+桌面原图、截图对照和像素差异在 `verification.noindex/desktop-verification/living-webgl-daylight-window-display-production-tBW6VS.noindex/`，照片显示曲线试验和断网验证分别在同级 `living-webgl-daylight-window-display-response-MUyw3G.noindex/` 与 `living-webgl-daylight-window-display-offline-2SjcBL.noindex/`。登记的可重建副本及测试缓存已清理。
