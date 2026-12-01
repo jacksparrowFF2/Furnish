@@ -97,7 +97,7 @@ function install(T){
    #if __VERSION__ >= 300
    if(shadowRadius < -${solarRadiusTag}.0){
     solarDisc=-shadowRadius-${solarRadiusTag}.0;
-    solarPenumbra=furnishSolarPenumbra(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,solarDisc);
+    solarPenumbra=furnishSolarPenumbra(shadowMap,shadowMapSize,shadowCoord.xyz,receiverSlope,solarDisc,shadowBias);
     if(solarPenumbra<-1.5)return 0.0;
    }
    #endif
@@ -137,7 +137,7 @@ function install(T){
   #if __VERSION__ >= 300
   ${solarTransmissionShader}
   // Blocker search and distance-dependent filter for an orthographic solar disc.
-  float furnishSolarPenumbra(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float disc){
+  float furnishSolarPenumbra(sampler2D depths,vec2 size,vec3 receiver,vec2 slope,float disc,float bias){
    float scale=disc*size.x;
    float search=clamp(scale*min(receiver.z,0.14),2.0,8.0);
    vec2 at=receiver.xy*size;
@@ -172,8 +172,10 @@ function install(T){
    if(all(greaterThan(hi,lo))){
     vec2 blockerSlope=vec2(taps[5]-taps[3],taps[7]-taps[1])/(hi-lo);
     float tolerance=0.125*texelDepth;
-    float centerGap=receiver.z-taps[4]-dot(blockerSlope,at-center-0.5);
-    if(centerGap>tolerance&&scale*centerGap<0.5&&
+    // The depth bias prevents a face from shading itself. Once the
+    // depth gradient proves a separate face, compare its physical depth.
+    float centerGap=receiver.z-bias-taps[4]-dot(blockerSlope,at-center-0.5);
+    if(centerGap>0.025*texelDepth&&scale*centerGap<0.5&&
        any(greaterThan(abs(blockerSlope-slope/size),vec2(tolerance)))){
      vec2 a=blockerSlope*(lo-center),b=blockerSlope*(hi-center);
      vec4 predicted=taps[4]+vec4(a.x+a.y,b.x+a.y,a.x+b.y,b.x+b.y);

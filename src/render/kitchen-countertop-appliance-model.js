@@ -18,7 +18,13 @@ function build(T,f,{material}={}){
  if(!source)throw Error('厨电或锅具模型未加载：'+f.type);
  const primitives=root.FurnishModelPrimitives||require('./model-primitives.js');
  const staticModel=root.FurnishStaticAssetModel||require('./static-asset-model.js');
- const createMaterial=material?(_T,color,finish)=>material(color,finish):primitives.createMaterial;
+ const cookware=(builtIn||byModel.get(f.model))?.cookware;
+ const createMaterial=material?(_T,color,finish)=>{
+  if(!cookware)return material(color,finish);
+  const surface=material(color,{...finish,name:'Cookware finish'});
+  surface.userData.cookwareFinish=true;
+  return surface;
+ }:primitives.createMaterial;
  const model=staticModel.build(T,source,{...f,h:builtIn?products.height(f):f.h||800},builtIn?products.value(f,'mountHeight'):0,createMaterial);
  if(!builtIn?.reverse)return model;
  const group=new T.Group();

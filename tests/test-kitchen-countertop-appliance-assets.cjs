@@ -10,6 +10,7 @@ const C=require('../src/data/catalog.js');
 const SVG=require('../src/render/furniture-svg.js');
 const specs=require('../scripts/lib/kitchen-countertop-assets.json');
 const M=require('../src/render/kitchen-countertop-appliance-model.js');
+const {createMaterial}=require('../src/render/model-primitives.js');
 const sourceFiles=['kettle','air','griddle','rice','wok','pot','insert','micro-pm20m2'];
 const balconyCategories={
  'mijia-xhqb10mj103':'appliances/laundry',
@@ -90,6 +91,11 @@ const near=(a,b)=>assert(Math.abs(a-b)<.001,`${a} != ${b}`);
 
   const item=catalog.find(it=>C.itemIdentity(it).model===spec.product.model);
   const [type,name,width,depth,color,price]=item,rule=R.definition(type);
+  const production=M.build(T,f,{material:(color,finish)=>createMaterial(T,color,finish)});
+  production.traverse(node=>{
+   if(node.isMesh)assert.equal(!!node.material.userData.cookwareFinish,!!rule.countertop.cookware);
+  });
+  assert(model.children.every(node=>!node.material.userData.cookwareFinish),'standalone asset materials keep their original profile');
   assert.deepEqual([width,C.itemHeight(item),depth],spec.size);
   assert.deepEqual(C.itemIdentity(item),spec.product);
   assert.equal(price,undefined);
