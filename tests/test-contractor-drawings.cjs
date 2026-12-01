@@ -65,9 +65,21 @@ function core(){
  assert.equal(frames.length,set.sheets.length);
  const xs=frames.map(e=>Math.min(...e.segments.map(s=>s.a[0])));
  assert(xs.every((x,i)=>i===0||Math.abs(x-xs[i-1]-D.page.pitch*set.ratio)<1e-6));
- const firstWall=parsed.records.find(e=>e.closed&&e.layer==='SHEET_WALL').segments[0];
- const wall=base.walls[0];
- assert(Math.abs(Math.hypot(firstWall.b[0]-firstWall.a[0],firstWall.b[1]-firstWall.a[1])-(wall[2]-wall[0]))<1e-6);
+ const wallPoints=parsed.records.filter(e=>e.layer==='SHEET_WALL'&&e.closed&&e.segments[0].a[0]<D.page.pitch*set.ratio)
+  .flatMap(e=>e.segments.map(s=>s.a));
+ const yExtent=Math.max(...wallPoints.map(p=>p[1]))-Math.min(...wallPoints.map(p=>p[1]));
+ assert(Math.abs(yExtent-(Math.max(...base.walls.map(w=>w[2]))-Math.min(...base.walls.map(w=>w[0]))))<1e-6);
+ const synthetic={...base,walls:[[0,0,700,100],[600,0,1200,100],[1200,0,1500,100],[2000,0,2400,100],
+  [700,0,800,550],[400,900,700,1000]],wins:[{rect:[1500,0,2000,100]}],doors:[],slides:[]};
+ const section=D.drawingSet({base:synthetic,plan:synthetic,work:{furniture:[],rooms:{}}}).sheets[0].geometry;
+ const outlines=section.filter(e=>e.layer==='WALL'&&e.closed);
+ assert.equal(outlines.length,3);
+ const edges=outlines.flatMap(e=>e.points.map((a,i)=>[a,e.points[(i+1)%e.points.length]]));
+ assert(!edges.some(([a,b])=>a[0]===b[0]&&[600,1200].includes(a[0])));
+ assert(!edges.some(([a,b])=>a[1]===100&&b[1]===100&&Math.min(a[0],b[0])<800&&Math.max(a[0],b[0])>700));
+ assert(edges.some(([a,b])=>a[0]===1500&&b[0]===1500));
+ assert(edges.some(([a,b])=>a[0]===2000&&b[0]===2000));
+ assert.equal(section.filter(e=>e.layer==='OPEN').length,3);
  const dense={...work,furniture:Array.from({length:180},(_,i)=>({...lamp,id:'dense-'+i,name:'测试家私 '+(i+1),cx:4000+(i%8)*10,cy:5000,w:650,d:450}))};
  const denseSet=D.drawingSet({base,plan:P.effectivePlan(base,dense),work:dense});
  const rows=denseSet.sheets.filter(s=>s.number.startsWith('PL-05-')).flatMap(s=>s.entities);

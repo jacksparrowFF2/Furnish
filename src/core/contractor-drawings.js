@@ -40,7 +40,10 @@ function walls(plan,layer){
  const doors=(plan.doors||[]).flatMap(door=>door.h&&door.o&&door.c&&door.len?
   G.doorSwingPolygons(door).flatMap(([hinge,...arc])=>[path(layer,arc),path(layer,[hinge,arc.at(-1)])]):
   [closed('OPEN',rect(door.rect))]);
- return [...(plan.walls||[]).map(w=>closed(layer,rect(w))),...windows,...doors];
+ // The effective plan has already cut the openings. Trace its solid wall
+ // boundary so the construction segments do not print as visible joints.
+ const contours=polygonSilhouette((plan.walls||[]).map(rect));
+ return [...contours.map(poly=>closed(layer,poly)),...windows,...doors];
 }
 function dimensionGeometry(d){
  return [path('DIM',[d.a,d.b]),...d.refs.map((p,i)=>path('DIM',[p,[d.a,d.b][i]])),
@@ -67,7 +70,7 @@ function cabinetVolumes(f,pieces,plan,furniture){
  }));
  return pieces.map(p=>({p,bottom:vertical.bottom,top:vertical.top}));
 }
-function cabinetSilhouette(pieces){
+function polygonSilhouette(pieces){
  if(pieces.length<2||pieces.reduce((count,p)=>count+p.length,0)>2000)return pieces;
  return Zones.outline(Zones.decompose(pieces,p=>pieces.some(r=>Zones.inside(p,r)))).rings;
 }
@@ -173,7 +176,7 @@ function data(base,plan,work){
  const hidden=cabinetContents(furniture,footprints,plan,work.furniture);
  const outlines=furniture.map((f,i)=>{
   if(hidden.has(f.id))return [];
-  const pieces=isCabinet(f)?cabinetSilhouette(footprints[i]):footprints[i];
+  const pieces=isCabinet(f)?polygonSilhouette(footprints[i]):footprints[i];
   return pieces.map(poly=>closed('FURN',poly));
  });
  const furnitureOutline=outlines.flat(),layoutOutline=furniture.flatMap((f,i)=>layoutFurniture(f)?outlines[i]:[]);
