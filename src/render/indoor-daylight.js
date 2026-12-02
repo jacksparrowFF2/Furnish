@@ -979,7 +979,7 @@ function fillRefinedWallGuards(T,chart,faces,roomLayouts){
   }
  }
 }
-function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,rooms){
+function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,rooms,solids){
  prepareReceiverGeometry(T,groups);
  const charts=new Map(),positions=new Map(),surfaces=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
  for(const group of groups)group.traverse(mesh=>{
@@ -1027,6 +1027,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    }
    // Evaluate above all layers sharing the plane so trim cannot occlude it.
    if(anchored)chart.plane=Math.max(chart.plane,plane);
+   if(d.wallTiling)chart.tiled=true;
    chart.u=Math.min(chart.u,u);chart.U=Math.max(chart.U,u);
    chart.v=Math.min(chart.v,v);chart.V=Math.max(chart.V,v);
    const vertex={i,u,v,chart,anchor:anchored?point.toArray():null};
@@ -1071,8 +1072,9 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[],beams=[],beamSides=[];
  for(const chart of charts.values())(chart.beam?beams:chart.beamSide?beamSides:chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
  const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
- const refinedSpacing=new Map(),refinedSideWalls=new Set();
+ const refinedSpacing=new Map(),refinedSideWalls=new Set(),refinedRecessWalls=new Set();
  const floorRefinementBudget=192,sideWallRefinementBudget=192,beamSampleBudget=128,beamSideSampleBudget=256;
+ const recessWallRefinementBudget=320;
  function panelPriority(chart){
   const center=[0,0,0];center[chart.axis]=chart.plane;
   center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
@@ -1084,7 +1086,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   return area(chart)/(1+(Number.isFinite(distance)?distance:0));
  }
  function pack(step,ceilingStep=step,tableStep=step){
-  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,sideWallExtra=0,beamSamples=0,beamSideSamples=0;
+  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,sideWallExtra=0,recessWallExtra=0,beamSamples=0,beamSideSamples=0;
   for(const chart of ordered){
    const spacing=chart.beam?.12:chart.beamSide?.16:chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
    const span=chart.U-chart.u,depth=chart.V-chart.v;
@@ -1095,12 +1097,16 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(chart.panel)panelSamples+=cells;
    if(chart.beam)beamSamples+=cells;
    if(chart.beamSide)beamSideSamples+=cells;
-   if(chart.floorRoom!==undefined&&spacing<step)floorExtra+=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
-   if(refinedSideWalls.has(chart))sideWallExtra+=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
+   if(spacing<step){
+    const extra=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
+    if(chart.floorRoom!==undefined)floorExtra+=extra;
+    if(refinedSideWalls.has(chart))sideWallExtra+=extra;
+    if(refinedRecessWalls.has(chart))recessWallExtra+=extra;
+   }
   }
   const height=y+rowHeight+1;
-  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-sideWallExtra-beamSamples-beamSideSamples<=10240&&
-   panelSamples<=768&&floorExtra<=floorRefinementBudget&&sideWallExtra<=sideWallRefinementBudget&&
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-sideWallExtra-recessWallExtra-beamSamples-beamSideSamples<=10240&&
+   panelSamples<=768&&floorExtra<=floorRefinementBudget&&sideWallExtra<=sideWallRefinementBudget&&recessWallExtra<=recessWallRefinementBudget&&
    beamSamples<=beamSampleBudget&&beamSideSamples<=beamSideSampleBudget?height:0;
  }
  let height=0,baseStep,ceilingStep;
@@ -1216,6 +1222,40 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   const packedHeight=pack(baseStep,ceilingStep,tableStep);
   if(packedHeight)height=packedHeight;
   else ordered.pop();
+ }
+ // A shallow wall recess under a solid overhang can leave a whole coarse
+ // row inside furniture. Resolve the exposed wall before interpolating it.
+ const overhangs=solids.filter(({exactBox,lo,hi})=>exactBox&&hi[1]-lo[1]<=.06);
+ const recessOverlap=chart=>{
+  const {axis,uAxis,u,U,v,V,plane,face}=chart,positive=face%2===0;
+  if(axis===1||U-u>1.6||chart.beamSide||!surfaces.has(chart)||refinedSpacing.has(chart))return 0;
+  let overlap=0;
+  for(const {lo,hi} of overhangs){
+   if(lo[1]-v<.9||V-lo[1]<.2)continue;
+   const rear=positive?lo[axis]-plane:plane-hi[axis],front=positive?hi[axis]-plane:plane-lo[axis];
+   if(Math.abs(rear)>.06||front<.18)continue;
+   overlap=Math.max(overlap,Math.min(U,hi[uAxis])-Math.max(u,lo[uAxis]));
+  }
+  return overlap>=Math.max(.3,(U-u)*.5)?overlap:0;
+ };
+ // The finish is in front of the wall substrate and needs the samples first.
+ const recesses=ordered.map(chart=>[chart,recessOverlap(chart)]).filter(([,overlap])=>overlap>0)
+  .sort(([a,spanA],[b,spanB])=>Number(!!b.tiled)-Number(!!a.tiled)||spanB-spanA);
+ for(const [chart] of recesses){
+  refinedRecessWalls.add(chart);
+  let refined=0;
+  for(const spacing of [.12,.16,.24]){
+   if(spacing>=baseStep)continue;
+   refinedSpacing.set(chart,spacing);
+   refined=pack(baseStep,ceilingStep,tableStep);
+   if(refined)break;
+  }
+  if(refined)height=refined;
+  else{
+   refinedRecessWalls.delete(chart);
+   refinedSpacing.delete(chart);
+   height=pack(baseStep,ceilingStep,tableStep);
+  }
  }
  if(!ordered.length)return null;
  const packed=new Set(ordered);
@@ -1443,7 +1483,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  if(!xy.length)return null;
  const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
  const exteriorWindows=core.exteriorOpenings(rooms,openings);
- const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms);
+ const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms,solids);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;

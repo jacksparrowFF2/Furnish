@@ -302,6 +302,32 @@ require('../src/render/indoor-daylight.js');
  assert.equal(sideStep(3.74),.48,'a wall pointing away from the window retains base spacing');
  assert.equal(sideStep(1.6),.48,'an interior wall beyond the window surround retains base spacing');
  assert.equal(sideStep(4),.48,'a wall in the next room retains base spacing');
+ const recessWalls=new T.Group(),recessFurniture=new T.Group();
+ for(const [x,direction] of [[1,1],[1.84,-1],[2.5,1]]){
+  const wall=new T.Mesh(new T.PlaneGeometry(1.2,2.7),material);
+  wall.rotation.y=direction*Math.PI/2;
+  wall.position.set(x,1.35,2);
+  wall.userData.wallFinish=true;
+  recessWalls.add(wall);
+ }
+ const overhang=new T.Mesh(new T.BoxGeometry(.34,.018,1.2),material);
+ overhang.position.set(1.17,1.759,2);
+ recessFurniture.add(overhang);
+ const recessSteps=(shown,limit=256)=>FurnishIndoorDaylight.snapshot(T,{
+  plan:{...plan,wins:[],walls:[],doors:[],slides:[]},floor:new T.Group(),walls:recessWalls,furniture:recessFurniture,
+  wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:limit,shown
+ }).receivers.charts.map(chart=>chart.step);
+ assert.deepEqual(recessSteps(true),[.12,.24,.24],'refine only the narrow wall directly behind the board');
+ assert.deepEqual(recessSteps(false),[.24,.24,.24],'hidden furniture does not use receiver capacity');
+ assert.deepEqual(recessSteps(true,24),[.24,.34,.34],'limited space uses a finer wall chart only where it fits');
+ const tiles=recessWalls.children[0].clone();
+ tiles.position.x+=.01;
+ tiles.userData.wallTiling=true;
+ recessWalls.add(tiles);
+ const layers=recessSteps(true);
+ assert.equal(layers[3],.12,'the visible finish gets the finest spacing');
+ assert(layers[0]>layers[3],'the backing yields the finest spacing to the finish');
+ assert.deepEqual(layers.slice(1,3),[.24,.24],'other walls keep the original spacing');
  const guardWalls=new T.Group();
  for(const wall of windowWalls.children)if(wall.position.x===2)guardWalls.add(wall.clone());
  for(const [low,high] of [[0,1.32],[1.32,1.39],[1.39,1.85],[1.85,2.24],[2.24,3]]){
