@@ -47,7 +47,8 @@ require('../src/render/indoor-daylight.js');
   return mesh;
  });
  const threshold=floors[0].clone();
- threshold.geometry=floor.geometry.clone();
+ threshold.geometry=new T.PlaneGeometry(.12,1);
+ threshold.position.set(3.86,.06,2.5);
  threshold.userData.doorway='threshold';
  receiverFloor.add(threshold);
  const rug=new T.Group();
@@ -131,15 +132,19 @@ require('../src/render/indoor-daylight.js');
  assert.equal(daylight.status().state,'preparing');
  assert(floors.every(mesh=>mesh.geometry.hasAttribute('furnishReceiverUv')),'floor buffers are present before the next draw');
  assert(rugLayers.every(mesh=>mesh.geometry.hasAttribute('furnishReceiverAnchor')),'rug buffers are present before the next draw');
- assert(!threshold.geometry.hasAttribute('furnishReceiverUv'),'a separate doorway surface continues to use nearby probes');
+ assert(threshold.geometry.hasAttribute('furnishReceiverUv'),'doorway tile gets the same receiver buffer as the room floor');
  daylight.reset();
- const floorSnapshot=FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:receiverFloor,walls:receiverWalls,
+ const thresholdPoly=[[3800,2000],[3920,2000],[3920,3000],[3800,3000]];
+ const floorPlan={...plan,walls:[],doors:[],slides:[],floorFinish:{doorways:[{roomId:id,room:{poly:thresholdPoly}}]}};
+ const floorSnapshot=FurnishIndoorDaylight.snapshot(T,{plan:floorPlan,floor:receiverFloor,walls:receiverWalls,
   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
  assert.equal(floorSnapshot.floorTriangles,6,'the transport prefix includes the room floors and doorway threshold');
  assert.equal(floorSnapshot.furnitureTriangleStart,floorSnapshot.geometry.length/13,'hidden furniture does not enter the transport mesh');
  assert.deepEqual(floorSnapshot.receivers.charts.map(chart=>[chart.floorRoom,chart.plane]),[[0,.06],[2,.06]],'coplanar floors have independent room charts at the finished height');
- assert(floors.every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every((value,i)=>
-  i%2===0?value>0&&value<1:value>1&&value<2)),'only room floors mark their atlas UVs as absolute daylight');
+ assert([...floors,threshold].every(mesh=>mesh.geometry.getAttribute('furnishReceiverUv').array.every((value,i)=>
+  i%2===0?value>0&&value<1:value>1&&value<2)),'room floors and doorway tiles mark their atlas UVs as absolute daylight');
+ assert(Math.abs(floorSnapshot.receivers.charts[0].U-3.92)<1e-6,'the coplanar doorway extends its owning room chart');
+ assert.deepEqual(floorSnapshot.floorDoorways,[{owner:0,poly:[[3.8,2],[3.92,2],[3.92,3],[3.8,3]]}]);
  const textileMaterial=new T.MeshStandardMaterial({color:'#eee9df'}),textiles=new T.Group();
  const cushion=new T.Mesh(new T.BoxGeometry(.8,.2,.6),textileMaterial);
  textiles.add(cushion);

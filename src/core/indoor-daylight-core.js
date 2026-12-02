@@ -514,7 +514,7 @@ function connectOpenRoomProbes(scene){
   }
  }
 }
-function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0,furnitureTriangleStart=Infinity,bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
+function prepare({rooms,openings,floorDoorways=[],geometry,solids=[],ceilings=[],floorTriangles=0,furnitureTriangleStart=Infinity,bounds,ground,groundProfile,maxTextureSize=256,receivers,windowDetail=false}){
  const [minX,minZ,maxX,maxZ]=bounds;
  const minY=Math.min(...rooms.map(r=>r.bottom)),maxY=Math.max(...rooms.map(r=>r.top));
  const maxRoomCount=Math.min(254,Math.floor(maxTextureSize/2));
@@ -531,12 +531,26 @@ function prepare({rooms,openings,geometry,solids=[],ceilings=[],floorTriangles=0
  const mask=new Uint8Array(mw*mh*4),fallback=rooms.map(()=>null);
  const floorCodes=rooms.map(room=>Math.round((room.bottom-minY)/(maxY-minY)*65535));
  const roomAt=(x,z)=>rooms.findIndex(r=>includes(r,x,z));
+ const maskDx=(maxX-minX)/mw,maskDz=(maxZ-minZ)/mh;
  for(let z=0;z<mh;z++)for(let x=0;x<mw;x++){
-  const px=minX+(maxX-minX)*(x+.5)/mw,pz=minZ+(maxZ-minZ)*(z+.5)/mh,r=roomAt(px,pz);
+  const px=minX+maskDx*(x+.5),pz=minZ+maskDz*(z+.5),r=roomAt(px,pz);
   if(r>=0){
    const offset=(x+z*mw)*4,height=floorCodes[r];
    mask[offset]=r+1;mask[offset+1]=height>>8;mask[offset+2]=height&255;
    fallback[r]??=[px,pz];
+  }
+ }
+ // Assign the physical doorway floor to its adjoining room for shading.
+ // Probe placement and apertures still use the original room polygons.
+ for(const {owner,poly} of floorDoorways){
+  const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]);
+  const x0=Math.max(0,Math.floor((Math.min(...xs)-minX)/maskDx)),x1=Math.min(mw-1,Math.floor((Math.max(...xs)-minX)/maskDx));
+  const z0=Math.max(0,Math.floor((Math.min(...zs)-minZ)/maskDz)),z1=Math.min(mh-1,Math.floor((Math.max(...zs)-minZ)/maskDz));
+  const height=floorCodes[owner];
+  for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
+   const offset=4*(x+z*mw);
+   if(mask[offset]||!inside([minX+maskDx*(x+.5),minZ+maskDz*(z+.5)],poly))continue;
+   mask[offset]=owner+1;mask[offset+1]=height>>8;mask[offset+2]=height&255;
   }
  }
  const owners=new Int16Array(nx*nz);

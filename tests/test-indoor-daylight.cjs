@@ -112,6 +112,19 @@ const divider=(x,transmit)=>Float32Array.from([
  x,0,-1,x,2.7,1,x,0,1,.6,.6,.6,transmit
 ]);
 {
+ const input={rooms,openings:[outside,indoors],geometry:geometry(),bounds,ground:-.055};
+ const baseline=C.prepare(input);
+ const openingHalf=(owner,x,X)=>({owner,poly:[[x,-.45],[X,-.45],[X,.45],[x,.45]]});
+ const withDoor=C.prepare({...input,floorDoorways:[openingHalf(0,-.02,.05),openingHalf(1,.05,.12)]});
+ const roomAt=(x,z)=>withDoor.mask[4*(Math.floor((x-bounds[0])/(bounds[2]-bounds[0])*withDoor.mw)+
+  withDoor.mw*Math.floor((z-bounds[1])/(bounds[3]-bounds[1])*withDoor.mh))];
+ assert.equal(roomAt(.025,0),1,'the floor on the first half belongs to the first room');
+ assert.equal(roomAt(.075,0),2,'the other half keeps its own room');
+ assert.equal(roomAt(.05,.65),0,'wall space outside the door is not filled');
+ assert.deepEqual(withDoor.owners,baseline.owners,'actual room probe positions stay intact');
+ assert.deepEqual(withDoor.portals,baseline.portals,'an internal doorway cannot become an exterior aperture');
+}
+{
  const charts=[{floorRoom:0,plane:0,windowFloor:true},{floorRoom:1,plane:0}];
  const [edge]=C.floorSeams(touchingRooms,charts);
  assert.equal(edge.length,2);

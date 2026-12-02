@@ -13,6 +13,21 @@ const entryBase=fixture({openings:true}),entryWork=F.setLayers(entryBase.work,en
 const sameLevel=copy(work);sameLevel.floorFinishes.areas[b].baseThickness=50;assert.equal(P.effectivePlan(plan,sameLevel).floorFinish.steps.length,0);assert.equal(P.effectivePlan(plan,unknown).floorFinish.steps.length,0);
 const window=entryBase.plan.wins[0].rect;assert(!entry.floorFinish.doorways.some(p=>p.room.polys.some(poly=>Z.inside([(window[0]+window[2])/2,(window[1]+window[3])/2],poly))),'windows never receive doorway floors');
 const slidePlan={...plan,slides:plan.doors,doors:[]};assert(F.derive(slidePlan,work).floorFinish.doorways.every(p=>p.kind==='slide'));
+{
+ const room=plan.rooms.find(r=>Z.inside([d.rect[2]+.05,(d.rect[1]+d.rect[3])/2],r.poly));
+ assert(room,'fixture has a room on the positive wall side');
+ const rect=[d.rect[2],d.rect[1],d.rect[2]+30,d.rect[3]],middle=(d.rect[1]+d.rect[3])/2;
+ const [x,y,X,Y]=rect,margin=[[x,y],[X,y],[X,Y],[x,Y]];
+ const band={roomId:'parent',normal:0,side:1,rect};
+ const adjoining={...plan,rooms:plan.rooms.map(r=>r.id===room.id?{...r,parentRoom:'parent'}:r),
+  wallFinish:{bands:[band],solids:[{...band,bottom:2100,top:2700}]}};
+ const inset=Z.outline(Z.decompose([room.poly,margin],p=>Z.inside(p,room.poly)&&!Z.inside(p,margin)));
+ const adjusted={...ep.floorFinish.areas,[room.id]:{...ep.floorFinish.areas[room.id],room:{...room,...inset}}};
+ const onDoorway=(s,y)=>F.doorwayAreas({...adjoining,wallFinish:{...adjoining.wallFinish,solids:s}},adjusted)
+  .some(p=>p.roomId===room.id&&p.room.polys.some(poly=>Z.inside([rect[0]+15,y],poly)));
+ assert(onDoorway(adjoining.wallFinish.solids,middle),'the lintel leaves room for the tile across the finished-wall margin');
+ assert(!onDoorway([{...band,bottom:0,top:2700}],middle),'a solid finish at floor height blocks the margin');
+}
 const tiled=T.setEnabled(work,ep,[a,b],true),faces=T.faces(ep,tiled),fraction=v=>((v%1)+1)%1;
 for(const floorAngle of [0,90,180,270])for(const wallAngle of [0,90]){
  const w=copy(tiled);for(const s of Object.values(w.floorFinishes.areas))s.layout.angle=floorAngle;
@@ -51,7 +66,7 @@ let restored=aligned;for(let i=0;i<3;i++){restored=P.unpack(P.pack({planId:plan.
   }
   const material=M.material(THREE,{width:800,height:800,gap:0}),shader={uniforms:{},fragmentShader:'#include <map_fragment>'};material.onBeforeCompile(shader);assert.equal(shader.uniforms.furnishJoint.value.length(),0);material.map.dispose();material.dispose();
  }finally{if(previousDocument===undefined)delete global.document;else global.document=previousDocument;}
- const edges=M.stepEdges(THREE,ep.floorFinish.steps);assert(edges.children.length);for(const mesh of edges.children){const box=new THREE.Box3().setFromObject(mesh);near((box.max.y-box.min.y)*1000,5);}
+ const edges=M.stepEdges(THREE,ep.floorFinish.steps);assert(edges.children.length);for(const mesh of edges.children){const box=new THREE.Box3().setFromObject(mesh);near((box.max.y-box.min.y)*1000,5);assert(mesh.receiveShadow,'the real riser receives doorway shadows');}
  const scene=new THREE.Group();for(const area of F.surfaces(ep)){scene.add(M.surface(THREE,area.room,area));scene.add(M.layers(THREE,area.room,area));}scene.updateMatrixWorld(true);
  for(const p of portal){const poly=p.room.polys[0],q=poly.reduce((sum,v)=>sum.map((n,i)=>n+v[i]/poly.length),[0,0]),ray=new THREE.Raycaster(new THREE.Vector3(q[0]/1000,1,q[1]/1000),new THREE.Vector3(0,-1,0)),hits=ray.intersectObjects(scene.children,true);assert(hits.length);near(hits[0].point.y*1000,p.finishedZ);assert(hits[0].object.userData.floor,'textured surface must own the visible top, not an untextured layer cap');}
  for(const mesh of scene.children.filter(m=>m.userData.floor)){assert(mesh.geometry.attributes.uv.array.every(Number.isFinite));}

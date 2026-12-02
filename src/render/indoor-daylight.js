@@ -674,7 +674,7 @@ function windowFrame(opening,stiles,rails){
 const wallReceiver=d=>!!(d.bayPlatform||d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
 const duvetAssets=new Set(['duvet-y83b33@1','duvet-y17b02@1']);
 const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint||!!d.beam;
-const roomFloorReceiver=d=>d.floor&&!d.doorway&&d.room!==undefined;
+const roomFloorReceiver=d=>d.floor&&d.room!==undefined;
 const floorWindowProjection=(d,material)=>!!roomFloorReceiver(d)&&(material.roughness<.23||!!material.roughnessMap||
  material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
 const rugReceiver=d=>!!d.floorContactReceiver;
@@ -1483,12 +1483,16 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  if(!xy.length)return null;
  const xs=xy.map(p=>p[0]),zs=xy.map(p=>p[1]),bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
  const exteriorWindows=core.exteriorOpenings(rooms,openings);
+ const floorDoorways=(plan.floorFinish?.doorways??[]).flatMap(({room,roomId})=>{
+  const owner=roomIndices.get(roomId);
+  return owner===undefined?[]:(room.polys||[room.poly]).map(poly=>({owner,poly:poly.map(point)}));
+ });
  const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms,solids);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;
  const reflectionLayout=Number.isFinite(reflectionFloor)?JSON.stringify([bounds,exteriorWindows,reflectionFloor]):null;
- const result={rooms,openings,geometry:new Float32Array(values),solids,ceilings,floorTriangles,furnitureTriangleStart,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor,reflectionLayout};
+ const result={rooms,openings,floorDoorways,geometry:new Float32Array(values),solids,ceilings,floorTriangles,furnitureTriangleStart,bounds,ground,groundProfile,maxTextureSize,receivers,windowDetail,reflectionFloor,reflectionLayout};
  if(reflectionLayout&&motionRanges.length)reflectionMotionSources.set(result,motionRanges);
  if(reflectionLayout&&receivers){
   const ranges=receiverRanges.flatMap(({geometry,first,end,indexStart})=>{

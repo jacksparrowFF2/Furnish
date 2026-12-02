@@ -65,7 +65,7 @@ function setLayers(work,plan,ids,values){
 const derivationCache=new Map();
 function derive(plan,work){
  validate(work.floorFinishes);if(!work.floorFinishes)return plan;
- const key=JSON.stringify([plan.rooms,plan.wallFinish?.rooms,plan.doors,plan.slides,plan.doorRefs,plan.slideRefs,work.floorFinishes,work.rooms,
+ const key=JSON.stringify([plan.rooms,plan.wallFinish?.rooms,plan.wallFinish?.bands,plan.wallFinish?.solids,plan.doors,plan.slides,plan.doorRefs,plan.slideRefs,work.floorFinishes,work.rooms,
   work.floorFinishes.doorJoints&&[work.styleAppearance?.floorOverrides,work.styleAppearance?.floorSamples,work.styleAppearance?.floorTileSheens,work.tileGrout?.rooms]]);
  if(derivationCache.has(key))return {...plan,floorFinish:clone(derivationCache.get(key))};
  const areas=Object.create(null),pending=[],records=Object.fromEntries(Object.entries(work.floorFinishes.areas).filter(([,s])=>s.enabled!==false)),rooms=(root.FurnishWallFinish||require('./wall-finish-core.js')).spatial(plan).rooms.filter(r=>r.counted!==false);
@@ -108,6 +108,9 @@ function derive(plan,work){
 // are derived surfaces, never extra room area, quantities or saved settings.
 function doorwayAreas(plan,areas){
  const z=Z(),rooms=(plan.rooms||[]).filter(r=>r.counted!==false),out=[];
+ const finishBands=plan.wallFinish?.bands??[],finishSolids=plan.wallFinish?.solids??[];
+ const covered=Object.values(areas).flatMap(a=>a.room.polys||[a.room.poly]);
+ const rectangle=([x,y,X,Y])=>[[x,y],[X,y],[X,Y],[x,Y]];
  for(const [kind,list] of [['door',plan.doors||[]],['slide',plan.slides||[]]])for(const [index,d] of list.entries()){
   const r=d.rect;if(!r||r.length!==4||!r.every(finite))continue;
   const axis=d.c?.some(v=>v)?(d.c[0]?0:1):(r[2]-r[0]>=r[3]-r[1]?0:1),normal=1-axis,mid=(r[normal]+r[normal+2])/2;
@@ -120,8 +123,23 @@ function doorwayAreas(plan,areas){
     const band=r.slice();band[axis]=lo;band[axis+2]=hi;
     // Exterior openings extend the sole interior finish through the whole hole.
     if(sides[1-side]){band[normal]=side?mid:r[normal];band[normal+2]=side?r[normal+2]:mid;}
-    const poly=[[band[0],band[1]],[band[2],band[1]],[band[2],band[3]],[band[0],band[3]]],covered=Object.values(areas).flatMap(v=>v.room.polys||[v.room.poly]).filter(q=>Math.max(...q.map(p=>p[0]))>band[0]&&Math.min(...q.map(p=>p[0]))<band[2]&&Math.max(...q.map(p=>p[1]))>band[1]&&Math.min(...q.map(p=>p[1]))<band[3]);
-    const pieces=z.decompose([poly,...covered],p=>z.inside(p,poly)&&!covered.some(q=>z.inside(p,q)));if(!pieces.length)continue;
+    const poly=rectangle(band),face=r[normal+2*side];
+    // The finished room outline also subtracts the wall finish across the
+    // opening. Fill that margin wherever no actual finish solid covers it.
+    const margins=finishBands.flatMap(b=>{
+     if((b.roomId!==room.id&&b.roomId!==room.parentRoom)||b.normal!==normal||b.side!==2*side-1||Math.abs(b.rect[normal+2*(1-side)]-face)>.001)return [];
+     const rect=b.rect.slice();rect[axis]=Math.max(lo,rect[axis]);rect[axis+2]=Math.min(hi,rect[axis+2]);
+     if(rect[axis+2]-rect[axis]<=.001)return [];
+     const clip=rectangle(rect);
+     return b.poly?z.decompose([clip,b.poly],p=>z.inside(p,clip)&&z.inside(p,b.poly)):[clip];
+    });
+    const extent=[poly,...margins].flat();
+    const bounds=[0,1].map(k=>[Math.min(...extent.map(p=>p[k])),Math.max(...extent.map(p=>p[k]))]);
+    const floorY=a.finishedZ??a.rawZ??0;
+    const finishAtFloor=margins.length?finishSolids.filter(s=>s.bottom<=floorY&&floorY<s.top&&bounds.every(([min,max],k)=>s.rect[k]<max&&s.rect[k+2]>min)).map(s=>s.poly||rectangle(s.rect)):[];
+    const adjacent=covered.filter(q=>bounds.every(([min,max],k)=>Math.max(...q.map(p=>p[k]))>min&&Math.min(...q.map(p=>p[k]))<max));
+    const pieces=z.decompose([poly,...margins,...finishAtFloor,...adjacent],p=>
+     !adjacent.some(q=>z.inside(p,q))&&(z.inside(p,poly)||margins.some(q=>z.inside(p,q))&&!finishAtFloor.some(q=>z.inside(p,q))));if(!pieces.length)continue;
     const shape=z.outline(pieces),seam=[[0,0],[0,0]];seam[0][axis]=lo;seam[1][axis]=hi;seam[0][normal]=seam[1][normal]=mid;
     out.push({...a,id:`${kind}-${index}-${i}-${side}`,doorKey:doorKey(plan,kind,index),roomId:room.id,neighborId:sides[1-side]?.id,kind,index,seam,room:{...a.room,...shape}});
    }

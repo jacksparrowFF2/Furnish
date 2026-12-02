@@ -337,7 +337,7 @@ function layers(THREE,room,area,{wx=v=>v/1000,wz=v=>v/1000}={}){
 function stepEdges(THREE,steps,{wx=v=>v/1000,wz=v=>v/1000}={}){
  const group=new THREE.Group();for(const step of syncIdentity.records("floor-finish-model.js:generator-2",steps)){const [[x,z],[X,Z]]=step.seam,lo=step.low/1000,hi=step.high/1000,positions=[wx(x),lo,wz(z),wx(X),lo,wz(Z),wx(X),hi,wz(Z),wx(x),lo,wz(z),wx(X),hi,wz(Z),wx(x),hi,wz(z)];
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.computeVertexNormals();
-  const mesh=syncIdentity.produce("floor-finish-model:site-3",()=>new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:'#827564',roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));mesh.userData.floorStep=step;mesh.userData.floorFinishOwnMaterial=true;group.add(mesh);
+  const mesh=syncIdentity.produce("floor-finish-model:site-3",()=>new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:'#827564',roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));mesh.receiveShadow=true;mesh.userData.floorStep=step;mesh.userData.floorFinishOwnMaterial=true;group.add(mesh);
  }return group;
 }
 const api={material,legacyMaterial,legacyCoat,roomWindows,windowDivisions,tileReflection,copyTileReflection,groutMaterial,uv,surface,layers,stepEdges,ceramic,tileFace,floorOptions,sampleMaterial,pendingSamples};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishFloorFinishModel=api;
