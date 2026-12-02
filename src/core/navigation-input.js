@@ -15,8 +15,31 @@
   const m=element.getScreenCTM(),inverse=m.inverse();
   return [box[0]+inverse.a*x+inverse.c*y,box[1]+inverse.b*x+inverse.d*y,box[2],box[3]];
  }
+ function orbitAround(c,pivot,dx,dy,height){
+  const camera=c.object,up=camera.up;
+  const step=2*Math.PI/Math.max(1,height);
+  const yaw=-dx*step;
+  const offset=camera.position.clone().sub(c.target),phi=offset.angleTo(up);
+  const pitch=Math.max(Math.max(c.minPolarAngle,1e-6),Math.min(c.maxPolarAngle,phi-dy*step))-phi;
+  const right=offset.clone().crossVectors(up,offset).normalize().applyAxisAngle(up,yaw);
+  for(const point of [camera.position,c.target]){
+   point.sub(pivot).applyAxisAngle(up,yaw).applyAxisAngle(right,pitch).add(pivot);
+  }
+  c.update();
+ }
+ function zoomToSurface(c,point,factor){
+  const camera=c.object,forward=camera.getWorldDirection(c.target.clone());
+  const depth=point.clone().sub(camera.position).dot(forward);
+  if(depth<camera.near)return false;
+  const min=Math.min(depth,camera.near*1.5),max=Math.max(depth,c.maxDistance);
+  const next=Math.max(min,Math.min(max,depth/factor));
+  if(next===depth)return true;
+  camera.position.lerp(point,1-next/depth);
+  c.target.copy(camera.position).addScaledVector(forward,Math.max(c.minDistance,Math.min(c.maxDistance,next)));
+  return true;
+ }
  // Capture before OrbitControls: keep its pointer handling, but use continuous wheel zoom/pan.
- function bindOrbit(element,getControls,{zoomToPointer=()=>false,onNavigate=()=>{}}={}){
+ function bindOrbit(element,getControls,{surfaceAt=()=>null,zoomToPointer=()=>false,onNavigate=()=>{}}={}){
   const handler=e=>{
    const c=getControls();if(!c?.enabled)return;e.preventDefault();e.stopImmediatePropagation();
    const action=wheel(e),camera=c.object;
@@ -31,7 +54,11 @@
     camera.position.add(delta);c.target.add(delta);
    }else{
     if(camera.isOrthographicCamera){camera.zoom=Math.max(c.minZoom,Math.min(c.maxZoom,camera.zoom*action.factor));camera.updateProjectionMatrix();}
-    else {
+    else if(action.factor!==1){
+     const surface=surfaceAt(e);
+     if(surface&&zoomToSurface(c,surface,action.factor)){
+      c.update();c.dispatchEvent({type:'change'});return;
+     }
      const offset=camera.position.clone().sub(c.target),length=offset.length();
      if(length){
       const scale=Math.max(c.minDistance,Math.min(c.maxDistance,length/action.factor))/length;
@@ -103,6 +130,6 @@
   if(Math.min(horizontal,vertical)<1||Math.max(horizontal,vertical)>150)return null;
   return {horizontal,vertical,widthMm,heightMm};
  }
- const api={wheel,panBox,bindOrbit,setMode,getMode:()=>mode,cameraFov,setCameraFov,projection,cameraCalibration,setCameraCalibration,calibrateCamera,calibratedProjection,screenPixels};
+ const api={wheel,panBox,bindOrbit,orbitAround,setMode,getMode:()=>mode,cameraFov,setCameraFov,projection,cameraCalibration,setCameraCalibration,calibrateCamera,calibratedProjection,screenPixels};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishNavigation=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

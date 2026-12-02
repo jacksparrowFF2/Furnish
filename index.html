@@ -902,7 +902,7 @@ let materialLook=false,materialLookSettling=false,materialLookTimer=0,materialLi
 const floorSky={value:new THREE.Vector4()};
 let viewportPointer=null,viewportRestoreAt=0,furnitureBodyDragging=false,panelBodyDragging=false,cancelPanelDrag=()=>false;
 function cancelOrbitMouseDrag(){
-  if(!viewportPointer?.orbitMouseDrag)return false;
+  if(!viewportPointer?.orbitMouseDrag&&!viewportPointer?.surfaceOrbit)return false;
   // OrbitControls r160 clears its active pointers through pointerup or pointercancel.
   renderer.domElement.dispatchEvent(new PointerEvent('pointercancel',{
     pointerId:viewportPointer.id,pointerType:'mouse',isPrimary:true,bubbles:true
@@ -1035,6 +1035,7 @@ function init(){
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
   FurnishNavigation.bindOrbit(renderer.domElement,()=>orbit,{
+    surfaceAt:navigationSurface,
     zoomToPointer:()=>!observationTarget&&!materialObservation,
     onNavigate:()=>{fly=null;},
   });
@@ -1097,10 +1098,23 @@ function init(){
       const mouseButton=e.pointerType==='mouse'?[1,4,2][e.button]:0;
       viewportPointer={id:e.pointerId,x:e.clientX,y:e.clientY,moving:false,mouseButton};
     }
+    if(viewportPointer?.id!==e.pointerId||e.pointerType!=='mouse'||e.button!==1||!active||anim||opt.mode!=='orbit'||!orbit.enabled)return;
+    if(e.shiftKey||spaceDown||e.ctrlKey||e.metaKey){
+      // OrbitControls interprets Shift + ROTATE as pan.
+      orbit.mouseButtons.MIDDLE=e.shiftKey?THREE.MOUSE.ROTATE:e.ctrlKey||e.metaKey?THREE.MOUSE.DOLLY:THREE.MOUSE.PAN;
+      return;
+    }
+    if(!orbit.enableRotate)return;
+    fly=null;
+    const pivot=navigationSurface(e)||orbit.target.clone();
+    viewportPointer.surfaceOrbit={pivot,x:e.clientX,y:e.clientY};
+    viewportPointer.orbitDrag=true;
+    cv.setPointerCapture(e.pointerId);
+    e.preventDefault();e.stopImmediatePropagation();
   },true);
   window.addEventListener('pointermove',e=>{
     if(viewportPointer?.id!==e.pointerId)return;
-    if(viewportPointer.orbitMouseDrag&&!(e.buttons&viewportPointer.mouseButton)){
+    if((viewportPointer.orbitMouseDrag||viewportPointer.surfaceOrbit)&&!(e.buttons&viewportPointer.mouseButton)){
       cancelOrbitMouseDrag();
       return;
     }
@@ -1108,15 +1122,22 @@ function init(){
       viewportPointer.moving=true;
       invalidate();
     }
+    const drag=viewportPointer.surfaceOrbit;
+    if(drag&&orbit.enabled){
+      FurnishNavigation.orbitAround(orbit,drag.pivot,e.clientX-drag.x,e.clientY-drag.y,cv.clientHeight);
+      drag.x=e.clientX;drag.y=e.clientY;
+    }
   },true);
   const stopViewportDrag=e=>{
     if(!viewportPointer||(e.pointerId!==undefined&&viewportPointer.id!==e.pointerId))return;
+    const release=viewportPointer.surfaceOrbit&&cv.hasPointerCapture(viewportPointer.id)?viewportPointer.id:null;
     if((e.target!==cv||e.type==='lostpointercapture')&&cancelOrbitMouseDrag())return;
     // Consecutive orbit gestures can share the smaller drawing buffer.
     // Resizing it twice can stall on macOS presentation backpressure.
     if(viewportPointer.moving&&nightInteraction())viewportRestoreAt=performance.now()+VIEWPORT_RESOLUTION_SETTLE_MS;
     const restoreViewport=daylightGesture()||viewportPointer.moving&&materialLook&&!materialLookSettling;
     viewportPointer=null;
+    if(release!==null)cv.releasePointerCapture(release);
     if(restoreViewport)invalidate();
   };
   window.addEventListener('pointerup',stopViewportDrag,true);
@@ -2711,10 +2732,18 @@ function cycleFoldingTable(id){
   window.selectIds([id]);return true;
 }
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-function measurementHit(e){
+function measurementHit(e,visibleDepth=false){
  const r=renderer.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);
  scene.updateMatrixWorld(true);
- return ray.intersectObjects([...(opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting()?[furnG]:[]),archUp,archFloor],true).find(h=>h.object.isMesh&&sceneObjectShown(h.object)&&!observation.clipped(h)&&observation.material(h.object)!==glassMat)||null;
+ const forwardScale=visibleDepth?ray.ray.direction.dot(camera.getWorldDirection(new THREE.Vector3())):1;
+ return ray.intersectObjects([...(opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting()?[furnG]:[]),archUp,archFloor],true).find(h=>{
+  const depth=h.distance*forwardScale;
+  return (!visibleDepth||depth>=camera.near&&depth<=camera.far)&&h.object.isMesh&&sceneObjectShown(h.object)&&!observation.clipped(h)&&observation.material(h.object)!==glassMat;
+ })||null;
+}
+function navigationSurface(e){
+ camera.updateMatrixWorld();
+ return measurementHit(e,true)?.point||null;
 }
 function pickMaterial(e){
   const hit=measurementHit(e);
