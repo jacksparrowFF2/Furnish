@@ -1161,12 +1161,29 @@ function receiverPoint(chart,c,r,p){
  }
  return true;
 }
+function wallBehindFurniture(scene,point,normal,axis,uAxis,step){
+ const origin=add(point,normal,.001),reach=Math.min(.45,step*1.25);
+ const covered=(direction,limit)=>{
+  const hit=closest(scene.bvh,origin,direction,limit);
+  return hit&&hit.triangle.id>=scene.furnitureTriangleStart&&!hit.triangle.transmit?hit:null;
+ };
+ const front=covered(normal,reach);
+ if(!front||Math.abs(front.triangle.normal[axis])<=.95)return false;
+ if(front.distance<Math.min(.075,step*.25))return true;
+ // A backless but closed cabinet can also hide the wall. Require
+ // coverage from oblique directions so the walls of open niches stay lit.
+ return [1,uAxis].every(tangent=>[-1,1].every(side=>{
+  const direction=normal.map(value=>value*Math.SQRT1_2);
+  direction[tangent]=side*Math.SQRT1_2;
+  return covered(direction,reach*Math.SQRT2);
+ }));
+}
 function* receiverWindows(scene,probes,legacy,windows){
  if(!scene.receivers||!scene.portals.length)return null;
  const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4),concealed=new Set();
  let rayCount=0;
  for(const chart of charts){
-  const {face,axis,plane,floorRoom,panel,step,x,y,cols,rows}=chart;
+  const {face,axis,uAxis,plane,floorRoom,panel,step,x,y,cols,rows}=chart;
   const normal=axes[face],p=[0,0,0];p[axis]=plane;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
@@ -1175,6 +1192,11 @@ function* receiverWindows(scene,probes,legacy,windows){
     // out of the atlas interpolation. A small offset tolerates chart rounding
     // while leaving air gaps and shadowed but exposed wall samples intact.
     if(!panel&&axis!==1&&scene.wallCovers.length&&enclosed(add(p,normal,.001),scene.wallCovers,.5))continue;
+    if(!panel&&axis!==1&&scene.furnitureTriangleStart<scene.byId.length){
+     // A coarse texel behind near-flush furniture can spread its dark
+     // clearance onto the exposed wall through bilinear interpolation.
+     if(wallBehindFurniture(scene,p,normal,axis,uAxis,step))continue;
+    }
     const grid=receiverGrid(scene,chart,c+r*cols,p,normal);
     if(floorRoom!==undefined&&grid!==scene.grids[floorRoom])continue;
     if(!grid?.points.length||(axis===1&&!probeIrradiance(scene,p,normal,grid,probes,legacy)))continue;

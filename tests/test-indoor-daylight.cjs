@@ -44,13 +44,13 @@ function geometry({open=true,windowOpen=true,floor=.68,curtain=false,cabinet,dro
   box(0,2.1,-1,.1,2.7,1);
  }else box(0,0,-1,.1,2.7,1);
  if(dropped)box(-2.10,2.35,-1.10,0,2.4,1.10);
- if(furnitureCover)box(...furnitureCover);
+ for(const cover of furnitureCover??[])box(...cover);
  return new Float32Array(values);
 }
 function prepare(settings,receivers,window=outside){
  const triangles=geometry(settings),count=triangles.length/C.stride;
  const ceilings=settings?.dropped==='marked'?[[count-12,count]]:[];
- const furnitureTriangleStart=settings?.furnitureCover?count-12:count;
+ const furnitureTriangleStart=count-12*(settings?.furnitureCover?.length??0);
  return C.prepare({rooms,openings:[window,indoors],geometry:triangles,ceilings,furnitureTriangleStart,bounds,ground:-.055,receivers});
 }
 function finish(run){
@@ -294,7 +294,7 @@ assert.deepEqual(receiverAt(sealedReceiver,11,3),[0,0,0,0x4000],'surface samplin
 assert(corrected.receiverField.data.every(value=>value<0x8000),'the ceiling atlas stores absolute, nonnegative daylight');
 {
  const belowCeiling=(top,transmission=0)=>finish(C.bake(prepare({
-  furnitureCover:[-1.26,top-.045,-.46,-.65,top,.23,.5,transmission]
+  furnitureCover:[[-1.26,top-.045,-.46,-.65,top,.23,.5,transmission]]
  },receivers),light));
  const flush=belowCeiling(2.685);
  assert.deepEqual(receiverAt(flush,5,5),[0,0,0,0],
@@ -399,6 +399,22 @@ assert.equal(wallCell(proxyWall,1,2)[3],0x3c00,'a bounding proxy cannot remove c
 assert.equal(wallCell(wallGap,1,2)[3],0x3c00,'a shadowed wall behind a clearance remains a receiver');
 assert.deepEqual(wallCell(embeddedWall,1,1),wallCell(proxyWall,1,1),'the exposed texel keeps its real shadow test');
 assert.deepEqual(embeddedWall.volume,proxyWall.volume,'coverage only changes wall light interpolation');
+{
+ const behind=furnitureCover=>finish(C.bake(prepare({furnitureCover},coverReceiver),light,{bounces:1}));
+ const behindFurniture=(gap,transmit=0)=>behind([[-1.75,.9,.90-gap,-1.35,1.24,1-gap,.55,transmit]]);
+ const close=behindFurniture(.035),distant=behindFurniture(.15),glass=behindFurniture(.035,.8);
+ assert.deepEqual(wallCell(close,1,2),[0,0,0,0],'near-flush opaque furniture does not spread hidden wall light to exposed texels');
+ assert.equal(wallCell(close,1,1)[3],0x3c00,'the exposed wall below the furniture retains coverage');
+ assert.equal(wallCell(distant,1,2)[3],0x3c00,'a wider clearance retains its shadowed wall receiver');
+ assert.equal(wallCell(glass,1,2)[3],0x3c00,'transmissive furniture does not hide the wall receiver');
+ const shell=[
+  [-1.85,.86,.70,-1.25,.88,.98],[-1.85,1.20,.70,-1.25,1.22,.98],
+  [-1.85,.88,.70,-1.83,1.20,.98],[-1.27,.88,.70,-1.25,1.20,.98]
+ ];
+ const front=[-1.85,.86,.67,-1.25,1.22,.70];
+ assert.deepEqual(wallCell(behind([...shell,front]),1,2),[0,0,0,0],'a closed backless cabinet cannot darken the exposed wall');
+ assert.equal(wallCell(behind(shell),1,2)[3],0x3c00,'an open niche retains its shadowed back wall');
+}
 const supportChart={...wallReceivers.charts[0],cols:3,rows:1,surfacePoints:new Float32Array([-1.7,.6,NaN,NaN,-1.7,.6])};
 const supportScene=prepare({open:false},{...wallReceivers,charts:[supportChart]});
 const supported=finish(C.bake(supportScene,light,{bounces:1}));
