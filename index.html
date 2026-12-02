@@ -1936,14 +1936,15 @@ const syncIdentity=FurnishPartIdentity;
     if (bay){ fl.castShadow = true; fl.userData.bayPlatform = true; archUp.add(fl); } else archFloor.add(fl);
     // 天花：法线朝下，只在室内仰视时可见
     const roof=FurnishWallFinish.roofFinishParts(r,roomH*1000,ceilingCoverage);
-    const putRoof=(polygons,material,site)=>{
+    const putRoof=(polygons,material,site,painted)=>{
       if(!polygons.length)return;
       const geometry=new THREE.ShapeGeometry(polygons.map(p=>shapeOf(p,true)));geometry.rotateX(Math.PI/2);
       const mesh=syncIdentity.produce(site,()=>new THREE.Mesh(geometry,material));
+      mesh.userData.structuralCeilingPaint=painted;
       mesh.position.y=roomH;mesh.visible=opt.cut===2.8||top>=roomH;archUp.add(observationLayer(mesh,'roomCeiling:'+r.id));
     };
-    putRoof(roof.painted,mat(paintColor??(DK()?'#2c2924':'#fbfaf7'),{roughness:1}),'index:site-224');
-    putRoof(roof.bare,substrate,'index:roof-substrate');
+    putRoof(roof.painted,mat(paintColor??(DK()?'#2c2924':'#fbfaf7'),{roughness:1}),'index:site-224',true);
+    putRoof(roof.bare,substrate,'index:roof-substrate',false);
   });
   // Fill the actual door opening with each adjoining room's floor, including
   // its own grid and finished height. Legacy projects keep schematic sills.

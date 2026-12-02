@@ -1197,7 +1197,7 @@ function* receiverWindows(scene,probes,legacy,windows){
  const {width,height,charts}=scene.receivers,exact=new Float32Array(width*height*4),concealed=new Set();
  let rayCount=0;
  for(const chart of charts){
-  const {face,axis,uAxis,plane,floorRoom,panel,step,x,y,cols,rows}=chart;
+  const {face,axis,uAxis,plane,floorRoom,panel,step,x,y,cols,rows,ceilingParent}=chart;
   const normal=axes[face],p=[0,0,0];p[axis]=plane;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
@@ -1219,8 +1219,12 @@ function* receiverWindows(scene,probes,legacy,windows){
     // can block most of the floor hemisphere below the first volume probe.
     // Keep the volume near horizontal chart edges that straddle rooms.
     const half=step/2;
-    const gathered=panel||axis!==1||[-half,half].every(d=>probeGrid(scene,[p[0]+d,p[1],p[2]])===grid&&
-     probeGrid(scene,[p[0],p[1],p[2]+d])===grid);
+    const sameDomain=(x,z)=>{
+     const other=probeGrid(scene,[x,p[1],z]);
+     return other===grid||ceilingParent!==undefined&&other?.room.ceilingParent===ceilingParent&&
+      Math.abs(other.room.top-grid.room.top)<.001;
+    };
+    const gathered=panel||axis!==1||[-half,half].every(d=>sameDomain(p[0]+d,p[2])&&sameDomain(p[0],p[2]+d));
     const start=add(p,normal,epsilon),flux=[0,0,0];
     windows(start,normal,(color,direction,w)=>emit(flux,color,Math.max(0,dot(normal,direction))*w),null,0,0,face===3);
     const i=4*(x+c+(y+r)*width);
@@ -1231,7 +1235,7 @@ function* receiverWindows(scene,probes,legacy,windows){
      const cover=closest(scene.bvh,add(p,normal,.001),normal,4*epsilon)?.triangle;
      if(cover&&cover.id>=scene.furnitureTriangleStart&&!cover.transmit&&Math.abs(cover.normal[1])>.95)concealed.add(i/4);
     }
-    exact.set([...flux,grid.roomCode*(gathered?1:-1)],i);
+    exact.set([...flux,(ceilingParent===undefined?grid.roomCode:1)*(gathered?1:-1)],i);
     if(gathered)rayCount+=receiverRays[face][0].length;
    }
    yield;
@@ -1390,8 +1394,9 @@ function* receiverIrradiance(scene,probes,legacy,total,bounced,firstBounce,solar
   }
   // The existing floor filter and exposed walls can straddle an opaque
   // divider even when their atlas samples belong to the same room.
-  const linkRadius=axis!==1&&chart.step>=.34?2:1;
-  const visibility=gather&&!panel&&(face===2||axis!==1)?
+  const sharedCeiling=chart.ceilingParent!==undefined;
+  const linkRadius=sharedCeiling||axis!==1&&chart.step>=.34?2:1;
+  const visibility=gather&&!panel&&(face===2||axis!==1||sharedCeiling)?
    (yield* receiverLinks(scene,chart,normal,exact,width,linkRadius)):null;
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){

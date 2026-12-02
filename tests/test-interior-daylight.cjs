@@ -201,11 +201,16 @@ require('../src/render/indoor-daylight.js');
   const bay=new T.Mesh(new T.BoxGeometry(1.2,.45,.6),plain);
   bay.position.set(.7,.225,.3);
   bay.castShadow=true;bay.userData.bayPlatform=true;walls.add(bay);
+  const header=new T.Mesh(new T.BoxGeometry(1.2,.4,.6),plain);
+  header.position.set(.7,2.5,.3);
+  header.userData.bayHeaderPart='bay-upper-wall:test:0';walls.add(header);
   const snapshot=()=>FurnishIndoorDaylight.snapshot(T,{plan:{...plan,walls:[],doors:[],slides:[]},floor:new T.Group(),
    walls,furniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,shown:true});
   const approximate=snapshot();
   assert.equal(approximate.geometry.length/13-approximate.furnitureTriangleStart,12);
-  assert(approximate.receivers.charts.some(chart=>chart.face===4&&chart.plane===.6&&Math.abs(chart.V-.45)<1e-6));
+  assert(approximate.receivers.charts.some(chart=>chart.face===4&&chart.plane===.6&&Math.abs(chart.v)<1e-6&&Math.abs(chart.V-2.7)<1e-6),
+   'the window header and bay platform use the same coplanar receiver');
+  assert(header.geometry.getAttribute('furnishReceiverUv').array.some((v,i)=>i%2===1&&v>0));
   assert(approximate.receivers.charts.every(chart=>chart.axis!==1),'bay tops keep their existing surface path');
   for(const asset of ['duvet-y83b33@1','duvet-y17b02@1']){
    duvet.userData.furnishAsset=asset;
@@ -248,6 +253,26 @@ require('../src/render/indoor-daylight.js');
   'the structural ceiling atlas uses its tagged room through the outer edge');
  const roofUV=beamWalls.children.at(-1).geometry.getAttribute('furnishReceiverUv');
  assert(roofUV.array.every((value,i)=>i%2!==0||Math.floor(value)===1),'the ceiling passes its room to the renderer');
+ {
+  const extents=[[0,1000],[1000,2000],[2000,3000],[3000,4000]],walls=new T.Group();
+  const rooms=extents.map(([x,X],i)=>{
+   const id='zone'+i,top=i===2?2.55:2.7;
+   const roof=new T.Mesh(new T.PlaneGeometry(1,2),material);
+   roof.rotation.x=Math.PI/2;roof.position.set((x+X)/2000,top,1);
+   roof.userData.layerObject='roomCeiling:'+id;walls.add(roof);
+   return {id,parentRoom:i===3?'separate':'open',ceilingHeight:top*1000,poly:[[x,0],[X,0],[X,2000],[x,2000]]};
+  });
+  const snapshot=FurnishIndoorDaylight.snapshot(T,{plan:{rooms,walls:[],wins:[],doors:[],slides:[]},
+   walls,floor:new T.Group(),furniture:new T.Group(),wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256});
+  const roofCharts=snapshot.receivers.charts;
+  assert.equal(roofCharts.length,3,'ceiling charts respect real partitions and changes in height');
+  const shared=roofCharts.find(c=>c.ceilingParent==='open'&&c.plane===2.7);
+  assert.deepEqual([...new Set(shared.surfaceRooms)].filter(Boolean),[1,2],'shared ceilings keep their separate volume owners');
+  for(const [i,mesh] of walls.children.entries()){
+   const uv=mesh.geometry.getAttribute('furnishReceiverUv');
+   assert.equal(Math.floor(uv.getX(0)),-i-1,'ceiling UVs preserve the volume owner and indicate shared coverage');
+  }
+ }
  const beams=full.charts.filter(chart=>chart.beam);
  assert.equal(beams.length,2,'disjoint beam undersides on the same plane need separate charts');
  assert(beams.every(chart=>chart.face===3&&chart.plane===2.4&&chart.step===.12));
@@ -915,7 +940,7 @@ require('../src/render/indoor-daylight.js');
     const opaque=batch.children[0],{position,planarReceiver}=opaque.geometry.attributes;
     assert(planarReceiver?.normalized&&planarReceiver.array instanceof Uint16Array);
     assert(!batch.children[1].geometry.hasAttribute('planarReceiver'),'transparent panes only transmit mirror light');
-    assert.match(opaque.material.fragmentShader,/furnishReceiverInRoom\(surfaceReceiver.xy,room\)/);
+    assert.match(opaque.material.fragmentShader,/furnishReceiverInRoom\(surfaceReceiver\.xy,sharedCeiling\?0\.0:room\)/);
     const verticesOn=mesh=>Array.from({length:position.count},(_,i)=>i)
      .filter(i=>Math.abs(position.getZ(i)-mesh.position.z)<.031);
     const fixed=verticesOn(painted).filter(i=>planarReceiver.getX(i)>0);
@@ -1277,15 +1302,18 @@ require('../src/render/indoor-daylight.js');
   ceilings:{items:[{kind:'flat',height:2480,polygon:[[8370,800],[10370,800],[10370,3000],[8370,3000]]}]},
   winRefs:[...plan.winRefs,'cad_window_10_4:front'],
   wins:[...plan.wins,{rect:[8700,5000,10100,5240],sill:.647,head:2.304}],
-  rooms:[...plan.rooms,{id:dining,poly:[[4600,0],[4900,0],[4900,5000],[4600,5000]]},
+  rooms:[...plan.rooms.map(room=>[id,'area_fmv3qb1oi5'].includes(room.id)?{...room,parentRoom:'slab'}:room),{id:dining,poly:[[4600,0],[4900,0],[4900,5000],[4600,5000]]},
    {id:secondBedroom,poly:[[8500,3400],[10500,3400],[10500,5000],[8500,5000]]}]};
  const roof=new T.Mesh(new T.PlaneGeometry(3.8,5),paint);
  roof.rotation.x=Math.PI/2;roof.position.set(1.9,2.7,2.5);
- roof.userData.layerObject='roomCeiling:'+id;archUp.add(roof);
+ roof.userData={layerObject:'roomCeiling:'+id,structuralCeilingPaint:true};archUp.add(roof);
  const studyRoof=roof.clone(),secondRoof=roof.clone(),hallRoof=roof.clone();
  studyRoof.position.x=6.25;studyRoof.userData.layerObject='roomCeiling:'+mainBedroom;
  secondRoof.position.x=9.5;secondRoof.userData.layerObject='roomCeiling:'+secondBedroom;
  hallRoof.position.x=4.2;hallRoof.userData.layerObject='roomCeiling:area_fmv3qb1oi5';
+ const bareCeiling=hallRoof.clone(),steppedCeiling=hallRoof.clone();
+ bareCeiling.userData.structuralCeilingPaint=false;
+ steppedCeiling.position.y=2.55;
  const secondGypsum=new T.Mesh(new T.BoxGeometry(1,.012,.4),paint);
  secondGypsum.position.set(9.5,2.51,4.8);secondGypsum.userData.ceilingPaint=true;
  const metalPanel=new T.Mesh(new T.BoxGeometry(.6,.012,.3),paint);
@@ -1293,7 +1321,7 @@ require('../src/render/indoor-daylight.js');
  const aluminum=new T.Mesh(new T.BoxGeometry(.6,.012,.3),new T.MeshStandardMaterial({color:'#bfc1bc',roughness:.48,metalness:.12}));
  const aluminumSource=aluminum.material;
  aluminum.position.set(9.5,2.48,2.5);aluminum.userData.ceiling={part:'panel',id:'kitchen-flat'};
- archUp.add(studyRoof,secondRoof,hallRoof,secondGypsum,metalPanel,aluminum);
+ archUp.add(studyRoof,secondRoof,hallRoof,bareCeiling,steppedCeiling,secondGypsum,metalPanel,aluminum);
  const lamp=new T.Group(),emitter=new T.MeshStandardMaterial({color:'#fff5e0',emissive:'#fff5e0'});
  lamp.position.set(1.9,2.5,2.5);
  lamp.userData.lightingRects=[{position:[0,0,0],normal:[0,-1,0],radiance:4,width:.6,height:.6,color:'#fff0d0',material:emitter}];
@@ -1308,8 +1336,9 @@ require('../src/render/indoor-daylight.js');
  assert.equal(nightShader.uniforms.furnishFinishTexture.value,wallShader.uniforms.furnishFinishTexture.value);
  for(const surface of [studyRoof,secondRoof])assert.equal(surface.material,roof.material);
  assert.notEqual(secondGypsum.material,paint);
- assert.notEqual(hallRoof.material,paint);
- assert.equal(hallRoof.material.color.getHex(),paint.color.getHex(),'The corridor keeps its source finish');
+ assert.equal(hallRoof.material,roof.material,'paint continues across a same-height functional boundary');
+ assert.notEqual(steppedCeiling.material,roof.material,'a different ceiling elevation does not inherit the adjacent profile');
+ assert.notEqual(bareCeiling.material,roof.material,'unpainted substrate keeps its own finish');
  assert.equal(metalPanel.material,paint);
  const aluminumShader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <roughnessmap_fragment>\n#include <aomap_fragment>'};
  aluminum.material.onBeforeCompile(aluminumShader);

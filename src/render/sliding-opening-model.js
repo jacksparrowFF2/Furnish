@@ -29,7 +29,8 @@ function buildSlidingDoor(w,d,h,count,color='#41474b',options={}){
   const door={kind:'slide',group,leaves:[],open:false,cur:0};
   const limit=z=>corner.x+corner.slope*z;
   syncIdentity.each("sliding-opening-model.js:generator-1",layout.allMoving?(corner?[]:[1]):corner?[-1]:[-1,1],side=>{const o=syncIdentity.produce("sliding-opening-model:site-1",()=>box(jamb,h,d,frame,side*(w-jamb)/2,0,0));o.name='side-jamb';group.add(o);});
-  const top=syncIdentity.produce("sliding-opening-model:site-2",()=>layout.allMoving?prism(layout.railOutline.map(([x,z])=>[x*(mirrored?-1:1)/1000,z/1000]),h-rail,rail,frame):corner?prism([[-w/2,-d/2],[limit(-d/2),-d/2],[limit(d/2),d/2],[-w/2,d/2]],h-rail,rail,frame):box(w,rail,d,frame,0,h-rail,0));top.name='top-track';top.userData.slidingPart='top-track';group.add(top);
+  const top=syncIdentity.produce("sliding-opening-model:site-2",()=>layout.allMoving?prism(layout.railOutline.map(([x,z])=>[x*(mirrored?-1:1)/1000,z/1000]),h-rail,rail,frame):corner?prism([[-w/2,-d/2],[limit(-d/2),-d/2],[limit(d/2),d/2],[-w/2,d/2]],h-rail,rail,frame):box(w,rail,d,frame,0,h-rail,0));
+  top.name='top-track';top.userData.slidingPart='top-track';top.receiveShadow=true;group.add(top);
   if(bottom){const railGroup=new THREE.Group();railGroup.name='floor-track';
     const floorMaterial=floorTrackMode==='moving'?mat('#a8aaa6',{metalness:.8,roughness:.3}):frame;
     for(let i of syncIdentity.range("sliding-opening-model.js:generator-2",0,count,1,false)){const lane=layout.floorTracks.find(t=>t.leafIndex===i);if(!lane)continue;

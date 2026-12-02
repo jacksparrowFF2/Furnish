@@ -154,11 +154,13 @@ function planarWindowMask(T,renderer,camera,lighting){
     if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
      float room=floor(furnishRoomData(uv).r*255.0+0.5)-1.0;
      bool useSurface=furnishReceiverAtlasActive>0.0&&surfaceReceiver.x>0.0&&gl_FrontFacing;
-     float fixedRoom=floor(surfaceReceiver.z*65535.0+0.5)-1.0;
+     float code=floor(surfaceReceiver.z*65535.0+0.5);
+     bool sharedCeiling=code>=32768.0;
+     float fixedRoom=(sharedCeiling?65536.0-code:code)-1.0;
      if(useSurface&&fixedRoom>=0.0)room=fixedRoom;
      if(room>=0.0){
       vec3 p=clamp((world+n*0.145-furnishIrradianceOrigin)/furnishIrradianceStep,vec3(0.0),furnishIrradianceGrid-1.0);
-      vec4 localDay=useSurface?furnishReceiverInRoom(surfaceReceiver.xy,room):vec4(0.0);
+      vec4 localDay=useSurface?furnishReceiverInRoom(surfaceReceiver.xy,sharedCeiling?0.0:room):vec4(0.0);
       // At full blend weight the atlas replaces the fallback volume.
       vec3 e=localDay.a>=0.5?vec3(0.0):furnishDirectionalIrradiance(p,n,room);
       if(useSurface){
@@ -222,6 +224,7 @@ function planarWindowMask(T,renderer,camera,lighting){
       const offset=3*(at+j);
       receiverCoordinates[offset]=Math.round((coords.getX(vertex)-room)*65535);
       receiverCoordinates[offset+1]=Math.round(coords.getY(vertex)*65535);
+      // Uint16 keeps the signed chart code in two's complement.
       receiverCoordinates[offset+2]=room;
      }
     }
@@ -671,7 +674,7 @@ function windowFrame(opening,stiles,rails){
   .map(([lo,hi])=>[Math.max(lo,left),Math.min(hi,right)]).filter(([lo,hi])=>lo<hi)
   .sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])).slice(0,maxWindowMullions).map(([lo,hi])=>[lo-u,hi-u])};
 }
-const wallReceiver=d=>!!(d.bayPlatform||d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
+const wallReceiver=d=>!!(d.bayPlatform||d.bayHeaderPart||d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
 const duvetAssets=new Set(['duvet-y83b33@1','duvet-y17b02@1']);
 const roomCeilingPrefix='roomCeiling:';
 const ceilingReceiver=d=>d.layerObject?.startsWith(roomCeilingPrefix)||!!d.ceilingPaint||!!d.beam;
@@ -1039,12 +1042,17 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
     point.getComponent(wallAxis)>=door.near-.002&&point.getComponent(wallAxis)<=door.far+.002);
    if(endFace&&!reveal)continue;
    const beamUnderside=beam&&face===3,beamSide=beam&&axis!==1;
+   // Functional subdivisions can share a physical slab. Scope each shared
+   // chart to one physical room and height, leaving actual partitions separate.
+   const ceilingParent=face===3&&ceilingRoom!==undefined?rooms[ceilingRoom].ceilingParent:undefined;
    // Keep each physical beam face separate from coplanar room finishes.
-   const key=beamUnderside?mesh:beamSide?'beam:'+mesh.id+':'+face+':'+plane:reveal?'jamb:'+mesh.id+':'+face:panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
+   const key=beamUnderside?mesh:beamSide?'beam:'+mesh.id+':'+face+':'+plane:reveal?'jamb:'+mesh.id+':'+face:panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||
+    (ceilingParent===undefined?face+':'+plane+':'+(floorRoom??''):'ceiling:'+plane+':'+ceilingParent);
    const uAxis=axis===0?2:0,vAxis=axis===1?2:1,u=point.getComponent(uAxis),v=point.getComponent(vAxis);
    let chart=charts.get(key);
    if(!chart){
     chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,tabletop:!!tabletop,panel,u,v,U:u,V:v};
+    if(ceilingParent!==undefined)chart.ceilingParent=ceilingParent;
     if(beamUnderside)chart.beam=true;
     if(beamSide)chart.beamSide=true;
     if(reveal)chart.revealTop=reveal.top;
@@ -1329,7 +1337,9 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(!packed.has(chart))continue;
    // The integer part stores a verified room code. The shader interpolates
    // the fractional atlas coordinate and the constant code separately.
-   uv[2*i]=(chart.x+.5+(u-chart.u)/chart.step)/width+(room??0);
+   // A negative code keeps the volume owner while selecting the shared
+   // ceiling chart's common coverage code in the surface lookup.
+   uv[2*i]=(chart.x+.5+(u-chart.u)/chart.step)/width+(chart.ceilingParent===undefined?room:-room);
    // Negative V keeps movable panel charts distinct from fixed room charts
    // even when they share a material. Floors use V above one for daylight.
    const atlasV=(chart.y+.5+(v-chart.v)/chart.step)/height;
@@ -1502,6 +1512,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   roomIndices.set(r.id,index);
   const area=plan.floorFinish?.areas?.[r.id];
   return {poly:r.poly.map(point),...(r.polys?{polys:r.polys.map(p=>p.map(point))}:{}),
+   ...(r.parentRoom&&r.counted!==false?{ceilingParent:r.parentRoom}:{}),
    bottom:r.counted===false?(r.height??.45):(area?.finishedZ??area?.rawZ??0)/1000,top:r.ceilingHeight/1000||plan.ceilingHeight/1000||2.8};
  });
  const doorOpenings=[
@@ -1992,8 +2003,7 @@ const roomReceiverField=`
   vec4 d=texelFetch(furnishReceiverAtlas,texel+ivec2(1,1),0);
   vec4 weight=vec4(1.0-fraction.x,fraction.x,1.0-fraction.x,fraction.x)*
               vec4(1.0-fraction.y,1.0-fraction.y,fraction.y,fraction.y);
-  // A receiving plane can span several rooms. Never interpolate light
-  // across its room boundary, even in the padding of an atlas chart.
+  // Adjacent chart samples must belong to the same receiving domain.
   weight*=vec4(equal(vec4(a.a,b.a,c.a,d.a),vec4(room+1.0)));
   return vec4(a.rgb*weight.x+b.rgb*weight.y+c.rgb*weight.z+d.rgb*weight.w,dot(weight,vec4(1.0)));
  }
@@ -2028,7 +2038,7 @@ const receiverDaylight=(softenWall=false)=>`
 const blendReceiverDaylight=receiverDaylight();
 const absoluteReceiverCorrection=(wall,ceiling)=>`
      if(furnishReceiverAtlasUv.y>0.0&&(${wall&&ceiling?'worldNormal.y<0.5':wall?'abs(worldNormal.y)<0.5':'worldNormal.y< -0.5'})){
-      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);${receiverDaylight(wall)}     }else{
+      vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,surfaceRoom);${receiverDaylight(wall)}     }else{
       ${receiverCorrection}
      }
 `;
@@ -2112,6 +2122,7 @@ const indirectCode=(glossy,contact,grainAxis,woodCoat,sheen,sheer,roomReflection
   if(all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)))){
    vec4 furnishRoomCell=furnishRoomData(uv);
    float room=floor(furnishRoomCell.r*255.0+0.5)-1.0;
+   float surfaceRoom=room;
    if(room>=0.0){
     #ifdef FURNISH_CUTAWAY_WALL
      cutawayInteriorWall=true;
@@ -2421,7 +2432,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if((state.wall||state.ceiling||state.floorReceiver)&&!shader.fragmentShader.includes('vec3 furnishReceiverFixtureFace(')){
       shader.fragmentShader=shader.fragmentShader.replace(volumeAnchor,roomFixtureField+volumeAnchor);
      }
-     if((state.wall||state.ceiling)&&!shader.fragmentShader.includes('vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,room);')){
+     if((state.wall||state.ceiling)&&!shader.fragmentShader.includes('vec4 localDay=furnishReceiverInRoom(furnishReceiverAtlasUv,surfaceRoom);')){
       shader.fragmentShader=shader.fragmentShader.replace(receiverCorrection,absoluteReceiverCorrection(state.wall,state.ceiling));
      }
      if(state.floorReceiver&&!shader.fragmentShader.includes('vec2 floorUv=')){
@@ -2446,9 +2457,10 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.vertexShader=varying+shader.vertexShader.replace(receiverUvAssignment,
        'furnishReceiverAtlasUv=vec2(fract(furnishReceiverUv.x),furnishReceiverUv.y);\nfurnishFixedReceiverRoom=floor(furnishReceiverUv.x);');
       const roomLookup='float room=floor(furnishRoomCell.r*255.0+0.5)-1.0;';
-      shader.fragmentShader=varying+shader.fragmentShader.replace(roomLookup,roomLookup+`
-       float fixedRoom=floor(furnishFixedReceiverRoom+0.5)-1.0;
-       if(furnishReceiverAtlasActive>0.0&&fixedRoom>=0.0)room=fixedRoom;`);
+      shader.fragmentShader=varying+shader.fragmentShader.replace(roomLookup+'\n   float surfaceRoom=room;',roomLookup+`
+       float fixedCode=floor(furnishFixedReceiverRoom+0.5);
+       if(furnishReceiverAtlasActive>0.0&&fixedCode!=0.0)room=abs(fixedCode)-1.0;
+       float surfaceRoom=fixedCode<0.0?0.0:room;`);
      }
      if(state.rugContact&&!shader.fragmentShader.includes('float furnishRugContact(')){
       shader.fragmentShader=rugContactShader+shader.fragmentShader.replace('#include <aomap_fragment>',`

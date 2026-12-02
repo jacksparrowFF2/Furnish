@@ -1245,8 +1245,19 @@ function create(T,scene,{wx,wz,inside}){
   }
   archUp.updateWorldMatrix(true,true);
   const paintBounds=paintedAreas.map(({poly})=>new T.Box3().setFromPoints(poly.map(([x,z])=>new T.Vector3(x,0,z))));
+  const roofRoom=mesh=>mesh.userData.layerObject?.startsWith('roomCeiling:')?mesh.userData.layerObject.slice(12):undefined;
+  const slabKey=(mesh,id)=>{
+   const parent=roomById.get(id)?.parentRoom;
+   return parent&&parent+':'+Math.round(mesh.matrixWorld.elements[13]*1000);
+  };
+  const paintedSlabs=new Set();
   archUp.traverse(mesh=>{
-   const roomCeiling=mesh.userData.layerObject?.startsWith('roomCeiling:');
+   if(mesh.userData.structuralCeilingPaint!==true)return;
+   const id=roofRoom(mesh),key=slabKey(mesh,id);
+   if(key&&paintRooms.has(id))paintedSlabs.add(key);
+  });
+  archUp.traverse(mesh=>{
+   const roofId=roofRoom(mesh),roomCeiling=roofId!==undefined;
    let paintedGypsum=false;
    if(mesh.isMesh&&mesh.userData.ceilingPaint){
     if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
@@ -1258,7 +1269,8 @@ function create(T,scene,{wx,wz,inside}){
      Math.min(box.max.z,room.max.z)-Math.max(box.min.z,room.min.z)>.012);
    }
    const part=mesh.userData.ceiling?.part;
-   const paintedRoof=roomCeiling&&paintRooms.has(mesh.userData.layerObject.slice(12));
+   const paintedRoof=roomCeiling&&mesh.userData.structuralCeilingPaint!==false&&
+    (paintRooms.has(roofId)||mesh.userData.structuralCeilingPaint===true&&paintedSlabs.has(slabKey(mesh,roofId)));
    if(roomCeiling||paintedGypsum||part==='flat'||part==='panel'||part==='panel-trim'){
     accepted.add(mesh);paint(mesh,paintedRoof||paintedGypsum?'ceiling':'',undefined,
      roomCeiling||part==='flat'||part==='panel'||part==='panel-trim'?'ceiling':'');
