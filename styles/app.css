@@ -107,6 +107,7 @@ aside::-webkit-scrollbar-track,#designList::-webkit-scrollbar-track,#histList::-
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 2px}
 aside,main{border-radius:var(--r-lg);box-shadow:var(--island)}
 aside{background:var(--panel);overflow:auto;transition:margin .3s var(--ease-out)}
+aside.lib,aside.right{border-radius:0}
 aside.lib{margin-right:var(--gap)}
 aside.right{margin-left:var(--gap)}
 main{position:relative;overflow:hidden;background-color:var(--paper);
