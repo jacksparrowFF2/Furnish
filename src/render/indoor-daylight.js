@@ -17,7 +17,7 @@ const reflectionClipOffset=.006,reflectionMapSize=640;
 // Scene nodes stay on the main thread when triangle data goes to the worker.
 const reflectionMotionSources=new WeakMap();
 const reflectionReceiverSources=new WeakMap();
-const fixedWallRoomGeometry=new WeakSet();
+const fixedReceiverRoomGeometry=new WeakSet();
 // Preintegrate the rough HDR reflection of a horizontal floor. The window
 // response still limits how much of this radiance is visible in the room.
 function filterFloorReflection(source,width,height){
@@ -673,7 +673,8 @@ function windowFrame(opening,stiles,rails){
 }
 const wallReceiver=d=>!!(d.bayPlatform||d.paintFaces||d.wallFinish||d.wallTiling||d.recessWall&&!d.walkOnly);
 const duvetAssets=new Set(['duvet-y83b33@1','duvet-y17b02@1']);
-const ceilingReceiver=d=>d.layerObject?.startsWith('roomCeiling:')||!!d.ceilingPaint||!!d.beam;
+const roomCeilingPrefix='roomCeiling:';
+const ceilingReceiver=d=>d.layerObject?.startsWith(roomCeilingPrefix)||!!d.ceilingPaint||!!d.beam;
 const roomFloorReceiver=d=>d.floor&&d.room!==undefined;
 const floorWindowProjection=(d,material)=>!!roomFloorReceiver(d)&&(material.roughness<.23||!!material.roughnessMap||
  material.clearcoat>.03&&(material.clearcoatRoughness<.23||!!material.clearcoatRoughnessMap));
@@ -1000,7 +1001,10 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   let vertices=positions.get(geometry);
   if(!vertices)positions.set(geometry,vertices=[]);
   const surfaceVertices=(!anchored&&(wall||ceiling))?new Array(p.count):null;
-  const wallSpans=wall&&!anchored&&!d.wallTiling?new Map():null;
+  // The structural ceiling already has an exact room, even where the
+  // raster room mask reports an adjacent wall at its boundary.
+  const ceilingRoom=d.layerObject?.startsWith(roomCeilingPrefix)?roomIndices.get(d.layerObject.slice(roomCeilingPrefix.length)):undefined;
+  const wallSpans=(wall||beam)&&!anchored&&!d.wallTiling?new Map():null;
   for(let i=0;i<p.count;i++){
    normal.fromBufferAttribute(n,i);
    if(panel&&Math.abs(normal.getComponent(panelAxis))<.999)continue;
@@ -1030,7 +1034,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(d.wallTiling)chart.tiled=true;
    chart.u=Math.min(chart.u,u);chart.U=Math.max(chart.U,u);
    chart.v=Math.min(chart.v,v);chart.V=Math.max(chart.V,v);
-   const vertex={i,u,v,chart,anchor:anchored?point.toArray():null};
+   const vertex={i,u,v,chart,anchor:anchored?point.toArray():null,room:ceilingRoom===undefined?0:ceilingRoom+1};
    vertices.push(vertex);
    if(surfaceVertices)surfaceVertices[i]=vertex;
    if(wallSpans&&axis!==1){
@@ -1056,7 +1060,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
      const inset=Math.min(.0005,(span.high-span.low)*.25);
      span.room=core.wallSpanRoom(rooms,chart.axis,receiverPlane,span.low+inset,span.high-inset);
     }
-    for(const vertex of surfaceVertices)if(vertex)vertex.room=wallSpans.get(vertex.chart)?.room??0;
+    for(const vertex of surfaceVertices)if(vertex)vertex.room=wallSpans.get(vertex.chart)?.room??vertex.room;
    }
    for(let i=0;i+2<count;i+=3){
     const a=surfaceVertex(i),b=surfaceVertex(i+1),c=surfaceVertex(i+2);
@@ -1288,8 +1292,8 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    geometry.setAttribute('furnishReceiverAnchor',new T.BufferAttribute(new Float32Array(count*3),3));
   }
   const {furnishReceiverUv:attribute,furnishReceiverAnchor:anchors}=geometry.attributes,uv=attribute.array;
-  if(vertices.some(({room,chart})=>room&&packed.has(chart)))fixedWallRoomGeometry.add(geometry);
-  else fixedWallRoomGeometry.delete(geometry);
+  if(vertices.some(({room,chart})=>room&&packed.has(chart)))fixedReceiverRoomGeometry.add(geometry);
+  else fixedReceiverRoomGeometry.delete(geometry);
   uv.fill(0);
   for(const {i,u,v,chart,anchor,room} of vertices){
    if(!packed.has(chart))continue;
@@ -1439,7 +1443,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
  }
  walls.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
-  const d=o.userData,ceiling=d.layerObject?.startsWith('roomCeiling:')||ceilingStructure.has(d.ceiling?.part);
+  const d=o.userData,ceiling=d.layerObject?.startsWith(roomCeilingPrefix)||ceilingStructure.has(d.ceiling?.part);
   if(Number.isInteger(d.bayWindowIndex))collectFrame(o);
   if(ceiling||d.door||d.bayWindowIndex!==undefined||d.recessWall||d.wallFinish||d.beam||o.castShadow||o.material?.transparent){
    const first=values.length;
@@ -2290,7 +2294,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
    const contact=rugContact||rugReceiver(o.userData);
    const receiver=!!o.geometry.attributes.furnishReceiverUv;
    const wall=receiver&&(wallReceiver(o.userData)||!!o.userData.beam);
-   const fixedWallRoom=wall&&fixedWallRoomGeometry.has(o.geometry);
+   const fixedReceiverRoom=receiver&&fixedReceiverRoomGeometry.has(o.geometry);
    const ceiling=receiver&&ceilingReceiver(o.userData);
    const ceilingPart=o.userData.ceiling?.part;
    const ceilingBack=ceilingStructure.has(ceilingPart)||ceilingPart==='flat-edge'||ceilingPart==='flat-edge-back'||o.userData.furnishPartSource==='bath-heater:light-housing';
@@ -2316,15 +2320,15 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       previous.seatContact=seatContact;material.needsUpdate=true;
      }
      if(contact&&!previous.contact||rugContact&&!previous.rugContact||receiver&&!previous.receiver||floor&&!previous.floor||tabletopContact&&!previous.tabletopContact||
-        wall&&!previous.wall||fixedWallRoom&&!previous.fixedWallRoom||ceiling&&!previous.ceiling||cutawayCeiling&&!previous.cutawayCeiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
+        wall&&!previous.wall||fixedReceiverRoom&&!previous.fixedReceiverRoom||ceiling&&!previous.ceiling||cutawayCeiling&&!previous.cutawayCeiling||floorReceiver&&!previous.floorReceiver||anchored&&!previous.anchored){
       previous.contact||=contact;previous.rugContact||=rugContact;previous.receiver||=receiver;previous.floor||=floor;
       previous.wall||=wall;previous.ceiling||=ceiling;previous.floorReceiver||=floorReceiver;
-      previous.fixedWallRoom||=fixedWallRoom;previous.cutawayCeiling||=cutawayCeiling;
+      previous.fixedReceiverRoom||=fixedReceiverRoom;previous.cutawayCeiling||=cutawayCeiling;
       previous.anchored||=anchored;previous.tabletopContact||=tabletopContact;material.needsUpdate=true;
      }
      continue;
     }
-    const state={contact,rugContact,receiver,floor,wall,fixedWallRoom,ceiling,cutawayCeiling,floorReceiver,anchored,tabletopContact,seatContact};
+    const state={contact,rugContact,receiver,floor,wall,fixedReceiverRoom,ceiling,cutawayCeiling,floorReceiver,anchored,tabletopContact,seatContact};
     const glossy=material.roughness<.75||!!material.roughnessMap||material.clearcoat>.03||!!material.clearcoatMap;
     const grainAxis=glossy?woodGrain(material):undefined;
     const woodCoat=!!(grainAxis&&material.userData.floorGrainAxis&&material.normalMap&&material.roughnessMap);
@@ -2342,7 +2346,7 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
      if(!usesDaylightProgram(this))return key;
      return key+'|indoor-irradiance-v7|'+state.contact+'|'+glossy+
      (state.wall?'|daylight-wall-room-field':state.receiver?'|daylight-wall-window-v1':'')+(state.anchored?'|daylight-anchored-room-field':'')+
-     (state.fixedWallRoom?'|daylight-fixed-wall-room':'')+
+     (state.fixedReceiverRoom?'|daylight-fixed-receiver-room':'')+
      (state.ceiling?'|daylight-ceiling-room-field':'')+
      (state.cutawayCeiling?'|daylight-cutaway-ceiling':'')+
      (state.floorReceiver?'|daylight-floor-field-v2':'')+
@@ -2403,13 +2407,13 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
        receiverUvAssignment,receiverUvAssignment+'\nfurnishReceiverBakedPosition=furnishReceiverAnchor;');
       shader.fragmentShader=bakedPosition+shader.fragmentShader.replace(receiverCorrection,anchoredReceiverCorrection);
      }
-     if(state.fixedWallRoom&&!shader.vertexShader.includes('varying float furnishFixedWallRoom;')){
-      const varying='varying float furnishFixedWallRoom;\n';
+     if(state.fixedReceiverRoom&&!shader.vertexShader.includes('varying float furnishFixedReceiverRoom;')){
+      const varying='varying float furnishFixedReceiverRoom;\n';
       shader.vertexShader=varying+shader.vertexShader.replace(receiverUvAssignment,
-       'furnishReceiverAtlasUv=vec2(fract(furnishReceiverUv.x),furnishReceiverUv.y);\nfurnishFixedWallRoom=floor(furnishReceiverUv.x);');
+       'furnishReceiverAtlasUv=vec2(fract(furnishReceiverUv.x),furnishReceiverUv.y);\nfurnishFixedReceiverRoom=floor(furnishReceiverUv.x);');
       const roomLookup='float room=floor(furnishRoomCell.r*255.0+0.5)-1.0;';
       shader.fragmentShader=varying+shader.fragmentShader.replace(roomLookup,roomLookup+`
-       float fixedRoom=floor(furnishFixedWallRoom+0.5)-1.0;
+       float fixedRoom=floor(furnishFixedReceiverRoom+0.5)-1.0;
        if(furnishReceiverAtlasActive>0.0&&fixedRoom>=0.0)room=fixedRoom;`);
      }
      if(state.rugContact&&!shader.fragmentShader.includes('float furnishRugContact(')){

@@ -221,6 +221,11 @@ require('../src/render/indoor-daylight.js');
  const beamField=(limit,includeBeams)=>beamSnapshot(limit,includeBeams).receivers;
  beamWalls.add(wideCeiling.clone());
  const full=beamField(256,true),withoutBeams=beamField(256,false);
+ const roofChart=full.charts.find(chart=>chart.face===3&&!chart.beam);
+ assert(roofChart.surfaceRooms.some(Boolean)&&roofChart.surfaceRooms.every(code=>code===0||code===1),
+  'the structural ceiling atlas uses its tagged room through the outer edge');
+ const roofUV=beamWalls.children.at(-1).geometry.getAttribute('furnishReceiverUv');
+ assert(roofUV.array.every((value,i)=>i%2!==0||Math.floor(value)===1),'the ceiling passes its room to the renderer');
  const beams=full.charts.filter(chart=>chart.beam);
  assert.equal(beams.length,2,'disjoint beam undersides on the same plane need separate charts');
  assert(beams.every(chart=>chart.face===3&&chart.plane===2.4&&chart.step===.12));
@@ -233,6 +238,8 @@ require('../src/render/indoor-daylight.js');
  for(let i=0;i<beamGeometry.normal.count;i++){
   assert.equal(beamGeometry.furnishReceiverUv.getX(i)>0,beamGeometry.normal.getY(i)<.9,
    'only the underside and vertical faces use the atlas');
+  if(beamGeometry.normal.getX(i)>.9)assert.equal(Math.floor(beamGeometry.furnishReceiverUv.getX(i)),1,
+   'a beam side with one verified receiving room uses its exact room at the wall');
  }
  for(const beam of beamWalls.children.filter(mesh=>mesh.userData.beam))beam.scale.z=3;
  const small=beamField(25,true).charts;
