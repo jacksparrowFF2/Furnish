@@ -980,7 +980,24 @@ function fillRefinedWallGuards(T,chart,faces,roomLayouts){
   }
  }
 }
-function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,rooms,solids){
+function doorwaySeams(finish,wx,wz){
+ return (finish?.joints??[]).flatMap(joint=>{
+  if(!joint.thresholdAvailable||!joint.seams.length)return [];
+  const plane=finish.areas[joint.roomIds[0]].finishedZ/1000;
+  const spans=[];
+  for(const [[x,z],[X,Z]] of joint.seams){
+   const a=[wx(x),wz(z)],b=[wx(X),wz(Z)];
+   const previous=spans.at(-1);
+   if(previous&&Math.hypot(previous[1][0]-a[0],previous[1][1]-a[1])<1e-6)previous[1]=b;
+   else spans.push([a,b]);
+  }
+  return spans.flatMap(([[x,z],[X,Z]])=>{
+   const length=Math.hypot(X-x,Z-z);
+   return length>.20?[{origin:[x,z],direction:[(X-x)/length,(Z-z)/length],length,plane}]:[];
+  });
+ });
+}
+function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,rooms,solids,doorSeams=[],doorOpenings=[]){
  prepareReceiverGeometry(T,groups);
  const charts=new Map(),positions=new Map(),surfaces=new Map(),world=new T.Vector3(),normal=new T.Vector3(),size=new T.Vector3(),bounds=new T.Box3();
  for(const group of groups)group.traverse(mesh=>{
@@ -1014,18 +1031,23 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    const axis=Math.abs(normal.x)>axisTolerance?0:Math.abs(normal.z)>axisTolerance?2:Math.abs(normal.y)>axisTolerance?1:-1;
    if(axis<0||!panel&&(axis===1?(normal.y>0?floorRoom===undefined&&!anchored:!ceiling):!wall&&!beam))continue;
    // A paint box can have caps with the same material as the long faces.
-   if(axis!==1&&wallAxis!==undefined&&axis!==wallAxis)continue;
    const point=world.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld),plane=Math.round(point.getComponent(axis)*1000)/1000;
    const face=2*axis+Number(normal.getComponent(axis)<0);
+   const endFace=axis!==1&&wallAxis!==undefined&&axis!==wallAxis;
+   const reveal=endFace&&doorOpenings.find(door=>door.axis===wallAxis&&
+    Math.abs(plane-(face%2?door.end:door.start))<.002&&
+    point.getComponent(wallAxis)>=door.near-.002&&point.getComponent(wallAxis)<=door.far+.002);
+   if(endFace&&!reveal)continue;
    const beamUnderside=beam&&face===3,beamSide=beam&&axis!==1;
    // Keep each physical beam face separate from coplanar room finishes.
-   const key=beamUnderside?mesh:beamSide?'beam:'+mesh.id+':'+face+':'+plane:panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
+   const key=beamUnderside?mesh:beamSide?'beam:'+mesh.id+':'+face+':'+plane:reveal?'jamb:'+mesh.id+':'+face:panel?'panel:'+mesh.id+':'+face:rug?mesh.parent:tabletop||face+':'+plane+':'+(floorRoom??'');
    const uAxis=axis===0?2:0,vAxis=axis===1?2:1,u=point.getComponent(uAxis),v=point.getComponent(vAxis);
    let chart=charts.get(key);
    if(!chart){
     chart={face,axis,uAxis,vAxis,plane,floorRoom,rug,tabletop:!!tabletop,panel,u,v,U:u,V:v};
     if(beamUnderside)chart.beam=true;
     if(beamSide)chart.beamSide=true;
+    if(reveal)chart.revealTop=reveal.top;
     if(panel)chart.niche=d.cabinetSection==='operationBack'||d.cabinetSection==='counter';
     charts.set(key,chart);
    }
@@ -1073,12 +1095,12 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   }
  });
  if(!charts.size)return null;
- const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[],beams=[],beamSides=[];
- for(const chart of charts.values())(chart.beam?beams:chart.beamSide?beamSides:chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
+ const width=Math.min(256,maxTextureSize),ordered=[],tables=[],panels=[],beams=[],beamSides=[],reveals=[];
+ for(const chart of charts.values())(chart.beam?beams:chart.beamSide?beamSides:chart.revealTop?reveals:chart.panel?panels:chart.tabletop?tables:ordered).push(chart);
  const area=chart=>(chart.U-chart.u)*(chart.V-chart.v);
  const refinedSpacing=new Map(),refinedSideWalls=new Set(),refinedRecessWalls=new Set();
  const floorRefinementBudget=192,sideWallRefinementBudget=192,beamSampleBudget=128,beamSideSampleBudget=256;
- const recessWallRefinementBudget=320;
+ const recessWallRefinementBudget=320,revealSampleBudget=896;
  function panelPriority(chart){
   const center=[0,0,0];center[chart.axis]=chart.plane;
   center[chart.uAxis]=(chart.u+chart.U)/2;center[chart.vAxis]=(chart.v+chart.V)/2;
@@ -1090,9 +1112,9 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
   return area(chart)/(1+(Number.isFinite(distance)?distance:0));
  }
  function pack(step,ceilingStep=step,tableStep=step){
-  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,sideWallExtra=0,recessWallExtra=0,beamSamples=0,beamSideSamples=0;
+  let x=1,y=1,rowHeight=0,samples=0,panelSamples=0,floorExtra=0,sideWallExtra=0,recessWallExtra=0,beamSamples=0,beamSideSamples=0,revealSamples=0;
   for(const chart of ordered){
-   const spacing=chart.beam?.12:chart.beamSide?.16:chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
+   const spacing=chart.beam?.12:chart.beamSide?.16:chart.revealTop?.12:chart.panel?Math.max(.16,Math.sqrt(area(chart)/42)):chart.tabletop?tableStep:chart.face===3?ceilingStep:refinedSpacing.get(chart)??step;
    const span=chart.U-chart.u,depth=chart.V-chart.v;
    const cols=Math.ceil(span/spacing)+2,rows=Math.ceil(depth/spacing)+2,cells=cols*rows;
    if(x+cols+1>width){x=1;y+=rowHeight+1;rowHeight=0;}
@@ -1101,6 +1123,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    if(chart.panel)panelSamples+=cells;
    if(chart.beam)beamSamples+=cells;
    if(chart.beamSide)beamSideSamples+=cells;
+   if(chart.revealTop)revealSamples+=cells;
    if(spacing<step){
     const extra=cells-(Math.ceil(span/step)+2)*(Math.ceil(depth/step)+2);
     if(chart.floorRoom!==undefined)floorExtra+=extra;
@@ -1109,9 +1132,9 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    }
   }
   const height=y+rowHeight+1;
-  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-sideWallExtra-recessWallExtra-beamSamples-beamSideSamples<=10240&&
+  return height<=width&&ordered.every(c=>c.cols<width-1)&&samples-panelSamples-floorExtra-sideWallExtra-recessWallExtra-beamSamples-beamSideSamples-revealSamples<=10240&&
    panelSamples<=768&&floorExtra<=floorRefinementBudget&&sideWallExtra<=sideWallRefinementBudget&&recessWallExtra<=recessWallRefinementBudget&&
-   beamSamples<=beamSampleBudget&&beamSideSamples<=beamSideSampleBudget?height:0;
+   beamSamples<=beamSampleBudget&&beamSideSamples<=beamSideSampleBudget&&revealSamples<=revealSampleBudget?height:0;
  }
  let height=0,baseStep,ceilingStep;
  for(const step of [.24,.34,.48,.68]){
@@ -1221,8 +1244,8 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  // Preserve the original underside charts, then give the broad sides
  // first use of the remaining atlas cells.
  const sides=beamSides.filter(chart=>surfaces.has(chart)).sort((a,b)=>area(b)-area(a));
- for(const beam of [...beams,...sides]){
-  ordered.push(beam);
+ for(const surface of [...beams,...sides]){
+  ordered.push(surface);
   const packedHeight=pack(baseStep,ceilingStep,tableStep);
   if(packedHeight)height=packedHeight;
   else ordered.pop();
@@ -1261,6 +1284,13 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
    height=pack(baseStep,ceilingStep,tableStep);
   }
  }
+ for(const chart of reveals){
+  if(!surfaces.has(chart))continue;
+  ordered.push(chart);
+  const packedHeight=pack(baseStep,ceilingStep,tableStep);
+  if(packedHeight)height=packedHeight;
+  else ordered.pop();
+ }
  if(!ordered.length)return null;
  const packed=new Set(ordered);
  for(const [chart,faces] of surfaces)if(packed.has(chart)){
@@ -1273,7 +1303,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  // the remaining atlas rows. Both floor meshes read the same texels.
  const seams=[],seamRows=Math.round(2*core.floorSeamReach/core.floorSeamStep)+1;
  let seamX=1,seamY=height;
- for(const seam of core.floorSeams(rooms,floors)){
+ for(const seam of [...doorSeams,...core.floorSeams(rooms,floors)]){
   const cols=Math.ceil(seam.length/core.floorSeamStep)+1;
   if(cols>=width-1)continue;
   if(seamX+cols+1>width){seamX=1;seamY+=seamRows+1;}
@@ -1474,13 +1504,16 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   return {poly:r.poly.map(point),...(r.polys?{polys:r.polys.map(p=>p.map(point))}:{}),
    bottom:r.counted===false?(r.height??.45):(area?.finishedZ??area?.rawZ??0)/1000,top:r.ceilingHeight/1000||plan.ceilingHeight/1000||2.8};
  });
+ const doorOpenings=[
+  ...plan.doors.map(d=>aperture(d.rect,0,doorHeight,wx,wz)),
+  ...plan.slides.map(s=>aperture(s.rect,0,s.v?2.4:2.1,wx,wz))
+ ].filter(o=>o.top>o.bottom&&o.end>o.start);
  const openings=[
   ...windowOpenings.map((w,i)=>{
    const {stiles,rails}=frameBoxes[i],frame=windowFrame(w,stiles,rails);
    return frame?{...w,frame}:w;
   }),
-  ...plan.doors.map(d=>aperture(d.rect,0,doorHeight,wx,wz)),
-  ...plan.slides.map(s=>aperture(s.rect,0,s.v?2.4:2.1,wx,wz))
+  ...doorOpenings
  ].filter(o=>o.top>o.bottom&&o.end>o.start);
  const xy=rooms.flatMap(r=>r.poly);
  for(const [x,z,X,Z] of [...plan.walls,...plan.wins.map(w=>w.rect)])xy.push([wx(x),wz(z)],[wx(X),wz(Z)]);
@@ -1491,7 +1524,8 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   const owner=roomIndices.get(roomId);
   return owner===undefined?[]:(room.polys||[room.poly]).map(poly=>({owner,poly:poly.map(point)}));
  });
- const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms,solids);
+ const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms,solids,
+  doorwaySeams(plan.floorFinish,wx,wz),doorOpenings);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;
  const reflectionFloor=exteriorWindows.length?[...reflectionFloors].sort((a,b)=>b[1]-a[1])[0]?.[0]:undefined;

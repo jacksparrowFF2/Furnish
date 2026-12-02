@@ -145,6 +145,28 @@ require('../src/render/indoor-daylight.js');
   i%2===0?value>0&&value<1:value>1&&value<2)),'room floors and doorway tiles mark their atlas UVs as absolute daylight');
  assert(Math.abs(floorSnapshot.receivers.charts[0].U-3.92)<1e-6,'the coplanar doorway extends its owning room chart');
  assert.deepEqual(floorSnapshot.floorDoorways,[{owner:0,poly:[[3.8,2],[3.92,2],[3.92,3],[3.8,3]]}]);
+ {
+  const door=[1000,500,1900,630],other=plan.rooms[2].id,group=new T.Group();
+  const jamb=new T.Mesh(new T.BoxGeometry(.4,2.7,.13),material);
+  jamb.position.set(.8,1.35,.565);
+  jamb.userData={recessWall:true,paintFaces:{faces:[4,5]}};
+  group.add(jamb);
+  const finished={
+   areas:{[id]:{finishedZ:60},[other]:{finishedZ:60}},
+   joints:[{thresholdAvailable:true,roomIds:[id,other],seams:[[[1000,565],[1450,565]],[[1450,565],[1900,565]]]}]
+  };
+  const snap=finish=>FurnishIndoorDaylight.snapshot(T,{
+   plan:{...plan,walls:[],doors:[{rect:door}],slides:[],floorFinish:finish},floor:receiverFloor,walls:group,
+   furniture:receiverFurniture,wx:n=>n/1000,wz:n=>n/1000,ground:-.015,maxTextureSize:256,doorHeight:2.1
+  }).receivers;
+  const doorway=snap(finished);
+  assert.deepEqual(doorway.charts.filter(c=>c.revealTop).map(c=>[c.face,c.plane,c.revealTop]),[[0,1,2.1]],
+   'the opening end face receives its own illumination while the other wall cap stays excluded');
+  assert.equal(doorway.seams.filter(s=>Math.abs(s.length-.9)<1e-6&&s.plane===.06).length,1,
+   'contiguous parts of a same-level doorway share one floor light chart');
+  const stepped=snap({...finished,joints:[{...finished.joints[0],thresholdAvailable:false}]});
+  assert(!stepped.seams.some(s=>Math.abs(s.length-.9)<1e-6&&s.plane===.06),'a height change does not share floor seam lighting');
+ }
  const textileMaterial=new T.MeshStandardMaterial({color:'#eee9df'}),textiles=new T.Group();
  const cushion=new T.Mesh(new T.BoxGeometry(.8,.2,.6),textileMaterial);
  textiles.add(cushion);

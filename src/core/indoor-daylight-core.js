@@ -6,7 +6,7 @@ const stride=13, pi=Math.PI, epsilon=.006, halfOne=0x3c00;
 const bvhLeafSize=8,bvhBins=12;
 const minReflectionOrders=4,maxReflectionOrders=16;
 const maxGlossyWindows=8;
-const maxFloorSeams=4,floorSeamStep=.10,floorSeamReach=.40;
+const maxFloorSeams=8,floorSeamStep=.10,floorSeamReach=.40;
 const maxCachedTransportBytes=8*1024*1024;
 const windowPathChunkSize=16384,maxWindowPathSamples=2*1024*1024;
 const firstBouncePaneAngle=.03;
@@ -1202,6 +1202,7 @@ function* receiverWindows(scene,probes,legacy,windows){
   for(let r=0;r<rows;r++){
    for(let c=0;c<cols;c++){
     if(!receiverPoint(chart,c,r,p))continue;
+    if(chart.revealTop&&p[1]>=chart.revealTop)continue;
     // A wall texel physically inside a box has no exposed surface. Keep it
     // out of the atlas interpolation. A small offset tolerates chart rounding
     // while leaving air gaps and shadowed but exposed wall samples intact.
