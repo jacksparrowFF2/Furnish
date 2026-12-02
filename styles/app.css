@@ -365,6 +365,7 @@ main.drawer-library #fab,main.drawer-library #fab-editor,main.drawer-library #fa
 }
 
 /* ======================= 画布：3D 场景 ======================= */
+main.is3d{border-radius:0}
 #view3d{position:absolute;inset:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s ease,visibility 0s linear .16s}
 main.is3d #view3d{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .16s ease}
 #view3d canvas{display:block;outline:none}
