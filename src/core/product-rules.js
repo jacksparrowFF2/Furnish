@@ -204,6 +204,7 @@ const fields={
  fridgeLowerExtension:numeric(0,1,'冰箱下抽屉行程比例须为0–1'),
  hoodPanelOpen:{boolean:true,message:'烟机面板开合设置无效'},
  dishwasherDoorOpen:{boolean:true,message:'洗碗机折叠门开合设置无效'},
+ miniWasherLids:{values:['closed','left','right','both'],formatVersion:123,message:'迷你洗衣机顶盖状态无效'},
  teaBarUpperOpen:{boolean:true,message:'茶吧机上层柜门开合设置无效'},
  teaBarLowerOpen:{boolean:true,message:'茶吧机下层柜门开合设置无效'},
  foldingTablePose:{values:['round','single','capsule'],message:'折叠桌形态须为圆桌、单边收起或胶囊桌'},
@@ -546,7 +547,8 @@ for(const [type,kind,name,size,color,asset,assetGlobal,brand,model,sourceUrl,opt
  ['oven_toshiba_d232','微蒸烤一体机','东芝小白茶 Mix · D232',[420,399,337],'#ece9e2',
   'toshiba-d232','FurnishToshibaD232Asset','东芝','D232','https://item.jd.com/10232038915570.html',{plan:'microwave'}],
  ['mini_washer_mijia_xhqb10mj103','迷你洗烘机','米家双区洗烘机 1 kg · XHQB10MJ103',[530,371,410],'#f2f2ef',
-  'mijia-xhqb10mj103','FurnishMijiaXHQB10MJ103Asset','米家','XHQB10MJ103','https://item.jd.com/100359230878.html',{plan:'twin-washer',category:'appliances/laundry'}],
+  'mijia-xhqb10mj103','FurnishMijiaXHQB10MJ103Asset','米家','XHQB10MJ103','https://item.jd.com/100359230878.html',{plan:'twin-washer',category:'appliances/laundry',
+   lids:{version:1,angle:90,hinge:[399,-175],height:[392,410],depth:[-175,89],span:[3,251]}}],
  ['water_heater_haier_ec8fa','小厨宝','海尔 8 L 小厨宝 · EC8FA',[248,257,345],'#f1f2f2',
   'haier-ec8fa','FurnishHaierEC8FAAsset','海尔','EC8FA','https://item.jd.com/100257356702.html',{plan:'top-ports',category:'appliances/climate'}],
  ['iron_panasonic_ni_m150np_p','电熨斗','松下有绳电熨斗 · NI-M150NP-P',[113,255,126],'#e8a8ac',
@@ -560,7 +562,8 @@ for(const [type,kind,name,size,color,asset,assetGlobal,brand,model,sourceUrl,opt
 ]){
  const [width,depth,height]=size;
  types[type]={kind,height,anchor:'bottom',defaultFrontClearance:0,defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],
-  solidModel:{global:'FurnishKitchenCountertopApplianceModel',module:'kitchen-countertop-appliance',geometryVersion:1},
+  ...(options.lids?{defaults:{mountHeight:0,miniWasherLids:'closed'},fields:['mountHeight','miniWasherLids'],productionEnvelope:true}:{}),
+  solidModel:{global:'FurnishKitchenCountertopApplianceModel',module:'kitchen-countertop-appliance',geometryVersion:options.lids?2:1},
   identity:{brand,model,sourceUrl},countertop:{name,width,depth,color,asset,assetGlobal,...options}};
 }
 // Preserve each historical installation mechanism. New floor offsets are applied

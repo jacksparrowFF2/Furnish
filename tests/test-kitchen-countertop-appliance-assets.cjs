@@ -28,7 +28,8 @@ const near=(a,b)=>assert(Math.abs(a-b)<.001,`${a} != ${b}`);
  assert.equal(catalog.length,Object.keys(specs).length);
  for(const [index,[id,spec]] of Object.entries(specs).entries()){
   const asset=globalThis[spec.global]=require('../src/data/'+id+'-blender-asset.js');
-  const source=spec.nativeAxes?`${id}/v1/${id}-v1.glb`:`kitchen-countertop-appliances/${sourceFiles[index]}-refined.glb`;
+  const version=spec.runtimeVersion??1;
+  const source=spec.nativeAxes?`${id}/v${version}/${id}-v${version}.glb`:`kitchen-countertop-appliances/${sourceFiles[index]}-refined.glb`;
   const glb=fs.readFileSync(require.resolve('../assets/models/'+source));
   assert.equal(crypto.createHash('sha256').update(glb).digest('hex'),asset.sourceSha256);
   assert.deepEqual(asset.parts.map(p=>p.name).sort(),spec.parts);
@@ -116,7 +117,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<.001,`${a} != ${b}`);
   real.rotation.y=-raised.rot*Math.PI/180;
   real.scale.x=-1;
   const bounds=new T.Box3().setFromObject(real,true);
-  assert.deepEqual(R.vertical(raised),{bottom:310,top:310+h,source:'recorded'});
+  assert.deepEqual(R.vertical(raised),{bottom:310,top:310+h,source:rule.productionEnvelope?'production-mesh':'recorded'});
   const bodyParts=G.bodyParts(raised);
   assert(bodyParts.length>1&&bodyParts.every(part=>part.vertices.length));
   for(const [axis,key] of ['x','y','z'].entries()){
@@ -124,6 +125,17 @@ const near=(a,b)=>assert(Math.abs(a-b)<.001,`${a} != ${b}`);
    const hi=Math.max(...bodyParts.map(part=>Math.max(...part.vertices.map(v=>v[axis]))));
    near(lo,bounds.min[key]*1000);
    near(hi,bounds.max[key]*1000);
+  }
+  if(rule.countertop.lids){
+   const open=M.build(T,{...native,miniWasherLids:'both'});
+   open.updateMatrixWorld(true);
+   const display=open.getObjectByName('Recessed display strip');
+   assert(new T.Box3().setFromObject(display,true).min.z>0);
+   for(const x of [-.127,.127]){
+    const ray=new T.Raycaster(new T.Vector3(x,.5,-.044),new T.Vector3(0,-1,0));
+    const [hit]=ray.intersectObject(open.getObjectByName('Rounded white housing'));
+    near(hit.point.y,.252);
+   }
   }
   const named={id:'countertop-design',name:'Catalog',work:{furniture:[raised]}};
   const catalogProject=P.pack({planId:'kitchen-test',current:named.work,designs:[named],catalog:[]});

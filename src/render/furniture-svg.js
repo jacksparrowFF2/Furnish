@@ -39,8 +39,14 @@ const countertop=products.definition(t)?.countertop;
 if(countertop){
  const lid='#b8bcbf',dark='#242627';
  switch(countertop.plan){
-  case 'twin-washer':
-   return rc(-w/2,-d/2,w,d,c,'rx="36"')+[-.465,.013].map(x=>rc(x*w,-d*.25,w*.452,d*.70,'#fafaf8','rx="26"')).join('')+rc(-w*.43,-d*.275,w*.86,d*.049,dark,'rx="8"');
+  case 'twin-washer': {
+   const state=products.value(f||{type:t},'miniWasherLids');
+   return rc(-w/2,-d/2,w,d,c,'rx="36"')+[-.465,.013].map((x,i)=>{
+    const open=state==='both'||state===(i?'right':'left');
+    return open?rc((x+.027)*w,-d*.412,w*.396,d*.586,'#89949a','rx="25" data-washer-lid="open"')+
+     rc(x*w,-d*.486,w*.452,d*.050,'#fafaf8','rx="4"'):rc(x*w,-d*.466,w*.452,d*.698,'#fafaf8','rx="26"');
+   }).join('')+rc(-w*.43,d*.24,w*.86,d*.054,dark,'rx="8"');
+  }
   case 'top-ports':
    return rc(-w/2,-d/2,w,d*.965,c,'rx="26"')+ec(-50,0,17,17,'#b63c32')+ec(50,0,17,17,'#357fa9')+rc(-21,d*.45,42,d*.05,lid,'rx="6"');
   case 'steam-iron':

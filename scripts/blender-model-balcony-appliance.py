@@ -1,4 +1,4 @@
-"""Build closed, static balcony appliances from their catalog profiles."""
+"""Build balcony appliances from their catalog profiles in the closed reference pose."""
 import argparse
 import json
 import math
@@ -54,6 +54,7 @@ def shell(name, center, levels, finish):
     finish_part(obj, name, finish)
     for polygon in mesh.polygons[1:-1]:
         polygon.use_smooth = True
+    return obj
 
 
 def ring(name, center, radii, finish, front=False):
@@ -92,15 +93,23 @@ def washer():
     seam = material('Dark lid gasket', (.14, .16, .17), .47)
     shell('Lower skirt', (0, 0), [(0, 506, 350, 29), (4, 514, 358, 31),
                                 (19, 519, 362, 33), (23, 523, 364, 33)], grey)
-    shell('Rounded white housing', (0, 0), [(19, 519, 363, 33), (27, 530, 371, 39),
+    housing = shell('Rounded white housing', (0, 0), [(19, 519, 363, 33), (27, 530, 371, 39),
                                          (374, 530, 371, 39), (388, 526, 367, 39),
                                          (395, 511, 356, 36)], white)
-    shell('Rear control deck', (0, 128), [(390, 507, 95, 28), (400, 504, 95, 27),
+    shell('Rear control deck', (0, -128), [(390, 507, 95, 28), (400, 504, 95, 27),
                                         (406, 497, 89, 25)], deck)
-    shell('Recessed display strip', (0, 98), [(402, 455, 20, 9), (407, 452, 19, 9)], dark)
+    shell('Recessed display strip', (0, -98), [(402, 455, 20, 9), (407, 452, 19, 9)], dark)
     for side, x in [('Left', -127), ('Right', 127)]:
-        shell(side + ' lid seam', (x, -43), [(392, 248, 264, 29), (399, 248, 264, 29)], seam)
-        shell(side + ' lid', (x, -44), [(397, 242, 258, 28), (404, 242, 258, 28),
+        cutter = shell(side + ' tub recess cutter', (x, 44),
+                       [(252, 193, 198, 40), (430, 212, 222, 37)], white)
+        opening = housing.modifiers.new(side + ' tub recess', 'BOOLEAN')
+        opening.operation = 'DIFFERENCE'
+        opening.object = cutter
+        bpy.context.view_layer.objects.active = housing
+        bpy.ops.object.modifier_apply(modifier=opening.name)
+        bpy.data.objects.remove(cutter, do_unlink=True)
+        shell(side + ' lid seam', (x, 43), [(392, 248, 264, 29), (399, 248, 264, 29)], seam)
+        shell(side + ' lid', (x, 44), [(397, 242, 258, 28), (404, 242, 258, 28),
                                       (410, 231, 247, 24)], lid)
 
 

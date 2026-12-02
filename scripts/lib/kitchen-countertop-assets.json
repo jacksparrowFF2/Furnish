@@ -466,6 +466,7 @@
   },
   "mijia-xhqb10mj103": {
     "global": "FurnishMijiaXHQB10MJ103Asset",
+    "runtimeVersion": 2,
     "size": [
       530,
       410,

@@ -67,7 +67,7 @@
 | [米家吸顶灯 D40](mijia-ceiling-d40/README.md) | 1 | [BLEND](mijia-ceiling-d40/v1/mijia-ceiling-d40-v1.blend) · [GLB](mijia-ceiling-d40/v1/mijia-ceiling-d40-v1.glb) | 1 |
 | [米家吸顶灯 L60](mijia-ceiling-l60/README.md) | 1 | [BLEND](mijia-ceiling-l60/v1/mijia-ceiling-l60-v1.blend) · [GLB](mijia-ceiling-l60/v1/mijia-ceiling-l60-v1.glb) | 1 |
 | [米家吸顶灯 L90](mijia-ceiling-l90/README.md) | 0 | [BLEND](mijia-ceiling-l90/v1/mijia-ceiling-l90-v1.blend) · [GLB](mijia-ceiling-l90/v1/mijia-ceiling-l90-v1.glb) | 1 |
-| [米家双区洗烘机 1 kg · XHQB10MJ103](mijia-xhqb10mj103/README.md) | 2 | [BLEND](mijia-xhqb10mj103/v1/mijia-xhqb10mj103-v1.blend) · [GLB](mijia-xhqb10mj103/v1/mijia-xhqb10mj103-v1.glb) | 0 |
+| [米家双区洗烘机 1 kg · XHQB10MJ103](mijia-xhqb10mj103/README.md) | 2 | [BLEND](mijia-xhqb10mj103/v2/mijia-xhqb10mj103-v2.blend) · [GLB](mijia-xhqb10mj103/v2/mijia-xhqb10mj103-v2.glb) | 0 |
 | [米家夜灯 4](night-light-mijia-4/README.md) | 7 | [BLEND](night-light-mijia-4/v1-final/night-light-mijia-4-v1.blend) · [GLB](night-light-mijia-4/v1-final/night-light-mijia-4-v1.glb) | 0 |
 | [松下有绳电熨斗 · NI-M150NP-P](panasonic-ni-m150np-p/README.md) | 2 | [BLEND](panasonic-ni-m150np-p/v1/panasonic-ni-m150np-p-v1.blend) · [GLB](panasonic-ni-m150np-p/v1/panasonic-ni-m150np-p-v1.glb) | 0 |
 | [公牛G12 86开关插座面板](panel-bull-g12/README.md) | 42 | [BLEND](panel-bull-g12/v8/panel-bull-g12-v1.blend) · [GLB](panel-bull-g12/v8/panel-bull-g12-v1.glb) | 0 |

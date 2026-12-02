@@ -87,6 +87,7 @@ function operate(f){
  else if(f.type==='window_surround')f.windowSurroundSides='three';
  else if(d.fridgeMotion)Object.assign(f,{fridgeLeftAngle:100,fridgeRightAngle:100,fridgeUpperExtension:1,fridgeLowerExtension:1});
  else if(d.washerMotion)f.washerDoorAngle=110;
+ else if(d.countertop?.lids)f.miniWasherLids='both';
  else if(f.type==='dishwasher_mijia_countertop')f.dishwasherDoorOpen=true;
  else if(f.type==='rangehood_fotile_jcd10ta')f.hoodPanelOpen=true;
  else if(f.type==='sidetable_tmall_635382906309')Object.assign(f,{sideTableUpperOpen:true,sideTableLowerOpen:true});
@@ -105,7 +106,7 @@ function operate(f){
 }
 function sourceFiles(profile){
  const runtime='src/data/'+profile+'-blender-asset.js',asset=require(path.join(root,runtime)),base=path.join(root,'assets/models',supplySpecs[profile]?'storage-supplies':profile),files=[];
- const walk=dir=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())walk(file);else if(entry.name===profile+'-v1.glb')files.push(file);}};walk(base);
+ const walk=dir=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())walk(file);else if(entry.name.startsWith(profile+'-v')&&/^\d+\.glb$/.test(entry.name.slice(profile.length+2)))files.push(file);}};walk(base);
  const glb=files.find(file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')===asset.sourceSha256);
  if(!glb||!fs.existsSync(glb.replace(/\.glb$/,'.blend')))throw Error('Cannot locate published author source: '+profile);
  return {runtime,glb:path.relative(root,glb).replaceAll('\\','/'),blend:path.relative(root,glb.replace(/\.glb$/,'.blend')).replaceAll('\\','/'),...(asset.variants?{variantFiles:Object.keys(asset.variants).map(key=>key+'.glb')}:{}),parts:asset.parts.length,id:asset.id,productionIdentity:profile==='y52y09'?'cabinet-boards':profile.startsWith('curtain-mijia-3')?'subassembly':'direct',prefixes:[...new Set(asset.parts.map(p=>p.identity.slice(0,p.identity.indexOf(':')+1)))]};

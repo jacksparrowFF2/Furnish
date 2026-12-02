@@ -8,11 +8,11 @@
 
 | 内容 | 文件 |
 |---|---|
-| 可编辑源 | [BLEND](v1/mijia-xhqb10mj103-v1.blend) |
-| 交换模型 | [GLB](v1/mijia-xhqb10mj103-v1.glb) |
+| 可编辑源 | [BLEND](v2/mijia-xhqb10mj103-v2.blend) |
+| 交换模型 | [GLB](v2/mijia-xhqb10mj103-v2.glb) |
 | 离线运行资产 | [JS](../../../src/data/mijia-xhqb10mj103-blender-asset.js) |
 | 生产构造器 | [代码](../../../src/render/kitchen-countertop-appliance-model.js) |
-当前源GLB SHA256：959253eac6b9878d3f50ba50d96852d3b792c84a5a683351db27af218ab1c9fc。历史版本及材质工程见[总索引](../index.json)，保留原版本目录。
+当前源GLB SHA256：48d7ab64be0e04773062ffadd35751d72155d9dd04d7f97c29d0b7ecb4d371d7。历史版本及材质工程见[总索引](../index.json)，保留原版本目录。
 
 ## 输入参考资料
 
