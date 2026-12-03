@@ -46,7 +46,7 @@ const faces=E.surfaces({walls:[[0,0,1000,200]]},work,panel);assert.equal(faces.f
  const plan={walls:[[0,0,1000,200,'low']],wallFinish:{solids:[{rect:[0,200,1000,215],bottom:0,top:1000}]}};
  const f={...panel,cx:500,cy:232,rot:90},items=[f];
  const faces=E.surfaces(plan,{furniture:items},f);
- assert.equal(E.nearest(f,faces,30),null,'2D snapping still requires the original orientation');
+ assert.equal(E.nearest(f,faces,30),null,'same-orientation lookup must not report an existing attachment');
  const hit=E.snapMount(f,faces,12,plan,items);
  assert.deepEqual([hit.position.cx,hit.position.cy,hit.position.rot],[500,220,0]);
  assert.equal(E.snapMount(f,faces,11.99,plan,items),null);

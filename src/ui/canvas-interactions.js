@@ -73,10 +73,16 @@ function snapCanvasMove(f,cx,cy,skip,disabled,axis,anchor,scale,checkCollision){
   const result=FurnishSnapping.move(f,cx,cy,{finishFaces:finishPlan?FurnishWallFinish.snapFaces(finishPlan,vertical):[],grid:ui.grid,scale,
     wallSnap:ui.layers.wallSnap,guides:ui.layers.guides,
     rects:ui.layers.wallSnap?snapRects(target):[],furniture:ui.layers.furn?state.furniture:[],skip,
-    moving:skip?state.furniture.filter(o=>skip.has(o.id)):[f],disabled,axis,anchor,checkCollision});
+    moving:skip?.size>1?state.furniture.filter(o=>skip.has(o.id)):[f],disabled,axis,anchor,checkCollision});
   ui.guides=result.guides;
-  if(globalThis.FurnishElectricalUI?.active()&&FurnishElectrical.panel(f)&&!disabled&&!axis&&(!skip||skip.size===1)&&ui.layers.wallSnap){const next={...f,cx:result.position[0],cy:result.position[1]},hit=FurnishElectrical.nearest(next,FurnishElectrical.surfaces(canvasEffectivePlan(),state,next),12/scale);if(hit)return [hit.position.cx,hit.position.cy];}
   return result.position;
+}
+function snapCanvasPanel(f,cx,cy){
+  return withCanvasPlan(()=>{
+    const next={...f,cx,cy},plan=canvasEffectivePlan();
+    const faces=FurnishElectrical.surfaces(plan,state,next).filter(s=>!s.hostId||FurnishObservationLayers.visible(getF(s.hostId)));
+    return FurnishElectrical.snapMount(next,faces,Math.min(100,12/view.s),plan,state.furniture)?.position;
+  });
 }
 function snapPoint(p,shift){
   const result=FurnishSnapping.measurePoint(p,{scale:view.s,...measurementScene(),anchor:shift?ui.mA:null});
@@ -258,12 +264,18 @@ function processCanvasPointerMove(e){
     else if(!drag.axis)drag.axis=Math.abs(x-anchor.x)>=Math.abs(y-anchor.y)?'x':'y';
     // 以按住的那件为基准吸附，整组按同一位移移动；限制在画布范围内，防止拖丢
     const previousGuides=JSON.stringify(ui.guides);
-    const b = BOUNDS, [sx, sy] = snapMove(f,x,y,new Set(drag.ids),e.altKey,drag.axis,anchor);
+    const initial=drag.panelRotation===undefined||f.rot===drag.panelRotation?f:{...f,rot:drag.panelRotation};
+    const mount=drag.panelRotation!==undefined&&ui.layers.wallSnap&&!e.altKey&&!drag.axis?snapCanvasPanel(initial,x,y):null;
+    const b = BOUNDS;
+    const [sx, sy] = mount?[mount.cx,mount.cy]:snapMove(initial,x,y,new Set(drag.ids),e.altKey,drag.axis,anchor);
+    if(mount)ui.guides=[];
+    const rotation=mount?.rot??initial.rot;
     const dx = drag.axis==='y'?0:Math.max(b.x, Math.min(b.x + b.w, sx)) - start[0], dy = drag.axis==='x'?0:Math.max(b.y, Math.min(b.y + b.h, sy)) - start[1];
     // Snapping can hold many pointer events at the exact same pose. Only
     // redraw when the pose or guides change; release still commits once.
-    if(drag.ids.every(id=>{const g=getF(id);return !g||g.cx===drag.start[id][0]+dx&&g.cy===drag.start[id][1]+dy;})&&previousGuides===JSON.stringify(ui.guides))return;
+    if(f.rot===rotation&&drag.ids.every(id=>{const g=getF(id);return !g||g.cx===drag.start[id][0]+dx&&g.cy===drag.start[id][1]+dy;})&&previousGuides===JSON.stringify(ui.guides))return;
     // 拖动中只更新被拖家具的位姿，不重建全部家具
+    f.rot=rotation;
     drag.ids.forEach(id => { const g = getF(id); if (!g) return;
       g.cx = drag.start[id][0] + dx; g.cy = drag.start[id][1] + dy;
       document.querySelector(`#gFurn [data-fid="${id}"]`)?.setAttribute('transform', furnT(g)); });
@@ -374,6 +386,7 @@ svg.addEventListener('pointerdown', e => {
     const items = selItems(), f = getF(id);
     drag = items.some(g => furnitureLocked(g)) ? {kind:'locked', ...base}
       : {kind:'move', id, ids:items.map(g => g.id), start:Object.fromEntries(items.map(g => [g.id, [g.cx, g.cy]])), ...base, ox:p.x-f.cx, oy:p.y-f.cy, before:snap()};
+    if(drag.kind==='move'&&items.length===1&&globalThis.FurnishElectricalUI?.active()&&FurnishElectrical.panel(f))drag.panelRotation=f.rot;
     if(e.shiftKey)drag.shiftTap=id; // Shift-click still toggles; a drag locks an axis.
     if (e.pointerType !== 'mouse') startLongPress(e);
   } else if (ui.tool === 'select' && t.closest('[data-door],[data-slide],[data-win]')){

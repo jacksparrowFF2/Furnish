@@ -1,0 +1,108 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),net=require('node:net');
+const {createHash}=require('node:crypto'),{_electron}=require('playwright');
+const {createRun}=require('../scripts/lib/test-artifacts.cjs');
+const {runtimeFiles}=require('../scripts/package-desktop.cjs');
+const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
+const root=path.resolve(__dirname,'..');
+const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/workspace.furnish.json');
+const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+async function main(){
+ const original=hash(source),job=createRun({prefix:'electrical-snap-2d-'});
+ let desktop,passed=false;
+ try{
+  const work=job.workspace('workspace',root,{directories:['src','styles','vendor','assets'],files:['index.html','manifest.webmanifest']});
+  job.copy(source,'workspace/projects/workspace.furnish.json',{disposable:false});
+  for(const file of runtimeFiles)job.copy(path.join(root,'scripts',file),path.join('workspace/scripts',file));
+  const server=net.createServer();
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  const {port}=server.address();
+  await new Promise(resolve=>server.close(resolve));
+  const env={...process.env,FURNISH_DESKTOP_ROOT:work,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};
+  delete env.ELECTRON_RUN_AS_NODE;
+  desktop=await _electron.launch({executablePath:desktopExecutable(root),env,timeout:60000});
+  const page=await desktop.firstWindow(),errors=[];
+  page.setDefaultTimeout(15000);
+  page.on('pageerror',error=>errors.push(error.message));
+  await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,960));
+  await page.waitForURL(`http://127.0.0.1:${port}/`);
+  await page.waitForFunction(()=>!repositoryBooting);
+  const fixture=await page.evaluate(async()=>{
+   if(is3D())await setView('2d');
+   FurnishElectricalUI.setMode('furniture');
+   const room=ROOMS.find(r=>r.at&&r.poly.length&&r.counted!==false);
+   const [cx,cy]=room.at;
+   const cabinet={id:uid(),name:'吸附测试柜体',color:'#c0b090',type:'cabinet',cx,cy,w:600,d:380,h:1600,rot:37,flip:true,mountHeight:0,
+    cabinet:{version:2,boxes:[{id:'box1',w:600,d:380,h:1600,thickness:18,backThickness:18,bottom:true,components:[]}]}};
+   const panel={id:uid(),name:'吸附测试插座',color:'#ffffff',type:'panel_bull_g12',cx,cy,w:86,d:10,h:86,rot:0,mountHeight:1000,panelVariant:'socket5-diagonal'};
+   mutate(()=>state.furniture.push(cabinet,panel));
+   FurnishElectricalUI.setMode('electrical');
+   const scope=document.querySelector('#electrical-panel-list [data-electrical-scope]');
+   scope.value='all';scope.dispatchEvent(new Event('change'));
+   ui.layers.wallSnap=true;
+   return {panel:panel.id,cabinet:cabinet.id};
+  });
+  const marker=page.locator(`[data-electrical-symbol="${fixture.panel}"] circle`);
+  const pose=()=>page.evaluate(id=>{const {cx,cy,rot,mountHeight}=getF(id);return {cx,cy,rot,mountHeight};},fixture.panel);
+  async function dragToSurface(kind,modifiers=false){
+   const target=await page.evaluate(({fixture,kind})=>{
+    const panel=getF(fixture.panel),plan=canvasEffectivePlan(),E=FurnishElectrical;
+    const faces=E.surfaces(plan,state,panel);
+    for(const surface of faces.filter(s=>kind==='wall'?s.kind==='wall':s.hostId===fixture.cabinet&&s.label.includes('侧板'))){
+     const desired=E.place(panel,surface,surface.length/2),[nx,ny]=surface.normal;
+     const raw={...desired,cx:desired.cx+nx*18,cy:desired.cy+ny*18};
+     const from={...desired,cx:desired.cx+nx*260,cy:desired.cy+ny*260,rot:(desired.rot+90)%360};
+     if(E.snapMount(raw,faces,50,plan,state.furniture)?.surface.key!==surface.key||!E.roomFor(ROOMS,from.cx,from.cy))continue;
+     mutate(()=>Object.assign(panel,from));
+     const [x,y]=drawingPoint([desired.cx,desired.cy]);
+     view.s=.35;view.x0=x-svg.clientWidth/2/view.s;view.y0=y-svg.clientHeight/2/view.s;
+     applyView();
+     const toScreen=value=>{const [x,y]=drawingPoint([value.cx,value.cy]),p=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [p.x,p.y];};
+     const {cx,cy,rot,mountHeight}=desired;
+     return {desired:{cx,cy,rot,mountHeight},pointer:toScreen(raw)};
+    }
+    throw Error('No suitable surface for '+kind);
+   },{fixture,kind});
+   const start=await pose(),box=await marker.boundingBox();
+   assert(box,'panel marker must be visible');
+   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+   await page.mouse.down();
+   await page.mouse.move(...target.pointer,{steps:6});
+   const waitAngle=rot=>page.waitForFunction(({id,rot})=>Math.abs(getF(id).rot-rot)<1e-6,{id:fixture.panel,rot});
+   await waitAngle(target.desired.rot);
+   if(modifiers){
+    await page.keyboard.down('Alt');await waitAngle(start.rot);
+    await page.keyboard.up('Alt');await waitAngle(target.desired.rot);
+    await page.keyboard.down('Shift');await waitAngle(start.rot);
+    await page.keyboard.up('Shift');await waitAngle(target.desired.rot);
+    await page.locator('#stage').screenshot({path:path.join(job.dir,'cabinet-snap.png')});
+    await page.locator('#plan').dispatchEvent('pointercancel');
+    await page.mouse.up();
+    assert.deepEqual(await pose(),start);
+    return;
+   }
+   await page.mouse.up();
+   const actual=await pose();
+   assert(Math.hypot(actual.cx-target.desired.cx,actual.cy-target.desired.cy)<4,'back face must attach to the chosen surface');
+   assert.equal(actual.rot,target.desired.rot);
+   assert.equal(actual.mountHeight,start.mountHeight);
+   await page.evaluate(()=>undo());assert.deepEqual(await pose(),start);
+   await page.evaluate(()=>redo());assert.deepEqual(await pose(),actual);
+  }
+  await dragToSurface('wall');
+  await dragToSurface('cabinet',true);
+  await dragToSurface('cabinet');
+  const saved=await pose();
+  await page.evaluate(()=>FurnishRepository.flush());
+  await page.reload();
+  await page.waitForFunction(()=>!repositoryBooting);
+  assert.deepEqual(await pose(),saved);
+  assert.deepEqual(errors,[]);
+  passed=true;
+  console.log('PASS desktop 2D wall and cabinet snapping, modifier bypass, cancel, undo, redo and saved rotation. Evidence: '+job.dir);
+ }finally{
+  try{await desktop?.close();}finally{job.finish(passed);assert.equal(hash(source),original);}
+ }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});
