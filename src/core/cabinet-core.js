@@ -876,12 +876,12 @@
   if(bodyDelta<-1e-6)reasons.push(`烟机主机上沿尚未与吊柜底部齐平（低于柜底 ${mm(-bodyDelta)} mm）`);
   // Match the production boards: removing the ceiling leaves the back panel
   // starting one board thickness higher, plus the actual top and centre shelves.
-  const c=config(host),coverTop=bottom+P.height(hood)-base,limits=[{height:height(host)-c.thickness,label:'吊柜顶板'}];
+  const c=config(host),coverTop=bottom+P.height(hood)+(part.duct?.length??0)-base,limits=[{height:height(host)-c.thickness,label:'吊柜顶板'}];
   if(hoodBayCeiling(host,c))limits.push({height:bay.height,label:'空腔上方横板'});
   else if(backThickness(c)>0&&Math.min(...ys)<-host.d/2+backThickness(c)-1e-6)limits.push({height:bay.height+c.thickness,label:'中部背板'});
   if(Math.min(...ys)<host.d/2-1.5*c.thickness-1e-6&&Math.max(...ys)>-host.d/2+c.thickness/2+1e-6)for(const shelf of c.columns[1].shelves)limits.push({height:c.plinth+c.thickness+shelf,label:'中部层板'});
   const limit=limits.sort((a,b)=>a.height-b.height)[0];
-  if(coverTop>limit.height+1e-6)reasons.push(`烟机装饰罩超出嵌合净高（进入${limit.label}，高出 ${mm(coverTop-limit.height)} mm）`);
+  if(coverTop>limit.height+1e-6)reasons.push(`烟机${part.duct?'出风管':'装饰罩'}超出嵌合净高（进入${limit.label}，高出 ${mm(coverTop-limit.height)} mm）`);
   return {fits:!reasons.length,reasons,width:bay.width,height:bay.height,depth:bay.depth,clearances:{left:Math.min(...xs)-bay.left,right:bay.left+bay.width-Math.max(...xs)}};
  }
  function centerHoodInBay(host,hood,flush=false){

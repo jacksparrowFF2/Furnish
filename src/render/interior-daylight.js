@@ -1316,7 +1316,7 @@ function create(T,scene,{wx,wz,inside}){
      uniforms.furnishStoneTop.value=surface.max.y;
     }
     const kitchenReceiver=base.roomId===kitchenRoom&&
-     (f.kitchen||f.type==='kitchenwall'||f.type==='rangehood_fotile_jcd10ta')&&!part.cabinetHardware;
+     (f.kitchen||f.type==='kitchenwall'||root.FurnishProducts?.definition(f)?.hoodMotion)&&!part.cabinetHardware;
     const matte=kitchenReceiver&&(part.cabinetDoorSize||part.cabinetDrawerBoard==='front')&&
      !mesh.material?.map&&mesh.material?.metalness===0;
     const veneer=scopedCabinet&&mesh.material?.map&&part.cabinetSurface&&

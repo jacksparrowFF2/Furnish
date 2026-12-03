@@ -24,6 +24,7 @@ const fixedOffers=[
   ["fan-x231","FA18-X231 · 40 W"],
   ["freeze-dry-bucket-6l","6 L 真空冻干桶"],
   ["fridge","BCD-520WUFJDPZ(E) · 520 L 云隐白 · 833×595×1910 mm"],
+  ["hood-03","CXW-358-03-JCD10TA · 单烟机（不带装饰罩）"],
   ["hood","CXW-358-01-JCD10TA · 单烟机"],
   ["litter-box","派派猫 · 灰白大号 · 440×510×400 mm"],
   ["mijia-ceiling-d20","D20 · 9290041692 · 雷达光感 · 单灯"],

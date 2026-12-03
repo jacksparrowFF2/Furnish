@@ -2,13 +2,13 @@
   "format": 2,
   "description": "Generated repository index; paths relative to repository root. This is metadata, not the application loading manifest.",
   "counts": {
-    "blenderModels": 75,
+    "blenderModels": 76,
     "parametricVerificationConfigurations": 100,
-    "verificationConfigurations": 174,
-    "catalogEntries": 212,
-    "catalogTypes": 184,
-    "productDossiers": 104,
-    "referenceImages": 412,
+    "verificationConfigurations": 175,
+    "catalogEntries": 213,
+    "catalogTypes": 185,
+    "productDossiers": 105,
+    "referenceImages": 416,
     "missingReferences": 23
   },
   "models": [
@@ -1053,6 +1053,52 @@
         "assets/models/stack-stool/references/user/appearance.png",
         "assets/models/stack-stool/references/user/dimensions.png",
         "assets/models/stack-stool/references/user/stack.png"
+      ]
+    },
+    {
+      "profile": "hood-03",
+      "type": "rangehood_fotile_03_jcd10ta",
+      "name": "方太抽油烟机 03-JCD10TA（带出风管）",
+      "sizeMm": [
+        900,
+        355,
+        515
+      ],
+      "parts": 22,
+      "runtimeVersion": 1,
+      "runtime": {
+        "path": "src/data/hood-03-blender-asset.js",
+        "sha256": "dc2ef5dd718eb733fb62900d429ac5bbe2514bb77c56c708f80a0b4bae0d76de",
+        "normalization": "utf8-lf"
+      },
+      "sourceSha256": "f82bb30dfbb3c76b52b8789a8b1369b5161ed3087b3310ccd5c48e1910f8c054",
+      "current": {
+        "blend": "assets/models/hood-03/v1/hood-03-v1.blend",
+        "glb": "assets/models/hood-03/v1/hood-03-v1.glb"
+      },
+      "document": "docs/HOOD-FOTILE-03-JCD10TA.md",
+      "constructor": "src/render/fotile-model.js",
+      "author": "scripts/blender-model-hood.py",
+      "files": [
+        {
+          "path": "assets/models/hood-03/v1/hood-03-v1.blend",
+          "role": "published-source",
+          "sha256": "f0e6d7119524a7ebb3fe0827222e2a2174d277ab93d8981e0ae44355432d10a8",
+          "bytes": 258274
+        },
+        {
+          "path": "assets/models/hood-03/v1/hood-03-v1.glb",
+          "role": "published-source",
+          "sha256": "f82bb30dfbb3c76b52b8789a8b1369b5161ed3087b3310ccd5c48e1910f8c054",
+          "bytes": 326900
+        }
+      ],
+      "dossier": "assets/models/hood-03/asset.json",
+      "references": [
+        "assets/models/hood-03/references/manual-cutout.jpg",
+        "assets/models/hood-03/references/manual-dimensions.jpg",
+        "assets/models/hood-03/references/manual-installation.jpg",
+        "assets/models/hood-03/references/product.jpg"
       ]
     },
     {
@@ -9592,6 +9638,75 @@
     },
     {
       "format": 1,
+      "id": "hood-03",
+      "name": "方太抽油烟机 CXW-358-03-JCD10TA",
+      "types": [
+        "rangehood_fotile_03_jcd10ta"
+      ],
+      "route": "blender",
+      "document": "docs/HOOD-FOTILE-03-JCD10TA.md",
+      "sourceLinks": [
+        "https://www.fotile.com/product/14122.html",
+        "https://hslibrary.oss-cn-shanghai.aliyuncs.com/CXW-358-03-JCD10TA%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E4%B9%A61787125063527.pdf",
+        "https://hsimage.fotile.com/202606111920295164349.jpg",
+        "https://item.jd.com/100265637237.html?pcdk=yxnBX7maegZsaWtsHNB4wOxCVKE_KjocI-lZW06LMKX768latXUiqnpOKWwCJsBt.rQ4a.tlbT&spmTag=YTAyMTkuYjAwMjM1Ni5jMDAwMDcyMTAua2V5d29yZF9lbnRlciU0MDE3OTYzMDg0NDI3MjMlMjMxNzk1MDE2MDE3MDY1ODA2NzUwMDgxJTIzMTU0NTkyNjIwNCUyQ2EwMjQwLmIwMDI0OTMuYzAwMDA0MDI3LjIlMjNza3VfY2FyZCU0MDE3OTYzMDg0NTIxMTYlMjMxNzk1MDE2MDE3MDY1ODA2NzUwMDgxJTIzMTYxMjA2MjU2OQ&purchasetab=gfgm"
+      ],
+      "references": [
+        {
+          "path": "references/manual-cutout.jpg",
+          "kind": "manufacturer",
+          "sha256": "7d5bd2e6d6f9b58b38777a66329f0f3f89726173b44dabbad7e66cb0661d6b2e",
+          "bytes": 681325,
+          "legacyPaths": []
+        },
+        {
+          "path": "references/manual-dimensions.jpg",
+          "kind": "manufacturer",
+          "sha256": "524c2eb550a0d2092a09b42068f70aa094aab0e6b4e7e0c98e78b198e4f3dc6c",
+          "bytes": 502550,
+          "legacyPaths": []
+        },
+        {
+          "path": "references/manual-installation.jpg",
+          "kind": "manufacturer",
+          "sha256": "65f49b32010322d89e9d09e98b5f3d9890d94f93a9822a962451eb454638a005",
+          "bytes": 414391,
+          "legacyPaths": []
+        },
+        {
+          "path": "references/product.jpg",
+          "kind": "product-page",
+          "sha256": "2199984261e3add5419681b879189135b29b2a7c5cb11711b1c8f025f95a225b",
+          "bytes": 444316,
+          "legacyPaths": []
+        }
+      ],
+      "missingReferences": [],
+      "supportingFiles": [],
+      "validation": [
+        "docs/validation/hood-03-visual-20261203/README.md"
+      ],
+      "productCaptures": [
+        {
+          "sourceUrl": "https://item.jd.com/100265637237.html?pcdk=yxnBX7maegZsaWtsHNB4wOxCVKE_KjocI-lZW06LMKX768latXUiqnpOKWwCJsBt.rQ4a.tlbT&spmTag=YTAyMTkuYjAwMjM1Ni5jMDAwMDcyMTAua2V5d29yZF9lbnRlciU0MDE3OTYzMDg0NDI3MjMlMjMxNzk1MDE2MDE3MDY1ODA2NzUwMDgxJTIzMTU0NTkyNjIwNCUyQ2EwMjQwLmIwMDI0OTMuYzAwMDA0MDI3LjIlMjNza3VfY2FyZCU0MDE3OTYzMDg0NTIxMTYlMjMxNzk1MDE2MDE3MDY1ODA2NzUwMDgxJTIzMTYxMjA2MjU2OQ&purchasetab=gfgm",
+          "capturedOn": "2026-12-03",
+          "note": "京东采集入口返回当前 SKU 页面显示价，货号 1001002100109。",
+          "status": "recorded-not-independently-verified",
+          "capture": {
+            "title": "方太【03-JCD10TA 侧吸油烟机】小尺寸换装神机 25风量  挥手感应  齐平橱柜 【推荐智慧洗新品F5-AI】",
+            "shop": "方太京东自营旗舰店",
+            "itemCode": "100265637237",
+            "variant": "CXW-358-03-JCD10TA · 单烟机（不带装饰罩）",
+            "priceFen": 213869,
+            "priceScope": "sku"
+          }
+        }
+      ],
+      "manifest": "assets/models/hood-03/asset.json",
+      "readme": "assets/models/hood-03/README.md"
+    },
+    {
+      "format": 1,
       "id": "litter-bag",
       "name": "网易严选2.5kg猫砂袋 · 包装示意",
       "types": [
@@ -14760,6 +14875,15 @@
       "d": 440,
       "h": 138,
       "module": "index-inline"
+    },
+    {
+      "category": "电器",
+      "type": "rangehood_fotile_03_jcd10ta",
+      "name": "方太抽油烟机 03-JCD10TA（带出风管）",
+      "w": 900,
+      "d": 355,
+      "h": 515,
+      "module": "fotile"
     },
     {
       "category": "电器",

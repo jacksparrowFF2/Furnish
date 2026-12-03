@@ -4,7 +4,8 @@
 // Stable authoring-site labels: keep existing labels when moving code; allocate new labels for new sites.
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
 
-const supported=f=>['stove_fotile_th36b','rangehood_fotile_jcd10ta'].includes(f.type);
+const products=()=>root.FurnishProducts||require('../core/product-rules.js');
+const supported=f=>f.type==='stove_fotile_th36b'||!!products().definition(f)?.hoodMotion;
 function buildLegacy(THREE,f){
  const P=root.FurnishProducts||(typeof require==='function'?require('../core/product-rules.js'):null),g=new THREE.Group();let cover;
  const material=(color,metalness=0,roughness=.45)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
@@ -71,6 +72,6 @@ function buildLegacy(THREE,f){
  // Installation translation lives on a wrapper so app transforms can set X/Z safely.
  const result=new THREE.Group();result.add(g);if(cover)result.add(cover);result.userData.fotile=true;return result;
 }
-function build(THREE,f){if(f.type==='rangehood_fotile_jcd10ta'){const asset=root.FurnishHoodAssetModel||(typeof require==='function'?require('./hood-asset-model.js'):null);if(!asset)throw Error('Hood Blender model not loaded');return asset.build(THREE,f);}return buildLegacy(THREE,f);}
+function build(THREE,f){if(products().definition(f)?.hoodMotion){const asset=root.FurnishHoodAssetModel||(typeof require==='function'?require('./hood-asset-model.js'):null);if(!asset)throw Error('Hood Blender model not loaded');return asset.build(THREE,f);}return buildLegacy(THREE,f);}
 const api={supported,build,buildLegacy};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishFotileModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

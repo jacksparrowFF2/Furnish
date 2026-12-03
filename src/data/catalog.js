@@ -47,6 +47,7 @@ const LIB = [
     ['electrical_box_weak','弱电箱（尺寸自定）',400,120,'#eceeea',undefined,400],
     ["aquarium_mijia_2pro","米家智能鱼缸 2 Pro",505,292,"#191c20",0,products.height({type:"aquarium_mijia_2pro"})],
     ["stove_fotile_th36b","方太燃气灶 TH36B-T",750,440,"#111214",0,products.height({type:"stove_fotile_th36b"})],
+    ["rangehood_fotile_03_jcd10ta","方太抽油烟机 03-JCD10TA（带出风管）",900,355,"#111214",0,515],
     ["rangehood_fotile_jcd10ta","方太抽油烟机 JCD10TA",900,350,"#111214",0,products.height({type:"rangehood_fotile_jcd10ta"})],
     ...countertopLibrary(false),
     ["stove","燃气灶",750,450,"#dcdcdc",2500],
@@ -353,7 +354,7 @@ const navigationGroups=[
  {id:'auxiliary',name:'辅助工具',en:'Layout tools',children:[['blocks','占位体','Placeholders']]}
 ];
 const navigationTypeGroups={
- 'appliances/cooking':['stove','stove_fotile_th36b','rangehood_fotile_jcd10ta','fridge','fridge_french_drawer','dishwasher','dishwasher_mijia_countertop','water_purifier_mijia_1200g'],
+ 'appliances/cooking':['stove','stove_fotile_th36b','rangehood_fotile_jcd10ta','rangehood_fotile_03_jcd10ta','fridge','fridge_french_drawer','dishwasher','dishwasher_mijia_countertop','water_purifier_mijia_1200g'],
  'appliances/laundry':['washer','washer_littleswan_tg10k60w','dryer'],
  'appliances/climate':['fan_airmate_fa18_x231','aircon','aircon_midea_ultra_2hp','acwall','acwall_midea_mxc3p','waterheater','waterheater_flat','bath_heater_aopu_se2','bath_heater_300x600'],
  'appliances/services':['track_socket_bull_gb50k','heating_manifold','electrical_box_strong','electrical_box_weak'],
@@ -383,7 +384,7 @@ const useTypes={
  bedroom:['quartz_sill','window_surround','bed_yeswood_y83b33','bed_yeswood_y17b02','bed_mattress_y83b33','bed_mattress_y17b02','bed_pillow_atour_pro4','bed_pillow_y83b33','bed_duvet_y83b33','bed_duvet_y17b02','bed','crib','nightstand','wardrobe','chest','dresser','curtain','curtain_sheer','blind_venetian','blind_honeycomb','blind_zebra','blind_bamboo','blind_roller','mirror','acwall','acwall_midea_mxc3p'],
  dining:['chair_ikea_vihals','table','table_folding_1100','table_folding_1200','table_folding_1300','roundtable','chair','barstool','island','cabinet','pendant'],
  study:['chair_ikea_vihals','quartz_sill','window_surround','chair_yeswood_s05118','stool_citylong_370','desk','chair','officechair','bookshelf','bookshelf_yeswood_y52y09','bookshelf_yeswood_y00y06','bookshelf_yeswood_y00y06058','armchair','floorlamp'],
- kitchen:[...countertopItems.filter(([,rule])=>!rule.countertop.category).map(([type])=>type),'panel_light_300x600','stove','stove_fotile_th36b','rangehood_fotile_jcd10ta','fridge','fridge_french_drawer','dishwasher','dishwasher_mijia_countertop','water_purifier_mijia_1200g','ksink','sink_arrow_680','sink_arrow_750','ovencol','kitchenwall','island'],
+ kitchen:[...countertopItems.filter(([,rule])=>!rule.countertop.category).map(([type])=>type),'panel_light_300x600','stove','stove_fotile_th36b','rangehood_fotile_jcd10ta','rangehood_fotile_03_jcd10ta','fridge','fridge_french_drawer','dishwasher','dishwasher_mijia_countertop','water_purifier_mijia_1200g','ksink','sink_arrow_680','sink_arrow_750','ovencol','kitchenwall','island'],
  laundry:['mini_washer_mijia_xhqb10mj103','water_heater_haier_ec8fa','iron_panasonic_ni_m150np_p','washer_littleswan_tg10k60w','washer','dryer','dryingrack','drying_rack_hotata_y024','drying_rack_hotata_y024_2m','crank_hotata_y024_2m','robot_p20max','robot_p20max_tank','robot_p20max_plumbed'],
  bathroom:['bath_heater_aopu_se2','bath_heater_300x600','vanity','toilet','shower','shower_arrow_cream','bathtub','waterheater','waterheater_flat'],
  entry:['electrical_box_strong','electrical_box_weak','shoecab','bench_yeswood_oak','bench','mirror'],pet:[...petTypes]

@@ -6,6 +6,7 @@ const root=path.resolve(__dirname,'../..'),P=require('../../src/core/product-rul
 // later model-specific adaptation is explicitly listed below.
 const originalTypes=new Set('bed crib nightstand wardrobe dresser desk chest chair bookshelf baycushion sofa cornersofa armchair beanbag coffeetable roundtable sidetable tvstand rug shoecab floorlamp plant dryingrack table island barstool counter stove ksink fridge cabinet toilet vanity shower bathtub washer waterheater tv aircon acwall dishwasher ovencol dryer purifier officechair piano treadmill pendant curtain wallart mirror bench'.split(' '));
 const assetTypes={'pet-bowl':'pet_bowl_petstar_180','litter-bag':'cat_litter_yanxuan_25kg','cat-tower':'cat_tower_jd_10141711472484','fan-x231':'fan_airmate_fa18_x231','chair-vihals':'chair_ikea_vihals','chair-s05118':'chair_yeswood_s05118','sofa-bed':'sofa_bed_yeswood_y107h03',se2:'bath_heater_aopu_se2',y52y09:'bookshelf_yeswood_y52y09',fridge:'fridge_french_drawer',dishwasher:'dishwasher_mijia_countertop',hood:'rangehood_fotile_jcd10ta',washer:'washer','washer-tg10k60w':'washer_littleswan_tg10k60w','side-table':'sidetable_tmall_635382906309',armchair:'armchair_yeswood_y09hs','armchair-berlin':'armchair_yeswood_berlin','stack-stool':'stool_citylong_370'};
+assetTypes['hood-03']='rangehood_fotile_03_jcd10ta';
 assetTypes['downlight-labot-ip65']='downlight_labot_ip65_7w';
 assetTypes['bed-yeswood-y83b33']='bed_yeswood_y83b33';
 assetTypes['bed-yeswood-y17b02']='bed_yeswood_y17b02';
@@ -40,6 +41,7 @@ const suites={
  se2:['blender-appliance-asset','bath-heater-se2'],y52y09:['blender-bookcase-asset','bookcase-y52y09'],fridge:['blender-fridge-motion','fridge-project-v31'],dishwasher:['blender-dishwasher-asset','dishwasher-project-v32','dishwasher-clearances'],hood:['blender-hood-asset','hood-project-v33'],washer:['blender-washer-asset','washer-project-v35'],'washer-tg10k60w':['blender-washer-materials','blender-washer-tg10k60w','washer-front-confirmation','washer-project-v35'],'side-table':['side-table','side-table-project-v36'],armchair:['armchair'],'armchair-berlin':['armchair-berlin'],'stack-stool':['stack-stool'],
  block:['block'],panel_light_300x600:['panel-light'],bath_heater_300x600:['bath-heater-se2'],downlight_philips_dl269:['downlight'],heating_manifold:['manifold','manifold-zero-gap'],electrical_box_strong:['electrical-box'],electrical_box_weak:['electrical-box'],aquarium_mijia_2pro:['aquarium'],stove_fotile_th36b:['fotile'],waterheater_flat:['waterheater-flat','waterheater-furniture-clearances'],aircon_midea_ultra_2hp:['aircon-midea'],water_purifier_mijia_1200g:['water-purifier'],tea_bar_mijia_pro:['tea-bar'],robot_p20max_tank:['robot-vacuum'],robot_p20max_plumbed:['robot-vacuum'],robot_p20max:['robot-vacuum'],pipebox:['pipebox'],sofa_yeswood_cherry:['yeswood-sofa'],coffeetable_yeswood_cherry:['cherry-coffee-table'],tea_table_800:['tea-table'],bench_yeswood_oak:['shoe-bench'],shower_arrow_cream:['shower-arrow'],cat_tree:['cat-tree'],pet_feeder_mijia_2:['pet-feeder'],litter_box:['litter-box'],mirror:['mirror'],tv:['tv-view-consistency']
 };
+suites['hood-03']=['hood-03-duct'];
 suites['downlight-labot-ip65']=['downlight-labot'];
 for(const id of ['bed-yeswood-y83b33','mattress-y83b33','pillow-y83b33','duvet-y83b33','pillow-atour-pro4','bed-yeswood-y17b02','mattress-y17b02','duvet-y17b02'])
  suites[id]=['bottom-elevation'];
@@ -89,7 +91,7 @@ function operate(f){
  else if(d.washerMotion)f.washerDoorAngle=110;
  else if(d.countertop?.lids)f.miniWasherLids='both';
  else if(f.type==='dishwasher_mijia_countertop')f.dishwasherDoorOpen=true;
- else if(f.type==='rangehood_fotile_jcd10ta')f.hoodPanelOpen=true;
+ else if(d.hoodMotion)f.hoodPanelOpen=true;
  else if(f.type==='sidetable_tmall_635382906309')Object.assign(f,{sideTableUpperOpen:true,sideTableLowerOpen:true});
  else if(f.type==='stool_citylong_370')f.stoolCount=4;
  else if(d.family==='folding-table')return P.editFoldingTablePose(f,'capsule');

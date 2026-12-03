@@ -6,7 +6,7 @@
 
 更新：`node scripts/index-model-assets.cjs --write`；核对：`node scripts/index-model-assets.cjs --check`。
 
-104份产品／设计档案，412张参考图，23张历史原图待补；75组Blender模型。参数化验证配置100组，全部家具库212条目／184种类型。
+105份产品／设计档案，416张参考图，23张历史原图待补；76组Blender模型。参数化验证配置100组，全部家具库213条目／185种类型。
 
 | 产品／设计资料 | 参考图 | 输出／构造 | 待补原图 |
 |---|---|---|---|
@@ -57,6 +57,7 @@
 | [心相印卷纸 · 9卷层（3层27卷）](heartlink-roll-layer/README.md) | 0 | [BLEND](storage-supplies/heartlink-roll-layer/v2/heartlink-roll-layer-v1.blend) · [GLB](storage-supplies/heartlink-roll-layer/v2/heartlink-roll-layer-v1.glb) | 0 |
 | [心相印抽纸 · 6包层（4层24包）](heartlink-tissue-layer/README.md) | 0 | [BLEND](storage-supplies/heartlink-tissue-layer/v1/heartlink-tissue-layer-v1.blend) · [GLB](storage-supplies/heartlink-tissue-layer/v1/heartlink-tissue-layer-v1.glb) | 0 |
 | [方太抽油烟机 JCD10TA](hood/README.md) | 0 | [BLEND](hood/v2/hood-v1.blend) · [GLB](hood/v2/hood-v1.glb) | 0 |
+| [方太抽油烟机 CXW-358-03-JCD10TA](hood-03/README.md) | 4 | [BLEND](hood-03/v1/hood-03-v1.blend) · [GLB](hood-03/v1/hood-03-v1.glb) | 0 |
 | [网易严选2.5kg猫砂袋 · 包装示意](litter-bag/README.md) | 2 | [BLEND](litter-bag/v7/litter-bag-v1.blend) · [GLB](litter-bag/v7/litter-bag-v1.glb) | 0 |
 | [猫砂盆（型号未确认）](litter-box/README.md) | 0 | 参数化 | 2 |
 | [半夏搭配床垫 · 米白 1.2米](mattress-y17b02/README.md) | 0 | [BLEND](mattress-y17b02/v1/mattress-y17b02-v1.blend) · [GLB](mattress-y17b02/v1/mattress-y17b02-v1.glb) | 0 |
