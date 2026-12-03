@@ -13,7 +13,7 @@
   const overlay=document.createElement('div');overlay.className='scene-transform';overlay.hidden=true;host.append(overlay);
   const svg=document.createElementNS(svgNS,'svg');svg.classList.add('scene-transform-gizmo');svg.setAttribute('viewBox','-110 -110 220 220');svg.setAttribute('aria-label',t('家具移动与旋转手柄','Furniture move and rotate handles'));overlay.append(svg);
   const make=(name,attrs={},parent=svg)=>{const node=document.createElementNS(svgNS,name);for(const [key,value]of Object.entries(attrs))node.setAttribute(key,value);parent.append(node);return node;};
-  let ids=[],axis='z',gesture=null,origin=null,screen=null,shown=false,editing=false,dockSide=null,detachedRings;
+  let ids=[],axis='z',gesture=null,origin=null,screen=null,shown=false,editing=false,dockSide=null,detachedRings,depthAxis;
   const isRotation=key=>key.startsWith('rotate'),rotationAxis=key=>key==='rotate'?'z':key.slice(-1),rings={rotate:{axis:'z',a:new T.Vector3(1,0,0),b:new T.Vector3(0,0,1),radius:56},'rotate-x':{axis:'x',a:new T.Vector3(0,0,1),b:new T.Vector3(0,1,0),radius:56},'rotate-y':{axis:'y',a:new T.Vector3(0,1,0),b:new T.Vector3(1,0,0),radius:56}};
   const axes={x:new T.Vector3(1,0,0),y:new T.Vector3(0,0,1),z:new T.Vector3(0,1,0)},colors={x:'#dc5149',y:'#219869',z:'#368edb',rotate:'#d58c23'},handles={};
   for(const [key,rule]of Object.entries(rings)){const g=make('g',{'data-transform-axis':key,role:'button',tabindex:'0','aria-label':key==='rotate'?t('拖动绕竖轴旋转','Drag to rotate upright'):t('绕 '+rule.axis.toUpperCase()+' 轴旋转','Rotate about '+rule.axis.toUpperCase())});const title=make('title',{},g);title.textContent=key==='rotate'?t('绕 Z 轴旋转','Rotate about Z'):t('绕 '+rule.axis.toUpperCase()+' 轴旋转 · 安装设备受限','Rotate about '+rule.axis.toUpperCase()+' · installation restrictions apply');handles[key]={group:g,hit:make('path',{class:'transform-hit'},g),line:make('path',{class:'transform-ring',stroke:colors[rule.axis]},g),shine:make('path',{class:'transform-shine'},g),label:make('text',{fill:colors[rule.axis],display:'none'},g)};handles[key].label.textContent=rule.axis.toUpperCase();}
@@ -21,8 +21,14 @@
   for(const key of ['x','y','z']){
    const label=key==='z'?t('拖动调整离地高度','Drag to adjust elevation'):t(`沿 ${key.toUpperCase()} 轴移动`,`Move along ${key.toUpperCase()}`),g=make('g',{'data-transform-axis':key,role:'button',tabindex:'0','aria-label':label},arrows);
    handles[key]={group:g,hit:make('path',{class:'transform-hit'},g),line:make('path',{class:'transform-axis',stroke:colors[key]},g),tip:make('g',{class:'transform-cone'},g),text:make('text',{fill:colors[key]},g)};handles[key].text.textContent=key.toUpperCase();handles[key].faces=Array.from({length:8},(_,i)=>make('path',{fill:colors[key],class:'transform-cone-face','data-face':i},handles[key].tip));
+   const end=make('g',{class:'transform-depth',display:'none'},g);
+   handles[key].end=end;
+   handles[key].endTitle=make('title',{},end);
+   make('circle',{r:9,fill:'#fff',stroke:colors[key],'stroke-width':2.5,'pointer-events':'all'},end);
+   handles[key].dot=make('circle',{r:3.3,fill:colors[key]},end);
+   handles[key].cross=make('path',{d:'M-3.5 -3.5 L3.5 3.5 M-3.5 3.5 L3.5 -3.5',stroke:colors[key],'stroke-width':2,'stroke-linecap':'round'},end);
   }
-  make('circle',{r:4,fill:'#fff',stroke:'#566876','stroke-width':1.5});
+  const center=make('circle',{r:4,fill:'#fff',stroke:'#566876','stroke-width':1.5});
   const dock=document.createElement('div');dock.className='scene-transform-dock scene-transform-inline';dock.setAttribute('role','toolbar');dock.setAttribute('aria-label',t('三维物品调整','3D item adjustments'));overlay.append(dock);dock.hidden=true;
   const title=document.createElement('span');title.className='scene-transform-title';
   const controls=document.createElement('div');controls.className='scene-height-controls';
@@ -92,29 +98,43 @@
    const worldPerPixel=2*depth/(camera.projectionMatrix.elements[5]*A.rect().height);
    const scale=Math.min(worldPerPixel,(depth-camera.near)/176);
    const local=p=>{const v=project(p);return [v.x-screen.x,v.y-screen.y];},n=v=>Number(v.toFixed(2));
+   if(!gesture){
+    const towardCamera=camera.position.clone().sub(origin).normalize();
+    const alignments=Object.entries(axes).map(([key,direction])=>[key,towardCamera.dot(direction)]);
+    const facing=alignments.find(([key,cosine])=>Math.abs(cosine)>(depthAxis?.key===key ? .92 : .95));
+    depthAxis=facing?{key:facing[0],toward:facing[1]>0}:null;
+    detachedRings=!!depthAxis||alignments.some(([,cosine])=>ringFacing(detachedRings,Math.abs(cosine)));
+   }
+   center.setAttribute('display',depthAxis?'none':'inline');
    // A common world-space radius joins all three quarter arcs to the same
    // positive-axis tripod. Project the cone faces, not screen-flat triangles.
    const axisTips=Object.fromEntries(Object.entries(axes).map(([key,direction])=>[key,local(origin.clone().addScaledVector(direction,scale*88))]));
-   const occupied=Object.values(axisTips).filter(p=>Math.hypot(...p)>=32);
-   for(const key of ['x','y','z']){const h=handles[key],direction=axes[key];let [x,y]=axisTips[key];const fallback=Math.hypot(x,y)<32;
-    if(fallback){
-     const preferred={x:[70,45],y:[-60,45],z:[0,-82]}[key],angle=Math.atan2(preferred[1],preferred[0]);
-     for(const offset of [0,1,-1,2,-2,3,-3,4]){
-      const a=angle+offset*Math.PI/4;x=82*Math.cos(a);y=82*Math.sin(a);
-      if(occupied.every(([px,py])=>(x*px+y*py)/(82*Math.hypot(px,py))<.87))break;
-     }
-     occupied.push([x,y]);h.dragVector=[x/82*100,y/82*100];
-    }else h.dragVector=null;
-    const len=Math.hypot(x,y),ux=x/len,uy=y/len;
+   for(const key of ['x','y','z']){const h=handles[key],direction=axes[key],endOn=depthAxis?.key===key;
+    h.end.setAttribute('display',endOn?'inline':'none');
+    for(const part of [h.hit,h.line,h.tip])part.setAttribute('display',endOn?'none':'inline');
+    if(endOn){
+     const toward=depthAxis.toward;
+     h.group.dataset.depthDirection=toward?'toward':'away';
+     h.dot.setAttribute('display',toward?'inline':'none');
+     h.cross.setAttribute('display',toward?'none':'inline');
+     h.endTitle.textContent=toward?t('正轴指向你，向上拖动靠近','Positive axis points toward you. Drag up to move closer.'):t('正轴背向你，向上拖动靠近','Positive axis points away from you. Drag up to move closer.');
+     h.dragVector=[0,toward?-100:100];
+     const otherTips=Object.entries(axisTips).filter(([axis])=>axis!==key).map(([,p])=>p);
+     const [lx,ly]=[[15,15],[-15,15],[15,-15],[-15,-15]].find(([x,y])=>otherTips.every(([px,py])=>x*px+y*py<15*Math.hypot(px,py)))||[15,15];
+     h.text.setAttribute('x',lx);h.text.setAttribute('y',ly+4);
+     continue;
+    }
+    delete h.group.dataset.depthDirection;
+    h.dragVector=null;
+    const [x,y]=axisTips[key];
+    const len=Math.hypot(x,y)||1,ux=x/len,uy=y/len;
     const perpendicular=key==='z'?axes.x:axes.z,other=new T.Vector3().crossVectors(direction,perpendicular),base=origin.clone().addScaledVector(direction,scale*70);
-    const baseScreen=fallback?[x-ux*18,y-uy*18]:local(base);
-    h.hit.setAttribute('d','M'+n(x*.68)+' '+n(y*.68)+' L'+n(x)+' '+n(y));h.line.setAttribute('d','M0 0 L'+baseScreen.map(n).join(' '));
-    const rim=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return fallback?[baseScreen[0]+uy*Math.cos(a)*5,baseScreen[1]-ux*Math.cos(a)*5]:local(base.clone().addScaledVector(perpendicular,Math.cos(a)*scale*5).addScaledVector(other,Math.sin(a)*scale*5));});
+    const baseScreen=local(base);
+    const shaftStart=depthAxis?Math.min(12,Math.hypot(...baseScreen)) : 0;
+    h.hit.setAttribute('d','M'+n(x*.68)+' '+n(y*.68)+' L'+n(x)+' '+n(y));
+    h.line.setAttribute('d','M'+n(ux*shaftStart)+' '+n(uy*shaftStart)+' L'+baseScreen.map(n).join(' '));
+    const rim=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return local(base.clone().addScaledVector(perpendicular,Math.cos(a)*scale*5).addScaledVector(other,Math.sin(a)*scale*5));});
     h.faces.forEach((face,i)=>{const a=rim[i],b=rim[(i+1)%8];face.setAttribute('d','M'+n(x)+' '+n(y)+' L'+a.map(n).join(' ')+' L'+b.map(n).join(' ')+' Z');face.style.filter='brightness('+(0.7+0.35*(1+Math.cos(i*Math.PI/4-.7))/2)+')';});h.text.setAttribute('x',n(x+ux*11));h.text.setAttribute('y',n(y+uy*11+4));
-   }
-   if(!gesture){
-    const sight=origin.clone().sub(camera.position).normalize();
-    detachedRings=Object.values(rings).map(ring=>Math.abs(sight.dot(axes[ring.axis]))).some(cosine=>ringFacing(detachedRings,cosine));
    }
    let ringRow;
    if(detachedRings){

@@ -6,7 +6,9 @@ module.exports=async(p,V)=>{
  const enableMove=async()=>{const button=p.locator('#fab [data-scene-move]');if(await button.getAttribute('aria-pressed')!=='true')await button.click();};
  await enableMove();
  const toolbarClear=async(selector='.scene-transform-dock')=>p.locator('.scene-transform').evaluate((el,selector)=>{const box=el.querySelector(selector).getBoundingClientRect();return [...el.querySelectorAll('[data-transform-axis]')].every(g=>{const r=g.getBoundingClientRect();return box.right<=r.left||box.left>=r.right||box.bottom<=r.top||box.top>=r.bottom;});},selector);
- const axisPoint=async(key,fraction=.6)=>{await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));return p.locator(`[data-transform-axis="${key}"] .transform-hit`).evaluate((path,fraction)=>{const key=path.closest('[data-transform-axis]').dataset.transformAxis,point=f=>{const p=path.getPointAtLength(path.getTotalLength()*f),q=new DOMPoint(p.x,p.y).matrixTransform(path.getScreenCTM());return {x:q.x,y:q.y};};for(const offset of [0,.025,-.025,.05,-.05,.1,-.1,.2,-.2]){const q=point((fraction+offset+1)%1),hit=document.elementFromPoint(q.x,q.y)?.closest('[data-transform-axis]');if(hit?.dataset.transformAxis===key)return q;}throw Error('Unable to hit transform axis '+key);},fraction);};
+ const axisPoint=async(key,fraction=.6)=>{await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));return p.locator(`[data-transform-axis="${key}"] .transform-hit`).evaluate((path,fraction)=>{const group=path.closest('[data-transform-axis]'),key=group.dataset.transformAxis;
+ if(group.dataset.depthDirection){const circle=group.querySelector('.transform-depth circle'),direction=group.dataset.depthDirection==='toward'?-1:1;const point=new DOMPoint(0,(fraction-.5)*12*direction).matrixTransform(circle.getScreenCTM());if(document.elementFromPoint(point.x,point.y)?.closest('[data-transform-axis]')===group)return {x:point.x,y:point.y};throw Error('Unable to hit end-on axis '+key);}
+ const point=f=>{const p=path.getPointAtLength(path.getTotalLength()*f),q=new DOMPoint(p.x,p.y).matrixTransform(path.getScreenCTM());return {x:q.x,y:q.y};};for(const offset of [0,.025,-.025,.05,-.05,.1,-.1,.2,-.2]){const q=point((fraction+offset+1)%1),hit=document.elementFromPoint(q.x,q.y)?.closest('[data-transform-axis]');if(hit?.dataset.transformAxis===key)return q;}throw Error('Unable to hit transform axis '+key);},fraction);};
  const input=()=>p.getByRole('spinbutton',{name:'底部离地高度 mm',exact:true}),handle=()=>p.getByRole('button',{name:'拖动调整离地高度',exact:true}),value=()=>p.evaluate(()=>FurnishProducts.bottomHeight(getF('raise-box'))),history=()=>p.evaluate(()=>undoStack.length),point=()=>axisPoint('z',.75);
  await handle().press('Enter');await input().fill('200');await input().press('Enter');await p.waitForFunction(()=>getF('raise-box').mountHeight===200);ok(await value()===200,'precise bottom input');await p.evaluate(()=>undo());ok(await value()===0,'input undo');await p.evaluate(()=>redo());ok(await value()===200,'input redo');ok(await p.locator('#fab [data-scene-move]').getAttribute('aria-pressed')==='true','furniture undo and redo retain Move when the floor plan is unchanged');
  await p.getByRole('button',{name:'升高 10 mm',exact:true}).click();ok(await value()===210,'+10 step');await p.getByRole('button',{name:'降低 10 mm',exact:true}).click();ok(await value()===200,'-10 step');
@@ -54,7 +56,7 @@ module.exports=async(p,V)=>{
  for(const key of ['x','y','z','rotate-x','rotate-y','rotate']){
   await axisPoint(key,.5);
  }
- ok(await p.locator('.transform-axis').evaluateAll(paths=>paths.every(line=>{
+ ok(await p.locator('.transform-axis').evaluateAll(paths=>paths.filter(line=>line.getAttribute('display')!=='none').every(line=>{
   const hit=line.parentNode.querySelector('.transform-hit');
   const shaftEnd=line.getPointAtLength(line.getTotalLength()),tip=hit.getPointAtLength(hit.getTotalLength());
   return Math.hypot(shaftEnd.x,shaftEnd.y)<Math.hypot(tip.x,tip.y)-4;
@@ -68,6 +70,23 @@ module.exports=async(p,V)=>{
  ok(await p.evaluate(()=>getF('spaceclaim-reference').rot)===(frontBefore.rot+45)%360&&await history()===frontCount+1,'front-view rotation commits the displayed angle once');
  await p.evaluate(()=>undo());
  ok(await p.evaluate(()=>getF('spaceclaim-reference').rot)===frontBefore.rot,'front-view rotation undo restores the original pose');
+ const yAxis=p.locator('[data-transform-axis="y"]');
+ for(const sign of [1,-1]){
+  await p.evaluate(sign=>View3D.automationCamera({mode:'orbit',position:{x:24000,y:24000+sign*1800,z:400},target:{x:24000,y:24000,z:400},horizontalFov:38}),sign);
+  const direction=sign>0?'toward':'away';
+  await yAxis.and(p.locator('[data-depth-direction="'+direction+'"]')).waitFor();
+  const marker=yAxis.locator('.transform-depth');
+  ok(await marker.locator('circle').last().isVisible()===(sign>0)&&await marker.locator('path').isVisible()===(sign<0),'end-on Y shows the '+direction+' symbol');
+  ok(!await yAxis.locator('.transform-axis').isVisible(),'end-on Y has no projected shaft');
+  await axisPoint('x');await axisPoint('z');
+  const point=await axisPoint('y'),before=await p.evaluate(()=>structuredClone(getF('spaceclaim-reference'))),count=await history();
+  await V.screenshot('y-axis-'+direction);
+  await p.mouse.move(point.x,point.y);await p.mouse.down();await p.mouse.move(point.x,point.y-20,{steps:4});
+  ok(await p.evaluate(()=>getF('spaceclaim-reference').cy)===before.cy,'end-on Y only previews before release');
+  await p.mouse.up();
+  ok(await p.evaluate(before=>{const f=getF(before.id);return f.cx===before.cx&&f.cy===before.cy+200*before.sign&&!f.mountHeight;},{...before,sign})&&await history()===count+1,'dragging end-on Y upward moves only toward the viewer');
+  await p.evaluate(()=>undo());
+ }
  await p.evaluate(()=>View3D.automationCamera({mode:'orbit',position:{x:25600,y:26100,z:1700},target:{x:24000,y:24000,z:400},horizontalFov:38}));
  await p.waitForFunction(()=>document.querySelectorAll('[data-projection="world"]').length===3);
  ok(errors.length===0,'no page errors');return {passed:true,checks,target,exportBounds};
