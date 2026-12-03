@@ -156,5 +156,12 @@ result.push({boardIndex:result.length,poly:poly.map(([x,z])=>[(x+offset[0])*1000
   }
   const ys=faces.flat().map(p=>p[1]);return {bottom:Math.min(...ys),top:Math.max(...ys)};
  }
- const api={boards,prepare,supportsSolids,solidParts,section,verticalSection};root.FurnishCabinetMotion=api;if(typeof module!=='undefined')module.exports=api;
+ function togglePart(f,part){
+  if(f.kitchen){
+   const K=root.FurnishKitchen||require('./kitchen-core.js');
+   return K.toggle(f,part.column,part.drawer,undefined,part.leaf,part.bay,part.lid,part.lane,part.section,part.componentId,part.sourceSection);
+  }
+  return C().toggle(f,part.column,part.drawer,part.lid,part.lane,part.section,part.leaf,part.tier,part.componentId);
+ }
+ const api={togglePart,boards,prepare,supportsSolids,solidParts,section,verticalSection};root.FurnishCabinetMotion=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

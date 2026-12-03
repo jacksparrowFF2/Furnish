@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Furnish · 交互式演示</title>
+  <link rel="stylesheet" href="styles/app.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <main id="stage" aria-label="三维演示">
+    <div id="view3d">
+      <div id="walkOverlay"><div><h3>漫游模式</h3><p id="wo1"></p><p id="wo2"></p><p id="wo3"></p></div></div>
+      <div id="cross"></div>
+      <div id="joy"><i></i></div>
+      <button class="btn primary" id="walkExit" type="button">退出漫游</button>
+      <div id="hint3d"></div>
+    </div>
+    <nav id="demo-toolbar" aria-label="视图导航" hidden>
+      <div class="demo-heading"><h1 id="demo-title"></h1><span>交互式演示</span></div>
+      <div class="demo-controls">
+        <button class="btn" id="vIso" type="button">全屋</button>
+        <button class="btn" id="vTop" type="button">俯视</button>
+        <span id="modes3d" hidden><button class="btn" data-mode="walk" type="button" aria-pressed="false">漫游</button></span>
+        <select id="demo-item" aria-label="前往可动家具" hidden><option value="">前往可动家具</option></select>
+        <select id="demo-room" aria-label="前往房间"><option value="">前往房间</option></select>
+      </div>
+    </nav>
+    <p id="demo-guide" hidden>拖动旋转 · 滚动缩放 · 点击可动门板或抽屉开合</p>
+    <p id="view3d-loading" role="status"><span class="view3d-loading-card">正在准备 3D 场景…</span></p>
+    <output id="demo-message" role="status" hidden></output>
+    <span id="vRestoreWalls" hidden></span>
+  </main>
+  <script src="demo-data.js"></script>
+  <!-- FURNISH_DEMO_RUNTIME -->
+</body>
+</html>

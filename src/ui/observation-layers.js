@@ -179,6 +179,6 @@ globalThis.FurnishObservationLayers=(()=>{
  }
  function toggle(){const panel=document.getElementById('layer-sidebar');if(panel&&!panel.hidden)close();else open();}
  function afterRender(){if(document.getElementById('layer-sidebar')?.hidden===false)draw();}
- if(typeof window!=='undefined')window.addEventListener('load',()=>{if(panes.showLayers)open();else syncSidebarButton();});
+ if(typeof window!=='undefined'&&!globalThis.FurnishDemo)window.addEventListener('load',()=>{if(panes.showLayers)open();else syncSidebarButton();});
  return {visible,applyPlan,applyScene,open,close,toggle,afterRender,objects,bounds,sceneKey};
 })();

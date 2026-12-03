@@ -65,11 +65,14 @@ assert.throws(()=>P.validateWork({...settings,open:{w:{0:{sill:.9,head:2.4,panel
  const {RoundedBoxGeometry}=await import('data:text/javascript;base64,'+Buffer.from(roundedSource).toString('base64'));
  const ctx=require("./helpers/layer-context.cjs").createContext(Object.assign({FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{THREE,FurnishDesign:design,FurnishCabinet:require('../src/core/cabinet-core.js'),M:v=>v/1000,wx:v=>v/1000,wz:v=>v/1000,rng:()=>()=>.5,mat:(color,options)=>new THREE.MeshStandardMaterial({color,...options}),slidingDoors:[],furnG:new THREE.Group(),dirty:false,doors:[],colliders:[],clamp01:v=>Math.max(0,Math.min(1,v))}));
  Object.assign(ctx,{RoundedBoxGeometry,FurnishSlidingOpeningModel:require('../src/render/sliding-opening-model.js'),FurnishManifoldModel:require('../src/render/manifold-model.js'),FurnishDownlightModel:require('../src/render/downlight-model.js'),FurnishProducts:design.products(),FurnishBasicFurnitureModel:require('../src/render/basic-furniture-model.js'),FurnishModelPrimitives:require('../src/render/model-primitives.js'),FurnishApplianceModel:require('../src/render/appliance-model.js')});
+ ctx.interiorDaylight=undefined;
  ctx.invalidate=()=>{ctx.dirty=true;};
  ctx.FurnishArmchairModel=require('../src/render/armchair-model.js');
  vm.runInContext(html.slice(html.indexOf('const primitives ='),html.indexOf('/* ======================= 建筑')),ctx);
- const loop=html.slice(html.indexOf('  for(const d of [...slidingDoors,...furnG.children'),html.indexOf('  updateSel();\n  if (!dirty)'));
- vm.runInContext(`function tick(dt){${loop}}`,ctx);
+ const begin=html.indexOf('  for(const d of [...slidingDoors,...furnG.children',html.indexOf('function loop(){'));
+ const end=html.indexOf('  if(wantsIndoorDaylight()',begin);
+ assert.ok(begin>=0&&end>begin,'production opening animation range');
+ vm.runInContext(`function tick(dt){let movingOpening=false;${html.slice(begin,end)}}`,ctx);
  vm.runInContext(html.slice(html.indexOf('function blocked('),html.indexOf('function stepWalk(')),ctx);
  for(const type of ['slidingdoor','doubleslidingdoor','tripleslidingdoor'])for(const rot of [0,90,180,270])for(const flip of [false,true]){
   ctx.f={id:'door',type,cx:3000,cy:4000,w:2400,d:180,h:2400,rot,flip,color:'#41474b'};

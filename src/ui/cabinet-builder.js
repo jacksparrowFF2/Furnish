@@ -331,9 +331,7 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
   const f=getF(id);
   if(!f||(globalThis.FurnishElectricalUI?.active()?FurnishElectricalUI.physicalLocked(f):furnitureLocked(f)))return;
   try{
-   const next=f.kitchen
-    ?FurnishKitchen.toggle(f,part.column,part.drawer,undefined,part.leaf,part.bay,part.lid,part.lane,part.section,part.componentId,part.sourceSection)
-    :FurnishCabinet.toggle(f,part.column,part.drawer,part.lid,part.lane,part.section,part.leaf,part.tier,part.componentId);
+   const next=FurnishCabinetMotion.togglePart(f,part);
    mutate(()=>Object.assign(f,next),{sceneFirst:true,furnitureId:id});
   }catch(e){toast(e.message);}
  }

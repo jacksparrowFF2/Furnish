@@ -742,6 +742,7 @@
 <script src="src/ui/canvas-interactions.js"></script>
 <script src="src/render/furniture-svg.js"></script>
 <script src="src/render/plan-renderer.js"></script>
+<script src="src/render/plan-openings.js"></script>
 <script src="src/ui/observation-layers.js"></script>
 <script src="src/app.js"></script>
 <script src="src/ui/floorplan-editor.js"></script>
@@ -842,6 +843,7 @@ window.View3D = {
 // 以下函数体即原 3D 模块（未重新缩进）
 function create3D(THREE, OrbitControls, PointerLockControls, RoundedBoxGeometry, RoomEnvironment, CSS2DRenderer, CSS2DObject){
 const stage = $('#stage'), host = $('#view3d');
+const demo = globalThis.FurnishDemo;
 const DK = () => document.documentElement.dataset.theme === 'dark';
 let OX = 6000, OY = 5300, H = 2.8;                     // 户型中心 = 墙体外包盒中心，层高 2.8 m
 function computeCenter(){
@@ -851,13 +853,14 @@ function computeCenter(){
   OY = Math.round((Math.min(...ys) + Math.max(...ys)) / 2 / 50) * 50;
 }
 computeCenter();
-let horizontalFov = FurnishNavigation.cameraFov(),projectionPixelRatio=0;
+let horizontalFov = demo ? 60 : FurnishNavigation.cameraFov(),projectionPixelRatio=0;
 function updateProjection(){
   projectionPixelRatio=devicePixelRatio;
   camera.aspect = SW()/Math.max(1,SH());
-  const calibration=FurnishNavigation.cameraCalibration(),enabled=opt.mode==='orbit'?calibration?.orbitEnabled:calibration?.enabled,physical=FurnishNavigation.calibratedProjection(calibration,SW(),SH(),devicePixelRatio,opt.mode);
+  const calibration=demo?null:FurnishNavigation.cameraCalibration(),enabled=opt.mode==='orbit'?calibration?.orbitEnabled:calibration?.enabled,physical=FurnishNavigation.calibratedProjection(calibration,SW(),SH(),devicePixelRatio,opt.mode);
   const lens=physical||FurnishNavigation.projection(horizontalFov,camera.aspect);
   camera.fov=lens.vertical; camera.updateProjectionMatrix();
+  if(demo)return;
   $('#cameraFov').value=horizontalFov;
   $('#cameraFov').disabled=!!physical;
   $('#cameraFovLabel').textContent=opt.mode==='orbit'?tr('鸟瞰水平视角','Orbit horizontal FOV'):tr('漫游水平视角','Walk horizontal FOV');
@@ -870,7 +873,7 @@ function updateProjection(){
   $('#cameraModeSummary').textContent=tr(`鸟瞰：${calibration?.orbitEnabled?'校准':'手动'} · 漫游：${calibration?.enabled?'校准':'手动'}。屏幕与眼距共用，模式开关分别记住。`,`Orbit: ${calibration?.orbitEnabled?'calibrated':'manual'} · Walk: ${calibration?.enabled?'calibrated':'manual'}. Display settings are shared; mode switches are remembered separately.`);
   $('#cameraCalibrationStatus').textContent=physical?tr(`校准中：眼距 ${calibration.distanceMm} mm；画布 ${physical.widthMm.toFixed(0)} × ${physical.heightMm.toFixed(0)} mm；水平 ${lens.horizontal.toFixed(1)}°，垂直 ${lens.vertical.toFixed(1)}°。`,`Calibrated: distance ${calibration.distanceMm} mm; canvas ${physical.widthMm.toFixed(0)} × ${physical.heightMm.toFixed(0)} mm; H ${lens.horizontal.toFixed(1)}°, V ${lens.vertical.toFixed(1)}°.`):enabled?tr('校准范围无效，暂用手动视角；请检查参数。','Calibration out of range; using manual FOV. Check the inputs.'):tr('当前使用手动视角。','Using manual FOV.');
 }
-function closeCameraPanel(focus=false){$('#cameraPanel').hidden=true;$('#vCamera').setAttribute('aria-expanded','false');if(focus)$('#vCamera').focus({preventScroll:true});}
+function closeCameraPanel(focus=false){if(demo)return;$('#cameraPanel').hidden=true;$('#vCamera').setAttribute('aria-expanded','false');if(focus)$('#vCamera').focus({preventScroll:true});}
 function orbitRange(distance){orbit.maxDistance=Math.max(45,distance*1.5);camera.far=Math.max(300,distance*2+50);camera.updateProjectionMatrix();}
 function refreshCameraProjection(fit=false){
   const tan=Math.tan(camera.fov*Math.PI/360),aspect=camera.aspect;updateProjection();
@@ -942,6 +945,7 @@ function syncViewportPixelRatio(){
   invalidate();
 }
 function updateEffectControls(){
+  if(demo)return;
   const hidden=!viewportEffectScope();
   $('#viewport-advanced-quality').hidden=hidden;
   const webgl=!!renderer?.capabilities.isWebGL2&&THREE.REVISION==='160';
@@ -984,30 +988,32 @@ function init(){
   if (inited) return; inited = true;
   renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  gtaoButton.onclick=()=>{
-    gtaoEnabled=!gtaoEnabled;
-    try{localStorage.setItem('furnish-viewport-gtao-v1',gtaoEnabled?'1':'0');}catch{}
-    if(!gtaoEnabled)viewportAO?.releaseAO();
-    releaseViewportIfIdle();
-    updateEffectControls();
-    invalidate();
-  };
-  bloomButton.onclick=()=>{
-    bloomEnabled=!bloomEnabled;
-    try{localStorage.setItem('furnish-viewport-bloom-v1',bloomEnabled?'1':'0');}catch{}
-    if(!bloomEnabled)viewportAO?.releaseBloom();
-    releaseViewportIfIdle();
-    updateEffectControls();
-    invalidate();
-  };
-  smaaButton.onclick=()=>{
-    smaaEnabled=!smaaEnabled;
-    try{localStorage.setItem('furnish-viewport-smaa-v1',smaaEnabled?'1':'0');}catch{}
-    if(!smaaEnabled)viewportAO?.releaseSMAA();
-    releaseViewportIfIdle();
-    updateEffectControls();
-    invalidate();
-  };
+  if(!demo){
+    gtaoButton.onclick=()=>{
+      gtaoEnabled=!gtaoEnabled;
+      try{localStorage.setItem('furnish-viewport-gtao-v1',gtaoEnabled?'1':'0');}catch{}
+      if(!gtaoEnabled)viewportAO?.releaseAO();
+      releaseViewportIfIdle();
+      updateEffectControls();
+      invalidate();
+    };
+    bloomButton.onclick=()=>{
+      bloomEnabled=!bloomEnabled;
+      try{localStorage.setItem('furnish-viewport-bloom-v1',bloomEnabled?'1':'0');}catch{}
+      if(!bloomEnabled)viewportAO?.releaseBloom();
+      releaseViewportIfIdle();
+      updateEffectControls();
+      invalidate();
+    };
+    smaaButton.onclick=()=>{
+      smaaEnabled=!smaaEnabled;
+      try{localStorage.setItem('furnish-viewport-smaa-v1',smaaEnabled?'1':'0');}catch{}
+      if(!smaaEnabled)viewportAO?.releaseSMAA();
+      releaseViewportIfIdle();
+      updateEffectControls();
+      invalidate();
+    };
+  }
   updateEffectControls();
   renderer.setSize(SW(), SH());
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1144,7 +1150,7 @@ function init(){
   window.addEventListener('pointercancel',stopViewportDrag,true);
   window.addEventListener('blur',stopViewportDrag);
   cv.addEventListener('lostpointercapture',stopViewportDrag);
-  sceneMeasure=FurnishSceneMeasure.create({THREE,stage,canvas:cv,camera,tr,invalidate,
+  if(!demo)sceneMeasure=FurnishSceneMeasure.create({THREE,stage,canvas:cv,camera,tr,invalidate,
     navigationHeld:()=>spaceDown,
     available:()=>active&&!anim&&opt.mode==='orbit'&&!globalThis.FurnishTilePresetUI?.inspecting()&&!globalThis.FurnishMaterialUI?.active(),
     onStart:()=>{cancelPanelDrag();cancelElevationGesture();selectionTransform?.update(false);fly=null;},hitAt:measurementHit});
@@ -1183,7 +1189,7 @@ function init(){
   }
   // 多选时按住其中任一件可整组移动；锁定的家具不能拖
   host.addEventListener('pointerdown', e => {
-    if (fdrag || globalThis.FurnishMaterialUI?.active() || !ui.sceneMove || sceneMeasure?.active() || e.target !== cv || !e.isPrimary || anim || opt.mode !== 'orbit' || e.shiftKey || spaceDown || e.button!==0) return;
+    if (demo || fdrag || globalThis.FurnishMaterialUI?.active() || !ui.sceneMove || sceneMeasure?.active() || e.target !== cv || !e.isPrimary || anim || opt.mode !== 'orbit' || e.shiftKey || spaceDown || e.button!==0) return;
     const ids = selIds(), h = pick(e), f = h?.fid && ids.includes(h.fid) && getF(h.fid);
     if (!f || FurnishElectricalUI.active() && ids.length!==1) return;
     const mounting = ids.length===1 && FurnishElectrical.panel(f) && h.point;
@@ -1276,6 +1282,12 @@ function init(){
   cv.addEventListener('pointerup', e => {
     if(sceneMeasure?.active()){downAt=null;return;}
     const tap = downAt && e.pointerId===downAt[2] && downAt[3]===0 && !tapMoved && Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) <= TAP;downAt=null;
+    if(demo){
+      const walking=look?.id===e.pointerId;
+      if(walking)look=null;
+      if(tap&&!anim&&!spaceDown&&(walking||opt.mode==='orbit'))activateDemoHit(pick(e),walking?3.5:Infinity);
+      return;
+    }
     if(globalThis.FurnishMaterialUI?.active()){
       if(look?.id===e.pointerId)look=null;
       if(tap&&!anim&&!spaceDown)FurnishMaterialUI.choose(pickMaterial(e));
@@ -1300,11 +1312,11 @@ function init(){
   });
   cv.addEventListener('dragover',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();e.dataTransfer.dropEffect='copy';}});
   cv.addEventListener('drop',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();FurnishMaterialUI.drop(e,pickMaterial(e));}});
-  cv.addEventListener('dblclick', e => { if(globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim)return;const hit=pick(e);if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
+  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim)return;const hit=pick(e);if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
   new ResizeObserver(() => {
     if(graphicsParked)return;
     renderer.setSize(SW(), SH()); labelRenderer.setSize(SW(), SH());
-    refreshCameraProjection(!!FurnishNavigation.cameraCalibration()?.orbitEnabled);
+    refreshCameraProjection(!demo&&!!FurnishNavigation.cameraCalibration()?.orbitEnabled);
     if(observationTarget&&active&&!anim)frameObservation();invalidate();
   }).observe(stage);
   bindUI();
@@ -2135,6 +2147,21 @@ function buildFurn(work=state){
   FurnishDownlightModel.setLights(furnG,opt.lamps,{night:light.night,nightLights:opt.nightLights,sourceMaterial:interiorDaylight?.sourceMaterial});
   FurnishLighting.cabinetContours(furnG,{...light.environment,ambient:viewAmbient(light)});
   syncModelErrors();
+  if(demo)populateDemoItems();
+}
+function populateDemoItems(){
+  const list=$('#demo-item');
+  if(list.options.length>1)return;
+  const items=[];
+  for(const model of furnG.children){
+    const f=getF(model.userData.fid);
+    if(!FurnishObservationLayers.visible(f))continue;
+    let moving=FurnishProducts.family(f,'folding-table')&&!f.obj;
+    model.traverse(o=>{moving ||= !!(o.userData.cabinetPart||o.userData.door||o.userData.teaBarDoor);});
+    if(moving)items.push(f);
+  }
+  for(const f of items.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN')))list.add(new Option(f.name,f.id));
+  list.hidden=!items.length;
 }
 
 function buildHeaterClearances(work=state){
@@ -2160,13 +2187,14 @@ function buildLabels(){
     const el=document.createElement('div');el.className='rlabel beam-label';el.dataset.beamLabel=beam.id;el.innerHTML=`${tr('梁底离地','Beam underside')} ${Math.round(v.bottom)} mm<small>${tr('梁厚','Thickness')} ${Math.round(v.top-v.bottom)} mm${v.assumed?' · '+tr('默认示意，待核对','Default sketch, verify'):''}</small>`;
     const o=new CSS2DObject(el);o.position.set(wx(x),M(v.bottom)-.05,wz(z));o.userData.cutVisible=opt.cut===2.8||M(v.bottom)<Math.min(opt.cut,H);o.visible=labelG.visible&&o.userData.cutVisible;labelG.add(o);
   }
-  for(const target of FurnishTileEditor.groups(state,finishPlan).filter(t=>t.kind==='wall')){
+  if(!demo)for(const target of FurnishTileEditor.groups(state,finishPlan).filter(t=>t.kind==='wall')){
     const face={...target.face,number:target.number,label:target.label},e=FurnishTileEditor.elevation(state,finishPlan,target),rect=e.sections.map(r=>[r[0],r[1],r[2],Math.min(r[3],Math.min(opt.cut,H)*1000)]).filter(r=>r[3]>r[1]).sort((a,b)=>(b[2]-b[0])*(b[3]-b[1])-(a[2]-a[0])*(a[3]-a[1]))[0];if(!rect||!Number.isFinite(e.position))continue;
     const point=[0,0];point[e.axis]=e.zero+e.dir*(rect[0]+rect[2])/2;point[e.normal]=e.position+face.side*8;
     const el=document.createElement('button');el.className='rlabel wall-tile-scene-number';el.textContent=`${state.rooms[face.roomId]?.name||face.roomName} · ${face.number}`;el.title=face.label+' · 点击编辑此墙排版';el.dataset.wallTileNumber=String(face.number);el.dataset.wallTileRoom=face.roomId;el.onpointerdown=e=>e.stopPropagation();el.onclick=e=>{e.stopPropagation();window.FurnishWallTilingUI.openFace(face);};
     const o=new CSS2DObject(el);o.position.set(wx(point[0]),M((rect[1]+rect[3])/2),wz(point[1]));o.userData.layerObject=FurnishLayers.faceKey(face);o.userData.wallTileLabel={normal:e.normal,side:face.side};o.visible=opt.wallNumbers;wallLabelG.add(o);
   }
   const counted = finishedRooms.filter(r => r.counted !== false);
+  if(demo)return;
   $('#roomList').innerHTML = counted.map(r => `<button data-room="${r.id}"><span>${esc(nm(state.rooms[r.id].name))}</span><small>${area(r.poly).toFixed(2)} m²</small></button>`).join('')
     + `<button data-room="__all"><span>${tr('全屋', 'Whole home')}</span><small>${counted.reduce((a, r) => a + area(r.poly), 0).toFixed(2)} m²</small></button>`;
   document.querySelectorAll('#roomList button').forEach(b => b.onclick = () => {
@@ -2194,7 +2222,7 @@ function syncReplacementFootprint(work){
 let electricalOrbitRoom=null;
 const electricalMarkers=new Map();
 function refreshElectricalRoom(){
-  if(!FurnishElectricalUI.active())return false;
+  if(demo||!FurnishElectricalUI.active())return false;
   const roomAtWorld=p=>FurnishElectrical.roomFor(ROOMS,p.x*1000+OX,p.z*1000+OY)?.id;
   const selected=observationTarget?.length===1?getF(observationTarget[0]):null;
   const room=opt.mode==='walk'?roomAtWorld(camera.position):
@@ -2203,6 +2231,7 @@ function refreshElectricalRoom(){
   return FurnishElectricalUI.updateCameraRoom(room||null);
 }
 function syncElectrical(){
+  if(demo)return;
   refreshElectricalRoom();
   const overlay=FurnishElectricalUI.active()?FurnishWiringUI.sceneOverlay():null;
   const movingPanel=ui.sceneMove?ui.sel?.id:null;
@@ -2287,6 +2316,7 @@ function sync(force){
   releaseViewportIfIdle();
   H=FurnishProject.ceilingHeight(state)/1000;
   const settings=FurnishDesign.sceneSettings(state.scene3d);
+  if(demo)Object.assign(settings,{furn:true,clearances:false,wallNumbers:false});
   const lighting=globalThis.FurnishMaterialUI?.lighting(),lightingChanged=lighting!==materialLighting;
   materialLighting=lighting;
   const preview=opt.sunPreview;
@@ -2316,7 +2346,7 @@ function sync(force){
   if(geometryChanged||displayChanged)materialEntries=null;
   // Read-only scene polling must not reset a pointer gesture on the current models.
   if(displayChanged||geometryChanged)cancelElevationGesture();
-  if(geometryChanged){sceneMeasure?.clear();buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
+  if(geometryChanged){sceneMeasure?.clear();if(!demo)buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
   if (force || a !== sigArch){ sigArch = a; buildArch(); invalidate(true); }
   if (force || f !== sigFurn){ sigFurn = f; buildFurn(furnitureWork); invalidate(true); }
   if(geometryChanged){
@@ -2446,6 +2476,8 @@ function applyLight(){
   interiorDaylight?.setTransport(physicalDaylight);
   interiorDaylight?.setLight(night||physicalDaylight?0:Math.min(1.25,lighting.sun*.41),{position,warm});
   interiorDaylight?.setNight(night&&opt.lamps,night?lighting.ambient:0);
+  invalidate();
+  if(demo)return;
   const range=$('#sun'),mode=$('#sunMode'),readout=$('#sunAltitude');
   const hour=materialLighting?.hour??opt.hour;
   range.min=opt.solar?0:7;range.max=opt.solar||materialLighting?.night?24:18;range.value=hour;
@@ -2467,7 +2499,6 @@ function applyLight(){
   readout.textContent=readout.hidden?'':tr(readout.dataset.zh,readout.dataset.en);
   const minutes=Math.round(hour*60),h=Math.floor(minutes/60),m=minutes%60;
   $('#sunT').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
-  invalidate();
 }
 
 /* ======================= 相机位姿 / 动画 ======================= */
@@ -2556,10 +2587,10 @@ function clearPanelPose(next,id){
 }
 function frameObservation(front=false){
  const bounds=observationBounds();if(bounds.isEmpty()){clearObservation();return;}
- positionFab();
+ if(!demo)positionFab();
  let marginY=Math.min(160,SH()*.22);
  const stageRect=stage.getBoundingClientRect();
- for(const element of [$('#fab'),$('#hint3d'),$('#property-peek'),$('.scene-light'),$('.canvas-rail')]){if(!element||!element.getClientRects().length)continue;const r=element.getBoundingClientRect();if(r.bottom<=stageRect.top||r.top>=stageRect.bottom||r.left>stageRect.left+SW()*.7||r.right<stageRect.left+SW()*.3)continue;const depth=r.top<stageRect.top+SH()/2?r.bottom-stageRect.top:stageRect.bottom-r.top;marginY=Math.max(marginY,Math.min(depth+24,SH()*.43));}
+ for(const element of [$('#fab'),$('#hint3d'),$('#property-peek'),$('.scene-light'),$('.canvas-rail'),$('#demo-toolbar')]){if(!element||!element.getClientRects().length)continue;const r=element.getBoundingClientRect();if(r.bottom<=stageRect.top||r.top>=stageRect.bottom||r.left>stageRect.left+SW()*.7||r.right<stageRect.left+SW()*.3)continue;const depth=r.top<stageRect.top+SH()/2?r.bottom-stageRect.top:stageRect.bottom-r.top;marginY=Math.max(marginY,Math.min(depth+24,SH()*.43));}
  const primary=front&&getF(observationTarget.includes(ui.sel?.id)?ui.sel.id:observationTarget[0]),angle=primary?(primary.rot||0)*Math.PI/180:0;
  const dir=primary?new THREE.Vector3(-Math.sin(angle),.22,Math.cos(angle)):camera.position.clone().sub(orbit.target).normalize();
  // A shallow view shows both base and upper units without looking down behind them.
@@ -2596,7 +2627,7 @@ function updateObservation(){
  if(!observationTarget)return;
  if(opt.mode!=='orbit'||anim||observationSelection!==JSON.stringify(ui.sel)){clearObservation();return;}
  const bounds=observationBounds();if(bounds.isEmpty()){clearObservation();return;}
- if(observationRevision!==sigFurn)frameObservation();
+ if(!demo&&observationRevision!==sigFurn)frameObservation();
  if(observationCutaway&&observation.update(camera,bounds,archUp))invalidate(true);
 }
 
@@ -2672,7 +2703,7 @@ async function enter(showLoading){
     opt.mode='orbit';
     renderer.setSize(SW(),SH());labelRenderer.setSize(SW(),SH());updateProjection();
     sync();
-    setPose(parkedPose||isoFrom(planPose()));
+    setPose(demo?isoWhole():parkedPose||isoFrom(planPose()));
     parkedPose=null;
     if(cold&&renderer.extensions.has('KHR_parallel_shader_compile')){
       prepareRasterScene();
@@ -2722,15 +2753,35 @@ async function exit(){
 }
 
 /* ======================= 选择 / 拾取 ======================= */
+function activateDemoHit(hit,distance){
+ if(!hit||(hit.dist??Infinity)>distance)return;
+ try{
+  if(hit.teaBarDoor&&toggleTeaBarDoor(hit.fid,hit.teaBarDoor))return;
+  if(hit.cabinetPart){
+   const f=getF(hit.fid);
+   if(!f)return;
+   // Locks belong to layout editing. Play the mechanism without changing the lock.
+   const next=FurnishCabinetMotion.togglePart({...f,locked:false},hit.cabinetPart);
+   if(f.kitchen)f.kitchen=next.kitchen;
+   else f.cabinet=next.cabinet;
+   sync();
+  }else if(hit.door)toggleSlidingDoor(hit);
+  else if(hit.fid)cycleFoldingTable(hit.fid);
+ }catch(error){toast(error.message);}
+}
+function applyProductMotion(edit){
+ if(demo){edit();sync();}
+ else mutate(edit);
+}
 function toggleTeaBarDoor(id,key){
  const f=getF(id);if(!f||f.obj||!FurnishProducts.family(f,'tea-bar')||!FurnishProducts.definition(f).teaBar.doors.some(d=>d.key===key))return false;
- if(!furnitureLocked(f))mutate(()=>f[key]=FurnishProducts.validateField(f,key,!FurnishProducts.value(f,key)));
- window.selectIds([id]);return true;
+ if(demo||!furnitureLocked(f))applyProductMotion(()=>f[key]=FurnishProducts.validateField(f,key,!FurnishProducts.value(f,key)));
+ if(!demo)window.selectIds([id]);return true;
 }
 function cycleFoldingTable(id){
   const f=getF(id);if(!f||f.obj||!FurnishProducts.family(f,'folding-table'))return false;
-  if(!furnitureLocked(f)){try{const next=FurnishProducts.editFoldingTablePose(f);mutate(()=>Object.assign(f,next));}catch(error){toast(error.message);}}
-  window.selectIds([id]);return true;
+  if(demo||!furnitureLocked(f)){try{const next=FurnishProducts.editFoldingTablePose(demo?{...f,locked:false}:f);if(demo)next.locked=f.locked;applyProductMotion(()=>Object.assign(f,next));}catch(error){toast(error.message);}}
+  if(!demo)window.selectIds([id]);return true;
 }
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 function measurementHit(e,visibleDepth=false){
@@ -2894,7 +2945,7 @@ function pick(e){
     if (o.userData.door) { const door=o.userData.door;let owner=o;while(owner&&!owner.userData.fid)owner=owner.parent;return {door,dist:h.distance,fid:owner?.userData.fid}; }
     if (o.userData.room) return {room:o.userData.room};
     while (o && !o.userData.fid && o !== scene) o = o.parent;
-    if (o?.userData.fid) return {fid:o.userData.fid,point:h.point};
+    if (o?.userData.fid) return {fid:o.userData.fid,point:h.point,dist:h.distance};
     return null;                                     // 被墙体挡住
   }
   return null;
@@ -2918,7 +2969,7 @@ function showPanelDragPose({model,plan,nativeY},f,pose){
 function observationLayer(g,key){if(key.startsWith('roomCeiling:'))g.userData.layerObject=key;return g;}
 function applyObservationLayers(){
  ceilingDisplay.restore();
- const hiddenElectrical=FurnishElectricalUI.active()?FurnishElectricalUI.hiddenScenePanels():null;
+ const hiddenElectrical=!demo&&FurnishElectricalUI.active()?FurnishElectricalUI.hiddenScenePanels():null;
  FurnishObservationLayers.applyScene({furnG,archFloor,archUp,clearanceG,elevationG,issueG,wallLabelG,lampG,hiddenElectrical});
  if(ceilingDisplay.update(archUp,camera,ui.ceilingMode))invalidate(true);
 }
@@ -3112,7 +3163,7 @@ function setMode(m){
   opt.mode = m; syncModeBtns();
   updateProjection();
   if (m === 'walk'){
-    window.select(null);
+    if(!demo)window.select(null);
     sync();syncCutBtns();
     orbit.enabled = false; fly = null;
     // Spawn outside and look inward independently of the door's current swing.
@@ -3136,12 +3187,12 @@ function setMode(m){
 function toggleSlidingDoor(hit){
   const f=hit.fid&&getF(hit.fid);
   if(f&&FurnishProducts.supports(f,'curtainOpen')){
-    if(!furnitureLocked(f)){
+    if(demo||!furnitureLocked(f)){
       const key=hit.door.coveringField??'curtainOpen';
-      mutate(()=>FurnishProducts.editCurtainOpening(f,{[key]:FurnishProducts.value(f,key)>0?0:1}));
+      applyProductMotion(()=>FurnishProducts.editCurtainOpening(f,{[key]:FurnishProducts.value(f,key)>0?0:1}));
     }
   }
-  else if(f&&FurnishProducts.supports(f,'slidingOpen'))mutate(()=>{f.slidingOpen=!hit.door.open;});
+  else if(f&&FurnishProducts.supports(f,'slidingOpen'))applyProductMotion(()=>{f.slidingOpen=!hit.door.open;});
   else hit.door.open=!hit.door.open;
 }
 function blocked(x, z, r = .22){
@@ -3181,7 +3232,11 @@ function stepWalk(dt){
 addEventListener('keydown', e => {
   if (!active || e.target.matches('input,select,textarea')) return;
   keys[e.code] = true;
-  if (opt.mode === 'walk' && e.code === 'KeyE'){ const h = pick(); if (h?.door && h.dist < 2.5) toggleSlidingDoor(h); }
+  if (opt.mode === 'walk' && e.code === 'KeyE'){
+    const hit=pick();
+    if(demo){if(!e.repeat)activateDemoHit(hit,2.5);}
+    else if(hit?.door&&hit.dist<2.5)toggleSlidingDoor(hit);
+  }
 });
 addEventListener('keyup', e => keys[e.code] = false);
 
@@ -3205,13 +3260,6 @@ function syncWalkTexts(){
   syncHint3d();
 }
 function bindUI(){
-  $('#vCamera').onclick=()=>{
-    if(!$('#cameraPanel').hidden){closeCameraPanel(true);return;}
-    walkCtl.unlock();$('#showMenu').open=false;$('#cameraAdvanced').open=false;$('#cameraPanel').hidden=false;$('#cameraPanel .camera-panel-body').scrollTop=0;$('#vCamera').setAttribute('aria-expanded','true');updateProjection();$('#cameraPanelClose').focus({preventScroll:true});
-  };
-  $('#cameraPanelClose').onclick=()=>closeCameraPanel(true);
-  $('#cameraPanel').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeCameraPanel(true);}});
-  document.addEventListener('pointerdown',e=>{if(!$('#cameraPanel').hidden&&!e.target.closest('#cameraPanel,#vCamera,#modes3d'))closeCameraPanel();},true);
   document.querySelectorAll('#modes3d .btn').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   // 触屏设备用摇杆漫游；桌面端锁定鼠标，锁定失败时也退回到摇杆
   $('#walkOverlay').onclick = () => COARSE ? startTouchWalk() : walkCtl.lock();
@@ -3219,6 +3267,27 @@ function bindUI(){
   $('#walkExit').onclick = () => setMode('orbit');
   bindJoystick();
   syncWalkTexts();
+  if(demo){
+    $('#vIso').onclick=()=>{if(opt.mode==='walk')setMode('orbit');else flyTo(isoWhole());};
+    $('#vTop').onclick=()=>{if(opt.mode==='walk')setMode('orbit');flyTo(topWhole());};
+    $('#demo-room').onchange=e=>{if(opt.mode==='walk')setMode('orbit');flyToRoom(e.target.value);e.target.value='';};
+    $('#demo-item').onchange=e=>{
+      const id=e.target.value;e.target.value='';
+      if(!id)return;
+      if(opt.mode==='walk')setMode('orbit');
+      clearObservation();
+      observationTarget=[id];observationSelection=JSON.stringify(ui.sel);
+      frameObservation(true);
+    };
+    return;
+  }
+  $('#vCamera').onclick=()=>{
+    if(!$('#cameraPanel').hidden){closeCameraPanel(true);return;}
+    walkCtl.unlock();$('#showMenu').open=false;$('#cameraAdvanced').open=false;$('#cameraPanel').hidden=false;$('#cameraPanel .camera-panel-body').scrollTop=0;$('#vCamera').setAttribute('aria-expanded','true');updateProjection();$('#cameraPanelClose').focus({preventScroll:true});
+  };
+  $('#cameraPanelClose').onclick=()=>closeCameraPanel(true);
+  $('#cameraPanel').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeCameraPanel(true);}});
+  document.addEventListener('pointerdown',e=>{if(!$('#cameraPanel').hidden&&!e.target.closest('#cameraPanel,#vCamera,#modes3d'))closeCameraPanel();},true);
   $('#vRestoreWalls').onclick = clearObservation;
   $('#vIso').onclick = () => { clearObservation();if (opt.mode === 'walk') setMode('orbit'); else flyTo(isoWhole()); };
   $('#vTop').onclick = () => { clearObservation();if (opt.mode === 'walk') setMode('orbit'); flyTo(topWhole()); };
@@ -3388,7 +3457,7 @@ function collectSunPreviewDetails(){
   });
 }
 function renderScene(onlySun=false,interactive=false){
-  const preview=FurnishElectricalUI.lightPreview();
+  const preview=!demo&&FurnishElectricalUI.lightPreview();
   if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false,interactive));
   return drawRasterScene(onlySun,interactive);
 }
@@ -3436,7 +3505,7 @@ function loop(){
   raf = requestAnimationFrame(loop);
   queueCeilingWash();
   syncViewportPixelRatio();
-  if(projectionPixelRatio!==devicePixelRatio){refreshCameraProjection(!!FurnishNavigation.cameraCalibration()?.orbitEnabled);invalidate();}
+  if(projectionPixelRatio!==devicePixelRatio){refreshCameraProjection(!demo&&!!FurnishNavigation.cameraCalibration()?.orbitEnabled);invalidate();}
   const dt = Math.min(clock.getDelta(), .05), now = performance.now();
   if (fly){ const t = clamp01((now - fly.t0)/fly.dur); camTween(fly.A, fly.B, ease(t)); dirty = true; if (t >= 1) fly = null; }
   else if (opt.mode === 'orbit') orbit.update();                 // 镜头有变化时会触发 change → invalidate
@@ -3461,7 +3530,7 @@ function loop(){
    daylightMotion=movingOpening;
    if(!daylightMotion){daylightGeometryRevision++;updateIndoorDaylight();}
   }
-  updateSel();
+  if(!demo)updateSel();
   const onlySun=opt.sunPreview?.pending&&!dirty&&!renderer.shadowMap.needsUpdate;
   if(opt.sunPreview?.pending)applyPendingSun();
   if (!dirty) return;
@@ -3481,7 +3550,7 @@ function loop(){
   for(const o of wallLabelG.children)if(o.userData.wallTileLabel){const f=o.userData.wallTileLabel;o.visible=active&&opt.wallNumbers&&opt.mode==='orbit'&&!anim&&!stage.classList.contains('animating')&&(f.normal===0?camera.position.x-o.position.x:camera.position.z-o.position.z)*f.side>0;}
   applyObservationLayers();
   labelRenderer.render(scene, camera);
-  updateElectricalSwitch();
+  if(!demo)updateElectricalSwitch();
   fitSceneAnnotationLabels();
   selectionTransform?.update(!!ui.sceneMove&&!panelBodyDragging&&active&&opt.furn&&!globalThis.FurnishMaterialUI?.active()&&!sceneMeasure?.active()&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim);
   sceneMeasure?.update();
