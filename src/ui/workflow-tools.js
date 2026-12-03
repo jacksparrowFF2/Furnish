@@ -118,6 +118,38 @@ function netDistance(id,referenceId){
 let disposePreview=null;
 function disposeDialog(){disposePreview?.();disposePreview=null;proposal=null;$('#gProposal')?.remove();}
 function exportDXF(){openDialog({title:t('导出 DXF 布局图','Export DXF layout'),body:`<p>${t('单位 mm，CAD Y轴向上。按墙轮廓、门窗洞口、房间、家具外包、标注分层。用于布局交接；不含结构构造、立面、节点或施工图审核。','Millimetres, CAD Y up. Separate wall outlines, openings, rooms, furniture envelopes and annotations. For layout exchange; no construction details or drawing certification.')}</p><p>${t('洞口以独立图层标出；家具按旋转后的占地外包绘制。','Openings are on a separate layer; furniture uses its rotated footprint envelope.')}</p>`,actions:[{label:t('取消','Cancel')},{label:t('下载 DXF','Download DXF'),cls:'primary',fn:()=>{try{download(PLAN.name.replace(/[\\/:*?"<>|]/g,'_')+'-layout.dxf',new Blob([FurnishDXFExport.drawing(effective(),state)],{type:'application/dxf;charset=utf-8'}));return true;}catch(e){toast(e.message);return false;}}}]});}
+async function exportInteractiveDemo(){
+ const button=$('#file-demo');
+ if(button.disabled)return;
+ if(repositoryBooting){toast(t('正在加载方案，请稍后导出。','Wait for the plan to load before exporting.'));return;}
+ button.disabled=true;
+ button.setAttribute('aria-busy','true');
+ button.textContent=t('正在生成演示…','Preparing interactive demo…');
+ try{
+  const activeDesign=FurnishDesign.activeDesign(store,PLAN.id);
+  const title=activeDesign?.name||PLAN.name;
+  const name=title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80).trim()+' · '+t('交互式演示','Interactive demo')+'.zip';
+  const body=JSON.stringify({plan:{id:PLAN.id,name:PLAN.name},activeDesign:activeDesign?{name:title}:null,work:state});
+  toast(t('正在打包当前方案…','Packing the current plan…'));
+  await window.FurnishRepository?.ensureBackend?.(message=>toast(message));
+  const response=await fetch('/api/furnish/interactive-demo',{
+   method:'POST',cache:'no-store',signal:AbortSignal.timeout(120000),
+   headers:{'Content-Type':'application/json','X-Furnish-Request':'interactive-demo-v1'},body
+  });
+  if(!response.ok||response.headers.get('Content-Type')!=='application/zip'){
+   const failure=await response.json().catch(()=>null);
+   throw Error(failure?.error||t('本地服务未能生成演示 ZIP','The local service did not produce a demo ZIP'));
+  }
+  download(name,await response.blob());
+  toast(t('交互式演示 ZIP 已生成。','The interactive demo ZIP is ready.'));
+ }catch(error){
+  toast(t('演示导出失败：','Interactive demo export failed: ')+error.message);
+ }finally{
+  button.disabled=false;
+  button.removeAttribute('aria-busy');
+  button.textContent=t('导出交互式演示','Export interactive demo');
+ }
+}
 function afterRender(){
  globalThis.FurnishMaterialUI?.afterRender();
  clearTimeout(checkTimer);const plan=effective(),key=checkSignature(plan);checking=key!==checkKey;checkError='';
@@ -225,9 +257,19 @@ function initialize(){
   menu.addEventListener('click',e=>{const button=e.target.closest('button');if(button&&!button.closest('#langSel')&&!['themeQuick','fullscreen'].includes(button.id))menu.open=false;});
  }
  addEventListener('resize',positionMenus);
- const buttons=[['file-backup',t('导出完整项目','Export full project'),()=>FurnishWorkspace.exportPlan(PLAN.id)],['file-import',t('导入项目…','Import project…'),()=>FurnishWorkspace.importProject()],['file-deliver',t('导出方案成果','Export design report'),()=>FurnishDesignUI.delivery()],['file-dxf',t('导出 DXF 布局图','Export DXF layout'),exportDXF],['file-contractor',t('导出施工交底图册','Export contractor drawings'),FurnishContractorExport.open]];
- for(const [id,label,fn] of buttons){const button=document.createElement('button');button.className='btn';button.id=id;button.textContent=label;$(id==='file-backup'||id==='file-import'?'#file-backup-actions':'#file-delivery-actions').append(button);button.onclick=()=>{$('#fileMenu').open=false;fn();};}
- [['file-backup','导出完整项目','Export full project'],['file-import','导入项目…','Import project…'],['file-deliver','导出方案成果','Export design report'],['file-dxf','导出 DXF 布局图','Export DXF layout'],['file-contractor','导出施工交底图册','Export contractor drawings']].forEach(([id,zh,en])=>localized($('#'+id),zh,en));
+ const buttons=[
+  ['file-backup','导出完整项目','Export full project',()=>FurnishWorkspace.exportPlan(PLAN.id)],
+  ['file-import','导入项目…','Import project…',()=>FurnishWorkspace.importProject()],
+  ['file-deliver','导出方案成果','Export design report',()=>FurnishDesignUI.delivery()],
+  ...(location.protocol==='file:'?[]:[['file-demo','导出交互式演示','Export interactive demo',exportInteractiveDemo]]),
+  ['file-dxf','导出 DXF 布局图','Export DXF layout',exportDXF],
+  ['file-contractor','导出施工交底图册','Export contractor drawings',FurnishContractorExport.open]
+ ];
+ for(const [id,zh,en,fn] of buttons){
+  const button=localized(document.createElement('button'),zh,en);button.className='btn';button.id=id;
+  $(id==='file-backup'||id==='file-import'?'#file-backup-actions':'#file-delivery-actions').append(button);
+  button.onclick=()=>{$('#fileMenu').open=false;fn();};
+ }
  localized($('#fileMenu summary span'),'导入／导出','Import / export');
  $('#fileMenu').addEventListener('toggle',()=>{if(!$('#fileMenu').open)return;const designs=store.designs.filter(d=>d.planId===PLAN.id);$('#file-project-scope').textContent=t(`导出「${PLAN.name}」的当前布置、${designs.filter(d=>d.editable===true).length} 个设计方案、${designs.filter(d=>d.editable!==true).length} 条历史记录及家具库。新电脑在此选择“导入项目”。其他户型需分别导出。`,`Export “${PLAN.name}”: current layout, ${designs.filter(d=>d.editable===true).length} designs, ${designs.filter(d=>d.editable!==true).length} history entries and furniture library. On the new computer, choose Import project here. Export other floor plans separately.`);});
  for(const [selector,zh,en,kind] of [['aside.lib','家具与房间','Furniture and rooms','lib'],['aside.right','属性与方案','Properties and design','panel']]){const heading=document.createElement('div');heading.className='sidebar-heading';heading.append(localized(document.createElement('b'),zh,en));const close=document.createElement('button');close.className='btn';close.innerHTML=ico('x');close.setAttribute('aria-label',t(zh==='家具与房间'?'关闭家具库':'关闭属性面板',kind==='lib'?'Close library':'Close properties'));close.onclick=()=>drawer(kind,false);heading.append(close);$(selector).prepend(heading);}

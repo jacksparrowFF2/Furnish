@@ -3,6 +3,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const P=require('../src/core/project-core.js');
+const {zipArchive}=require('./zip-archive.cjs');
 const root=path.resolve(__dirname,'..');
 const template=path.join(root,'templates/interactive-demo');
 const sceneFields=[
@@ -35,7 +36,7 @@ function snapshot(input){
  return {title,work:layout};
 }
 
-function build(input,out){
+function bundle(input){
  const scene=snapshot(input);
  const source=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const html=fs.readFileSync(path.join(template,'index.html'),'utf8');
@@ -55,14 +56,40 @@ function build(input,out){
   'src/render/indoor-daylight-worker.js','styles/app.css','assets/materials/floors','LICENSE',
   'vendor/three-r160/LICENSE','vendor/three-r160/SMAA-LICENSE.txt'
  ];
- const target=path.resolve(out);
+ const generated=new Map([
+  ['demo-data.js','const FurnishDemo = JSON.parse('+JSON.stringify(JSON.stringify(scene))+');\nglobalThis.FurnishDemo = FurnishDemo;\n'],
+  ['index.html',html.replace('<!-- FURNISH_DEMO_RUNTIME -->',()=>runtime)]
+ ]);
+ const copies=new Map(Array.from(new Set(files),file=>[file,path.join(root,file)]));
+ for(const file of ['viewer.js','demo.css'])copies.set(file,path.join(template,file));
+ return {copies,generated};
+}
+
+function build(input,out){
+ const {copies,generated}=bundle(input),target=path.resolve(out);
  fs.mkdirSync(path.dirname(target),{recursive:true});
  fs.mkdirSync(target);
- for(const file of new Set(files))fs.cpSync(path.join(root,file),path.join(target,file),{recursive:true});
- for(const file of ['viewer.js','demo.css'])fs.copyFileSync(path.join(template,file),path.join(target,file));
- fs.writeFileSync(path.join(target,'demo-data.js'),'const FurnishDemo = JSON.parse('+JSON.stringify(JSON.stringify(scene))+');\nglobalThis.FurnishDemo = FurnishDemo;\n');
- fs.writeFileSync(path.join(target,'index.html'),html.replace('<!-- FURNISH_DEMO_RUNTIME -->',()=>runtime));
+ for(const [name,file] of copies)fs.cpSync(file,path.join(target,name),{recursive:true});
+ for(const [name,html] of generated)fs.writeFileSync(path.join(target,name),html);
  return target;
+}
+
+function* zipEntries(name,file){
+ const stat=fs.lstatSync(file);
+ if(stat.isDirectory()){
+  for(const entry of fs.readdirSync(file).sort()){
+   if(!entry.startsWith('.'))yield* zipEntries(name+'/'+entry,path.join(file,entry));
+  }
+ }else if(stat.isFile())yield ['Furnish-demo/'+name,fs.readFileSync(file)];
+ else throw Error('演示资产必须是普通文件或目录：'+name);
+}
+function buildZip(input){
+ const {copies,generated}=bundle(input);
+ function* entries(){
+  for(const [name,file] of copies)yield* zipEntries(name,file);
+  for(const [name,contents] of generated)yield ['Furnish-demo/'+name,contents];
+ }
+ return zipArchive(entries(),{compress:true});
 }
 
 if(require.main===module){
@@ -72,4 +99,4 @@ if(require.main===module){
   console.log(build(JSON.parse(fs.readFileSync(input,'utf8')),out));
  }catch(error){console.error(error.message);process.exitCode=1;}
 }
-module.exports={build,snapshot};
+module.exports={build,buildZip,snapshot};

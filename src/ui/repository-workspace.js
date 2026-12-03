@@ -116,7 +116,7 @@
    await showDrawing();
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository={revision:repositoryClient.revision,clean:await fingerprint(store)};await cache(store);}
    else{renderWorkspace();store._repository={revision:null};repositoryClient.schedule(store);}
-   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},openRecoveries,openStorage};
+   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage};
   }catch(e){
    await showDrawing('正在打开可用的本机方案…','Opening the available local design…');
    // Do not mark a disconnected file store as saved, or overwrite any cache.
