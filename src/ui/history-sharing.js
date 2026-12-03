@@ -17,19 +17,31 @@ function switchDesign(id,{throwOnError=false}={}){
     undoStack.length=redoStack.length=0;ui.sel=null;ui.mA=null;ui.mCur=null;hoverRoom='';
     renderDesignBar();
     save();renderAll({replan:true});renderHist();$('#fileMenu').open=false;
-    toast(tr(`已切换到「${d.name}」`,`Switched to "${d.name}"`));
+    const index=editableDesignRows().findIndex(row=>row.id===id);
+    const label=designDisplayName(d.name,index);
+    toast(tr(`已切换到「${label}」`,`Switched to "${label}"`));
     return true;
   }catch(e){if(throwOnError)throw e;toast(e.message);}
 }
+function editableDesignRows(){
+  return store.designs.filter(d=>d.planId===PLAN.id&&d.editable===true);
+}
+function designDisplayName(name,index){
+  const number=index+1;
+  const savedNumber=/(^|[·・]\s*)(方案\s*|Design\s+)\d+(?=$|[\s·・:：-])/i;
+  if(savedNumber.test(name))return name.replace(savedNumber,(_,prefix,tag)=>prefix+(/方案/.test(tag)?`方案${number}`:`Design ${number}`));
+  return tr(`方案${number} · ${name}`,`Design ${number} · ${name}`);
+}
 function renderDesignBar(){
   const host=$('#design-picker');
-  const active=FurnishDesign.activeDesign(store,PLAN.id),rows=store.designs.filter(d=>d.planId===PLAN.id&&d.editable===true);
+  const active=FurnishDesign.activeDesign(store,PLAN.id),rows=editableDesignRows();
   // Preserve the native select while its popup closes (notably on macOS).
   // The active value changes independently from the list of choices.
   const key=JSON.stringify([PLAN.id,!!active,rows.map(d=>[d.id,d.name]),LANG,repositoryBooting]);
   const select=host.querySelector('#design-select');if(select)select.value=active?.id||'';
   if(host.dataset.renderKey===key)return;host.dataset.renderKey=key;
-  host.innerHTML=`<span>${tr('方案','Design')} · ${rows.length}</span><select id="design-select" aria-label="${tr('切换方案','Switch design')}" ${repositoryBooting?'disabled':''}>${!active?`<option value="">${tr('当前布置','Current layout')}</option>`:''}${rows.map(d=>`<option value="${esc(d.id)}" ${d.id===active?.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`;
+  const count=tr(`总方案数 ${rows.length}`,`Total designs ${rows.length}`);
+  host.innerHTML=`<span>${count}</span><select id="design-select" aria-label="${tr('切换方案','Switch design')}" ${repositoryBooting?'disabled':''}>${!active?`<option value="">${tr('当前布置','Current layout')}</option>`:''}${rows.map((d,index)=>`<option value="${esc(d.id)}" ${d.id===active?.id?'selected':''}>${esc(designDisplayName(d.name,index))}</option>`).join('')}</select>`;
   $('#design-select').onchange=e=>{const id=e.target.value;try{if(id)switchDesign(id);}finally{renderDesignBar();}};
   document.querySelectorAll('[data-design-command]').forEach(b=>b.disabled=repositoryBooting);
 }
