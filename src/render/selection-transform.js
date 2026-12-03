@@ -13,12 +13,13 @@
   const overlay=document.createElement('div');overlay.className='scene-transform';overlay.hidden=true;host.append(overlay);
   const svg=document.createElementNS(svgNS,'svg');svg.classList.add('scene-transform-gizmo');svg.setAttribute('viewBox','-110 -110 220 220');svg.setAttribute('aria-label',t('家具移动与旋转手柄','Furniture move and rotate handles'));overlay.append(svg);
   const make=(name,attrs={},parent=svg)=>{const node=document.createElementNS(svgNS,name);for(const [key,value]of Object.entries(attrs))node.setAttribute(key,value);parent.append(node);return node;};
-  let ids=[],axis='z',gesture=null,origin=null,screen=null,worldPerPixel=0,shown=false,editing=false,dockSide=null;
+  let ids=[],axis='z',gesture=null,origin=null,screen=null,shown=false,editing=false,dockSide=null,detachedRings;
   const isRotation=key=>key.startsWith('rotate'),rotationAxis=key=>key==='rotate'?'z':key.slice(-1),rings={rotate:{axis:'z',a:new T.Vector3(1,0,0),b:new T.Vector3(0,0,1),radius:56},'rotate-x':{axis:'x',a:new T.Vector3(0,0,1),b:new T.Vector3(0,1,0),radius:56},'rotate-y':{axis:'y',a:new T.Vector3(0,1,0),b:new T.Vector3(1,0,0),radius:56}};
   const axes={x:new T.Vector3(1,0,0),y:new T.Vector3(0,0,1),z:new T.Vector3(0,1,0)},colors={x:'#dc5149',y:'#219869',z:'#368edb',rotate:'#d58c23'},handles={};
-  for(const [key,rule]of Object.entries(rings)){const g=make('g',{'data-transform-axis':key,role:'button',tabindex:'0','aria-label':key==='rotate'?t('拖动绕竖轴旋转','Drag to rotate upright'):t('绕 '+rule.axis.toUpperCase()+' 轴旋转','Rotate about '+rule.axis.toUpperCase())});const title=make('title',{},g);title.textContent=key==='rotate'?t('绕 Z 轴旋转','Rotate about Z'):t('绕 '+rule.axis.toUpperCase()+' 轴旋转 · 安装设备受限','Rotate about '+rule.axis.toUpperCase()+' · installation restrictions apply');handles[key]={group:g,hit:make('path',{class:'transform-hit'},g),line:make('path',{class:'transform-ring',stroke:colors[rule.axis]},g),shine:make('path',{class:'transform-shine'},g),anchor:[0,0]};}
+  for(const [key,rule]of Object.entries(rings)){const g=make('g',{'data-transform-axis':key,role:'button',tabindex:'0','aria-label':key==='rotate'?t('拖动绕竖轴旋转','Drag to rotate upright'):t('绕 '+rule.axis.toUpperCase()+' 轴旋转','Rotate about '+rule.axis.toUpperCase())});const title=make('title',{},g);title.textContent=key==='rotate'?t('绕 Z 轴旋转','Rotate about Z'):t('绕 '+rule.axis.toUpperCase()+' 轴旋转 · 安装设备受限','Rotate about '+rule.axis.toUpperCase()+' · installation restrictions apply');handles[key]={group:g,hit:make('path',{class:'transform-hit'},g),line:make('path',{class:'transform-ring',stroke:colors[rule.axis]},g),shine:make('path',{class:'transform-shine'},g),label:make('text',{fill:colors[rule.axis],display:'none'},g)};handles[key].label.textContent=rule.axis.toUpperCase();}
+  const arrows=make('g');
   for(const key of ['x','y','z']){
-   const label=key==='z'?t('拖动调整离地高度','Drag to adjust elevation'):t(`沿 ${key.toUpperCase()} 轴移动`,`Move along ${key.toUpperCase()}`),g=make('g',{'data-transform-axis':key,role:'button',tabindex:'0','aria-label':label});
+   const label=key==='z'?t('拖动调整离地高度','Drag to adjust elevation'):t(`沿 ${key.toUpperCase()} 轴移动`,`Move along ${key.toUpperCase()}`),g=make('g',{'data-transform-axis':key,role:'button',tabindex:'0','aria-label':label},arrows);
    handles[key]={group:g,hit:make('path',{class:'transform-hit'},g),line:make('path',{class:'transform-axis',stroke:colors[key]},g),tip:make('g',{class:'transform-cone'},g),text:make('text',{fill:colors[key]},g)};handles[key].text.textContent=key.toUpperCase();handles[key].faces=Array.from({length:8},(_,i)=>make('path',{fill:colors[key],class:'transform-cone-face','data-face':i},handles[key].tip));
   }
   make('circle',{r:4,fill:'#fff',stroke:'#566876','stroke-width':1.5});
@@ -53,10 +54,16 @@
    if(e.button!==0||gesture||!shown)return;e.preventDefault();e.stopPropagation();if(document.activeElement===input){input.value=axis==='z'?lowest(items()):0;input.blur();}setAxis(key);
    const list=items();if(!ready(list)||!origin)return;if(isRotation(key)&&key!=='rotate'&&list.some(f=>!P.supports(f,'pose3D'))){A.error(t('此家具须保持原安装姿态，暂不支持 X/Y 倾斜','This item must retain its installation orientation'));return;}
    const original=JSON.stringify(list),planId=A.planId(),pivot=isRotation(key)&&key!=='rotate'?[...groupPivot(list),origin.y*1000]:groupPivot(list),startBottom=lowest(list),models=A.models(ids).map(model=>({model,position:model.position.clone(),quaternion:model.quaternion.clone(),scale:model.scale.clone()})),startOrigin=origin.clone(),startScreen={...screen},rect=A.rect(),oldEnabled=A.orbitEnabled(),node=handles[key].group;
-   const direction=isRotation(key)?null:axes[key],end=direction&&project(startOrigin.clone().addScaledVector(direction,.001)),dx=end?(end.x-startScreen.x)*1000:0,dy=end?(end.y-startScreen.y)*1000:0,len=Math.hypot(dx,dy),fallback=handles[key]?.fallback??(len*worldPerPixel*88<24),fallbackVector=key==='x'?[70,45]:key==='y'?[-60,45]:[0,-82],fallbackLength=Math.hypot(...fallbackVector),vx=fallback?fallbackVector[0]/fallbackLength*100:dx,vy=fallback?fallbackVector[1]/fallbackLength*100:dy,norm=vx*vx+vy*vy;
+   const direction=isRotation(key)?null:axes[key],end=direction&&project(startOrigin.clone().addScaledVector(direction,.001)),dx=end?(end.x-startScreen.x)*1000:0,dy=end?(end.y-startScreen.y)*1000:0,len=Math.hypot(dx,dy);
+   const [vx,vy]=handles[key].dragVector||[dx,dy],norm=vx*vx+vy*vy;
    const targets=key==='z'?S.elevationTargets(list.length===1?list[0]:list,{plan:A.plan(),furniture:A.furniture()}):[],minDelta=-startBottom,maxDelta=Math.min(...list.map(f=>P.fields.mountHeight.max-P.bottomHeight(f))),caster=new T.Raycaster(),ring=isRotation(key)?rings[key]:null,normal=ring?axes[ring.axis]:new T.Vector3(0,1,0),plane=new T.Plane().setFromNormalAndCoplanarPoint(normal,startOrigin);
-   const arcPoints=handles[key]?.points,tangent=arcPoints?(()=>{const localX=e.clientX-startScreen.x,localY=e.clientY-startScreen.y,index=arcPoints.reduce((best,p,i)=>Math.hypot(p[0]-localX,p[1]-localY)<Math.hypot(arcPoints[best][0]-localX,arcPoints[best][1]-localY)?i:best,0),a=arcPoints[Math.max(0,index-1)],b=arcPoints[Math.min(32,index+1)],length=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/length,(b[1]-a[1])/length];})():null;
-   const pointerAngle=ev=>{if(handles[key]?.flat)return ((ev.clientX-e.clientX)*tangent[0]+(ev.clientY-e.clientY)*tangent[1])/56;caster.setFromCamera(new T.Vector2((ev.clientX-rect.left)/rect.width*2-1,-(ev.clientY-rect.top)/rect.height*2+1),camera);const hit=caster.ray.intersectPlane(plane,new T.Vector3());if(!hit)return null;const v=hit.sub(startOrigin);return Math.atan2(v.dot(ring.b),v.dot(ring.a));};
+   const arcCenter=handles[key].arcCenter;
+   const pointerAngle=ev=>{
+    if(arcCenter)return Math.atan2(ev.clientY-startScreen.y-arcCenter[1],ev.clientX-startScreen.x-arcCenter[0]);
+    caster.setFromCamera(new T.Vector2((ev.clientX-rect.left)/rect.width*2-1,-(ev.clientY-rect.top)/rect.height*2+1),camera);
+    const hit=caster.ray.intersectPlane(plane,new T.Vector3());if(!hit)return null;
+    const v=hit.sub(startOrigin);return Math.atan2(v.dot(ring.b),v.dot(ring.a));
+   };
    let lastAngle=isRotation(key)?pointerAngle(e):null,turn=0,delta=0,moved=false;A.setOrbit(false);node.setPointerCapture(e.pointerId);overlay.classList.add('dragging');
    const move=ev=>{if(ev.pointerId!==e.pointerId)return;if(!moved&&Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<3)return;moved=true;
     let hit=null;if(isRotation(key)){const a=pointerAngle(ev);if(a===null||lastAngle===null)return;let step=a-lastAngle;while(step>Math.PI)step-=Math.PI*2;while(step<-Math.PI)step+=Math.PI*2;turn+=step;lastAngle=a;const raw=turn*180/Math.PI;delta=ev.shiftKey?Math.round(raw*10)/10:Math.round(raw/15)*15;}
@@ -81,18 +88,53 @@
    if(!gesture){const pivot=groupPivot(list);origin=new T.Vector3(A.wx(pivot[0]),(box.min.y+box.max.y)/2,A.wz(pivot[1]));}
    screen=project(origin);if(screen.z< -1||screen.z>1){overlay.hidden=true;cancel();return;}
    const r=stage.getBoundingClientRect();svg.style.left=screen.x-r.left+'px';svg.style.top=screen.y-r.top+'px';
-   const distance=origin.distanceTo(camera.position);worldPerPixel=2*distance*Math.tan(camera.fov*Math.PI/360)/A.rect().height;
+   const depth=-origin.clone().applyMatrix4(camera.matrixWorldInverse).z;
+   const worldPerPixel=2*depth/(camera.projectionMatrix.elements[5]*A.rect().height);
+   const scale=Math.min(worldPerPixel,(depth-camera.near)/176);
    const local=p=>{const v=project(p);return [v.x-screen.x,v.y-screen.y];},n=v=>Number(v.toFixed(2));
    // A common world-space radius joins all three quarter arcs to the same
    // positive-axis tripod. Project the cone faces, not screen-flat triangles.
-   for(const key of ['x','y','z']){const h=handles[key],direction=axes[key],p=local(origin.clone().addScaledVector(direction,worldPerPixel*88));let [x,y]=p;h.fallback=Math.hypot(x,y)<24;
-    if(h.fallback){x=key==='x'?70:key==='y'?-60:0;y=key==='z'?-82:45;}
-    const len=Math.hypot(x,y),ux=x/len,uy=y/len,path='M0 0 L'+n(x)+' '+n(y);h.hit.setAttribute('d','M'+n(x*.68)+' '+n(y*.68)+' L'+n(x)+' '+n(y));h.line.setAttribute('d',path);h.anchor=[x,y];
-    const perpendicular=key==='z'?axes.x:axes.z,other=new T.Vector3().crossVectors(direction,perpendicular),base=origin.clone().addScaledVector(direction,worldPerPixel*70),rim=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return h.fallback?[x-ux*18+uy*Math.cos(a)*5,y-uy*18-ux*Math.cos(a)*5]:local(base.clone().addScaledVector(perpendicular,Math.cos(a)*worldPerPixel*5).addScaledVector(other,Math.sin(a)*worldPerPixel*5));});
+   const axisTips=Object.fromEntries(Object.entries(axes).map(([key,direction])=>[key,local(origin.clone().addScaledVector(direction,scale*88))]));
+   const occupied=Object.values(axisTips).filter(p=>Math.hypot(...p)>=32);
+   for(const key of ['x','y','z']){const h=handles[key],direction=axes[key];let [x,y]=axisTips[key];const fallback=Math.hypot(x,y)<32;
+    if(fallback){
+     const preferred={x:[70,45],y:[-60,45],z:[0,-82]}[key],angle=Math.atan2(preferred[1],preferred[0]);
+     for(const offset of [0,1,-1,2,-2,3,-3,4]){
+      const a=angle+offset*Math.PI/4;x=82*Math.cos(a);y=82*Math.sin(a);
+      if(occupied.every(([px,py])=>(x*px+y*py)/(82*Math.hypot(px,py))<.87))break;
+     }
+     occupied.push([x,y]);h.dragVector=[x/82*100,y/82*100];
+    }else h.dragVector=null;
+    const len=Math.hypot(x,y),ux=x/len,uy=y/len;
+    const perpendicular=key==='z'?axes.x:axes.z,other=new T.Vector3().crossVectors(direction,perpendicular),base=origin.clone().addScaledVector(direction,scale*70);
+    const baseScreen=fallback?[x-ux*18,y-uy*18]:local(base);
+    h.hit.setAttribute('d','M'+n(x*.68)+' '+n(y*.68)+' L'+n(x)+' '+n(y));h.line.setAttribute('d','M0 0 L'+baseScreen.map(n).join(' '));
+    const rim=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return fallback?[baseScreen[0]+uy*Math.cos(a)*5,baseScreen[1]-ux*Math.cos(a)*5]:local(base.clone().addScaledVector(perpendicular,Math.cos(a)*scale*5).addScaledVector(other,Math.sin(a)*scale*5));});
     h.faces.forEach((face,i)=>{const a=rim[i],b=rim[(i+1)%8];face.setAttribute('d','M'+n(x)+' '+n(y)+' L'+a.map(n).join(' ')+' L'+b.map(n).join(' ')+' Z');face.style.filter='brightness('+(0.7+0.35*(1+Math.cos(i*Math.PI/4-.7))/2)+')';});h.text.setAttribute('x',n(x+ux*11));h.text.setAttribute('y',n(y+uy*11+4));
    }
-   const cameraDirection=camera.getWorldDirection(new T.Vector3());
-   for(const [key,ring]of Object.entries(rings)){const h=handles[key];h.flat=ringFacing(h.flat,Math.abs(cameraDirection.dot(axes[ring.axis])));const points=Array.from({length:33},(_,i)=>{const a=i/32*Math.PI/2;return local(origin.clone().addScaledVector(ring.a,Math.cos(a)*worldPerPixel*ring.radius).addScaledVector(ring.b,Math.sin(a)*worldPerPixel*ring.radius));}),path=points.map((p,i)=>(i?'L':'M')+p.map(n).join(' ')).join(' ');h.hit.setAttribute('d',path);h.line.setAttribute('d',path);h.shine.setAttribute('d',path);h.anchor=points[16];h.points=points;h.group.dataset.arcDegrees='90';}
+   if(!gesture){
+    const sight=origin.clone().sub(camera.position).normalize();
+    detachedRings=Object.values(rings).map(ring=>Math.abs(sight.dot(axes[ring.axis]))).some(cosine=>ringFacing(detachedRings,cosine));
+   }
+   let ringRow;
+   if(detachedRings){
+    const b=arrows.getBBox(),bounds={left:screen.x+b.x-9,right:screen.x+b.x+b.width+9,top:screen.y+b.y-9,bottom:screen.y+b.y+b.height+9};
+    ringRow=toolbarPosition(r,bounds,{width:138,height:32},'bottom');
+   }
+   for(const [index,key] of ['rotate-x','rotate-y','rotate'].entries()){
+    const ring=rings[key],h=handles[key];
+    h.arcCenter=ringRow?[ringRow.left+23+index*46-screen.x,ringRow.top+25-screen.y]:null;
+    const points=Array.from({length:33},(_,i)=>{
+     const a=i/32*Math.PI/2;
+     if(h.arcCenter)return [h.arcCenter[0]+22*Math.cos(a-3*Math.PI/4),h.arcCenter[1]+22*Math.sin(a-3*Math.PI/4)];
+     return local(origin.clone().addScaledVector(ring.a,Math.cos(a)*scale*ring.radius).addScaledVector(ring.b,Math.sin(a)*scale*ring.radius));
+    });
+    const path=points.map((p,i)=>(i?'L':'M')+p.map(n).join(' ')).join(' ');
+    for(const node of [h.hit,h.line,h.shine])node.setAttribute('d',path);
+    h.label.setAttribute('display',h.arcCenter?'inline':'none');
+    if(h.arcCenter){h.label.setAttribute('x',n(h.arcCenter[0]));h.label.setAttribute('y',n(h.arcCenter[1]));}
+    h.group.dataset.arcDegrees='90';h.group.dataset.projection=h.arcCenter?'screen':'world';
+   }
    const corners=[];for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z])corners.push(project(new T.Vector3(x,y,z)));const object={left:Math.min(...corners.map(p=>p.x)),right:Math.max(...corners.map(p=>p.x)),top:Math.min(...corners.map(p=>p.y)),bottom:Math.max(...corners.map(p=>p.y))};overlay.dataset.selectionBounds=JSON.stringify(object);
    // Pin a clear side of the whole tripod, including arrow labels and hit
    // margins. Keep that side until it cannot fit; changing axes never flips it.
