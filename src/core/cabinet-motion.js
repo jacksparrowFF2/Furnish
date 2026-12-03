@@ -73,9 +73,13 @@ result.push({boardIndex:result.length,poly:poly.map(([x,z])=>[(x+offset[0])*1000
  function solidParts(f,{furniture=[],plan}={}){
   if(!supportsSolids(f))return null;
   if(furnitureSolids()?.supported(f))return furnitureSolids().parts(f,{furniture,plan});
-  const products=root.FurnishProducts||require('./product-rules.js');furniture=furniture.filter(v=>validModel(v,products));
+  const products=root.FurnishProducts||require('./product-rules.js'),kitchen=root.FurnishKitchen||require('./kitchen-core.js');
+  // A worktop only reads surface devices and their competing counters.
+  // Legacy cabinet joins read only other cabinet models.
+  const relevant=f.kitchen?v=>v.type==='counter'||kitchen.isDevice(v):C().supported;
+  furniture=furniture.filter(v=>relevant(v)&&validModel(v,products));
   const originalFurniture=f;f=products.elevationSource(f);
-  const kitchen=root.FurnishKitchen||require('./kitchen-core.js');if(f.kitchen)furniture=kitchen.relativeDevices(furniture,kitchen.baseElevation(originalFurniture)-kitchen.baseElevation(f));
+  if(f.kitchen)furniture=kitchen.relativeDevices(furniture,kitchen.baseElevation(originalFurniture)-kitchen.baseElevation(f));
   // Record the actual scene inputs read by buildRaw/slabGeometry, rather than
   // invalidating every cabinet when any unrelated cabinet moves. Full device
   // records include notch/installation changes as well as their opening rings.

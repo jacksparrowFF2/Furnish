@@ -1,23 +1,26 @@
 /* Classic script: declarations only; initialize once after app state and DOM exist. */
 /* ======================= 视图 ======================= */
 // 滚轮 / 平移 / 双指缩放每帧可能触发多次事件，合并到下一帧只刷新一次
-let viewRaf = 0;
+let viewRaf = 0, lastCanvasScale, lastCanvasRotation;
 let stageEl;
 const drawingRotation=()=>globalThis.FurnishDrawing?FurnishDrawing.settings(state.drawing).rotation:0;
 function drawingPoint(p,inverse=false){return globalThis.FurnishDrawing?FurnishDrawing.rotate(p,(inverse?-1:1)*drawingRotation()):p;}
 function drawingCenter(){const p=drawingPoint([view.x0+svg.clientWidth/2/view.s,view.y0+svg.clientHeight/2/view.s],true);return {x:p[0],y:p[1]};}
 function displayBounds(){return globalThis.FurnishDrawing?FurnishDrawing.bounds(FurnishDrawing.drawingBounds(canvasEffectivePlan(),state.drawing),drawingRotation()):BOUNDS;}
 function syncDrawingTransform(){const rotation=drawingRotation();for(const g of svg.children)if(g.tagName.toLowerCase()==='g'&&g.id!=='gCompass')g.setAttribute('transform',`rotate(${rotation})`);window.FurnishDrawingUI?.syncCompass();}
-function queueView(){ if (!viewRaf) viewRaf = requestAnimationFrame(() => { viewRaf = 0; applyView(); }); }
-function applyView(){
-  return withCanvasPlan(applyCanvasView);
+function queueView(){ if (!viewRaf) viewRaf = requestAnimationFrame(() => { viewRaf = 0; applyView({navigation:true}); }); }
+function applyView(options){
+  return withCanvasPlan(()=>applyCanvasView(options));
 }
-function applyCanvasViewport(){
+function applyCanvasViewport({navigation=false}={}){
   if (viewRaf){ cancelAnimationFrame(viewRaf); viewRaf = 0; }
   const W = svg.clientWidth, H = svg.clientHeight;
   svg.setAttribute('viewBox', `${view.x0} ${view.y0} ${W/view.s} ${H/view.s}`);
-  syncDrawingTransform();
+  const rotation=drawingRotation();
+  if(!navigation||lastCanvasRotation!==rotation)syncDrawingTransform();
+  lastCanvasRotation=rotation;
   const ratio = 1/(view.s*PX_MM);
+  lastCanvasScale=view.s;
   $('#ratio').textContent = $('#hudRatio').textContent = '1:' + Math.round(ratio);
   const nice = [100,200,500,1000,2000,5000].find(v => v*view.s >= 60) || 5000;
   $('#sbBar').style.width = nice*view.s + 'px';
@@ -27,9 +30,21 @@ function applyCanvasViewport(){
   const off = v => (((-v*view.s) % gs) + gs) % gs + 'px';
   stageEl.style.setProperty('--gs', gs + 'px'); stageEl.style.setProperty('--gx', off(view.x0)); stageEl.style.setProperty('--gy', off(view.y0));
 }
-function applyCanvasView(){
-  applyCanvasViewport();
-  renderSel(); renderMeasure();
+function applyCanvasView({navigation=false}={}){
+  const sameRotation=lastCanvasRotation===drawingRotation();
+  const panOnly=navigation&&sameRotation&&lastCanvasScale===view.s;
+  applyCanvasViewport({navigation});
+  if(panOnly){
+    // The SVG already translates plan-space overlays. Only the controls that
+    // avoid screen-space elements need to be laid out again.
+    if(selItems().some(f=>f.kitchen)&&!window.FurnishElectricalUI?.active())renderSel({refreshCeiling:false});
+    if(svg.querySelector('[data-hob-gap] text'))refreshHobOpenings();
+    window.FurnishCatalog?.afterView();
+    return;
+  }
+  const scaleOnly=navigation&&sameRotation;
+  if(scaleOnly)window.FurnishCeilingUI?.refreshLevels();
+  renderSel({refreshCeiling:!scaleOnly}); renderMeasure();
   window.FurnishRoomMeasure?.afterRender();
   window.FurnishTilePresetUI?.afterView();
   window.FurnishCatalog?.afterView();
@@ -91,11 +106,13 @@ function snapPoint(p,shift){
 function measurementScene(){const plan=canvasEffectivePlan(),rects=snapRects(null,plan);return {plan,rects,solidWallCount:rects.length-WINS.length,furniture:ui.layers.furn?state.furniture:[]};}
 let directionalMeasurementCache=null;
 function directionalMeasurements(f=selItems()){
-  // Include the full work, selected values and temporary opening geometry:
-  // moving a neighbour, opening a door or restoring data must never reuse gaps.
+  // The effective plan tracks architectural dependencies. The clearance also
+  // reads current obstacle values, including linked devices and open doors.
   // View translation/scale do not change millimetre distances.
-  const members=Array.isArray(f)?f:[f],rotation=FurnishDrawing.clearanceFrame(members,drawingRotation()).rotation,plan=canvasEffectivePlan(),key=JSON.stringify([WALLS,WINS,members.map(FurnishProducts.planFurnitureInput),ui.layers.furn,rotation]);
-  if(directionalMeasurementCache?.key!==key||directionalMeasurementCache.plan!==plan)directionalMeasurementCache={key,plan,value:FurnishSnapping.directional(members,{...measurementScene(),rotation})};
+  const members=Array.isArray(f)?f:[f],rotation=FurnishDrawing.clearanceFrame(members,drawingRotation()).rotation,plan=canvasEffectivePlan(),furnitureKey=canvasPlanScope?.clearanceFurnitureKey??JSON.stringify(state.furniture.map(FurnishProducts.planFurnitureInput));
+  if(canvasPlanScope)canvasPlanScope.clearanceFurnitureKey=furnitureKey;
+  const key=JSON.stringify([WALLS,WINS,members.map(FurnishProducts.planFurnitureInput),ui.layers.furn,rotation]);
+  if(directionalMeasurementCache?.key!==key||directionalMeasurementCache.plan!==plan||directionalMeasurementCache.furnitureKey!==furnitureKey)directionalMeasurementCache={key,plan,furnitureKey,value:FurnishSnapping.directional(members,{...measurementScene(),rotation})};
   return directionalMeasurementCache.value;
 }
 function editKitchenDivider(key,side='left'){

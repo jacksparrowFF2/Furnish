@@ -25,9 +25,13 @@ for(const type of ['table','roundtable','desk','island'])for(const seatType of [
 const dining=f('dining','table',{w:900,d:1400}),chairs=[-1,1].flatMap(side=>[-1,1].map(row=>f(`chair${side}${row}`,'chair',{w:450,d:550,cx:side*500,cy:row*310,rot:side*90})));
 assert.deepEqual(ids([dining,...chairs]),[...chairs.map(v=>v.id),'dining'],'all four chairs tuck below the dining surface');
 assert.deepEqual(ids([lamp,dining,...chairs,rug]),['rug',...chairs.map(v=>v.id),'dining','lamp'],'rug and pendant layers remain intact');
-const children=[{dataset:{fid:'tv'}},{dataset:{fid:'cab'}}],g={children,innerHTML:'',setAttribute(){},appendChild(node){children.splice(children.indexOf(node),1);children.push(node);}},nodes={'#gFurn':g,'#emptyHint':{hidden:true},'#furnHidden':{hidden:true}};
-const nodeFor=id=>({dataset:{fid:id},querySelector(){return null;},toggleAttribute(name,on){this[name]=on;}});children.splice(0,children.length,...children.map(v=>nodeFor(v.dataset.fid)));
-const ctx=require('./helpers/layer-context.cjs').createContext({FurnishProject:{effectivePlan:()=>({})},PLAN:{},FurnishDesign:D,state:{furniture:original},furnitureRenderErrors:new Map(),furnitureError:D.products().modelError,renderableFurniture:()=>original.filter(f=>!D.products().modelError(f)),ui:{layers:{furn:true,collide:false}},$:s=>nodes[s],PAL:{text:'#111'},collisions:()=>[],furnSVG:()=>'<rect/>',esc:s=>s,nm:s=>s});
+const children=[],g={children,innerHTML:'',setAttribute(){},querySelector(){return null;},querySelectorAll(){return [];},insertBefore(node,next){
+ children.splice(children.indexOf(node),1);
+ children.splice(next?children.indexOf(next):children.length,0,node);
+}},nodes={'#gFurn':g,'#emptyHint':{hidden:true},'#furnHidden':{hidden:true}};
+const nodeFor=id=>({dataset:{fid:id},hasAttribute:name=>name==='data-fid',querySelector(){return null;},toggleAttribute(name,on){this[name]=on;},get nextElementSibling(){return children[children.indexOf(this)+1]??null;}});
+children.push(nodeFor('tv'),nodeFor('cab'));
+const ctx=require('./helpers/layer-context.cjs').createContext({FurnishWallFinish:require('../src/core/wall-finish-core.js'),FurnishProject:{effectivePlan:()=>({})},PLAN:{},FurnishDesign:D,state:{furniture:original},furnitureRenderErrors:new Map(),furnitureError:D.products().modelError,renderableFurniture:()=>original.filter(f=>!D.products().modelError(f)),ui:{layers:{furn:true,collide:false}},$:s=>nodes[s],PAL:{text:'#111'},collisions:()=>[],furnSVG:()=>'<rect/>',esc:s=>s,nm:s=>s});
 vm.runInContext(fs.readFileSync(require.resolve('../src/render/plan-renderer.js'),'utf8'),ctx);
 ctx.refreshHobOpenings=()=>{}; // This DOM fixture exercises furniture ordering only.
 ctx.renderFurn();assert(g.innerHTML.indexOf('data-fid="cab"')<g.innerHTML.indexOf('data-fid="tv"'),'real SVG adapter emits lower first');

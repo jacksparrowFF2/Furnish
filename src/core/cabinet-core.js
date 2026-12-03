@@ -1286,15 +1286,19 @@ function nativeOpeningZones(f,{passage=800}={}){if(cornerCabinet(f))return nativ
  // Derived side openings: only matching, parallel entry cabinets within 20 mm.
  // Plan-local X reverses under mirroring; height remains floor-based.
  function installationBase(f){const P=products();return P.elevationDelta(P.elevationOriginal(f));}
+ function nearCabinetSide(f,other,tolerance){
+  const angle=((other.rot||0)-(f.rot||0)+540)%360-180;if(Math.abs(angle)>.1)return null;
+  const a=(f.rot||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),x=(other.cx||0)-(f.cx||0),y=(other.cy||0)-(f.cy||0),dx=x*co+y*si;
+  return Math.abs(Math.abs(dx)-(f.w+other.w)/2)>tolerance?null:{dx,dy:-x*si+y*co};
+ }
  function sideOpenings(f,items=[]){
   if(componentCabinet(f))return [];
   if(!supported(f))return [];const c=config(f),cuts=[],e=c.entry;
   if(e){const bottom=c.plinth+e.shoeHeight+e.lowerHeight;for(const side of ['left','right'])if(e.openSide===side||e.openSide==='both')cuts.push({side,bottom,top:bottom+e.nicheHeight,back:-f.d/2,front:f.d/2});return cuts;}
-  const a=(f.rot||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
-  for(const other of items){if(other===f||f.id&&other.id===f.id||!supported(other))continue;const oc=config(other),oe=oc.entry;if(!oe)continue;
-   const angle=((other.rot||0)-(f.rot||0)+540)%360-180;if(Math.abs(angle)>.1)continue;
-   const dx=((other.cx||0)-(f.cx||0))*co+((other.cy||0)-(f.cy||0))*si,dy=-((other.cx||0)-(f.cx||0))*si+((other.cy||0)-(f.cy||0))*co;
-   if(Math.abs(Math.abs(dx)-(f.w+other.w)/2)>20)continue;
+  for(const other of items){
+   if(other===f||f.id&&other.id===f.id||!supported(other))continue;
+   const offset=nearCabinetSide(f,other,20);if(!offset)continue;
+   const {dx,dy}=offset,oc=config(other),oe=oc.entry;if(!oe)continue;
    const otherSide=dx*(other.flip?-1:1)>0?'left':'right';if(oe.openSide!==otherSide&&oe.openSide!=='both')continue;
    const side=dx*(f.flip?-1:1)>0?'right':'left',col=c.columns[side==='left'?0:c.columns.length-1];if(!col.pegboard)continue;
    const dyBase=installationBase(other)-installationBase(f),base=c.plinth+c.thickness,bottom=Math.max(dyBase+oc.plinth+oe.shoeHeight+oe.lowerHeight,base+col.drawers.reduce((n,v)=>n+v.height,0)),top=Math.min(dyBase+oc.plinth+oe.shoeHeight+oe.lowerHeight+oe.nicheHeight,base+col.doorBottom-c.thickness),back=Math.max(-f.d/2,dy-other.d/2),front=Math.min(f.d/2,dy+other.d/2);
@@ -1307,7 +1311,7 @@ function nativeOpeningZones(f,{passage=800}={}){if(cornerCabinet(f))return nativ
   if(!supported(f))return [];const c=config(f),result=[];
   if(!c.entry){for(const cut of sideOpenings(f,items)){const col=c.columns[cut.side==='left'?0:c.columns.length-1],base=c.plinth+c.thickness;result.push({side:cut.side,bottom:base+col.drawers.reduce((n,v)=>n+v.height,0),top:base+col.doorBottom-c.thickness,gap:0});}return result;}
   const a=(f.rot||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
-  for(const other of items){if(other===f||f.id&&other.id===f.id||!supported(other))continue;const oc=config(other);if(oc.entry)continue;const openings=sideOpenings(other,[f]);if(!openings.length)continue;const dx=((other.cx||0)-(f.cx||0))*co+((other.cy||0)-(f.cy||0))*si,side=dx*(f.flip?-1:1)>0?'right':'left';
+  for(const other of items){if(other===f||f.id&&other.id===f.id||!supported(other)||!nearCabinetSide(other,f,20))continue;const oc=config(other);if(oc.entry)continue;const openings=sideOpenings(other,[f]);if(!openings.length)continue;const dx=((other.cx||0)-(f.cx||0))*co+((other.cy||0)-(f.cy||0))*si,side=dx*(f.flip?-1:1)>0?'right':'left';
    const col=oc.columns[openings[0].side==='left'?0:oc.columns.length-1],base=oc.plinth+oc.thickness+installationBase(other)-installationBase(f);result.push({side,bottom:base+col.drawers.reduce((n,v)=>n+v.height,0),top:base+col.doorBottom-oc.thickness,gap:Math.max(0,Math.abs(dx)-(f.w+other.w)/2)});
   }return result;
  }
@@ -1316,10 +1320,12 @@ function nativeOpeningZones(f,{passage=800}={}){if(cornerCabinet(f))return nativ
  function sharedSides(f,items=[]){
   if(componentCabinet(f))return [];
   if(!supported(f)||!f.cabinet)return [];const c=config(f),entry=!!c.entry;if(!entry&&c.template!=='entry-pegboard'||c.thickness!==18)return [];
-  const a=(f.rot||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),result=[];
-  for(const other of items){if(other===f||f.id&&other.id===f.id||!supported(other)||!other.cabinet)continue;const oc=config(other);if(oc.thickness!==18||(entry?(!!oc.entry||oc.template!=='entry-pegboard'):!oc.entry))continue;
-   const angle=((other.rot||0)-(f.rot||0)+540)%360-180,dx=((other.cx||0)-(f.cx||0))*co+((other.cy||0)-(f.cy||0))*si,dy=-((other.cx||0)-(f.cx||0))*si+((other.cy||0)-(f.cy||0))*co;
-   if(Math.abs(angle)>.1||Math.abs(dy)>1||Math.abs(f.d-other.d)>1||Math.abs(bodyHeight(f)-bodyHeight(other))>1||Math.abs(installationBase(f)-installationBase(other))>1||c.plinth!==oc.plinth||Math.abs(Math.abs(dx)-(f.w+other.w)/2)>1)continue;
+  const result=[];
+  for(const other of items){
+   if(other===f||f.id&&other.id===f.id||!supported(other)||!other.cabinet||Math.abs(f.d-other.d)>1)continue;
+   const offset=nearCabinetSide(f,other,1);if(!offset||Math.abs(offset.dy)>1)continue;
+   const {dx}=offset,oc=config(other);if(oc.thickness!==18||(entry?(!!oc.entry||oc.template!=='entry-pegboard'):!oc.entry))continue;
+   if(Math.abs(bodyHeight(f)-bodyHeight(other))>1||Math.abs(installationBase(f)-installationBase(other))>1||c.plinth!==oc.plinth)continue;
    const side=dx*(f.flip?-1:1)>0?'right':'left',peerSide=dx*(other.flip?-1:1)>0?'left':'right';if(pegboardParts(f,c)?.[side]===false||pegboardParts(other,oc)?.[peerSide]===false)continue;if(!result.some(v=>v.side===side))result.push({side,owner:!entry});
   }return result;
  }

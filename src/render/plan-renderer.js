@@ -70,9 +70,10 @@ function refreshFurnitureLabels(root=svg,{scale=view.s,selected=selIds(),palette
 }
 function hobOpeningsSVG({scale=view.s,palette=PAL,dimensions=ui.layers.dims,selected=selIds()}={}){
  const K=globalThis.FurnishKitchen,S=globalThis.FurnishSnapping;if(!K||!S?.surfaceOpening)return '';
+ const items=state.furniture.filter(f=>selected.includes(f.id)&&!f.obj&&FurnishProducts.definition(f)?.measureSurfaceBoundary);
+ if(!items.length)return '';
  const furniture=renderableFurniture(),color='#e99028',stroke=`stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"`,fmt=v=>String(Number(v.toFixed(1)));
- return furniture.filter(f=>!globalThis.FurnishObservationLayers||FurnishObservationLayers.visible(f)).map(f=>{
-  if(!selected.includes(f.id))return '';
+ return items.filter(f=>furniture.includes(f)&&(!globalThis.FurnishObservationLayers||FurnishObservationLayers.visible(f))).map(f=>{
   const opening=S.surfaceOpening(f,{...(typeof measurementScene==='function'?measurementScene():{}),furniture});if(!opening)return '';
   const {size,ring,gaps}=opening,font=scale>0?Math.min(12/scale,size.w/10,size.d/4):Math.min(36,size.w/20,size.d/10),angle=-drawingRotation();
   const text=(at,value,dx=0,dy=0)=>`<text transform="translate(${at[0]} ${at[1]}) rotate(${angle})" x="${dx}" y="${dy}" text-anchor="middle" dominant-baseline="central" font-size="${font}" font-weight="600" fill="${color}" stroke="${palette.halo}" stroke-width="${font*.22}" paint-order="stroke">${esc(value)}</text>`;
@@ -93,16 +94,24 @@ function hobOpeningsSVG({scale=view.s,palette=PAL,dimensions=ui.layers.dims,sele
  }).join('');
 }
 function refreshHobOpenings(root=svg,options={}){
- const layer=root.querySelector('#gFurn');if(!layer)return;layer.querySelector('[data-hob-openings]')?.remove();
- layer.insertAdjacentHTML('beforeend',`<g data-hob-openings pointer-events="none">${hobOpeningsSVG(options)}</g>`);
- const marked=new Set([...layer.querySelectorAll('[data-hob-opening]')].filter(g=>g.querySelector('text')).map(g=>g.getAttribute('data-hob-opening')));
- for(const g of layer.querySelectorAll('[data-fid]'))g.querySelector('[data-furniture-label]')?.setAttribute('display',(options.dimensions??ui.layers.dims)&&marked.has(g.getAttribute('data-fid'))?'none':'inline');
+ const layer=root.querySelector('#gFurn');if(!layer)return;
+ const previous=layer.querySelector('[data-hob-openings]'),markup=hobOpeningsSVG(options);
+ if(!previous&&!markup)return;
+ const marked=node=>new Set([...node?.querySelectorAll('[data-hob-opening]')??[]].filter(g=>g.querySelector('text')).map(g=>g.dataset.hobOpening));
+ const wasMarked=marked(previous);
+ previous?.remove();
+ if(markup)layer.insertAdjacentHTML('beforeend',`<g data-hob-openings pointer-events="none">${markup}</g>`);
+ const isMarked=marked(layer.querySelector('[data-hob-openings]'));
+ for(const id of new Set([...wasMarked,...isMarked])){
+  layer.querySelector(`[data-fid="${CSS.escape(id)}"] [data-furniture-label]`)?.setAttribute('display',isMarked.has(id)?'none':'inline');
+ }
  if(root===svg)positionOpeningLabels(root);
 }
 function positionOpeningLabels(root){
+ const labels=root.querySelectorAll('[data-hob-gap] text');if(!labels.length)return;
  const occupied=[...root.querySelectorAll('#gSel [data-edit-overlay="directional-distance"] text')].map(e=>e.getBoundingClientRect()),bounds=root.getBoundingClientRect();
  const area=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left)+3)*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)+3);
- for(const label of root.querySelectorAll('[data-hob-gap] text')){
+ for(const label of labels){
   const rect=label.getBoundingClientRect(),matrix=label.getScreenCTM();if(!matrix||!rect.width||!rect.height)continue;
   const x=Number(label.getAttribute('x')),y=Number(label.getAttribute('y')),step=Number(label.getAttribute('font-size'))*1.5;
   let best;
@@ -146,25 +155,32 @@ function syncTuckedSeatPreview(){
  for(const node of $('#gFurn').children)node.toggleAttribute('data-seat-preview',faded.has(node.dataset.fid));
 }
 function syncFurnOrder(){
- const g=$('#gFurn'),nodes=[...g.children],byId=new Map(nodes.map(node=>[node.dataset.fid,node])),order=drawOrder();
- if(!order.every((f,i)=>nodes[i]?.dataset.fid===f.id))for(const f of order){const node=byId.get(f.id);if(node)g.appendChild(node);}
+ const g=$('#gFurn'),nodes=new Map([...g.children].filter(node=>node.hasAttribute('data-fid')).map(node=>[node.dataset.fid,node]));
+ const order=drawOrder();
+ let next=g.querySelector(':scope > [data-hob-openings]');
+ for(let i=order.length-1;i>=0;i--){
+  const node=nodes.get(order[i].id);if(!node)continue;
+  if(node.nextElementSibling!==next)g.insertBefore(node,next);
+  next=node;
+ }
  if(globalThis.FurnishDrawing)refreshFurnitureLabels();
  syncTuckedSeatPreview();
- refreshHobOpenings();
  refreshKitchenPlanOpenings();
 }
 function refreshKitchenPlanOpenings(){
+ const openingsNodes=$('#gFurn').querySelectorAll('[data-kitchen-openings]');if(!openingsNodes.length)return;
  const moving=new Set(typeof drag!=='undefined'&&drag?.kind==='move'&&drag.moved?drag.ids:[]),furniture=state.furniture.map(f=>moving.has(f.id)&&f.counterLink&&!moving.has(f.counterLink.hostId)?{...f,counterLink:undefined}:f);
- for(const node of $('#gFurn').children){const holes=node.querySelector('[data-kitchen-openings]');if(!holes)continue;const host=getF(node.dataset.fid);if(!host?.kitchen)continue;// Opening support reads counters, surface devices and explicit host links.
+ for(const holes of openingsNodes){const host=getF(holes.closest('[data-fid]')?.dataset.fid);if(!host?.kitchen)continue;// Opening support reads counters, surface devices and explicit host links.
  const inputs=JSON.stringify([host,furniture.filter(f=>f.type==='counter'||FurnishKitchen.isDevice(f)||f.counterLink?.hostId===host.id)]);if(holes.furnishOpeningInputs===inputs)continue;
  const openings=FurnishKitchen.deviceOpenings(host,furniture),key=JSON.stringify(openings.map(o=>o.ring));holes.furnishOpeningInputs=inputs;if(holes.furnishOpeningKey===key)continue;holes.furnishOpeningKey=key;holes.innerHTML=FurnishFurnitureSVG.openingPaths(openings);}
 }
 // Call only after applying the new position: no reads span a furniture write.
-function renderFurnitureMovement(){return withCanvasPlan(()=>{syncFurnOrder();renderSel();});}
+function renderFurnitureMovement(){return withCanvasPlan(()=>{syncFurnOrder();renderSel({refreshCeiling:false});refreshHobOpenings();});}
 const furnT = f => `translate(${f.cx} ${f.cy}) rotate(${f.rot})`;
 let clashIds = new Set();
 function renderFurn(){
   furnitureRenderErrors.clear();
+  if(canvasPlanScope)delete canvasPlanScope.renderable;
   const g = $('#gFurn');
   g.setAttribute('display', ui.layers.furn ? 'inline' : 'none');
   clashIds = new Set(collisions().flat());
@@ -187,7 +203,7 @@ function renderFurn(){
     const lock = (f.locked||FurnishLayers.locked(state,'furniture:'+f.id)) ? `<g data-edit-overlay="lock" transform="translate(${f.w/2-110} ${-f.d/2+110}) rotate(${-f.rot})" pointer-events="none"><circle r="95" fill="${PAL.halo}" stroke="${PAL.ink}" stroke-width="1" vector-effect="non-scaling-stroke"/>
       <rect x="-45" y="-12" width="90" height="62" rx="12" fill="${PAL.ink}"/><path d="M-28 -12v-18a28 28 0 0 1 56 0v18" fill="none" stroke="${PAL.ink}" stroke-width="16"/></g>` : '';
     return `<g class="furn${furnitureLocked(f) ? ' locked' : ''}" data-fid="${f.id}"${furnitureError(f)?' data-model-error="true"':''} transform="${furnT(f)}"${f.type === 'pendant' ? ' opacity=".6"' : ''}><title>${name} · ${Number(FurnishProducts.dimensions(f).w.toFixed(2))} × ${Number(FurnishProducts.dimensions(f).d.toFixed(2))} mm</title>${flip}${clash}${label}${lock}</g>`;
-    }catch(e){const message=e.message||String(e);furnitureRenderErrors.set(f.id,message);return `<g class="furn" data-fid="${esc(f.id)}" data-model-error="true" transform="${furnT(f)}">${furnitureFallbackSVG(f,message)}</g>`;}
+    }catch(e){const message=e.message||String(e);furnitureRenderErrors.set(f.id,message);if(canvasPlanScope)delete canvasPlanScope.renderable;return `<g class="furn" data-fid="${esc(f.id)}" data-model-error="true" transform="${furnT(f)}">${furnitureFallbackSVG(f,message)}</g>`;}
   }).join('');
   syncTuckedSeatPreview();
   refreshHobOpenings();
@@ -301,7 +317,7 @@ function canvasEffectivePlan(){
  // JSON per pointer frame. Custom work does not read the base PLAN.
  const a=state.architecture,base=a?null:PLAN,sourceDXF=a?.draft?.sourceDXF,baseDXF=base?.customDraft?.sourceDXF;
  const architecture=a?{...a,draft:{...a.draft,sourceDXF:undefined}}:a,baseInput=base?.customDraft?{...base,customDraft:{...base.customDraft,sourceDXF:undefined}}:base;
- const key=JSON.stringify([baseInput,architecture,state.rooms,state.demolished,state.open,state.ceilingHeight,state.wallFinishes,state.floorFinishes,state.wallTiling,state.ceilings,state.tileGrout,state.furnitureDatum,state.furniture.map(FurnishProducts.planFurnitureInput)]);
+ const key=JSON.stringify([baseInput,architecture,state.rooms,state.demolished,state.open,state.ceilingHeight,state.wallFinishes,state.floorFinishes,state.wallTiling,state.ceilings,state.tileGrout,state.floorFinishes?.doorJoints&&state.styleAppearance,state.furnitureDatum,FurnishWallFinish.serviceOpeningInputs(state)]);
  if(canvasPlanCache?.key!==key||canvasPlanCache.plan.furniture!==state.furniture||canvasPlanCache.sourceDXF!==sourceDXF||canvasPlanCache.baseDXF!==baseDXF)canvasPlanCache={key,sourceDXF,baseDXF,plan:FurnishProject.effectivePlan(PLAN,state)};
  if(canvasPlanScope)canvasPlanScope.plan=canvasPlanCache.plan;
  return canvasPlanCache.plan;
@@ -362,7 +378,7 @@ function directionalEditAttributes(dir,f,label){return dir&&ui.tool==='select'&&
 function sameMeasurement(a,b,m){const same=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<.01;return same(a,m.a)&&same(b,m.b)||same(a,m.b)&&same(b,m.a);}
 function renderMeasure(){
   const k = 1/view.s, fs = 12*k;
-  const f=selItems(),directions=f.length&&ui.layers.clear?directionalMeasurements(f):{};
+  const f=selItems(),directions=state.measures.length&&f.length&&ui.layers.clear?directionalMeasurements(f):{};
   const one = (a,b,tmp,dir) => {
     const L = Math.hypot(b.x-a.x, b.y-a.y); if (L < 1) return '';
     let ang = Math.atan2(b.y-a.y, b.x-a.x)*180/Math.PI; if (ang > 90 || ang < -90) ang += 180;
@@ -396,8 +412,8 @@ function furnitureDirectionsSVG(){
   return `<g data-product-direction="${v.key}"><path d="M${v.edge.join(' ')}L${x} ${y}" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/><g transform="translate(${x} ${y}) rotate(${-rotation})"><rect x="${-width/2}" y="${-9*k}" width="${width}" height="${18*k}" rx="${5*k}" fill="${PAL.halo}" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/><text text-anchor="middle" dominant-baseline="central" font-size="${11*k}" font-weight="${v.key==='front'?700:500}" fill="${color}">${names[v.key]}</text></g></g>`;
  }).join('')}</g>`).join('');
 }
-function renderSel({drawPlan=true}={}){
-  if(drawPlan)window.FurnishCeilingUI?.selectionChanged();
+function renderSel({drawPlan=true,refreshCeiling=true}={}){
+  if(drawPlan&&refreshCeiling)window.FurnishCeilingUI?.selectionChanged();
   if(globalThis.FurnishElectricalUI?.active()){$('#gSel').innerHTML=FurnishElectricalUI.pairedOverlay();FurnishElectricalUI.draw();return;}
   if(globalThis.FurnishObservationLayers&&selIds().some(id=>!FurnishObservationLayers.visible(getF(id))))ui.sel=null;
   if(!drawPlan)return;
@@ -411,7 +427,7 @@ function waterheaterClearanceSVG(){
   const heaters=state.furniture.filter(f=>f.type==='waterheater_flat'&&(!globalThis.FurnishObservationLayers||FurnishObservationLayers.visible(f)));if(!heaters.length)return '';
   const plan=canvasEffectivePlan(),k=1/view.s;
   return heaters.map(f=>{
-    const c=FurnishDesign.waterheaterClearances(plan,f,{furniture:state.furniture}),sign=f.flip?-1:1;
+    const c=FurnishDesign.waterheaterClearances(plan,f,{checkRight:false}),sign=f.flip?-1:1;
     const frame=(kind,x,w,label)=>`<g data-edit-overlay="heater-clearance" data-heater-id="${esc(f.id)}" data-clearance-kind="${kind}" pointer-events="none" transform="${furnT(f)}"><rect x="${x}" y="${-f.d/2}" width="${w}" height="${f.d}" fill="rgba(214,69,50,.12)" stroke="#d64532" stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"/><text x="${x+w/2}" y="${-f.d/2-(kind==='top'?24:8)*k}" font-size="${11*k}" text-anchor="middle" fill="#d64532" stroke="${PAL.halo}" stroke-width="${3*k}" paint-order="stroke">${esc(label)}</text></g>`;
     let s='';if(c.top.ok===false)s+=frame('top',-f.w/2,f.w,tr('顶部预留不足','Top clearance insufficient'));
     if(c.socket.ok===false){const a=c.socket.nearest,b=c.socket.point;s+=`<g data-edit-overlay="heater-clearance" data-heater-id="${esc(f.id)}" data-clearance-kind="socket" pointer-events="none"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#d64532" stroke-width="2" vector-effect="non-scaling-stroke"/><rect x="${b.x-30}" y="${b.y-30}" width="60" height="60" fill="rgba(214,69,50,.12)" stroke="#d64532" vector-effect="non-scaling-stroke"/><text x="${b.x}" y="${b.y-40*k}" font-size="${11*k}" fill="#d64532">${tr('插座净距不足','Socket clearance insufficient')}</text></g>`;}

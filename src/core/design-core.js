@@ -275,17 +275,23 @@
  // Stable topological order for overlapping footprints: separated height ranges
  // and tucked seats below tabletops. Whole-seat height includes the backrest,
  // so it cannot determine which surface covers the seat in a plan view.
- const orderBoundsCache=new WeakMap();
+ const orderBoundsCache=new WeakMap(),orderOverlapCache=new WeakMap();
+ function orderOverlap(a,b,G){
+  let pairs=orderOverlapCache.get(a.bounds);
+  if(!pairs){pairs=new WeakMap();orderOverlapCache.set(a.bounds,pairs);}
+  if(!pairs.has(b.bounds))pairs.set(b.bounds,G.obbOverlap({...a.f,rot:a.f.rot||0},{...b.f,rot:b.f.rot||0}));
+  return pairs.get(b.bounds);
+ }
  function planFurnitureOrder(furniture,plan){
   const G=root.FurnishGeometry||require('./layout-geometry.js'),layer=f=>f.type==='rug'?0:f.type==='pendant'?2:1;
   const floorKey=JSON.stringify([plan?.furnitureDatum,plan?.rooms,plan?.floorFinish]);
   const items=furniture.map((f,index)=>{
-   // Only vertical/box derivations are reused. Every pair's current overlap
-   // and topological order are still checked after each movement.
+   // Reuse bounds by value. These records also identify the exact poses
+   // used by the overlap test. Build the ordering graph for each draw.
    const lineage=[],seen=new Set();for(let host=f;host&&!seen.has(host.id);host=products().floorHost(host,furniture)){seen.add(host.id);lineage.push(products().planFurnitureInput(host));}
    const key=JSON.stringify(lineage);let bounds=orderBoundsCache.get(f);
    if(bounds?.key!==key||bounds.floorKey!==floorKey){const countertop=f.type==='counter'&&f.kitchen&&kitchen().hasCountertop(f)?kitchen().baseElevation(f)+f.kitchen.baseHeight+(plan?products().floorBase(plan,f,furniture).z:0):null;bounds={key,floorKey,vertical:furnitureVerticalBounds(f,plan,furniture),box:G.aabb({...f,rot:f.rot||0}),countertop};orderBoundsCache.set(f,bounds);}
-   return {f,index,layer:layer(f),vertical:bounds.vertical,box:bounds.box,countertop:bounds.countertop,after:[],incoming:0};
+   return {f,index,layer:layer(f),bounds,vertical:bounds.vertical,box:bounds.box,countertop:bounds.countertop,after:[],incoming:0};
   });
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
    const a=items[i],b=items[j],A=a.vertical,B=b.vertical;
@@ -298,7 +304,7 @@
    // slab still draw underneath it even though those envelopes overlap.
    const linked=a.f.counterLink?.hostId===b.f.id&&b.countertop!==null?b:b.f.counterLink?.hostId===a.f.id&&a.countertop!==null?a:null;
    const low=linked||(heights&&A.top<=B.bottom?a:heights&&B.top<=A.bottom?b:heights&&b.countertop!==null&&A.top<=b.countertop?a:heights&&a.countertop!==null&&B.top<=a.countertop?b:G.tuckedSeatUnder(a.f,b.f)?a:G.tuckedSeatUnder(b.f,a.f)?b:null);if(!low)continue;
-   if(!G.obbOverlap({...a.f,rot:a.f.rot||0},{...b.f,rot:b.f.rot||0}))continue;
+   if(!orderOverlap(a,b,G))continue;
    const high=low===a?b:a;low.after.push(high);high.incoming++;
   }
   const pending=items.sort((a,b)=>a.layer-b.layer||a.index-b.index),result=[];
@@ -327,17 +333,19 @@
    return area>1e-6?Math.max(0,Math.min(...poly.map(p=>p[0]))-edge):null;
   };
   const consider=(value,item)=>{if(value!==null&&value<gap){gap=value;blocker=item;}};
-  for(const wall of [...(plan.walls||[]),...(plan.wins||[]).map(w=>w.rect)]){
-   if(bottom>=(wall[4]==='low'?1000:wallHeight))continue;
-   consider(distance([[wall[0],wall[1]],[wall[2],wall[1]],[wall[2],wall[3]],[wall[0],wall[3]]]),{kind:'wall'});
-  }
-  for(const item of options.furniture||plan.furniture||[]){
-   if(item===f||item.id!==undefined&&item.id===f.id)continue;
-   const vertical=furnitureVerticalBounds(item,plan,options.furniture);
-   if(vertical&&Math.min(bottom+height,vertical.top)-Math.max(bottom,vertical.bottom)<=1e-6)continue;
-   const value=distance(P.polygon({...item,rot:item.rot||0}));if(value===null)continue;
-   if(!vertical){if(value<300-1e-6)unknown.push({id:item.id,name:item.name,gap:value});continue;}
-   consider(value,{kind:'furniture',id:item.id,name:item.name,...vertical});
+  if(options.checkRight!==false){
+   for(const wall of [...(plan.walls||[]),...(plan.wins||[]).map(w=>w.rect)]){
+    if(bottom>=(wall[4]==='low'?1000:wallHeight))continue;
+    consider(distance([[wall[0],wall[1]],[wall[2],wall[1]],[wall[2],wall[3]],[wall[0],wall[3]]]),{kind:'wall'});
+   }
+   for(const item of options.furniture||plan.furniture||[]){
+    if(item===f||item.id!==undefined&&item.id===f.id)continue;
+    const vertical=furnitureVerticalBounds(item,plan,options.furniture);
+    if(vertical&&Math.min(bottom+height,vertical.top)-Math.max(bottom,vertical.bottom)<=1e-6)continue;
+    const value=distance(P.polygon({...item,rot:item.rot||0}));if(value===null)continue;
+    if(!vertical){if(value<300-1e-6)unknown.push({id:item.id,name:item.name,gap:value});continue;}
+    consider(value,{kind:'furniture',id:item.id,name:item.name,...vertical});
+   }
   }
   const check=(gap,required)=>({gap,required,ok:gap===null?null:gap>=required-1e-6});
   const rightCheck=check(Number.isFinite(gap)?gap:null,300);if(unknown.length&&rightCheck.ok!==false)rightCheck.ok=null;

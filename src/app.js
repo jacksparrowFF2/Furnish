@@ -270,7 +270,9 @@ function furnitureError(f){return FurnishProducts.modelError(f)||furnitureRender
 // This validation reads only f (bodyParts has no scene arguments here). Keep
 // successful validations by value; in-place edits and restored objects recheck.
 const renderableFurnitureCache=new WeakMap();
-function renderableFurniture(){return state.furniture.filter(f=>{
+function renderableFurniture(){
+ if(canvasPlanScope?.renderable)return canvasPlanScope.renderable;
+ const furniture=state.furniture.filter(f=>{
   if(furnitureRenderErrors.has(f.id))return false;
   // During an actual rigid drag, finite translation/rotation/reflection cannot
   // invalidate a previously checked local model. Position-seeded builders keep
@@ -279,7 +281,10 @@ function renderableFurniture(){return state.furniture.filter(f=>{
   const input=FurnishProducts.planFurnitureInput(f),{cx,cy,rot,flip,...model}=input,key=JSON.stringify(local?['drag-local',model]:input);if(renderableFurnitureCache.get(f)===key)return true;
   if(FurnishProducts.modelError(f))return false;
   try{FurnishGeometry.bodyParts(f);renderableFurnitureCache.set(f,key);return true;}catch(e){furnitureRenderErrors.set(f.id,e.message||String(e));return false;}
-});}
+ });
+ if(canvasPlanScope)canvasPlanScope.renderable=furniture;
+ return furniture;
+}
 function collisions(focusId){
  const furniture=renderableFurniture(),plan=canvasEffectivePlan(),cached=canvasPlanScope?.collisions;
  // Only share within one synchronous read-only draw. Imports, undo, saves and

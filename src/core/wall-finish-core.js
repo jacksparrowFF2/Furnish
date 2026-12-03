@@ -114,9 +114,26 @@ function snapFaces(plan,vertical){
 function tileSections(plan,face){
  return (plan.wallFinish?.solids||[]).filter(s=>s.layers&&s.wallId===face.wallId&&s.side===face.side&&s.normal===face.normal&&s.rawRect[face.axis+2]>face.lo+EPS&&s.rawRect[face.axis]<face.hi-EPS).map(s=>{const p=s.layers.tile,segment=[...face.source.rect];segment[face.axis]=Math.abs(Math.max(face.lo,s.rawRect[face.axis])-s.rawRect[face.axis])<EPS?Math.min(p[2][face.axis],p[3][face.axis]):face.lo;segment[face.axis+2]=Math.abs(Math.min(face.hi,s.rawRect[face.axis+2])-s.rawRect[face.axis+2])<EPS?Math.max(p[2][face.axis],p[3][face.axis]):face.hi;return {segment,bottom:s.bottom,top:s.top};});
 }
+function serviceOpeningItems(furniture){
+ const R=root.FurnishProducts||require('./product-rules.js');
+ return (furniture||[]).filter(f=>f&&!f.obj&&R.definition(f)?.wallFinishOpening==='rectangle');
+}
+// Only these furniture records affect wall-finish derivation. A linked
+// opening takes its finished-floor datum from its host, including nested links.
+function serviceOpeningInputs(work){
+ if(!has(work)&&!work.wallTiling)return [];
+ const R=root.FurnishProducts||require('./product-rules.js');
+ return serviceOpeningItems(work.furniture).map(item=>{
+  const chain=new Set(),inputs=[];
+  for(let f=item;f&&!chain.has(f.id);f=work.furnitureDatum===R.furnitureDatum.default?R.floorHost(f,work.furniture):null){
+   chain.add(f.id);inputs.push(R.planFurnitureInput(f));
+  }
+  return inputs;
+ });
+}
 // A rectangular un-tiled service zone; the structural wall is never cut.
 function serviceOpenings(plan,work){
- const R=root.FurnishProducts||require('./product-rules.js'),items=(work.furniture||[]).filter(f=>f&&!f.obj&&R.definition(f)?.wallFinishOpening==='rectangle'&&!R.modelError(f));
+ const R=root.FurnishProducts||require('./product-rules.js'),items=serviceOpeningItems(work.furniture).filter(f=>!R.modelError(f));
  if(!items.length)return [];
  const floorPlan=plan.floorFinish?plan:(root.FurnishFloorFinish||require('./floor-finish-core.js')).derive({...plan,furnitureDatum:work.furnitureDatum,furniture:work.furniture},work),G=root.FurnishGeometry||require('./layout-geometry.js');
  return items.flatMap(f=>{const base=R.floorBase(floorPlan,f,work.furniture),v=R.vertical(f),a=(f.rot||0)*Math.PI/180;if(!base.known||!v)return [];return [{id:f.id,poly:G.corners(f),front:[-Math.sin(a),Math.cos(a)],bottom:v.bottom+base.z,top:v.top+base.z}];});
@@ -267,6 +284,6 @@ function remapBuiltin(work,before,after,shift){
  }
  work.wallFinishes={version:1,surfaces:mapped};validate(work.wallFinishes);
 }
-const api={planSolids,measurementWallRelevant,serviceOpenings,trimServiceSections,roomsAtHeight,joined,tileSections,snapFaces,rules,validate,sources,faces,same,edit,editFields,derive,spatial,ceilingPaintCoverage,concealedWallSpans,roofFinishParts,vertical,faceSections,onlyFinishChange,has,remapBuiltin};
+const api={planSolids,measurementWallRelevant,serviceOpenings,serviceOpeningInputs,trimServiceSections,roomsAtHeight,joined,tileSections,snapFaces,rules,validate,sources,faces,same,edit,editFields,derive,spatial,ceilingPaintCoverage,concealedWallSpans,roofFinishParts,vertical,faceSections,onlyFinishChange,has,remapBuiltin};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishWallFinish=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

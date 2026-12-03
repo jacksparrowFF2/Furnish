@@ -449,7 +449,7 @@
   }
   // Sweep the actual silhouette in drawing coordinates. Within each slab the
   // boundary coordinates and directional gaps are affine, so endpoints suffice.
-  const targetPartsCache=new WeakMap(),targetSectionsCache=new WeakMap(),targetRotationCache=new WeakMap();
+  const targetValidationCache=new WeakMap(),targetPartsCache=new WeakMap(),targetSectionsCache=new WeakMap(),targetRotationCache=new WeakMap();
   function solidTargets(entity,parts){let cache=targetPartsCache.get(parts);if(!cache){cache=new WeakMap();targetPartsCache.set(parts,cache);}let targets=cache.get(entity);if(!targets){targets=parts.map(part=>({...entity,...part,rings:[part.p],edges:edges([part.p])}));cache.set(entity,targets);}return targets;}
   function clippedTarget(source,range,M){let cache=targetSectionsCache.get(source);if(!cache){cache=new Map();targetSectionsCache.set(source,cache);}const key=range?range.bottom+':'+range.top:'all';if(cache.has(key))return cache.get(key);const p=M.section(source,range),value={...source,rings:[p],edges:edges([p])};cache.set(key,value);if(cache.size>8)cache.delete(cache.keys().next().value);return value;}
   function rotatedTarget(target,rotation,rotate){let cache=targetRotationCache.get(target);if(!cache){cache=new Map();targetRotationCache.set(target,cache);}if(!cache.has(rotation)){const list=target.edges.map(g=>({a:rotate(g.a),b:rotate(g.b)})),points=list.flatMap(e=>[e.a,e.b]),bounds={x0:Math.min(...points.map(p=>p.x)),x1:Math.max(...points.map(p=>p.x)),y0:Math.min(...points.map(p=>p.y)),y1:Math.max(...points.map(p=>p.y))};cache.set(rotation,{...target,edges:list,bounds});if(cache.size>4)cache.delete(cache.keys().next().value);}return cache.get(rotation);}
@@ -475,7 +475,11 @@
       if(entity.kind==='furniture'&&ids.has(entity.id))continue;
       const targetFurniture=entity.kind==='furniture'?furnitureById.get(entity.id):null;
       let enclosingStructure;
-      if(targetFurniture&&products.modelError(targetFurniture))continue;
+      if(targetFurniture){
+        if(!targetValidationCache.has(entity))targetValidationCache.set(entity,products.modelError(targetFurniture));
+        if(targetValidationCache.get(entity))continue;
+      }
+      const hoodFits=[];
       // The top projection includes appliance bays and overhead slabs. Only
       // actual kitchen solids sharing the source height can obstruct a gap.
       // Supported hobs/sinks still measure to their worktop's exit boundary.
@@ -485,7 +489,7 @@
       // Only members sharing the target's height can define its measuring edge.
       // Unknown heights stay conservative; walls still use every member.
       const wall=entity.kind==='wall'&&entity.id<(options.solidWallCount??(options.rects||[]).length)&&walls[entity.id]?.slice(0,4).every((v,i)=>Math.abs(v-options.rects[entity.id][i])<1e-6)?walls[entity.id]:null;
-      const eligible=transformedSources.filter((_,i)=>(!wall||finishes.measurementWallRelevant(wall,members[i],verticals[i]))&&(sourceIndex===undefined||sourceIndex===i)&&(!targetFurniture||(moduleTarget||geometry.verticalOverlap(members[i],targetFurniture,[verticals[i],originalTarget.vertical]))&&!fitsHoodBay(members[i],targetFurniture)));
+      const eligible=transformedSources.filter((_,i)=>(!wall||finishes.measurementWallRelevant(wall,members[i],verticals[i]))&&(sourceIndex===undefined||sourceIndex===i)&&(!targetFurniture||(moduleTarget||geometry.verticalOverlap(members[i],targetFurniture,[verticals[i],originalTarget.vertical]))&&!(hoodFits[i]??=!!fitsHoodBay(members[i],targetFurniture))));
       if(!eligible.length)continue;
       // A directional ray requires positive overlap on its cross axis. Reject
       // diagonal parts using their full production projection before clipping
