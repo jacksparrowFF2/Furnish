@@ -13,6 +13,25 @@
 | 预览生成器及源模板 | `scripts/preview-*.cjs`、`templates/previews/` | 由生产构造及离线引擎生成预览到 `output/` |
 | 可复用建模技能 | [Furnish 建模技能](../skills/furnish-modeling/SKILL.md) | 版本化源文件 |
 
+## 本机盘点与换设备
+
+```sh
+node scripts/storage-report.cjs
+```
+
+清单读取实际保存配置和桌面启动目标，并按逻辑大小列出正式项目目录、验证分组与大批次，以及 `output/` 和 `.local/` 的一级内容。可将标准输出重定向到自己的 Markdown 文件。命令只读取路径和文件大小，不读取方案内容、解压备份、启动应用或操作文件。可选的第一个参数是其它 Furnish 工作目录。
+
+| 需要延续的工作 | 带到新设备的内容 | 可以留在原设备或归档盘 |
+|---|---|---|
+| 打开或继续编辑装修方案 | 对应平台的完整便携程序目录和逐户型导出的完整项目。便携包内的生产模型及材质用于离线 2D／3D | 开发源码、建模源工程、测试工作区和依赖。旧机器的浏览器／桌面数据只有在仍需找回未落盘编辑时才单独保全 |
+| 延续整套工作区与保存历史 | “保存位置与历史备份”显示的正式目录。`workspace.furnish.json`、`backups/`、`recoveries/` 以及手工资料分别保留。迁移后在新机核对保存位置和历史能否打开 | 已有外置保存路径时，仓库 `projects/` 是默认或留存工作区。`.local/storage.json` 中的机器绝对路径应在新机重新配置 |
+| 继续建模与维护 | 仓库、`assets/models/` 的可编辑模型与产品档案、生产构造器和离线资产。如有另存的私人 Blender 工程和素材，按项目另行保存 | 既有打包副本、生成预览、可重装开发依赖。已有模型整理入口可生成独立副本，详见 [模型档案与独立资产库](MODEL-ASSET-STORAGE.md#本机整理副本) |
+| 复盘或续跑某次开发验证 | 对应 `verification.noindex/` 批次的报告、截图、方案快照以及续跑所需的上下文。长期证据用 `docs/validation/` | 其余完成的验证批次可以按需归档。整理单个批次前核对归属、锁、登记的可重建副本与浏览器持久存储 |
+
+- 只运行 Furnish 时可生成 [仅运行便携包](DESKTOP.md#仅运行便携包)，把应用与建模源文件分开。运行时的模型脚本及材质继续随程序分发。
+- `output/desktop/` 下可能是快捷方式当前指向的正式安装。`output/` 中的施工交付、演示包和 `.local/mcp-exports/` 中的项目导出按户型保管。生成的模型预览可按下节重建，实际交付件和人工改过的版本按原件保留。
+- 历史备份属于项目恢复资料。需要节约该项空间时，已有 [无损压缩入口](REPOSITORY-SAVES.md#历史备份无损压缩) 支持先估算，再按备份版本逐一校验。验证目录则按 [验证产物契约](TEST-ARTIFACTS.md) 核对并归档。
+
 2026-11-28 迁移将已确认的本机验证目录移动到 `verification.noindex/`，目录下原有的相对层级保留。历史报告若引用 `output/desktop-verification*/`、`output/playwright/` 或 `output/model-pipeline/`，在这台电脑上可把第一级改为 `verification.noindex/` 查找。新桌面批次写入 `verification.noindex/desktop-verification/`，macOS 每个批次继续使用 `.noindex` 后缀。截图、归档和中断记录留在对应批次。
 
 ## 全新克隆后的预览

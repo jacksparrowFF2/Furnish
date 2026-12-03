@@ -1,0 +1,93 @@
+/* Read-only inventory of the checkout and its configured project storage. */
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {create:openWorkspace}=require('./workspace-files.cjs');
+const {desktopExecutable}=require('./launch-desktop.cjs');
+const {verificationDirectory}=require('./lib/test-artifacts.cjs');
+
+function measure(file,depth=0){
+ const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+ if(!stat)return {file,missing:true,bytes:0,children:[]};
+ if(stat.isSymbolicLink())return {file,linked:true,bytes:0,children:[]};
+ let bytes=stat.isFile()?stat.size:0;
+ const children=[];
+ if(stat.isDirectory())for(const name of fs.readdirSync(file)){
+  const child=measure(path.join(file,name),depth-1);
+  bytes+=child.bytes;
+  if(depth>0)children.push(child);
+ }
+ return {file,bytes,children};
+}
+
+function inventory(root){
+ root=fs.realpathSync(root);
+ const project=openWorkspace(root).info({inspect:false});
+ const checkout=measure(root,3);
+ const entries=new Map();
+ function index(entry){entries.set(entry.file,entry);entry.children.forEach(index);}
+ index(checkout);
+ const at=file=>entries.get(path.join(root,file))||{missing:true,children:[]};
+ const sections=[
+  ['主程序与运行资源','整包使用，源码版保留离线资源',['index.html','src','styles','vendor','desktop','assets/icons','assets/materials','templates','examples','output/desktop']],
+  ['可复用模型源','建模和重新发布时保留',['assets/models']],
+  ['默认工作区与本机项目导出','选择需要的旧工作区、成果和恢复副本',['projects','.local/furnish-recovery','.local/mcp-exports']],
+  ['过程验证','换设备运行可跳过，按批保留证据与隔离方案',[verificationDirectory,'docs/validation','tests']],
+  ['可重装的开发依赖','只有开发或重新打包时需要',['node_modules']],
+  ['Git 历史','开发设备通过 Git 获取',['.git']]
+ ].map(([title,transfer,files])=>({title,transfer,entries:files.map(at).filter(entry=>!entry.missing)}));
+ const projectRoot=project.configured?measure(project.directory,1):at('projects');
+ let desktop;
+ try{desktop=fs.realpathSync(desktopExecutable(root));}catch(error){desktop=error.message;}
+ const groups=[...at(verificationDirectory).children].sort((a,b)=>b.bytes-a.bytes);
+ const largest=groups.flatMap(group=>group.children.filter(entry=>!entry.missing&&!entry.linked))
+  .sort((a,b)=>b.bytes-a.bytes).slice(0,15).map(entry=>({...entry,locked:fs.existsSync(path.join(entry.file,'.furnish-test-lock.json'))}));
+ const mixed=['output','.local'].map(file=>({file,entries:at(file).children}));
+ return {checkout,sections,project,projectRoot,desktop,largest,groups,mixed};
+}
+
+function size(bytes){
+ if(bytes<1024)return bytes+' B';
+ const units=['KiB','MiB','GiB','TiB'];
+ let unit=0;
+ for(bytes/=1024;bytes>=1024&&unit<units.length-1;bytes/=1024)unit++;
+ return bytes.toFixed(1)+' '+units[unit];
+}
+function label(entry){return entry.linked?'链接（未展开）':size(entry.bytes);}
+function markdown(report){
+ const {checkout,sections,project,projectRoot,desktop,largest,groups,mixed}=report;
+ const base=checkout.file;
+ const sorted=entries=>[...entries].sort((a,b)=>b.bytes-a.bytes);
+ const cell=text=>String(text).replace(/[\r\n]/g,' ').replaceAll('|','\\|').replaceAll('`','\\`');
+ const line=(entry,root)=>`| \`${cell(root?path.relative(root,entry.file):entry.file)}\` | ${label(entry)} |`;
+ const table=['| 路径 | 文件大小合计 |','| --- | ---: |'];
+ const primary=projectRoot.children.find(entry=>entry.file===project.file);
+ return [
+  '# Furnish 本机存储清单','',
+  `- 仓库 \`${cell(base)}\`，合计 ${label(checkout)}。`,
+  `- 本机桌面启动目标 \`${cell(desktop)}\`。`,
+  `- 配置的正式工作区 \`${cell(project.file)}\`，${primary?label(primary):'文件未找到'}。`,
+  '', '按普通文件的逻辑大小合计，跳过符号链接目标。硬链接、文件系统克隆、稀疏文件和压缩可能使实际占用或可释放空间低于本表。分类与目录明细有重叠。',
+  '', '## 换设备时的取舍','',
+  '| 类别 | 文件大小合计 | 迁移方式 | 路径（仓库相对位置） |','| --- | ---: | --- | --- |',
+  ...sections.map(({title,transfer,entries})=>`| ${title} | ${size(entries.reduce((sum,entry)=>sum+entry.bytes,0))} | ${transfer} | ${entries.map(entry=>'`'+cell(path.relative(base,entry.file))+'`').join('、')} |`),
+  '', '## 正式项目存储','',
+  `目录 \`${cell(project.directory)}\`，${projectRoot.missing?'目录未找到':label(projectRoot)}。历史备份、恢复副本和手工资料随该目录盘点。`,
+  '', ...table,...sorted(projectRoot.children).map(entry=>line(entry,project.directory)),
+  '', '## 仓库一级目录','',...table,...sorted(checkout.children).map(entry=>line(entry,base)),
+  '', '## 验证分组','',...table,...groups.map(entry=>line(entry,base)),
+  '', '## 验证目录中最大的二级条目','',
+  '| 目录或文件 | 文件大小合计 | 批次锁 |','| --- | ---: | --- |',
+  ...largest.map(entry=>`${line(entry,base)} ${entry.locked?'存在，保留':'无锁标记，仍需核对内容'} |`),
+  '', '如需整理，优先复核验证批次中的源码副本、测试包及图形缓存。保留隔离方案、浏览器持久存储和必要证据。锁标记可能来自运行中或中断的批次。',
+  '', '## 混合目录明细','',
+  '`output/` 还可能有独立预览或项目交付，`.local/` 同时有运行配置和恢复资料。按内容识别这两个目录中的其余条目。','',
+  ...table,...mixed.flatMap(({entries})=>sorted(entries).map(entry=>line(entry,base))),''
+ ].join('\n');
+}
+
+if(require.main===module){
+ try{process.stdout.write(markdown(inventory(process.argv[2]||path.resolve(__dirname,'..'))));}
+ catch(error){console.error(error.message);process.exitCode=1;}
+}
+module.exports={inventory,markdown};

@@ -421,6 +421,8 @@ Furnish/
 
 全新克隆后运行 `node scripts/generate-previews.cjs` 重建独立模型预览。`output/` 与 `verification.noindex/` 均不入 Git。产品资料、技能文件及长期验收证据见 [生成物与资料约定](docs/OUTPUT-ARTIFACTS.md)。
 
+运行 `node scripts/storage-report.cjs` 查看当前仓库大小、实际装修工作区、程序路径和最大的验证批次。换设备时可以单独准备便携应用、装修项目和需要的建模源。见 [本机盘点与换设备](docs/OUTPUT-ARTIFACTS.md#本机盘点与换设备)。
+
 ## 如何新增一套户型
 
 打开 `src/data/plans.js`，在最后一个户型对象（当前为 `const P12 = {...}`）之后照格式增加一个对象并加入 `const PLANS = [...]`，再在 `src/data/i18n.js` 的 `NAMES_EN` 中补上英文名。改完运行 `node scripts/validate-plans.mjs` 自检；户型库按名称中的「X室 / X卫 / 开间」自动识别居室数：
