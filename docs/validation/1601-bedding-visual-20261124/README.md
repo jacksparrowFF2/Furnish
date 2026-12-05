@@ -1,13 +1,13 @@
 # 1601 两套独立床品精修
 
-2026-11-24。目标是 1601 主卧蓝色 LUKTJASMIN 双枕、次卧浅灰绿 ÄNGSLILJA 单枕，以及主卧同场 HORNMAL 床尾毯。实际复现发现原床的示意织物和独立床品是两套几何。独立床品新版采用 Blender 5.3.0 建模，可编辑工程、GLB 和 Furnish OBJ 位于 [资产目录](../../../assets/models/1601-bedding/v2/)。
+2026-11-24。目标是 1601 主卧蓝色 LUKTJASMIN 双枕、次卧浅灰绿 ÄNGSLILJA 单枕，以及主卧同场 HORNMAL 床尾毯。实际复现发现原床的示意织物和独立床品是两套几何。独立床品新版采用 Blender 5.3.0 建模，可编辑工程、GLB 和 Furnish OBJ 位于 [资产目录](../../../projects/1601/assets/models/bedding/v2/)。
 
 ## 资料与形态
 
 - 用户附图 SHA-256 为 `a33e06991ac2a2735075aa7e53307482f39c880f04b14c361909904850ffc0db`，用来定位既有搭配及粗糙区域。实际查看了主卧局部 (230,85,960,885) 和次卧局部 (1200,740,850,830)。按用户补充查看 [源氏木语已存商品布局图](../../../assets/models/sofa-bed/references/product-page/04.jpg)，参考低靠枕和床面分层关系。
 - 蓝色棉／莱赛尔缎织为 2000 × 2300 mm 被套和两只 500 × 800 mm 枕套。绿色水洗棉为 1500 × 2000 mm 被套和一只 500 × 800 mm 枕套。灰白篮织毯商品尺寸为 1300 × 1700 mm，采用原有画面里的床尾折搭。商品展开尺寸与铺在床上的模型包络分别记录。 [蓝色套件](https://www.ikea.cn/cn/zh/p/luktjasmin-lu-ke-te-ya-si-min-bei-tao-he-2-ge-zhen-tao-hui-lan-se-40484425/) · [灰绿色套件](https://www.ikea.cn/cn/zh/p/60632458/) · [床尾毯](https://www.ikea.cn/cn/zh/p/hornmal-throw-off-white-00529096/)
-- 枕芯蓬松高度、被面褶皱及折搭高度沿项目旧网格和图像估计。围边和下垂形态保持原有覆盖范围。床尾毯由蓝色被面射线确定承托高，保留 24 根具名流苏，实际落点见 [placement.json](../../../assets/models/1601-bedding/v2/placement.json)。缝制、按扣及纤维微表面仅做可见外观近似。
-- [建模脚本](../../../scripts/blender-model-1601-bedding.py)读取三件既有自定义家具及其 OBJ，原料快照另存在本地验证目录。两套被枕保留原宽、深、高、离地、方向及颜色。床尾毯保留原平面包络，随贴合后的实际布面调整自身高与底部离地。
+- 枕芯蓬松高度、被面褶皱及折搭高度沿项目旧网格和图像估计。围边和下垂形态保持原有覆盖范围。床尾毯由蓝色被面射线确定承托高，保留 24 根具名流苏，实际落点见 [placement.json](../../../projects/1601/assets/models/bedding/v2/placement.json)。缝制、按扣及纤维微表面仅做可见外观近似。
+- [建模脚本](../../../projects/1601/scripts/blender-model-1601-bedding.py)读取三件既有自定义家具及其 OBJ，原料快照另存在本地验证目录。两套被枕保留原宽、深、高、离地、方向及颜色。床尾毯保留原平面包络，随贴合后的实际布面调整自身高与底部离地。
 
 ## 同机位成品对照
 

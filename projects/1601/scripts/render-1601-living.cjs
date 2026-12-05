@@ -1,9 +1,9 @@
 /* Read-only capture of the saved 1601 production scene for the Blender interior study. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const V=require('./lib/browser-verification.cjs');
+const V=require('../../../scripts/lib/browser-verification.cjs');
 async function main(){
- const root=path.resolve(__dirname,'..'),source=path.join(root,'projects/workspace.furnish.json'),bytes=fs.readFileSync(source),hash=crypto.createHash('sha256').update(bytes).digest('hex'),saved=JSON.parse(bytes),workspace=saved.workspace;
+ const root=path.resolve(__dirname,'../../..'),source=path.join(root,'projects/workspace.furnish.json'),bytes=fs.readFileSync(source),hash=crypto.createHash('sha256').update(bytes).digest('hex'),saved=JSON.parse(bytes),workspace=saved.workspace;
  const output=path.resolve(process.argv[2]||'output/blender/1601-living-20261021');fs.mkdirSync(output,{recursive:true});
  const server=await V.staticServer(root);process.env.FURNISH_VERIFY_ROOT=output;process.env.FURNISH_VERIFY_URL=server.baseURL;let browser;
  try{

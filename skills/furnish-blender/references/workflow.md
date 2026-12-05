@@ -7,8 +7,8 @@
 | 生产／精修任务 | `src/ui/blender-render.js`、`scripts/blender-server.cjs`、`scripts/blender-render.py` |
 | 精修工程登记／合并 | `scripts/blender-project.cjs`、`scripts/blender-refined.py` |
 | 同步与材质保留 | `src/io/blender-export.js`、`src/ui/blender-sync.js`、`scripts/blender-sync-server.cjs`、`scripts/blender-sync-addon.py` |
-| 原1601客厅材质／布光 | `scripts/render-1601-living.cjs`、`scripts/blender-1601-living.py` |
-| 1601区域机位 | `scripts/blender-1601-regions.py` |
+| 原1601客厅材质／布光 | `projects/1601/scripts/render-1601-living.cjs`、`projects/1601/scripts/blender-1601-living.py` |
+| 1601区域机位 | `projects/1601/scripts/blender-1601-regions.py` |
 | 任务／GPU／服务回归 | `tests/test-blender-render.cjs`、`tests/test-blender-device.cjs`、`tests/test-server-startup.cjs` |
 | 真实精修界面验收 | `node scripts/verify/verify-blender-refined.cjs`，使用隔离副本，需先登记1601精修工程 |
 

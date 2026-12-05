@@ -13,6 +13,9 @@ try{
  function write(file,data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data);}
  write(path.join(root,'projects/workspace.furnish.json'),'legacy');
  write(path.join(root,'assets/models/demo/demo.blend'),'model');
+ write(path.join(root,'projects/1601/README.md'),'project inventory');
+ const bedding=path.join(root,'projects/1601/assets/models/bedding/demo.blend');
+ write(bedding,'project model');
  const run=path.join(root,'verification.noindex','desktop','run');
  write(path.join(run,'copy.bin'),Buffer.alloc(2048));
  write(path.join(run,'.furnish-test-lock.json'),'interrupted');
@@ -22,7 +25,11 @@ try{
  try{
   const local=inventory(root);
   assert.equal(local.project.file,path.join(root,'projects/workspace.furnish.json'));
-  assert.equal(local.projectRoot.bytes,6);
+  assert.equal(local.projectRoot.bytes,'legacyproject modelproject inventory'.length);
+  const projectAssets=local.sections.find(section=>section.title==='仓库中的项目资产和脚本');
+  assert.deepEqual(projectAssets.entries.map(entry=>entry.file),[path.join(root,'projects/1601')]);
+  const workspaceFiles=local.sections.find(section=>section.title==='工作区、恢复和导出');
+  assert.deepEqual(workspaceFiles.entries.map(entry=>entry.file),[local.project.file]);
   assert.equal(local.largest[0].file,run);
   assert.equal(local.largest[0].bytes,2048+'interrupted'.length);
   assert(local.largest[0].locked);

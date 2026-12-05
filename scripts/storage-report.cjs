@@ -28,10 +28,16 @@ function inventory(root){
  function index(entry){entries.set(entry.file,entry);entry.children.forEach(index);}
  index(checkout);
  const at=file=>entries.get(path.join(root,file))||{missing:true,children:[]};
+ const projectFolders=at('projects').children.filter(entry=>
+  entry.children.some(child=>child.file===path.join(entry.file,'README.md')&&!child.linked)
+ ).map(entry=>path.relative(root,entry.file));
  const sections=[
-  ['主程序与运行资源','整包使用，源码版保留离线资源',['index.html','src','styles','vendor','desktop','assets/icons','assets/materials','templates','examples','output/desktop']],
-  ['可复用模型源','建模和重新发布时保留',['assets/models']],
-  ['默认工作区与本机项目导出','选择需要的旧工作区、成果和恢复副本',['projects','.local/furnish-recovery','.local/mcp-exports']],
+  ['应用源码与离线库','应用入口仍会读取另列的运行资源',['index.html','src/app.js','src/core','src/io','src/render','src/ui','styles','vendor','desktop','assets/icons','manifest.webmanifest']],
+  ['运行数据与材质','包含户型样例、型号网格、商品价格和材质，分享前核对归属',['src/data','assets/materials','templates','examples']],
+  ['型号档案和模型源','包含来源图、工程和交换模型，公开范围按模型确认',['assets/models']],
+  ['仓库中的项目资产和脚本','按项目保管',projectFolders],
+  ['工作区、恢复和导出','按实际保存位置区分正式文件和旧快照',['projects/workspace.furnish.json','.local/furnish-recovery','.local/mcp-exports']],
+  ['本机桌面包','核对安装目标及包内资源后迁移',['output/desktop']],
   ['过程验证','换设备运行可跳过，按批保留证据与隔离方案',[verificationDirectory,'docs/validation','tests']],
   ['可重装的开发依赖','只有开发或重新打包时需要',['node_modules']],
   ['Git 历史','开发设备通过 Git 获取',['.git']]

@@ -38,11 +38,11 @@
 
 交付目录：`D:\1601装修\渲染\1601客厅样板-20261021`。仓库本地中间文件位于 `output/blender/1601-living-20261021`，不将大型 GLB／BLEND 加入 Git。
 
-读取当前磁盘 1601 并重新制作：
+读取仓库的 1601 历史工作区并重新制作：
 
 ```powershell
-node scripts/render-1601-living.cjs
-& "$env:LOCALAPPDATA\Microsoft\WindowsApps\blender-launcher.exe" --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/blender-1601-living.py -- --directory output/blender/1601-living-20261021 --width 1920 --samples 256 --views detail,tv,wide --baseline
+node projects/1601/scripts/render-1601-living.cjs
+& "$env:LOCALAPPDATA\Microsoft\WindowsApps\blender-launcher.exe" --background --factory-startup --disable-autoexec --python-exit-code 1 --python projects/1601/scripts/blender-1601-living.py -- --directory output/blender/1601-living-20261021 --width 1920 --samples 256 --views detail,tv,wide --baseline
 ```
 
 这是针对本次保存方案的独立样板脚本，包含明确的家具编号与坐标，不作为任意项目的通用自动美化规则；通用一键渲染入口继续使用 `scripts/blender-render.py`。后续可把经用户确认的材质和布光设计抽象成可配置预设。
@@ -56,7 +56,7 @@ node scripts/render-1601-living.cjs
 复现：
 
 ```powershell
-& "$env:LOCALAPPDATA\Microsoft\WindowsApps\blender-launcher.exe" --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/blender-1601-regions.py -- --project 'D:\1601装修\渲染\1601持续同步演示-20261021\1601-持续同步试用.blend' --output 'D:\1601装修\渲染\1601固定区域效果图-20261021' --width 1600 --samples 128
+& "$env:LOCALAPPDATA\Microsoft\WindowsApps\blender-launcher.exe" --background --factory-startup --disable-autoexec --python-exit-code 1 --python projects/1601/scripts/blender-1601-regions.py -- --project 'D:\1601装修\渲染\1601持续同步演示-20261021\1601-持续同步试用.blend' --output 'D:\1601装修\渲染\1601固定区域效果图-20261021' --width 1600 --samples 128
 ```
 
 程序通过固定1601户型标识及原点验证输入，并在新文件中保存。尚不提供任意项目的自动室内机位选择；此工程现在可通过本机精修绑定供Furnish右侧渲染使用，见 [精修工程绑定](BLENDER-RENDER.md#精修工程绑定)。新增脚本通过实际四机位GPU渲染及视觉检查，未执行全量回归。
