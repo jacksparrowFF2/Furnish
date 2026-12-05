@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require(
 const P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js');
 const E=require('../src/core/electrical-core.js'),J=require('../src/core/project-core.js'),C=require('../src/data/catalog.js');
 const spec=require('../scripts/lib/track-socket-bull-gb50k-spec.json');
-const asset=require('../src/data/track-socket-bull-gb50k-blender-asset.js');
+const asset=require('../projects/1601/assets/runtime/track-socket-bull-gb50k-blender-asset.js');
 const id='track-socket-bull-gb50k',type=spec.type,rule=P.definition(type),track=rule.trackSocket;
 const fixture=require('./helpers/wall-finish-fixture.cjs').fixture();
 const item=C.library.flatMap(group=>group.items).find(row=>row[0]===type);
@@ -16,7 +16,7 @@ assert.equal(P.initial({type}).mountHeight,0);
 assert.equal(P.bottomHeight({...f,mountHeight:undefined}),0);
 assert(!P.supports(f,'panelVariant'));
 assert.deepEqual(new Set(asset.parts.map(p=>p.name)),new Set(spec.parts));
-const glb=fs.readFileSync(require.resolve(`../assets/models/${id}/v1/${id}-v1.glb`));
+const glb=fs.readFileSync(require.resolve(`../projects/1601/assets/models/${id}/v1/${id}-v1.glb`));
 assert.equal(asset.sourceSha256,crypto.createHash('sha256').update(glb).digest('hex'));
 
 // Each opening reaches the front, with intact material between holes.

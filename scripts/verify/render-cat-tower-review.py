@@ -2,7 +2,7 @@
 import bpy,sys,pathlib,math,json
 from mathutils import Vector
 root=pathlib.Path(__file__).resolve().parents[2];out=root/'docs/validation/cat-tower-visual-20261104';out.mkdir(parents=True,exist_ok=True)
-bpy.ops.wm.open_mainfile(filepath=str(root/'assets/models/cat-tower/v2/cat-tower-v1.blend'))
+bpy.ops.wm.open_mainfile(filepath=str(root/'projects/1601/assets/models/cat-tower/v2/cat-tower-v1.blend'))
 s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.samples=24
 s.render.resolution_x=720;s.render.resolution_y=1000;s.render.resolution_percentage=100
 s.world.color=(.65,.65,.65);s.view_settings.view_transform='AgX'

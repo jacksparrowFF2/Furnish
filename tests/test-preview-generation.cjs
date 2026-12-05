@@ -5,7 +5,7 @@ const temporary=fs.mkdtempSync(path.join(temporaryParent,'furnish-preview-checko
 function run(script){const result=spawnSync(process.execPath,[path.join(temporary,'scripts',script)],{cwd:temporary,encoding:'utf8'});if(result.error)throw result.error;assert.equal(result.status,0,result.stderr||result.stdout);}
 try{
  // Copy maintained inputs only. Existing ignored previews must not hide dependencies.
- for(const name of ['scripts','src','styles','assets','templates'])fs.cpSync(path.join(root,name),path.join(temporary,name),{recursive:true});
+ for(const name of ['scripts','src','styles','assets','templates','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(temporary,name),{recursive:true});
  fs.copyFileSync(path.join(root,'index.html'),path.join(temporary,'index.html'));
  assert.equal(fs.existsSync(path.join(temporary,'output')),false);
  // This generator used to require an already-generated sibling viewer.

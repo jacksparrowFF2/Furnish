@@ -4,8 +4,8 @@
 
 | 参考 | 适用范围 | 观察与处理 |
 | --- | --- | --- |
-| [SKU 主图](../../../assets/models/pillow-atour-pro4/references/jd-hero.jpg)（x 95–580、y 282–483） | 岩溪蓝单只装、右短边斜视 | 低矮平底、两端圆弧过渡、头窝轻凹。用闭合壳体控制轮廓，预留轻微头窝，实际受压后的厚度未知。 |
-| [SKU 侧睡图](../../../assets/models/pillow-atour-pro4/references/jd-side.jpg)（x 52–595、y 290–520） | 同 SKU，波形缝线及布面 | 缝线在短边中部下沉，靠扶颈端上扬。外壳沿缝线向内收，使用 0.7 mm 表现估值。蓝色与纹理由商品图估算。 |
+| [SKU 主图](../../../projects/1601/assets/models/pillow-atour-pro4/references/jd-hero.jpg)（x 95–580、y 282–483） | 岩溪蓝单只装、右短边斜视 | 低矮平底、两端圆弧过渡、头窝轻凹。用闭合壳体控制轮廓，预留轻微头窝，实际受压后的厚度未知。 |
+| [SKU 侧睡图](../../../projects/1601/assets/models/pillow-atour-pro4/references/jd-side.jpg)（x 52–595、y 290–520） | 同 SKU，波形缝线及布面 | 缝线在短边中部下沉，靠扶颈端上扬。外壳沿缝线向内收，使用 0.7 mm 表现估值。蓝色与纹理由商品图估算。 |
 | [京东商品与品牌规格](../../PILLOW-ATOUR-PRO4.md) | SKU 高度为 10 cm，京东同系列单只装列宽深 | Blender 世界边界为 700 × 420 × 100 mm，底面为离地基准。 |
 
 范围为岩溪蓝枕套闭合外观。侧标、内部泡棉层、受压状态未建模。尺寸与颜色估算各自依据见[型号文档](../../PILLOW-ATOUR-PRO4.md)。

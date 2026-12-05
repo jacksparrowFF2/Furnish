@@ -7,9 +7,9 @@ async function freePort(){const server=http.createServer();await new Promise(r=>
 async function main(){
  const source=path.resolve(process.argv[2]||path.join(root,'projects/workspace.furnish.json')),repositoryFile=path.join(root,'projects/workspace.furnish.json'),originals=[...new Set([source,repositoryFile])].map(file=>({file,sha256:hash(file)}));
  const run=path.join(root,'verification.noindex/manual-save-verification',new Date().toISOString().replace(/[:.]/g,'-')),isolated=path.join(run,'workspace');fs.mkdirSync(isolated,{recursive:true});
- for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets'])fs.cpSync(path.join(root,name),path.join(isolated,name),{recursive:true});
+ for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(isolated,name),{recursive:true});
  fs.mkdirSync(path.join(isolated,'scripts'));for(const name of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(isolated,'scripts',name));
- fs.mkdirSync(path.join(isolated,'projects'));const file=path.join(isolated,'projects/workspace.furnish.json');fs.copyFileSync(source,file);
+ fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});const file=path.join(isolated,'projects/workspace.furnish.json');fs.copyFileSync(source,file);
  const executable=path.join(root,'output/desktop/Furnish-win32-x64/Furnish.exe'),port=await freePort(),env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};delete env.ELECTRON_RUN_AS_NODE;
  const checks=[],errors=[];let desktop,browser,page;
  const saved=async p=>{await p.waitForFunction(()=>!manualSaveTask&&repositoryClient.status.mode==='saved',null,{timeout:120000});};

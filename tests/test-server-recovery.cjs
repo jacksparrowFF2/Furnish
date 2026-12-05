@@ -27,6 +27,7 @@ function run(cwd,port){
   fs.mkdirSync(path.join(isolated,'scripts'));
   for(const file of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',file),path.join(isolated,'scripts',file));
   fs.cpSync(path.join(root,'src'),path.join(isolated,'src'),{recursive:true});
+  fs.cpSync(path.join(root,'projects/1601/assets/runtime'),path.join(isolated,'projects/1601/assets/runtime'),{recursive:true});
   // Block only the real production main thread; its independent recovery thread stays alive.
   const entry=path.join(isolated,'scripts/serve.cjs');
   fs.writeFileSync(entry,fs.readFileSync(entry,'utf8').replace('if(control(req,res)',"if(req.url==='/test-hang'){res.end('blocking');setImmediate(()=>{while(true){}});return;}if(control(req,res)"));

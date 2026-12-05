@@ -5,7 +5,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<.03,`${a} != ${b}`);
 (async()=>{
 const T=await import(JSON.parse(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
 for(const [id,s]of Object.entries(specs)){
- const A=require('../src/data/'+id+'-blender-asset.js'),source=path.join(__dirname,'..',require('../scripts/lib/model-profiles.cjs').sourceFiles(id).glb);assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),A.sourceSha256);
+ const A=require('../projects/1601/assets/runtime/'+id+'-blender-asset.js'),source=path.join(__dirname,'..',require('../scripts/lib/model-profiles.cjs').sourceFiles(id).glb);assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),A.sourceSha256);
  assert.equal(A.parts.length,2);assert.equal(new Set(A.parts.map(p=>p.identity)).size,2);assert.deepEqual(A.sizeMm,s.size);
  const body=A.parts.find(p=>p.name==='body');
  for(const side of [-1,1]){const u=[],v=[];for(let i=0;i<body.positions.length/3;i++)if(body.normals[i*3+2]*side>.99){u.push(body.uvs[i*2]);v.push(body.uvs[i*2+1]);}assert(Math.max(...u)-Math.min(...u)>.3&&Math.max(...v)-Math.min(...v)>.5,'both broad faces must show the reference photo');}

@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),url=require('node:url');
-const A=require('../src/data/chair-s05118-blender-asset.js'),M=require('../src/render/armchair-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
+const A=require('../projects/1601/assets/runtime/chair-s05118-blender-asset.js'),M=require('../src/render/armchair-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
 const f={id:'chair',name:'单人沙发',type:'chair_yeswood_s05118',w:660,d:660,h:840,cx:0,cy:0,rot:0,color:'#be9465'},near=(a,b)=>assert(Math.abs(a-b)<.003,`${a} != ${b}`);
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/chair-s05118/v8/chair-s05118-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/chair-s05118/v8/chair-s05118-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,17);assert.equal(new Set(A.parts.map(p=>p.identity)).size,17);assert.equal(P.height({...f,h:undefined}),840);
 assert.equal(P.kind(f),'椅子');
 const arm=A.parts.find(p=>p.name==='wraparound-arm');assert(arm,'Missing continuous wooden hoop');

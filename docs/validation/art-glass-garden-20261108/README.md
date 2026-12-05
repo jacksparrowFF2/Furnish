@@ -6,7 +6,7 @@
 
 实际读取 [Glass Garden main.js](https://github.com/Johnlzx/glass-garden/blob/32e8e3a5efcfeab075c8d068ac3d3f8f14db6258/src/main.js)、[surface.js](https://github.com/Johnlzx/glass-garden/blob/32e8e3a5efcfeab075c8d068ac3d3f8f14db6258/src/surface.js)、[shaders.js](https://github.com/Johnlzx/glass-garden/blob/32e8e3a5efcfeab075c8d068ac3d3f8f14db6258/src/shaders.js)。该项目是正交整屏平面，取固定花园照片多点采样模拟模糊／偏折，合成鼠标软光；它没有户型几何透射和真实环境反射。借鉴固定的多尺度高度场／微法线思路，沿 Furnish 原生成器独立实现，没有复制第三方源码或照片；没有引入其构建链、动画、鼠标光、照片背景或夹丝配置。
 
-实际打开原 [samples-1](../../../assets/models/art-glass/references/samples-1.png)、[samples-2](../../../assets/models/art-glass/references/samples-2.png)、[samples-3](../../../assets/models/art-glass/references/samples-3.png)，以既有实物图复核以下识别点。照片和采样场景的相机、背景距离及光照不同，未作摄影配准或还原率判定，尺寸仍以 ART-GLASS 既有依据为准。
+实际打开原 [samples-1](../../../projects/1601/assets/models/art-glass/references/samples-1.png)、[samples-2](../../../projects/1601/assets/models/art-glass/references/samples-2.png)、[samples-3](../../../projects/1601/assets/models/art-glass/references/samples-3.png)，以既有实物图复核以下识别点。照片和采样场景的相机、背景距离及光照不同，未作摄影配准或还原率判定，尺寸仍以 ART-GLASS 既有依据为准。
 
 | 特征／优先级 | 可见特征和本次处理 | 表达／依据与未知 |
 |---|---|---|

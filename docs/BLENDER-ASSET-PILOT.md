@@ -14,7 +14,7 @@
 
 ## 已走通的链路
 
-`scripts/blender-model-se2.py` 在独立后台 Blender 中根据既有 SE2 模型资料重新建模 → 保存 [源工程](../assets/models/se2/se2-v1.blend) → 导出 [自包含 GLB](../assets/models/se2/se2-v1.glb) → `scripts/publish-blender-asset.py` 在另一个后台进程实际重新导入 GLB → 验证并生成 `src/data/se2-blender-asset.js` → `static-asset-model.js` 构建 Furnish 生产模型 → 生产 GLB 再导入 Blender。
+`scripts/blender-model-se2.py` 在独立后台 Blender 中根据既有 SE2 模型资料重新建模 → 保存 [源工程](../projects/1601/assets/models/se2/se2-v1.blend) → 导出 [自包含 GLB](../projects/1601/assets/models/se2/se2-v1.glb) → `scripts/publish-blender-asset.py` 在另一个后台进程实际重新导入 GLB → 验证并生成 `projects/1601/assets/runtime/se2-blender-asset.js` → `static-asset-model.js` 构建 Furnish 生产模型 → 生产 GLB 再导入 Blender。
 
 本轮实测 Blender 4.5.15 LTS。没有在用户活动 Blender 窗口清场、加载工程或覆盖原精修工程。源工程保留可编辑的独立部件；GLB 和发布模块均进入版本管理，运行时不需要 Blender、网络或异步 fetch 模型。
 
@@ -26,7 +26,7 @@ node scripts/blender-asset.cjs author-se2 output/se2-new-source
 
 # 可在 Blender 打开源工程编辑后导出 GLB，保留自定义属性、部件名称和单位。
 # 此命令会更新仓库内的试点运行资产，应审查差异并运行下面的增量验证。
-node scripts/blender-asset.cjs publish-se2 assets/models/se2/se2-v1.glb
+node scripts/blender-asset.cjs publish-se2 projects/1601/assets/models/se2/se2-v1.glb
 
 node tests/test-blender-appliance-asset.cjs
 node tests/test-bath-heater-se2.cjs

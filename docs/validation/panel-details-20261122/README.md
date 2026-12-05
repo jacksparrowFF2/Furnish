@@ -4,17 +4,17 @@
 
 ## 参考与设计
 
-- [用户提供的 G12 开关插座详情图](../../../assets/models/panel-bull-g12/references/user/detail-switch-socket.png)显示白色面板、独立按键和深色窄孔。原图 SHA256 为 `c21508fd7619ea36b640f45cd105b2050abdd12ec7330129dfe534c71468b959`。孔内件和深度无法从商品图测量。
-- [小米智能开关2图](../../../assets/models/panel-xiaomi-switch2/references/product-page/normal-double.jpg)可见独立按键及细缝。桌面样本使用已存的 2 Pro 三键，沿用该款生产资产及原缝隙比例。
+- [用户提供的 G12 开关插座详情图](../../../projects/1601/assets/models/panel-bull-g12/references/user/detail-switch-socket.png)显示白色面板、独立按键和深色窄孔。原图 SHA256 为 `c21508fd7619ea36b640f45cd105b2050abdd12ec7330129dfe534c71468b959`。孔内件和深度无法从商品图测量。
+- [小米智能开关2图](../../../projects/1601/assets/models/panel-xiaomi-switch2/references/product-page/normal-double.jpg)可见独立按键及细缝。桌面样本使用已存的 2 Pro 三键，沿用该款生产资产及原缝隙比例。
 - 旧 G12 在孔中心的正面射线先命中浅色背板（局部 Z −0.4 mm），深色保护件前缘在 −1.15 mm。将保护件前移 3.7 mm 后首先命中保护件（Z +2.55 mm），与 Z +5 mm 的面板正面差 2.45 mm。USB 舌片沿原层次同步前移。孔形、外包 86×86×10 mm、按键几何、可编辑离地和材质沿用原模型。内部深度为显示估算。
 - 12 个改动款式的内层位置进入数值实体、三维缓存及空间确认签名。其余 25 款沿用相同源 GLB 字节。护门、舌片以外的离线位置数据保持一致。
 
 | 产物 | SHA256 |
 |---|---|
-| [v7 Blender 源](../../../assets/models/panel-bull-g12/v7/panel-bull-g12-v1.blend) | `f482878376d721f20adbb1318cdc4020a49a46d7ccdfa3cc5464499641e75ede` |
-| [v8 Blender 源](../../../assets/models/panel-bull-g12/v8/panel-bull-g12-v1.blend) | `1f29ce973b9099e03bab28656ca5b066f9347be10bcd8d82bacd0f7eac083245` |
-| [v8 默认款 GLB](../../../assets/models/panel-bull-g12/v8/panel-bull-g12-v1.glb) | `a19cc0b2a282daf7891fa2e8b2017a6bb36f466aea6d05ae11aa1cfd1f3914ed` |
-| [离线资产](../../../src/data/panel-bull-g12-blender-asset.js) | `eaff272b8a37e6ef6029fe51bdb75041417dec2bcb47342328b16dc4db30e95f` |
+| [v7 Blender 源](../../../projects/1601/assets/models/panel-bull-g12/v7/panel-bull-g12-v1.blend) | `f482878376d721f20adbb1318cdc4020a49a46d7ccdfa3cc5464499641e75ede` |
+| [v8 Blender 源](../../../projects/1601/assets/models/panel-bull-g12/v8/panel-bull-g12-v1.blend) | `1f29ce973b9099e03bab28656ca5b066f9347be10bcd8d82bacd0f7eac083245` |
+| [v8 默认款 GLB](../../../projects/1601/assets/models/panel-bull-g12/v8/panel-bull-g12-v1.glb) | `a19cc0b2a282daf7891fa2e8b2017a6bb36f466aea6d05ae11aa1cfd1f3914ed` |
+| [离线资产](../../../projects/1601/assets/runtime/panel-bull-g12-blender-asset.js) | `eaff272b8a37e6ef6029fe51bdb75041417dec2bcb47342328b16dc4db30e95f` |
 
 ## 画面对照
 

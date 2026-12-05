@@ -4,7 +4,7 @@
 
 ## 参考解读与未知项
 
-实际在商品页打开主尺寸图，选中“通天柱-套餐二”。[原始AVIF](../../../assets/models/cat-tower/references/jd-package-two.avif)来自[商品页](https://item.jd.com/10141711472484.html)，来源URL、哈希和字节数见[产品资料清单](../../../assets/models/cat-tower/asset.json)。原图未改写；未生成局部裁图，板面标注和主要结构在主图中读取。
+实际在商品页打开主尺寸图，选中“通天柱-套餐二”。[原始AVIF](../../../projects/1601/assets/models/cat-tower/references/jd-package-two.avif)来自[商品页](https://item.jd.com/10141711472484.html)，来源URL、哈希和字节数见[产品资料清单](../../../projects/1601/assets/models/cat-tower/asset.json)。原图未改写；未生成局部裁图，板面标注和主要结构在主图中读取。
 
 | 特征 | 图中依据与参数 | 部件／实现 | 未知／简化 |
 |---|---|---|---|

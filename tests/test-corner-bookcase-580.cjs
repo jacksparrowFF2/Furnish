@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const P=require('../src/core/product-rules.js'),C=require('../src/core/corner-bookcase-core.js'),M=require('../src/render/corner-bookcase-model.js'),A=require('../src/data/corner-bookcase-580-blender-asset.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js');
+const P=require('../src/core/product-rules.js'),C=require('../src/core/corner-bookcase-core.js'),M=require('../src/render/corner-bookcase-model.js'),A=require('../projects/1601/assets/runtime/corner-bookcase-580-blender-asset.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js');
 const f={id:'corner',name:'转角书柜',type:'bookshelf_yeswood_y00y06058',w:580,d:580,h:1900,cx:0,cy:0,rot:0,color:'#c49b70'},near=(a,b)=>assert(Math.abs(a-b)<.005,`${a} != ${b}`);
-assert.equal(A.parts.length,14);assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.glb'))).digest('hex'));
+assert.equal(A.parts.length,14);assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.glb'))).digest('hex'));
 assert.equal(P.height({type:f.type}),1900);assert(P.modelError({...f,h:299}));assert.equal(P.modelError({...f,w:150,d:150,h:300}),null);
 const boards=C.reference(f);for(let i=0;i<5;i++)near(boards[i+1].center[1]-10-(boards[i].center[1]+10),350);
-assert.deepEqual(C.nominal(f),{type:f.type,w:580,d:580,h:1900});assert.equal(C.rules(f).profile,'580');assert.notEqual(A.sourceSha256,require('../src/data/corner-bookcase-blender-asset.js').sourceSha256);
+assert.deepEqual(C.nominal(f),{type:f.type,w:580,d:580,h:1900});assert.equal(C.rules(f).profile,'580');assert.notEqual(A.sourceSha256,require('../projects/1601/assets/runtime/corner-bookcase-blender-asset.js').sourceSha256);
 const entries=require('../src/data/catalog.js').library.flatMap(g=>g.items).filter(i=>i[0]===f.type);assert.equal(entries.length,1);assert.deepEqual(entries[0].slice(2,4),[580,580]);
 const round=J.unpack(JSON.parse(JSON.stringify(J.pack({planId:'corner',current:{furniture:[f]},designs:[{name:'转角',work:{furniture:[f]}}],catalog:[]}))));assert.deepEqual(round.current.furniture,[f]);assert.deepEqual(round.designs[0].work.furniture,[f]);let restored=[f];for(let i=0;i<3;i++)restored=D.restoreFurniture(restored,{makeId:()=> 'new',colorFor:()=> '#ccc'});assert.deepEqual(restored,[f]);
 const point=(item,x,z)=>{x*=580/450;z*=580/450;x*=item.flip?-1:1;const a=item.rot*Math.PI/180;return {cx:x*Math.cos(a)-z*Math.sin(a),cy:x*Math.sin(a)+z*Math.cos(a)};};

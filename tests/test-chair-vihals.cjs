@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const A=require('../src/data/chair-vihals-blender-asset.js'),M=require('../src/render/folding-chair-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
+const A=require('../projects/1601/assets/runtime/chair-vihals-blender-asset.js'),M=require('../src/render/folding-chair-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
 const f={id:'vihals',type:'chair_ikea_vihals',name:'VIHALS',w:430,d:470,h:800,cx:0,cy:0,rot:0,color:'#eeeee7'},near=(a,b)=>assert(Math.abs(a-b)<.003,`${a} != ${b}`);
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/chair-vihals/v2/chair-vihals-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/chair-vihals/v2/chair-vihals-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,15);assert.equal(new Set(A.parts.map(p=>p.identity)).size,15);assert.equal(P.height({...f,h:undefined}),800);assert.equal(P.kind(f),'椅子');
 assert.deepEqual(P.vertical(f),{bottom:0,top:800,source:'recorded'});assert.deepEqual(P.vertical({...f,h:undefined}),{bottom:0,top:800,source:'model'});near(P.vertical({...f,h:880}).top,880);
 for(const p of A.parts){assert(p.positions.every(Number.isFinite));assert.equal(p.normals.length,p.positions.length);assert.equal(p.uvs.length,p.positions.length/3*2);assert(p.uvs.every(Number.isFinite));assert(A.textures[p.texture]);assert(A.textures[p.ormTexture]);}

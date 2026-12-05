@@ -6,11 +6,11 @@
 
 | 参考 | 识别点 | 用途 |
 | --- | --- | --- |
-| [参数原图](../../../assets/models/curtain-mijia-3-pro-motor/references/dimensions.jpg) | 白色盒体、短连接颈及 111 × 59 × 93 mm 外包 | 外包采用标注，壳体圆角与接缝按图估算 |
-| [双驱与轨道](../../../assets/models/curtain-mijia-3-pro-motor/references/drive-track.jpg) | 双马达共壳，双层轨道截面，轨底开槽 | 网格分层与材料分区，内部传动省略 |
-| [安装展示](../../../assets/models/curtain-mijia-3-pro-motor/references/installation.jpg) | 电机在驱动端、布帘分两片 | 配置和位置参考，电源线未建 |
+| [参数原图](../../../projects/1601/assets/models/curtain-mijia-3-pro-motor/references/dimensions.jpg) | 白色盒体、短连接颈及 111 × 59 × 93 mm 外包 | 外包采用标注，壳体圆角与接缝按图估算 |
+| [双驱与轨道](../../../projects/1601/assets/models/curtain-mijia-3-pro-motor/references/drive-track.jpg) | 双马达共壳，双层轨道截面，轨底开槽 | 网格分层与材料分区，内部传动省略 |
+| [安装展示](../../../projects/1601/assets/models/curtain-mijia-3-pro-motor/references/installation.jpg) | 电机在驱动端、布帘分两片 | 配置和位置参考，电源线未建 |
 
-原件来源与 SHA256 见[资料清单](../../../assets/models/curtain-mijia-3-pro-motor/asset.json)。
+原件来源与 SHA256 见[资料清单](../../../projects/1601/assets/models/curtain-mijia-3-pro-motor/asset.json)。
 
 ## 外观与构造复核
 

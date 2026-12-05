@@ -4,9 +4,9 @@
 
 | 参考 | 关键特征与实现 |
 | --- | --- |
-| [樱桃木整床](../../../assets/models/bed-yeswood-y17b02/references/closed.jpg) | 用直板、柱头与地面间的连续圆柱和带独立拼边的床帮保留轮廓。木色随木龄与光线变化，本模型取照片范围内的偏暖色。 |
-| [升级款结构尺寸与开启](../../../assets/models/bed-yeswood-y17b02/references/upgrade-dimensions.jpg) | 1000 mm 总高、490 mm 直板、290 mm 箱帮、120 mm 箱底离地和约 60 mm 圆柱有标注。1200 × 2000 mm 床垫规格来自品牌页面。模型平面外径、铺板标高、壁板厚度及排骨条数量依据图片估算。 |
-| [四格箱与立柱细节](../../../assets/models/bed-yeswood-y17b02/references/storage.jpg) | 分别建箱体两向隔板、底板、闭合安装架和排骨条。商品图的收纳物、拍摄布景与动态抬升不在组合资产中。 |
+| [樱桃木整床](../../../projects/1601/assets/models/bed-yeswood-y17b02/references/closed.jpg) | 用直板、柱头与地面间的连续圆柱和带独立拼边的床帮保留轮廓。木色随木龄与光线变化，本模型取照片范围内的偏暖色。 |
+| [升级款结构尺寸与开启](../../../projects/1601/assets/models/bed-yeswood-y17b02/references/upgrade-dimensions.jpg) | 1000 mm 总高、490 mm 直板、290 mm 箱帮、120 mm 箱底离地和约 60 mm 圆柱有标注。1200 × 2000 mm 床垫规格来自品牌页面。模型平面外径、铺板标高、壁板厚度及排骨条数量依据图片估算。 |
+| [四格箱与立柱细节](../../../projects/1601/assets/models/bed-yeswood-y17b02/references/storage.jpg) | 分别建箱体两向隔板、底板、闭合安装架和排骨条。商品图的收纳物、拍摄布景与动态抬升不在组合资产中。 |
 
 源工程与 GLB 均使用米制，脚底为高度零点。次卧组合用一只现有岩溪蓝亚朵枕、米白 16 cm 床垫和灰绿被，床垫下表面与排骨架上平面相接。 [型号参数](../../BED-YESWOOD-Y17B02.md)
 

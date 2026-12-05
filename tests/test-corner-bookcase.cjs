@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const P=require('../src/core/product-rules.js'),C=require('../src/core/corner-bookcase-core.js'),M=require('../src/render/corner-bookcase-model.js'),A=require('../src/data/corner-bookcase-blender-asset.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js');
+const P=require('../src/core/product-rules.js'),C=require('../src/core/corner-bookcase-core.js'),M=require('../src/render/corner-bookcase-model.js'),A=require('../projects/1601/assets/runtime/corner-bookcase-blender-asset.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js');
 const f={id:'corner',name:'转角书柜',type:'bookshelf_yeswood_y00y06',w:450,d:450,h:1900,cx:0,cy:0,rot:0,color:'#c49b70'},near=(a,b)=>assert(Math.abs(a-b)<.005,`${a} != ${b}`);
-assert.equal(A.parts.length,14);assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/corner-bookcase/v1/corner-bookcase-v1.glb'))).digest('hex'));
+assert.equal(A.parts.length,14);assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/corner-bookcase/v1/corner-bookcase-v1.glb'))).digest('hex'));
 assert.equal(P.height({type:f.type}),1900);assert(P.modelError({...f,h:299}));assert.equal(P.modelError({...f,w:150,d:150,h:300}),null);
 const boards=C.reference();for(let i=0;i<5;i++)near(boards[i+1].center[1]-10-(boards[i].center[1]+10),350);
 const entries=require('../src/data/catalog.js').library.flatMap(g=>g.items).filter(i=>i[0]===f.type);assert.equal(entries.length,1);assert.deepEqual(entries[0].slice(2,4),[450,450]);

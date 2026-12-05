@@ -10,9 +10,9 @@ if profile not in ('beverage-can-330','beverage-can-500'):raise ValueError('Only
 out.mkdir(parents=True,exist_ok=True)
 if (out/(profile+'-v1.blend')).exists():raise ValueError('Use a new output directory')
 volume=int(profile.rsplit('-',1)[1]);H=.1152 if volume==330 else .168
-baseline=root/'assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.blend')
+baseline=root/'projects/1601/assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.blend')
 bpy.ops.wm.open_mainfile(filepath=str(baseline));scene=bpy.context.scene
-reference=root/'assets/models/beverage-cans/references'/('user-4.png' if volume==330 else 'user-3.png')
+reference=root/'projects/1601/assets/models/beverage-cans/references'/('user-4.png' if volume==330 else 'user-3.png')
 source=bpy.data.images.load(str(reference),check_existing=False);sw,sh=source.size;pixels=list(source.pixels[:])
 body=scene.objects['body'];body.data.materials[0]=body.data.materials[0].copy();material=body.data.materials[0]
 node=material.node_tree.nodes.get('Principled BSDF');node.inputs['Base Color'].default_value=(1,1,1,1);node.inputs['Roughness'].default_value=.42;node.inputs['Metallic'].default_value=.12

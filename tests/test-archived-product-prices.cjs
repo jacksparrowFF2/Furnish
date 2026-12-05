@@ -4,8 +4,8 @@ const Catalog=require('../src/data/catalog.js');
 const Products=require('../src/core/product-rules.js');
 const Project=require('../src/core/project-core.js');
 const Generator=require('../scripts/lib/model-price-index.cjs');
-const {products:dossiers}=require('../assets/models/index.json');
-const prices=require('../src/data/archived-product-prices.js');
+const {products:dossiers}=require('../projects/1601/assets/models/index.json');
+const prices=require('../projects/1601/assets/runtime/archived-product-prices.js');
 const entries=Catalog.library.flatMap(category=>category.items);
 
 function stock(type,tag=''){

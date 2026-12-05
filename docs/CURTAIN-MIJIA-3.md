@@ -4,15 +4,15 @@
 
 ## 尺寸与依据
 
-- [参数图](../assets/models/curtain-mijia-3-motor/references/dimensions.png)标注 MJZNCL09LM，电机宽 × 深 × 高为 103 × 54 × 77 mm。生产网格以 77 mm 为完整高度。
-- [外壳与安装示意](../assets/models/curtain-mijia-3-motor/references/installation.png)标注主壳高 55 mm，显示单侧驱动和延长挂钩。[开合模式实物说明](https://weibo.com/2/detail/5355797447185307)提供单轨单开、对开线索。
+- [参数图](../projects/1601/assets/models/curtain-mijia-3-motor/references/dimensions.png)标注 MJZNCL09LM，电机宽 × 深 × 高为 103 × 54 × 77 mm。生产网格以 77 mm 为完整高度。
+- [外壳与安装示意](../projects/1601/assets/models/curtain-mijia-3-motor/references/installation.png)标注主壳高 55 mm，显示单侧驱动和延长挂钩。[开合模式实物说明](https://weibo.com/2/detail/5355797447185307)提供单轨单开、对开线索。
 - 模型表现主壳、接缝、单侧驱动颈、套环、释放钮、配对键和指示灯。轨道、驱动接口细部、端部让位和高度搭接按图估算。安装位置可在方案中左右调整，轨道端固定点、现场净空及出线另需核对。
 
 ## 采购
 
-2026-11-29 采集京东 SKU 100317270147 的商品页显示价 ¥535.50。其国补备案字段写 MJZNCL07LM，[参数图](../assets/models/curtain-mijia-3-motor/references/dimensions.png)写 MJZNCL09LM。报价映射到该商品页面作为参考，实际选项和结算待核对。采购清单按电机含拼接轨列一项。帘体沿用每米单价 × 轨道长度 × 褶倍。
+2026-11-29 采集京东 SKU 100317270147 的商品页显示价 ¥535.50。其国补备案字段写 MJZNCL07LM，[参数图](../projects/1601/assets/models/curtain-mijia-3-motor/references/dimensions.png)写 MJZNCL09LM。报价映射到该商品页面作为参考，实际选项和结算待核对。采购清单按电机含拼接轨列一项。帘体沿用每米单价 × 轨道长度 × 褶倍。
 
-完整链接和采集记录见[商品档案](../assets/models/curtain-mijia-3-motor/README.md)。
+完整链接和采集记录见[商品档案](../projects/1601/assets/models/curtain-mijia-3-motor/README.md)。
 
 ## 模型与复验
 

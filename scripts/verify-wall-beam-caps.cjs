@@ -7,9 +7,9 @@ async function main(){
  const source=path.resolve(process.argv[2]||'projects/workspace.furnish.json'),original=hash(source);
  const run=path.join(root,'verification.noindex/playwright/wall-beam-caps',new Date().toISOString().replace(/[:.]/g,'-')),isolated=path.join(run,'workspace');
  fs.mkdirSync(isolated,{recursive:true});
- for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
+ for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
  fs.mkdirSync(path.join(isolated,'scripts'));for(const n of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',n),path.join(isolated,'scripts',n));
- fs.mkdirSync(path.join(isolated,'projects'));fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));
+ fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
  const executable=path.join(root,'output/desktop/Furnish-win32-x64/Furnish.exe'),env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'profile'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
  let app;const errors=[],results=[];

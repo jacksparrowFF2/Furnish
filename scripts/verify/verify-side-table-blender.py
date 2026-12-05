@@ -20,7 +20,7 @@ try:
             else:assert all(d.length<2e-6 for d in delta)
         assert moving==10
     # Alter the parent pivot, compensating child locations: the closed surface stays unchanged.
-    read(root/'assets/models/side-table/side-table-v1.glb')
+    read(root/'projects/1601/assets/models/side-table/side-table-v1.glb')
     hinge=next(o for o in bpy.context.scene.objects if o.get('furnishMotionRole')=='upper');children=list(hinge.children);before={o.name:o.matrix_world.copy() for o in children};hinge.location.x+=.01;bpy.context.view_layer.update()
     for o in children:o.matrix_world=before[o.name]
     bad=run/'bad-pivot.glb';bpy.ops.export_scene.gltf(filepath=str(bad),export_format='GLB',export_extras=True,export_cameras=False,export_lights=False)

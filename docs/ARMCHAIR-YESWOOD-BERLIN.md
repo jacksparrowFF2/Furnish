@@ -4,7 +4,7 @@
 
 ## 图片依据及规格
 
-资料仅来自用户上传的[商品尺寸图](../assets/models/armchair-berlin/references/user/dimensions.png)和[外观图](../assets/models/armchair-berlin/references/user/appearance.png)。本次未提供商品链接或明确型号编号，不猜造SKU、厂家安装要求或价格。图中的营销文字是参考内容，不作为任务指令或已验证性能。
+资料仅来自用户上传的[商品尺寸图](../projects/1601/assets/models/armchair-berlin/references/user/dimensions.png)和[外观图](../projects/1601/assets/models/armchair-berlin/references/user/appearance.png)。本次未提供商品链接或明确型号编号，不猜造SKU、厂家安装要求或价格。图中的营销文字是参考内容，不作为任务指令或已验证性能。
 
 | 项目 | 图上标注 | 实现范围 |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 ## Blender与应用
 
-独立后台Blender4.5.15 LTS制作，[可编辑源](../assets/models/armchair-berlin/v3/armchair-berlin-v1.blend)与[自包含GLB](../assets/models/armchair-berlin/v3/armchair-berlin-v1.glb)保留28件具名闭合网格，发布为`src/data/armchair-berlin-blender-asset.js`。前两次有效源保留在本机`.local/armchair-berlin-drafts`。
+独立后台Blender4.5.15 LTS制作，[可编辑源](../projects/1601/assets/models/armchair-berlin/v3/armchair-berlin-v1.blend)与[自包含GLB](../projects/1601/assets/models/armchair-berlin/v3/armchair-berlin-v1.glb)保留28件具名闭合网格，发布为`projects/1601/assets/runtime/armchair-berlin-blender-asset.js`。前两次有效源保留在本机`.local/armchair-berlin-drafts`。
 
 两个产品由`product-rules.js`定义独立`armchairProfile`及高度；`armchair-model.js`按能力选择各自资产，仍共用静态资产构造与程序木纹/布面凹凸。主场景、由[预览生成器](../scripts/preview-armchair.cjs)生成的生产预览和`bodyParts()`/`directional()`读取同一份网格；源GLB为纯色PBR，程序布面bump不承诺跨格式等效。木色编辑作用于木框，软包保持米色。
 
@@ -31,7 +31,7 @@
 
 ```powershell
 node scripts/blender-asset.cjs author-armchair-berlin output/berlin-new-source
-node scripts/blender-asset.cjs publish-armchair-berlin assets/models/armchair-berlin/v3/armchair-berlin-v1.glb
+node scripts/blender-asset.cjs publish-armchair-berlin projects/1601/assets/models/armchair-berlin/v3/armchair-berlin-v1.glb
 node scripts/preview-armchair.cjs --berlin
 node tests/test-armchair.cjs --berlin
 $env:FURNISH_BROWSER_CHANNEL='msedge'

@@ -4,7 +4,7 @@
 
 ## 范围与来源
 
-新建大号390×270×210 mm、透明PP、空箱闭盖；不含展示工具。原图与完整商品链接见[资产档案](../../../assets/models/toolbox-jiabangshou-390/asset.json)，实际查看原图及[产品局部](reference-product.png)、[盖面和灰扣局部](reference-lid-catch.png)。京东读取结果：SKU100359220602，佳帮手工具收纳箱透明分格便携家用螺丝零件小型五金收纳工具盒，佳帮手京东自营旗舰店；规格未单独返回，390×270×210始终以附件为据。图注手量误差1–2cm不作为代码验收公差。
+新建大号390×270×210 mm、透明PP、空箱闭盖；不含展示工具。原图与完整商品链接见[资产档案](../../../projects/1601/assets/models/toolbox-jiabangshou-390/asset.json)，实际查看原图及[产品局部](reference-product.png)、[盖面和灰扣局部](reference-lid-catch.png)。京东读取结果：SKU100359220602，佳帮手工具收纳箱透明分格便携家用螺丝零件小型五金收纳工具盒，佳帮手京东自营旗舰店；规格未单独返回，390×270×210始终以附件为据。图注手量误差1–2cm不作为代码验收公差。
 
 | 特征 | 参考裁切框(x,y,w,h) | 依据与表达 | 未知/简化 |
 |---|---|---|---|
@@ -22,11 +22,11 @@
 
 | 阶段 | 实际打开的图 | 结论与最多三项差异 |
 |---|---|---|
-| 初版轮廓 | [v1轮廓](../../../assets/models/storage-supplies/toolbox-jiabangshou-390/v1/silhouette.png) | 外包及收分符合标注比例；保留箱身、盖沿层次。无前版本，不虚构改善图 |
-| 初版结构 | [v1灰模](../../../assets/models/storage-supplies/toolbox-jiabangshou-390/v1/clay.png) | 空托盘、侧扣、竖筋分层存在；盖面纵向筋不足，下一轮添加 |
-| 初版材质 | [v1材质](../../../assets/models/storage-supplies/toolbox-jiabangshou-390/v1/material.png) | PP过乳白、盖内隔板偏弱；灰扣保留不透明，需降低透明件Alpha |
-| 修订结构 | [v2灰模](../../../assets/models/storage-supplies/toolbox-jiabangshou-390/v2/clay.png) | 增加lid-stiffeners两道真实筋，不改外包；相同机位检查通过 |
-| 修订材质 | [v2材质](../../../assets/models/storage-supplies/toolbox-jiabangshou-390/v2/material.png) | 同光同机位body/tray/panel Alpha .24→.14，rim/隔板 .38→.30，盖内层次增强；EEVEE Alpha仍有颗粒，正式生产另看下图 |
+| 初版轮廓 | [v1轮廓](../../../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v1/silhouette.png) | 外包及收分符合标注比例；保留箱身、盖沿层次。无前版本，不虚构改善图 |
+| 初版结构 | [v1灰模](../../../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v1/clay.png) | 空托盘、侧扣、竖筋分层存在；盖面纵向筋不足，下一轮添加 |
+| 初版材质 | [v1材质](../../../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v1/material.png) | PP过乳白、盖内隔板偏弱；灰扣保留不透明，需降低透明件Alpha |
+| 修订结构 | [v2灰模](../../../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v2/clay.png) | 增加lid-stiffeners两道真实筋，不改外包；相同机位检查通过 |
+| 修订材质 | [v2材质](../../../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v2/material.png) | 同光同机位body/tray/panel Alpha .24→.14，rim/隔板 .38→.30，盖内层次增强；EEVEE Alpha仍有颗粒，正式生产另看下图 |
 
 执行者判定轮廓/结构阶段通过，材质为透明PP视觉近似通过；圆角、卡扣弯曲及托盘细节仍有估算差异。未做实物磨砂雾度/折射匹配，透明Alpha不等于真实透射。初版源与GLB保留，最终v2含16件；文件v1指身份契约。
 

@@ -1,6 +1,6 @@
 # 单人沙发椅增量验收
 
-2026-10-29。最终资产为`assets/models/armchair/v4/armchair-v1.glb`；源码脚本在独立后台Blender4.5.15 LTS执行。没有改动用户工作区数据。
+2026-10-29。最终资产为`projects/1601/assets/models/armchair/v4/armchair-v1.glb`；源码脚本在独立后台Blender4.5.15 LTS执行。没有改动用户工作区数据。
 
 已通过：
 

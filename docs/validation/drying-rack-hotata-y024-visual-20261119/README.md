@@ -2,7 +2,7 @@
 
 ## 原图与可辨特征
 
-[京东同 SKU 800 × 800 商品图](../../../assets/models/drying-rack-hotata-y024/references/product-page/jd-100220349957.jpg)。来源及 SHA-256 见 [资产清单](../../../assets/models/drying-rack-hotata-y024/asset.json)。原图整体和局部均已打开。顶座、悬挂钩和钢丝约位于原图 x90–600 / y0–320，杆件、端部连接件和圆形粉色端盖约位于 x45–745 / y45–500。手摇器可见于墙面，墙面固定位置随现场而变。图中没有可标定的安装孔距或挂点间距，照片透视比例只用于形态判断。
+[京东同 SKU 800 × 800 商品图](../../../projects/1601/assets/models/drying-rack-hotata-y024/references/product-page/jd-100220349957.jpg)。来源及 SHA-256 见 [资产清单](../../../projects/1601/assets/models/drying-rack-hotata-y024/asset.json)。原图整体和局部均已打开。顶座、悬挂钩和钢丝约位于原图 x90–600 / y0–320，杆件、端部连接件和圆形粉色端盖约位于 x45–745 / y45–500。手摇器可见于墙面，墙面固定位置随现场而变。图中没有可标定的安装孔距或挂点间距，照片透视比例只用于形态判断。
 
 ## 初版分阶段
 

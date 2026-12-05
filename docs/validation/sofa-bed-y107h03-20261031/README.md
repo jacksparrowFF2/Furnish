@@ -1,6 +1,6 @@
 # Y107H03 · 1.25米沙发床增量验收
 
-2026-10-31。最终制作源为 `assets/models/sofa-bed/v2/`，Blender实际程序经项目发现为Scoop `apps/blender/current/blender.exe`，版本5.2.3 LTS。来源与几何假设见[型号文档](../../SOFA-BED-YESWOOD-Y107H03.md)。本轮仅执行本款及受影响目录／产品规则／SVG专项，不代表其它91项重新通过。
+2026-10-31。最终制作源为 `projects/1601/assets/models/sofa-bed/v2/`，Blender实际程序经项目发现为Scoop `apps/blender/current/blender.exe`，版本5.2.3 LTS。来源与几何假设见[型号文档](../../SOFA-BED-YESWOOD-Y107H03.md)。本轮仅执行本款及受影响目录／产品规则／SVG专项，不代表其它91项重新通过。
 
 ## 已通过
 

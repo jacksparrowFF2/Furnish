@@ -23,8 +23,8 @@
 
 总览初图面积灯低于第一排，造成顶部过暗；按相同几何上移并对准灯光，另存修正后的总览。此为预览灯光调整，不宣称材质改进。正式生产斜视也实际打开核对：独立键、细缝、薄侧框、静态圆点和不透明材质均保留。剩余边界：没有同版本实物近照，材质色值／圆角及内部机构精度不能据营销图确认。
 
-- [12款总览](../../../assets/models/panel-xiaomi-switch2/v2/variants.png)（第一排普通2，第二排2 Pro；各排依次单白／单灰／双白／双灰／三白／三灰）
-- [最终源正面](../../../assets/models/panel-xiaomi-switch2/v2/front.png)、[斜视](../../../assets/models/panel-xiaomi-switch2/v2/oblique.png)、[灰模](../../../assets/models/panel-xiaomi-switch2/v2/grey-oblique.png)
+- [12款总览](../../../projects/1601/assets/models/panel-xiaomi-switch2/v2/variants.png)（第一排普通2，第二排2 Pro；各排依次单白／单灰／双白／双灰／三白／三灰）
+- [最终源正面](../../../projects/1601/assets/models/panel-xiaomi-switch2/v2/front.png)、[斜视](../../../projects/1601/assets/models/panel-xiaomi-switch2/v2/oblique.png)、[灰模](../../../projects/1601/assets/models/panel-xiaomi-switch2/v2/grey-oblique.png)
 - [正式生产导出斜视](production-oblique.png)
 - [桌面属性](properties.png)、[390px布局](narrow.png)
 

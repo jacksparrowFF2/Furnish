@@ -13,7 +13,7 @@ async function main(){
  let app,releaseSave,passed=false;
  try{
   const dir=job.discard('workspace');
-  for(const name of ['index.html','manifest.webmanifest','LICENSE','assets','src','styles','templates','vendor'])job.copy(path.join(root,name),path.join('workspace',name));
+  for(const name of ['index.html','manifest.webmanifest','LICENSE','assets','src','styles','templates','vendor','projects/1601/assets'])job.copy(path.join(root,name),path.join('workspace',name));
   for(const name of runtimeFiles)job.copy(path.join(root,'scripts',name),path.join('workspace/scripts',name));
   const project=P.unpack(require('./fixtures/cabinet-opening-3d-project.json'));
   const planId=project.planId,work=project.current,name='当前演示方案',history='另一套布置的说明';

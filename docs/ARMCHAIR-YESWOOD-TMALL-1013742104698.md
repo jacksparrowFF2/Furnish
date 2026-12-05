@@ -4,7 +4,7 @@
 
 ## 资料与规格
 
-[用户商品链接](https://detail.tmall.com/item.htm?id=1013742104698&mi_id=0000YOu__P7FO1Od4DVMBOKIdVmXewhzkN4eAYmXTAOn9nU&skuId=6131810120970&spm=tbpc.boughtlist.suborder_itemtitle.1.24b02e8dUKATHx)。爬虫与网页读取均失败，未独立核验实时商品内容、SKU或成交价；采用用户上传的同组商品图。[总览](../assets/models/armchair/references/user/overview.png)、[尺寸图](../assets/models/armchair/references/user/dimensions.png)、[扶手细节](../assets/models/armchair/references/user/arm-detail.png)、[底架](../assets/models/armchair/references/user/underside.png)已归档。营销文字作为产品资料，不作为任务指令或已验证性能。
+[用户商品链接](https://detail.tmall.com/item.htm?id=1013742104698&mi_id=0000YOu__P7FO1Od4DVMBOKIdVmXewhzkN4eAYmXTAOn9nU&skuId=6131810120970&spm=tbpc.boughtlist.suborder_itemtitle.1.24b02e8dUKATHx)。爬虫与网页读取均失败，未独立核验实时商品内容、SKU或成交价；采用用户上传的同组商品图。[总览](../projects/1601/assets/models/armchair/references/user/overview.png)、[尺寸图](../projects/1601/assets/models/armchair/references/user/dimensions.png)、[扶手细节](../projects/1601/assets/models/armchair/references/user/arm-detail.png)、[底架](../projects/1601/assets/models/armchair/references/user/underside.png)已归档。营销文字作为产品资料，不作为任务指令或已验证性能。
 
 | 项目 | 用户图标注 | 模型处理 |
 |---|---|---|
@@ -20,7 +20,7 @@
 
 ## 资产及集成
 
-后台 Blender 4.5.15 LTS 制作，未操作活动 Blender 场景。[可编辑工程](../assets/models/armchair/v4/armchair-v1.blend)、[GLB](../assets/models/armchair/v4/armchair-v1.glb)、`src/data/armchair-blender-asset.js` 同源。28个具名部件含框架、五根座底条、背架、两件弧扶手、连续靠背及软包缝线。早期草稿保存在本机 `.local/armchair-drafts`；最终只发布v4源，运行资产语义版本为1。
+后台 Blender 4.5.15 LTS 制作，未操作活动 Blender 场景。[可编辑工程](../projects/1601/assets/models/armchair/v4/armchair-v1.blend)、[GLB](../projects/1601/assets/models/armchair/v4/armchair-v1.glb)、`projects/1601/assets/runtime/armchair-blender-asset.js` 同源。28个具名部件含框架、五根座底条、背架、两件弧扶手、连续靠背及软包缝线。早期草稿保存在本机 `.local/armchair-drafts`；最终只发布v4源，运行资产语义版本为1。
 
 正面局部+Z、宽X、高Y，落点为地面中心；Blender `(x,-z,y)` 转换一次。项目/UI使用mm、资产使用m。`product-rules.js`集中905mm默认高度及产品身份。没有新增实例字段、迁移或版本号，旧沙发类型及保存数据保持。
 
@@ -32,7 +32,7 @@
 
 ```powershell
 node scripts/blender-asset.cjs author-armchair output/armchair-new-source
-node scripts/blender-asset.cjs publish-armchair assets/models/armchair/v4/armchair-v1.glb
+node scripts/blender-asset.cjs publish-armchair projects/1601/assets/models/armchair/v4/armchair-v1.glb
 node scripts/preview-armchair.cjs
 node tests/test-armchair.cjs
 $env:FURNISH_BROWSER_CHANNEL='msedge'

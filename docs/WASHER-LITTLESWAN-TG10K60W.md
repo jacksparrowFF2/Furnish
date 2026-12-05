@@ -6,9 +6,9 @@
 
 字段由产品核心校验；同族洗衣机替换与复制保留，替换到烘干机清理；原mutate提供撤销重做和保存。含显式方向的当前／命名方案／目录采用项目与工作区v43，恢复缓存v43兼容旧版，旧记录不强制物化新字段。当前正式方案未被本次验收修改。
 
-2026-10-31（玻璃v4）：当前源／GLB为 assets/models/washer-tg10k60w/v4/washer-tg10k60w-v1.*，离线资产4。修复光学轴心重合顶点、退化面与45°错误法线，消除圆形伪反射；外包和其他46件保持。几何版本与空间确认升4并改为读取实际版本，见[第二阶段验证](validation/appliance-materials-stage2-20261031/README.md)。下文v2／v3为历史记录。
+2026-10-31（玻璃v4）：当前源／GLB为 projects/1601/assets/models/washer-tg10k60w/v4/washer-tg10k60w-v1.*，离线资产4。修复光学轴心重合顶点、退化面与45°错误法线，消除圆形伪反射；外包和其他46件保持。几何版本与空间确认升4并改为读取实际版本，见[第二阶段验证](validation/appliance-materials-stage2-20261031/README.md)。下文v2／v3为历史记录。
 
-2026-10-31（材质v3）：正式源改为 assets/models/washer-tg10k60w/v3/washer-tg10k60w-v1.*，离线资产版本3；清玻璃采用薄壳与限定物理透射／IOR／体积参数，替代下文历史v2的Alpha近似。47件、尺寸与门轴保留，适用型号几何缓存／确认版本升3。微表面与摄影模板另存 material-studio.blend，见[验证与边界](validation/appliance-materials-20261031/README.md)。
+2026-10-31（材质v3）：正式源改为 projects/1601/assets/models/washer-tg10k60w/v3/washer-tg10k60w-v1.*，离线资产版本3；清玻璃采用薄壳与限定物理透射／IOR／体积参数，替代下文历史v2的Alpha近似。47件、尺寸与门轴保留，适用型号几何缓存／确认版本升3。微表面与摄影模板另存 material-studio.blend，见[验证与边界](validation/appliance-materials-20261031/README.md)。
 
 2026-10-30（流程工具）：该款已有[隔离整链路命令及固定三机位](BLENDER-MODELING-PIPELINE.md)，将重建／发布、空间与状态专项、HTTP／file生产导出、回读、实际渲染和下载工程重开串联；见[工具验收](validation/model-pipeline-20261030/README.md)。作者导出前新增spec预检，正式v2资产与产品参数保持原样。
 
@@ -20,8 +20,8 @@
 
 | 项目 | mm／说明 | 依据 |
 |---|---|---|
-| 机身宽×深×高 | 595×560×850 | [参数](../assets/models/washer-tg10k60w/references/user/specifications.png)、[尺寸图](../assets/models/washer-tg10k60w/references/user/dimensions.png) |
-| 开放不封闭柜参考空位 | 625×600×865 | [安装图](../assets/models/washer-tg10k60w/references/user/installation.png) |
+| 机身宽×深×高 | 595×560×850 | [参数](../projects/1601/assets/models/washer-tg10k60w/references/user/specifications.png)、[尺寸图](../projects/1601/assets/models/washer-tg10k60w/references/user/dimensions.png) |
+| 开放不封闭柜参考空位 | 625×600×865 | [安装图](../projects/1601/assets/models/washer-tg10k60w/references/user/installation.png) |
 | 左右／顶部／背部预留 | 左右各15、顶部15、背部30 | 同安装图，独立于实体尺寸 |
 | 带柜门参考深度 | 建议605 | 同安装图；仅深度不能证明柜门开启 |
 | 水电 | 三孔10A接地插座、4分专用水龙头、自带1.5m电源线 | 同安装图，接口位置／标高未知 |
@@ -31,9 +31,9 @@
 
 ## 资产与规则
 
-源工程／GLB：`assets/models/washer-tg10k60w/washer-tg10k60w-v1.*`；离线发布模块：`src/data/washer-tg10k60w-blender-asset.js`。资产 `washer-littleswan-tg10k60w@2`，47个具名网格、1个竖轴父节点、5个随动门件。v1记录保留在原验收目录／Git历史。
+源工程／GLB：`projects/1601/assets/models/washer-tg10k60w/washer-tg10k60w-v1.*`；离线发布模块：`projects/1601/assets/runtime/washer-tg10k60w-blender-asset.js`。资产 `washer-littleswan-tg10k60w@2`，47个具名网格、1个竖轴父节点、5个随动门件。v1记录保留在原验收目录／Git历史。
 
-v2优先依据用户新补的[实机正面近照](../assets/models/washer-tg10k60w/references/user/front-close-up.png)和[内筒近照](../assets/models/washer-tg10k60w/references/user/drum-close-up.png)：取消旧营销图推测的蓝色显示块，改为通宽银灰面板、左抽屉分缝、偏中金属旋钮、LittleSwan近似鸟标／文字、电源符号和细字；圆门使用宽幅凹面截面，加入玻璃压圈、门控标记、胶圈、独立滚筒／三瓣压型／提升筋／孔点，调整右下检修盖。认证／能效贴为矢量近似，未制造可扫描二维码；包装胶带和运输袋不建模。字体在Blender转换成网格，运行时不依赖系统字体或外部图片。玻璃限定为简单Alpha透明（0.12，关闭深度写入／实体投影），未模拟真实折射；其它资产配置的透明限制不放宽。
+v2优先依据用户新补的[实机正面近照](../projects/1601/assets/models/washer-tg10k60w/references/user/front-close-up.png)和[内筒近照](../projects/1601/assets/models/washer-tg10k60w/references/user/drum-close-up.png)：取消旧营销图推测的蓝色显示块，改为通宽银灰面板、左抽屉分缝、偏中金属旋钮、LittleSwan近似鸟标／文字、电源符号和细字；圆门使用宽幅凹面截面，加入玻璃压圈、门控标记、胶圈、独立滚筒／三瓣压型／提升筋／孔点，调整右下检修盖。认证／能效贴为矢量近似，未制造可扫描二维码；包装胶带和运输袋不建模。字体在Blender转换成网格，运行时不依赖系统字体或外部图片。玻璃限定为简单Alpha透明（0.12，关闭深度写入／实体投影），未模拟真实折射；其它资产配置的透明限制不放宽。
 
 v2门外径510、面框孔径405、胶圈净口365、中心离地430、左轴X=-257／Z=266、0–110°均为本例建模假设，不是厂家参数。正面局部+Z，安装底部为最低脚底。机身尺寸包含已建模门体，未给定的后管尺寸不推测。
 
@@ -47,7 +47,7 @@ v2门外径510、面框孔径405、胶圈净口365、中心离地430、左轴X=-
 
 ```powershell
 node scripts/blender-asset.cjs author-washer-tg10k60w <全新目录>
-node scripts/blender-asset.cjs publish-washer-tg10k60w assets/models/washer-tg10k60w/washer-tg10k60w-v1.glb
+node scripts/blender-asset.cjs publish-washer-tg10k60w projects/1601/assets/models/washer-tg10k60w/washer-tg10k60w-v1.glb
 node scripts/preview-washer.cjs
 node tests/test-blender-washer-tg10k60w.cjs
 node scripts/verify/verify-blender-appliance.cjs --tg10k60w

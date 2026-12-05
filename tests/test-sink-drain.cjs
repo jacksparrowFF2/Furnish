@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm');
 const P=require('../src/core/product-rules.js'),K=require('../src/core/kitchen-core.js'),G=require('../src/core/layout-geometry.js');
 const D=require('../src/core/design-core.js'),Project=require('../src/core/project-core.js'),Assembly=require('../src/core/cabinet-assembly-core.js');
-const asset=require('../src/data/arrow-ae59120-2-blender-asset.js'),manifest=require('../assets/models/arrow-ae59120-2/asset.json');
+const asset=require('../projects/1601/assets/runtime/arrow-ae59120-2-blender-asset.js'),manifest=require('../projects/1601/assets/models/arrow-ae59120-2/asset.json');
 const id=P.sinkDrainModel.id,base={id:'sink',type:'ksink',name:'水槽',w:680,d:450,cx:2000,cy:2000,rot:0,color:'#eee',counterElevation:862};
 const plan={walls:[],rooms:[],doors:[]},bed={id:'obstacle',type:'table',name:'障碍物',w:100,d:100,h:100,cx:0,cy:0,rot:0};
 const close=(a,b)=>assert(Math.abs(a-b)<.02,`${a} versus ${b}`);

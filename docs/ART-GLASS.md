@@ -8,7 +8,7 @@
 
 已读取同标题笔记「艺术玻璃别乱选｜全屋不翻车搭配公式✅」，作者「家装设计师大大」的完整文字：[原始分享链接](https://xhslink.cn/o/8pkJUxn0bfx)、[读取结果完整链接](https://www.xiaohongshu.com/search_result/6a0a75240000000008003b41?xsec_token=ABk2N8K5G1XSn3yWUlOcbKoY8qy4xbrBuocfw6f8STYKA=&xsec_source=)。原帖文字包含小灯芯、油砂、夹丝等搭配建议；本次实际花纹清单以用户三张附件为准，未补造缺失的第4张。截图的「大灯芯」与正文的「小灯芯」分别记录。
 
-三张原图保存在 [资料目录](../assets/models/art-glass/references/)，原始字节及SHA256见 [asset.json](../assets/models/art-glass/asset.json)。8 mm来自第二、三张样板标注；超白仅按图片做近无色外观，不据此推导透光率或低铁含量。
+三张原图保存在 [资料目录](../projects/1601/assets/models/art-glass/references/)，原始字节及SHA256见 [asset.json](../projects/1601/assets/models/art-glass/asset.json)。8 mm来自第二、三张样板标注；超白仅按图片做近无色外观，不据此推导透光率或低铁含量。
 
 | 花纹 | 配置值 | 外观近似 | 纹理重复长度 mm | 虚拟高度幅度 mm | 粗糙度 |
 |---|---|---|---:|---:|---:|

@@ -6,13 +6,13 @@
 
 ## 资产与发布
 
-[可编辑Blender源工程](../assets/models/washer/washer-v1.blend)和[GLB](../assets/models/washer/washer-v1.glb)包含15个具名网格、1个竖向Y轴。门环、深色窗和把手3件共用侧轴，其余12件固定。Blender中实际制作圆形投入口、环形门框、浅弧窗、箱体及控制区；无实时程序或虚构品牌。玻璃使用不透明深色PBR近似，未新增透明／贴图导入能力。
+[可编辑Blender源工程](../projects/1601/assets/models/washer/washer-v1.blend)和[GLB](../projects/1601/assets/models/washer/washer-v1.glb)包含15个具名网格、1个竖向Y轴。门环、深色窗和把手3件共用侧轴，其余12件固定。Blender中实际制作圆形投入口、环形门框、浅弧窗、箱体及控制区；无实时程序或虚构品牌。玻璃使用不透明深色PBR近似，未新增透明／贴图导入能力。
 
 独立后台Blender建模，另一后台Blender重新导入GLB，校验身份、部件尺寸／中心、竖轴／枢轴／归属、圆环内外径及投入口通孔后发布离线普通脚本。只看外包正确不足以证明圆孔存在：投入口被封死但外包不变的资产明确拒绝。失败保留上一有效运行资产。未操作用户活动Blender／精修工程。
 
 ```powershell
 node scripts/blender-asset.cjs author-washer output/washer-new-source
-node scripts/blender-asset.cjs publish-washer assets/models/washer/washer-v1.glb
+node scripts/blender-asset.cjs publish-washer projects/1601/assets/models/washer/washer-v1.glb
 node scripts/preview-washer.cjs
 node scripts/preview-laundry-stack.cjs
 ```

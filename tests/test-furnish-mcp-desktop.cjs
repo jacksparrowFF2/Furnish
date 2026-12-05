@@ -7,10 +7,10 @@ const freePort=async()=>{const s=http.createServer();await new Promise(r=>s.list
 (async()=>{
  const run=require('../scripts/lib/test-artifacts.cjs').scratchDirectory(path.join(root,'verification.noindex/mcp-desktop-')),workspace=path.join(run,'workspace');fs.mkdirSync(workspace);
  const originalFile=Files.create(root).info().file,before=hash(originalFile),repoFile=path.join(root,'projects/workspace.furnish.json'),repoBefore=hash(repoFile),initial=Files.create(root).read().workspace;
- for(const name of ['src','styles','assets','vendor'])fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});
+ for(const name of ['src','styles','assets','vendor','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});
  fs.copyFileSync(path.join(root,'index.html'),path.join(workspace,'index.html'));fs.mkdirSync(path.join(workspace,'scripts'));
  for(const name of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(workspace,'scripts',name));
- fs.mkdirSync(path.join(workspace,'projects'));fs.writeFileSync(path.join(workspace,'projects/workspace.furnish.json'),C.text(initial));
+ fs.mkdirSync(path.join(workspace,'projects'),{recursive:true});fs.writeFileSync(path.join(workspace,'projects/workspace.furnish.json'),C.text(initial));
  const packaged=path.dirname(require('../scripts/launch-desktop.cjs').desktopExecutable(root)),shell=fs.mkdtempSync(path.join(os.tmpdir(),'Furnish-mcp-runtime-'));
  fs.writeFileSync(path.join(run,'runtime-location.json'),JSON.stringify({packaged,shell}));
  for(const entry of fs.readdirSync(packaged,{withFileTypes:true}))if(entry.isFile()||entry.name==='locales')fs.cpSync(path.join(packaged,entry.name),path.join(shell,entry.name),{recursive:true});

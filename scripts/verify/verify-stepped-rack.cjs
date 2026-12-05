@@ -2,9 +2,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),http=require('node:http'),{pathToFileURL}=require('node:url'),{chromium,_electron}=require('playwright'),V=require('../lib/browser-verification.cjs');
 const project=path.resolve(__dirname,'../..'),run=require('../lib/test-artifacts.cjs').scratchDirectory(path.join(project,'verification.noindex/playwright/stepped-rack-acceptance-')),root=path.join(run,'workspace'),source=path.resolve(process.argv[2]||require('../workspace-files.cjs').create(project).info({inspect:false}).file),hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),before=hash();fs.mkdirSync(root);
-for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets'])fs.cpSync(path.join(project,name),path.join(root,name),{recursive:true});
+for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(project,name),path.join(root,name),{recursive:true});
 fs.mkdirSync(path.join(root,'scripts'));for(const name of require('../package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(project,'scripts',name),path.join(root,'scripts',name));
-fs.mkdirSync(path.join(root,'projects'));fs.copyFileSync(source,path.join(root,'projects/workspace.furnish.json'));
+fs.mkdirSync(path.join(root,'projects'),{recursive:true});fs.copyFileSync(source,path.join(root,'projects/workspace.furnish.json'));
 async function freePort(){const s=http.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
 async function exercise(page,mode){console.log('START '+mode);const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(60000);await page.locator('#lib .item').first().waitFor();await page.waitForFunction(()=>typeof repositoryBooting!=='undefined'&&!repositoryBooting);await page.locator('#repository-loading').waitFor({state:'hidden'});
  if(mode!=='desktop'){const packet=JSON.parse(fs.readFileSync(source,'utf8'));await page.evaluate(packet=>{const storeData=FurnishRepositoryCore.parse(packet),work=storeData.work[storeData.planId];mutate(()=>{state.furniture=work.furniture;});},packet);}

@@ -4,7 +4,7 @@
 
 ## 参考解读（修改前）
 
-六张[用户原图](../../../assets/models/chair-s05118/references/user/)已逐张实际打开，SHA256及上传附件名沿[产品清单](../../../assets/models/chair-s05118/asset.json)。商品链接沿清单保留；本轮不重新采集价格或在线材质字段。图片文字是资料，不作为执行指令。
+六张[用户原图](../../../projects/1601/assets/models/chair-s05118/references/user/)已逐张实际打开，SHA256及上传附件名沿[产品清单](../../../projects/1601/assets/models/chair-s05118/asset.json)。商品链接沿清单保留；本轮不重新采集价格或在线材质字段。图片文字是资料，不作为执行指令。
 
 | 参考ID | 原图 | 用途与冲突 |
 |---|---|---|

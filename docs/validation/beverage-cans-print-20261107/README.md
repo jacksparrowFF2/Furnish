@@ -2,7 +2,7 @@
 
 ## 范围与版本
 
-2026-11-07，Codex。只给已有两款标准罐添加用户对应容量雪花清爽图示包装；原七件物理几何、默认尺寸、安装、姿态与inventoryArray保持。当前源`assets/models/storage-supplies/beverage-can-{330,500}/v6/`，原白罐v1保留，开发v2–v5保留在`output/beverage-can-print-development-20261107/`。文件名的v1是稳定部件身份契约，目录v6是作者修订，运行资产版本为2；没有新持久字段或项目版本。
+2026-11-07，Codex。只给已有两款标准罐添加用户对应容量雪花清爽图示包装；原七件物理几何、默认尺寸、安装、姿态与inventoryArray保持。当前源`projects/1601/assets/models/storage-supplies/beverage-can-{330,500}/v6/`，原白罐v1保留，开发v2–v5保留在`output/beverage-can-print-development-20261107/`。文件名的v1是稳定部件身份契约，目录v6是作者修订，运行资产版本为2；没有新持久字段或项目版本。
 
 作者`blender-model-beverage-can-printed.py`从v1源加载；受限发布器`publish-beverage-can-printed.py`独立回读新GLB并逐三角形比较v1。源／GLB／运行资产SHA256在产品索引和[pipeline-batch.json](pipeline-batch.json)。实际程序为`C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.3 LTS；作者EEVEE，生产三机位Cycles／GPU，详细设备见原批次`output/model-pipeline/selection-JqJ5wr/`各render/result.json。用户尚未评价本次成品。
 
@@ -10,7 +10,7 @@
 
 | 参考 | 原图与哈希 | 对应与用途 | 冲突／缺失 |
 |---|---|---|---|
-| 330ml | user-4.png，SHA256见[共用档案](../../../assets/models/beverage-cans/asset.json) | 矮罐图，绿色底、白字雪花、右侧银白旋纹和清爽区 | 原罐只约200×350像素，不把放大插值称高清复原 |
+| 330ml | user-4.png，SHA256见[共用档案](../../../projects/1601/assets/models/beverage-cans/asset.json) | 矮罐图，绿色底、白字雪花、右侧银白旋纹和清爽区 | 原罐只约200×350像素，不把放大插值称高清复原 |
 | 500ml | user-3.png，同上档案 | 高罐图、8.0°P、雪花、REFRESHING、净含量500ml及清爽 | 无背面照片或平面刀模图；杯子和背景不进贴图 |
 
 已实际打开[330局部](reference-330.png)与[500局部](reference-500.png)。裁框分别(105,415,210,380)和(340,285,350,885)，单位原像素；参考未修改，派生图不是新的证据来源。横向按圆柱sin投影反采样；纵向标志点为作者脚本中的照片像素估计，不是厂家尺寸。可见正面约半周；76–90°边缘渐变到未印字绿色背面，不复制正面假装完整包装。

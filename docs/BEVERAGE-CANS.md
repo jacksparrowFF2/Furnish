@@ -15,9 +15,9 @@
 
 两款均支持现有[inventoryArray](INVENTORY-ARRAY.md)：总数1–200、层／排／列、左右／前后／上下0–1000mm间距、整齐／隔排错位、单件0／90／180／270°转向。每罐保留独立ID、实际实体和采购资料；复制重新分配阵列身份，解除保留物品位置，修改沿一次mutate进入保存和撤销。旧单件缺失阵列字段不补写。普通单件最低v57，倾斜时v58；显式易拉罐阵列最低v66，保留旧版本读取，未改变其它阵列的最低版本。
 
-当前源工程／GLB：`assets/models/storage-supplies/beverage-can-{330,500}/v7/`；原白罐v1保留。离线资产：`src/data/beverage-can-{330,500}-blender-asset.js`。作者命令`node scripts/blender-asset.cjs author-beverage-can-330 <新目录>`（500同理）；独立发布`publish-beverage-can-330 <GLB>`；整链路`node scripts/verify/verify-model-pipeline.cjs beverage-can-330,beverage-can-500 gpu`。新增配置自动出现在`--list`。
+当前源工程／GLB：`projects/1601/assets/models/storage-supplies/beverage-can-{330,500}/v7/`；原白罐v1保留。离线资产：`projects/1601/assets/runtime/beverage-can-{330,500}-blender-asset.js`。作者命令`node scripts/blender-asset.cjs author-beverage-can-330 <新目录>`（500同理）；独立发布`publish-beverage-can-330 <GLB>`；整链路`node scripts/verify/verify-model-pipeline.cjs beverage-can-330,beverage-can-500 gpu`。新增配置自动出现在`--list`。
 
-参考原图、来源与哈希见[产品档案](../assets/models/beverage-cans/asset.json)，分阶段渲染、生产传递、实际阵列UI与验证边界见[验收记录](validation/beverage-cans-20261107/README.md)。
+参考原图、来源与哈希见[产品档案](../projects/1601/assets/models/beverage-cans/asset.json)，分阶段渲染、生产传递、实际阵列UI与验证边界见[验收记录](validation/beverage-cans-20261107/README.md)。
 
 ## 雪花清爽包装（2026-11-07）
 

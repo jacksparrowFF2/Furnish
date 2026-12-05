@@ -5,8 +5,8 @@ root=pathlib.Path(__file__).resolve().parent.parent;out=pathlib.Path(sys.argv[sy
 specs=json.loads((root/'scripts/lib/garment-photo-specs.json').read_text(encoding='utf8'))
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 for i,(id,s) in enumerate(specs.items()):
- sha=re.search(r'"sourceSha256":"([^"]+)"',(root/'src/data'/(id+'-blender-asset.js')).read_text()).group(1)
- file=next(p for p in (root/'assets/models'/id).rglob(id+'-v1.glb') if hashlib.sha256(p.read_bytes()).hexdigest()==sha).with_suffix('.blend')
+ sha=re.search(r'"sourceSha256":"([^"]+)"',(root/'projects/1601/assets/runtime'/(id+'-blender-asset.js')).read_text()).group(1)
+ file=next(p for p in (root/'projects/1601/assets/models'/id).rglob(id+'-v1.glb') if hashlib.sha256(p.read_bytes()).hexdigest()==sha).with_suffix('.blend')
  with bpy.data.libraries.load(str(file),link=False) as (src,dst):dst.objects=[n for n in src.objects]
  for o in dst.objects:
   if o and o.type=='MESH':bpy.context.collection.objects.link(o);o.location.x+=(i-1.5)*1.0;o.location.z+=1.26-s['size'][1]/1000

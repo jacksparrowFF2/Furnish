@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const A=require('../src/data/se2-blender-asset.js'),M=require('../src/render/bath-heater-model.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js');
-const glb=fs.readFileSync(require.resolve('../assets/models/se2/se2-v1.glb'));
+const A=require('../projects/1601/assets/runtime/se2-blender-asset.js'),M=require('../src/render/bath-heater-model.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js');
+const glb=fs.readFileSync(require.resolve('../projects/1601/assets/models/se2/se2-v1.glb'));
 assert.equal(A.sourceSha256,crypto.createHash('sha256').update(glb).digest('hex'));
 assert.deepEqual(A.sizeMm,[300,112,600]);assert.equal(new Set(A.parts.map(p=>p.identity)).size,A.parts.length);
 for(const p of A.parts){assert(p.positions.length>0);assert.equal(p.positions.length,p.normals.length);assert.equal(p.positions.length%9,0);assert(p.positions.every(Number.isFinite));for(let i=0;i<p.normals.length;i+=3)assert(Math.abs(Math.hypot(...p.normals.slice(i,i+3))-1)<1e-6);}

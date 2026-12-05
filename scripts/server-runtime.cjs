@@ -1,6 +1,7 @@
 /* Backend source fingerprint, including lazy CommonJS dependencies. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const modelCodeDirectories=['../src/core','../src/data','../src/render','../assets/models/runtime','../projects/1601/assets/runtime'];
 function sources(entry){
  const base=path.dirname(entry),sources=new Map();
  function visit(file){
@@ -16,7 +17,7 @@ function sources(entry){
  // Production models are loaded lazily by type, so literal require() traversal
  // alone misses a changed mesh/asset until that model is first requested.
  const scan=dir=>{if(!fs.existsSync(dir))return;for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())scan(f);else if(/\.(?:c?js)$/.test(e.name))visit(f);}};
- for(const name of ['core','data','render'])scan(path.resolve(base,'../src',name));
+ for(const directory of modelCodeDirectories)scan(path.resolve(base,directory));
  return sources;
 }
 function fingerprint(entry,files=sources(entry)){
@@ -27,7 +28,7 @@ function fingerprint(entry,files=sources(entry)){
 }
 function watch(entry){
  let files,stamp,hash;
- const signature=()=>{const paths=new Set(files||[]),base=path.dirname(entry);const scan=dir=>{if(!fs.existsSync(dir))return;for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())scan(f);else if(/\.(?:c?js)$/.test(e.name))paths.add(f);}};for(const name of ['core','data','render'])scan(path.resolve(base,'../src',name));return [...paths].sort().map(f=>{try{const s=fs.statSync(f);return [f,s.size,s.mtimeMs,s.ctimeMs,s.ino];}catch{return [f,null];}});};
+ const signature=()=>{const paths=new Set(files||[]),base=path.dirname(entry);const scan=dir=>{if(!fs.existsSync(dir))return;for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())scan(f);else if(/\.(?:c?js)$/.test(e.name))paths.add(f);}};for(const directory of modelCodeDirectories)scan(path.resolve(base,directory));return [...paths].sort().map(f=>{try{const s=fs.statSync(f);return [f,s.size,s.mtimeMs,s.ctimeMs,s.ino];}catch{return [f,null];}});};
  return ()=>{const next=JSON.stringify(signature());if(!files||next!==stamp){const found=sources(entry);hash=fingerprint(entry,found);files=[...found.keys()];stamp=JSON.stringify(signature());}return hash;};
 }
 function validate(entry){for(const [file,bytes]of sources(entry))if(/\.(?:c?js)$/.test(file)){

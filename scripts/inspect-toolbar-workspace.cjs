@@ -4,7 +4,7 @@ if(!process.argv[2])throw Error('Usage: node scripts/inspect-toolbar-workspace.c
 const input=path.resolve(process.argv[2]),bytes=fs.readFileSync(input),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const output=path.join(repo,'verification.noindex/playwright');fs.mkdirSync(output,{recursive:true});
 const data=C.parse(JSON.parse(bytes)),run=fs.mkdtempSync(path.join(output,'real-toolbar-')),root=path.join(run,'workspace');fs.mkdirSync(root);
-for(const name of ['src','styles','assets','vendor'])fs.cpSync(path.join(repo,name),path.join(root,name),{recursive:true});fs.copyFileSync(path.join(repo,'index.html'),path.join(root,'index.html'));
+for(const name of ['src','styles','assets','vendor','projects/1601/assets'])fs.cpSync(path.join(repo,name),path.join(root,name),{recursive:true});fs.copyFileSync(path.join(repo,'index.html'),path.join(root,'index.html'));
 process.env.FURNISH_VERIFY_ROOT=root;
 (async()=>{
  const service=await V.staticServer(root);process.env.FURNISH_VERIFY_URL=service.baseURL;const browser=await V.launch(),rows=[],errors=[];

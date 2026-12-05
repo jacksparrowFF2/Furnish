@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 async function main(args=process.argv.slice(2)){
  const [operation,input]=args;if(!['author','publish'].includes(operation)||!input)throw Error('author <new-directory> | publish <panel-xiaomi-switch2-v1.glb>');
  const root=path.resolve(__dirname,'..'),source=path.resolve(input),blender=require('./blender-server.cjs').findBlender();if(!blender)throw Error('Blender is required');
- const target=path.join(root,'src/data/panel-xiaomi-switch2-blender-asset.js');
+ const target=path.join(root,'projects/1601/assets/runtime/panel-xiaomi-switch2-blender-asset.js');
  if(operation==='publish'&&(path.basename(source)!=='panel-xiaomi-switch2-v1.glb'||!fs.readFileSync(source).equals(fs.readFileSync(path.join(path.dirname(source),'xiaomi-2pro-2-white.glb')))))throw Error('Primary GLB must match default variant');
  const dir=operation==='author'?source:path.dirname(source);fs.mkdirSync(dir,{recursive:true});const contract=path.join(dir,'panel-contract.json');fs.writeFileSync(contract,JSON.stringify(require('../src/core/product-rules.js').xiaomiPanelVariants));
  const script=operation==='author'?'blender-model-panel-xiaomi-switch2.py':'publish-panel-xiaomi-switch2.py';

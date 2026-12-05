@@ -6,7 +6,7 @@
 
 用户选择750 mm高款。原分享链接落到[三列两层带底框商品](https://item.jd.com/100201541761.html)，该页规格图实际标注1115 × 230 × **850** mm；同页列出的[无底框三列两层款](https://item.jd.com/100266639340.html)图片明确标注1115 × 230 × **750** mm，因此采用后者。产品图标识型号 Y52Y09、山毛榉；页面的「1.11米」是名义宽度，不是高度。另有750宽四格款，本次未采用。
 
-已查看的[无底框尺寸图](../assets/models/y52y09/references/product-page/dimensions-reference.jpg)来自原页 `newColorSize` 中对应SKU图片：
+已查看的[无底框尺寸图](../projects/1601/assets/models/y52y09/references/product-page/dimensions-reference.jpg)来自原页 `newColorSize` 中对应SKU图片：
 [规格图原链接](https://img11.360buyimg.com/img/jfs/t1/444552/35/20066/77834/6a2a7e28Fea957844/00834b04b00c315d.jpg)。
 
 | 参数 | 数值 | 依据 |
@@ -24,12 +24,12 @@
 
 ### 2026-10-29：Blender 成品家具流程
 
-本型号默认生产板件现来自 [Blender 源工程](../assets/models/y52y09/y52y09-v1.blend)导出的 [GLB](../assets/models/y52y09/y52y09-v1.glb)，经独立后台 Blender 重新导入校验后发布为 `src/data/y52y09-blender-asset.js`。固定为 `bookcase-y52y09@1`，12块具名板件组成三列两层。新增 `bookcase-asset-model.js`，主入口与生产预览在柜体构造器前加载资产与适配器；不新增实例字段、家具类型或保存格式。
+本型号默认生产板件现来自 [Blender 源工程](../projects/1601/assets/models/y52y09/y52y09-v1.blend)导出的 [GLB](../projects/1601/assets/models/y52y09/y52y09-v1.glb)，经独立后台 Blender 重新导入校验后发布为 `projects/1601/assets/runtime/y52y09-blender-asset.js`。固定为 `bookcase-y52y09@1`，12块具名板件组成三列两层。新增 `bookcase-asset-model.js`，主入口与生产预览在柜体构造器前加载资产与适配器；不新增实例字段、家具类型或保存格式。
 
 ```powershell
 # 重新建模使用新目录，避免覆盖手工编辑。
 node scripts/blender-asset.cjs author-y52y09 output/y52y09-new-source
-node scripts/blender-asset.cjs publish-y52y09 assets/models/y52y09/y52y09-v1.glb
+node scripts/blender-asset.cjs publish-y52y09 projects/1601/assets/models/y52y09/y52y09-v1.glb
 node scripts/preview-bookcase-y52y09.cjs
 node tests/test-blender-bookcase-asset.cjs
 node scripts/verify/verify-blender-appliance.cjs --bookcase

@@ -4,7 +4,7 @@
 const products=()=>root.FurnishProducts||require('../core/product-rules.js');
 const supported=f=>!!products().definition(f)?.deskLight&&!f.obj;
 function build(T,f){
- const P=products(),spec=P.definition(f).deskLight,L=root.FurnishLighting||require('../core/lighting-core.js'),asset=root.FurnishMijiaDeskLampAsset||(typeof require==='function'?require('../data/desk-lamp-mijia-pro-blender-asset.js'):null);
+ const P=products(),spec=P.definition(f).deskLight,L=root.FurnishLighting||require('../core/lighting-core.js'),asset=root.FurnishMijiaDeskLampAsset||(typeof require==='function'?require('../../projects/1601/assets/runtime/desk-lamp-mijia-pro-blender-asset.js'):null);
  const g=(root.FurnishStaticAssetModel||require('./static-asset-model.js')).build(T,asset,{...f,h:P.height(f)},P.value(f,'mountHeight'));
  const candela=spec.previewCandela*P.value(f,'lightPreviewLevel')/100;
  const scale=[f.w/asset.sizeMm[0],P.height(f)/asset.sizeMm[1],f.d/asset.sizeMm[2]],base=P.value(f,'mountHeight')/1000;

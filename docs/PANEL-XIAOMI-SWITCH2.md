@@ -4,7 +4,7 @@
 
 ## 依据与尺寸
 
-来源为用户给定京东自营商品[2 Pro](https://item.jd.com/100434281318.html)、[普通款2](https://item.jd.com/100313419465.html)的商品详情。已读取详情实际CSS图片并下载原字节，URL清单与SHA256索引在 `assets/models/panel-xiaomi-switch2/references/product-page/sources.json` 及 `asset.json`。促销主图不作为结构比例依据。
+来源为用户给定京东自营商品[2 Pro](https://item.jd.com/100434281318.html)、[普通款2](https://item.jd.com/100313419465.html)的商品详情。已读取详情实际CSS图片并下载原字节，URL清单与SHA256索引在 `projects/1601/assets/models/panel-xiaomi-switch2/references/product-page/sources.json` 及 `asset.json`。促销主图不作为结构比例依据。
 
 | 项目 | 普通款2 | 2 Pro | 依据 |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Pro商品参数接口曾返回 XMQBKG05LM，而本次详情参数图列出 XMQBK
 
 小米值要求项目／工作区v85；公牛仍v84，缺字段旧实例仍读原默认。当前／命名方案／自定义库、缓存候选、复制替换及重复恢复共用现有链路。缓存读取完整款式，空间确认读取去除配色的结构键；同型号同位数配色切换不清除空间确认。价格与普通颜色编辑也不影响空间确认。不同种类的采购条目分别汇总。
 
-Blender源为 `assets/models/panel-xiaomi-switch2/v2/panel-xiaomi-switch2-v1.blend`，12款GLB逐一独立回读并通过尺寸／身份／不透明材质检查后发布到 `src/data/panel-xiaomi-switch2-blender-asset.js`。原86生产构造器按款式选择对应资产。离地只在静态构造器叠加一次。作者脚本及独立发布器分别是 `scripts/blender-model-panel-xiaomi-switch2.py`、`scripts/publish-panel-xiaomi-switch2.py`。
+Blender源为 `projects/1601/assets/models/panel-xiaomi-switch2/v2/panel-xiaomi-switch2-v1.blend`，12款GLB逐一独立回读并通过尺寸／身份／不透明材质检查后发布到 `projects/1601/assets/runtime/panel-xiaomi-switch2-blender-asset.js`。原86生产构造器按款式选择对应资产。离地只在静态构造器叠加一次。作者脚本及独立发布器分别是 `scripts/blender-model-panel-xiaomi-switch2.py`、`scripts/publish-panel-xiaomi-switch2.py`。
 
 适用验证入口：
 

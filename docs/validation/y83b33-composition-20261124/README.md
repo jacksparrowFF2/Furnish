@@ -1,6 +1,6 @@
 # Y83B33 床架与米白床品的组合复核
 
-2026-11-24 基于 [品牌商品图](https://yeswoodhome.com/products/yws-696045565660) 的三处识别特征复核。已实际查看 [主图](../../../assets/models/bed-yeswood-y83b33/references/hero.jpg)、[侧面](../../../assets/models/bed-yeswood-y83b33/references/side.jpg)、[置物槽](../../../assets/models/bed-yeswood-y83b33/references/headboard.jpg)、[商品参数](../../../assets/models/bed-yeswood-y83b33/references/dimensions.jpg) 和 [结构](../../../assets/models/bed-yeswood-y83b33/references/storage-construction.jpg)。商品照的光照相机与床品具体型号未知。Furnish 两个机位与首轮 1601 对照尽量一致，分别看主体与床头局部。
+2026-11-24 基于 [品牌商品图](https://yeswoodhome.com/products/yws-696045565660) 的三处识别特征复核。已实际查看 [主图](../../../projects/1601/assets/models/bed-yeswood-y83b33/references/hero.jpg)、[侧面](../../../projects/1601/assets/models/bed-yeswood-y83b33/references/side.jpg)、[置物槽](../../../projects/1601/assets/models/bed-yeswood-y83b33/references/headboard.jpg)、[商品参数](../../../projects/1601/assets/models/bed-yeswood-y83b33/references/dimensions.jpg) 和 [结构](../../../projects/1601/assets/models/bed-yeswood-y83b33/references/storage-construction.jpg)。商品照的光照相机与床品具体型号未知。Furnish 两个机位与首轮 1601 对照尽量一致，分别看主体与床头局部。
 
 | 识别特征 | 初版情况 | 最终检查 |
 |---|---|---|

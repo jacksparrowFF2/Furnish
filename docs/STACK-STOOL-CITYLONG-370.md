@@ -14,13 +14,13 @@
 | 外壳壁厚 | 建模参考5 mm | 第一张图标注；不同软包版本是否同结构未确认 |
 | 外壳锥度／拱口／软垫曲面 | 外观近似 | 透视图片估算，不是厂家尺寸 |
 
-参考图：[叠放](../assets/models/stack-stool/references/user/stack.png)、[单把外观](../assets/models/stack-stool/references/user/appearance.png)、[尺寸与颜色](../assets/models/stack-stool/references/user/dimensions.png)。前图为布艺版，后两图为仿皮革版；本模型采用后两图的奶油白软包外观，未宣称不同版本叠放参数相同。未模拟织物／皮革微纹理、品牌小字、内部加强筋、脚垫、受压变形或真实接触力学。
+参考图：[叠放](../projects/1601/assets/models/stack-stool/references/user/stack.png)、[单把外观](../projects/1601/assets/models/stack-stool/references/user/appearance.png)、[尺寸与颜色](../projects/1601/assets/models/stack-stool/references/user/dimensions.png)。前图为布艺版，后两图为仿皮革版；本模型采用后两图的奶油白软包外观，未宣称不同版本叠放参数相同。未模拟织物／皮革微纹理、品牌小字、内部加强筋、脚垫、受压变形或真实接触力学。
 
 四把按默认值占用 **370×370×677 mm**，六把为370×370×817 mm。柜体应比较**内部净宽、净深、净高**，另留取放余量；未定义厂家取放预留。每把增高未实测，模型不证明实物能按此高度嵌套、可安全叠几把或稳定承重。整叠作为一个布局对象，叠放数量不是采购订单件数字段。
 
 ## 生产资产与空间能力
 
-Blender 5.2.3 LTS 后台建模，保留[源工程](../assets/models/stack-stool/v4/stack-stool-v1.blend)及[GLB](../assets/models/stack-stool/v4/stack-stool-v1.glb)。四片转角薄壳具有真实拱口，另有独立软垫，共5件闭合正体积网格。早期有效草稿仅作本机保留，不替代最终发布资产。
+Blender 5.2.3 LTS 后台建模，保留[源工程](../projects/1601/assets/models/stack-stool/v4/stack-stool-v1.blend)及[GLB](../projects/1601/assets/models/stack-stool/v4/stack-stool-v1.glb)。四片转角薄壳具有真实拱口，另有独立软垫，共5件闭合正体积网格。早期有效草稿仅作本机保留，不替代最终发布资产。
 
 `stack-stool-model.js` 通过现有 `static-asset-model.js` 读取已独立重新导入校验的离线网格，逐把沿Y按mm增高装配，每件身份包含叠放序号。主场景、可交互预览、生产GLB和数值实体共用构造器；源坐标Furnish X宽/Y高/Z深、正面+Z，底部中心原点，Blender使用(x,-z,y)。外层继续统一旋转、镜像和完成地面基准，不重复加高。
 
@@ -37,7 +37,7 @@ Blender 5.2.3 LTS 后台建模，保留[源工程](../assets/models/stack-stool/
 
 ```powershell
 node scripts/blender-asset.cjs author-stack-stool output/stool-new-source
-node scripts/blender-asset.cjs publish-stack-stool assets/models/stack-stool/v4/stack-stool-v1.glb
+node scripts/blender-asset.cjs publish-stack-stool projects/1601/assets/models/stack-stool/v4/stack-stool-v1.glb
 node scripts/preview-stack-stool.cjs
 node tests/test-stack-stool.cjs
 node scripts/verify/verify-stack-stool.cjs

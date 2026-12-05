@@ -4,13 +4,13 @@
 
 2026-11-07，执行者Codex。新建meoof图示升级款6L、奶油白、闭盖／两侧提手垂落的布局模型。执行者已看图复核，用户尚未评价本次成品。尺寸、外观相似度和生产传递分别结论；不声称容量认证或真空性能验证。
 
-最终资产为`assets/models/storage-supplies/freeze-dry-bucket-6l/v3/`，10件具名网格、静态无运动rig。v1／v2保留真实修订，不覆盖旧源；v1为初版错误印字，不能作为当前模型使用。作者脚本`scripts/blender-model-storage-supply.py`，产品逻辑留在product-rules，运行时同源storage-supply-model→static-asset。
+最终资产为`projects/1601/assets/models/storage-supplies/freeze-dry-bucket-6l/v3/`，10件具名网格、静态无运动rig。v1／v2保留真实修订，不覆盖旧源；v1为初版错误印字，不能作为当前模型使用。作者脚本`scripts/blender-model-storage-supply.py`，产品逻辑留在product-rules，运行时同源storage-supply-model→static-asset。
 
 Blender实际程序 `C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.3 LTS。作者三阶段采用EEVEE；正式三机位请求／实际GPU，Cycles／OPTIX、NVIDIA GeForce RTX 4070 Ti SUPER，512×512。程序路径通过项目findBlender发现，没有版本目录硬编码。
 
 ## 参考解读（建模前已查看全图，局部另裁并复核）
 
-原件：[尺寸图](../../../assets/models/freeze-dry-bucket-6l/references/dimensions.png)、[系列外观](../../../assets/models/freeze-dry-bucket-6l/references/range.png)。完整商品URL及原图SHA256在[asset.json](../../../assets/models/freeze-dry-bucket-6l/asset.json)。仅依据用户两图，本次未读取商品页，不从页面猜造隐藏结构。
+原件：[尺寸图](../../../projects/1601/assets/models/freeze-dry-bucket-6l/references/dimensions.png)、[系列外观](../../../projects/1601/assets/models/freeze-dry-bucket-6l/references/range.png)。完整商品URL及原图SHA256在[asset.json](../../../projects/1601/assets/models/freeze-dry-bucket-6l/asset.json)。仅依据用户两图，本次未读取商品页，不从页面猜造隐藏结构。
 
 | 参考／特征 | 观察、依据与对应部件 | 未知／简化 |
 |---|---|---|
@@ -64,8 +64,8 @@ Blender实际程序 `C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.
 
 ## 哈希与归档
 
-- `assets/models/storage-supplies/freeze-dry-bucket-6l/v3/freeze-dry-bucket-6l-v1.blend` SHA256 `1b07336719213ebbe76ec2a10aa40d8e64ed2ee8398cc7d437e9db1335c73f61`
-- `assets/models/storage-supplies/freeze-dry-bucket-6l/v3/freeze-dry-bucket-6l-v1.glb` SHA256 `694037f45885d7a146aa42cefe372ef77cc0d34dc444638e90b4dc995dfdaa2a`
-- `assets/models/storage-supplies/freeze-dry-bucket-6l/v3/review.blend` SHA256 `2daa30cd5ab1afb17595e2d8435780095d5593ba0a4dfef0adb249aec303efc9`
+- `projects/1601/assets/models/storage-supplies/freeze-dry-bucket-6l/v3/freeze-dry-bucket-6l-v1.blend` SHA256 `1b07336719213ebbe76ec2a10aa40d8e64ed2ee8398cc7d437e9db1335c73f61`
+- `projects/1601/assets/models/storage-supplies/freeze-dry-bucket-6l/v3/freeze-dry-bucket-6l-v1.glb` SHA256 `694037f45885d7a146aa42cefe372ef77cc0d34dc444638e90b4dc995dfdaa2a`
+- `projects/1601/assets/models/storage-supplies/freeze-dry-bucket-6l/v3/review.blend` SHA256 `2daa30cd5ab1afb17595e2d8435780095d5593ba0a4dfef0adb249aec303efc9`
 - `scripts/blender-model-storage-supply.py` SHA256 `6da2404766d8f307a99873a151ce73e094852e7f0bc8eac1d4eb43fd4a789811`
-- `src/data/freeze-dry-bucket-6l-blender-asset.js` SHA256 `2812fa50ee4f8a8f579f84bfc0c4dbf6856b54fee174d9290027c9c4e89a4af5`
+- `projects/1601/assets/runtime/freeze-dry-bucket-6l-blender-asset.js` SHA256 `2812fa50ee4f8a8f579f84bfc0c4dbf6856b54fee174d9290027c9c4e89a4af5`

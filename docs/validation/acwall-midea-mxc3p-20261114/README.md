@@ -4,7 +4,7 @@
 
 ## 范围与版本
 
-当前源：[v2 BLEND](../../../assets/models/acwall-midea-mxc3p/v2/acwall-midea-mxc3p-v1.blend)、[GLB](../../../assets/models/acwall-midea-mxc3p/v2/acwall-midea-mxc3p-v1.glb)。脚本为scripts/blender-model-acwall-midea-mxc3p.py，正式离线模块src/data/acwall-midea-mxc3p-blender-asset.js。源、运行资产与作者／渲染脚本SHA256见[fingerprints.json](fingerprints.json)；所有原图SHA256见[资产档案](../../../assets/models/acwall-midea-mxc3p/asset.json)。
+当前源：[v2 BLEND](../../../projects/1601/assets/models/acwall-midea-mxc3p/v2/acwall-midea-mxc3p-v1.blend)、[GLB](../../../projects/1601/assets/models/acwall-midea-mxc3p/v2/acwall-midea-mxc3p-v1.glb)。脚本为scripts/blender-model-acwall-midea-mxc3p.py，正式离线模块src/data/acwall-midea-mxc3p-blender-asset.js。源、运行资产与作者／渲染脚本SHA256见[fingerprints.json](fingerprints.json)；所有原图SHA256见[资产档案](../../../projects/1601/assets/models/acwall-midea-mxc3p/asset.json)。
 
 实际程序：Scoop apps/blender/current/blender.exe，5.2.3 LTS。Cycles 40采样，GPU请求／实际OPTIX、NVIDIA GeForce RTX 4070 Ti SUPER，无CPU回退。没有改动真实装修文件。主目录原有projects/workspace.furnish.json未提交修改保留。插件verify首次对新profile仍用旧注册表而拒绝，因此改用其相同仓库CLI，--list确认注册后运行；不把插件调用拒绝当作管线通过。
 
@@ -14,10 +14,10 @@
 
 | 参考 | 原图 | 用途与差异 |
 |---|---|---|
-| R1 | [hero](../../../assets/models/acwall-midea-mxc3p/references/hero.png) | 机身比例与双导风板；宣传箭头／促销字遮挡，不能推断轴心 |
-| R2 | [carousel-10](../../../assets/models/acwall-midea-mxc3p/references/carousel-10.jpg)／[尺寸局部](reference-crops/dimensions.png) | 同SKU室内机标注870×295×199mm；裁切x37,y334,w465,h201，无非等比配准 |
-| R3 | [carousel-11](../../../assets/models/acwall-midea-mxc3p/references/carousel-11.jpg)／[实物局部](reference-crops/physical-outlet.png) | 评价照片可见风尊III PRO贴，银色U形饰边、白色弧板、深色风道及右侧隐藏数显；未经用户逐张确认版本 |
-| R4 | [carousel-6](../../../assets/models/acwall-midea-mxc3p/references/carousel-6.jpg)、[carousel-8](../../../assets/models/acwall-midea-mxc3p/references/carousel-8.jpg) | 双导风板分层、顶部进气；360°气流示意不是可用于机构复现的尺寸资料 |
+| R1 | [hero](../../../projects/1601/assets/models/acwall-midea-mxc3p/references/hero.png) | 机身比例与双导风板；宣传箭头／促销字遮挡，不能推断轴心 |
+| R2 | [carousel-10](../../../projects/1601/assets/models/acwall-midea-mxc3p/references/carousel-10.jpg)／[尺寸局部](reference-crops/dimensions.png) | 同SKU室内机标注870×295×199mm；裁切x37,y334,w465,h201，无非等比配准 |
+| R3 | [carousel-11](../../../projects/1601/assets/models/acwall-midea-mxc3p/references/carousel-11.jpg)／[实物局部](reference-crops/physical-outlet.png) | 评价照片可见风尊III PRO贴，银色U形饰边、白色弧板、深色风道及右侧隐藏数显；未经用户逐张确认版本 |
+| R4 | [carousel-6](../../../projects/1601/assets/models/acwall-midea-mxc3p/references/carousel-6.jpg)、[carousel-8](../../../projects/1601/assets/models/acwall-midea-mxc3p/references/carousel-8.jpg) | 双导风板分层、顶部进气；360°气流示意不是可用于机构复现的尺寸资料 |
 
 实物局部先按EXIF6旋转90°，再裁x380,y1750,w3300,h1300，裁后不缩放。照片焦距和透视未知，尺寸只采用R2标注。
 

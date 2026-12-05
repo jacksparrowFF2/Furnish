@@ -20,7 +20,7 @@ try{
  build({out,portable:true,runtimeOnly:true,platform:'darwin',arch:'arm64',electronExecutable:executable,run:(file,args)=>commands.push({file,args})});
  const full=job.discard('full-portable');
  build({out:full,portable:true,platform:'darwin',arch:'arm64',electronExecutable:executable,run:()=>{}});
- for(const name of ['fan-x231-v1.blend','fan-x231-v1.glb'])assert(fs.existsSync(path.join(full,'assets/models/fan-x231/v2',name)));
+ for(const name of ['fan-x231-v1.blend','fan-x231-v1.glb'])assert(fs.existsSync(path.join(full,'projects/1601/assets/models/fan-x231/v2',name)));
  const app=path.join(out,'Furnish.app'),binary=path.join(app,'Contents/MacOS/Electron');
  assert.equal(desktopExecutable(out,{env:{},platform:'darwin',arch:'arm64'}),binary);
  assert.equal(applicationRoot({packaged:true,executable:binary,platform:'darwin'}),out);
@@ -35,8 +35,8 @@ try{
  assert.equal(workspaceRoot({appRoot:out}),fs.realpathSync(out));
  assert.equal(applicationRoot({packaged:false,sourceRoot:out,platform:'darwin'}),out);
  assert.equal(applicationRoot({packaged:true,executable:path.join(out,'Furnish.exe'),platform:'win32'}),out);
- for(const file of ['projects','.local','furnish-desktop.json','node_modules','verification.noindex','docs','tests','assets/models/fan-x231/v2/fan-x231-v1.blend','assets/models/fan-x231/v2/fan-x231-v1.glb'])assert(!fs.existsSync(path.join(out,file)),`Runtime-only bundle omits ${file}`);
- for(const file of ['src/data/fan-x231-blender-asset.js','assets/models/curtain-mijia-3-pro-motor/references/installation.jpg','assets/models/arrow-ae59120-2/asset.json','templates/interactive-demo/index.html']){
+ for(const file of ['projects','.local','furnish-desktop.json','node_modules','verification.noindex','docs','tests','projects/1601/assets/models/fan-x231/v2/fan-x231-v1.blend','projects/1601/assets/models/fan-x231/v2/fan-x231-v1.glb'])assert(!fs.existsSync(path.join(out,file)),`Runtime-only bundle omits ${file}`);
+ for(const file of ['projects/1601/assets/runtime/fan-x231-blender-asset.js','projects/1601/assets/models/curtain-mijia-3-pro-motor/references/installation.jpg','projects/1601/assets/models/arrow-ae59120-2/asset.json','templates/interactive-demo/index.html']){
   assert.deepEqual(fs.readFileSync(path.join(out,file)),fs.readFileSync(path.resolve(__dirname,'..',file)));
  }
  for(const file of ['main.cjs','policy.cjs','backend.cjs','diagnostics.cjs','package.json'])assert(fs.statSync(path.join(app,'Contents/Resources/app',file)).isFile());

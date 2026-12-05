@@ -6,7 +6,7 @@ const run=path.join(root,'verification.noindex/bay-upper-walls-verification',new
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 async function main(){
  const before=hash(source),snapshot=require('../../src/core/repository-core.js').parse(JSON.parse(fs.readFileSync(source,'utf8')));fs.mkdirSync(workspace,{recursive:true});
- for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets'])fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});fs.mkdirSync(path.join(workspace,'scripts'));for(const name of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(workspace,'scripts',name));fs.mkdirSync(path.join(workspace,'projects'));fs.copyFileSync(source,path.join(workspace,'projects/workspace.furnish.json'));
+ for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});fs.mkdirSync(path.join(workspace,'scripts'));for(const name of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(workspace,'scripts',name));fs.mkdirSync(path.join(workspace,'projects'),{recursive:true});fs.copyFileSync(source,path.join(workspace,'projects/workspace.furnish.json'));
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
  const env={...process.env,FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:path.join(run,'profile'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
  const errors=[],results=[];let app,browser;

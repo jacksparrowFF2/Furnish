@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),A=require('../src/data/cat-food-2kg-blender-asset.js'),M=require('../src/render/storage-supply-model.js');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),A=require('../projects/1601/assets/runtime/cat-food-2kg-blender-asset.js'),M=require('../src/render/storage-supply-model.js');
 const hash=b=>require('node:crypto').createHash('sha256').update(b).digest('hex');
 (async()=>{
  const T=await import(JSON.parse(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);

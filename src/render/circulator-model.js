@@ -4,7 +4,7 @@
 const P=()=>root.FurnishProducts||require('../core/product-rules.js');
 const supported=f=>f.type==='fan_airmate_fa18_x231'&&!f.obj;
 function build(T,f){
- const A=root.FurnishX231BlenderAsset||require('../data/fan-x231-blender-asset.js'),M=root.FurnishStaticAssetModel||require('./static-asset-model.js');
+ const A=root.FurnishX231BlenderAsset||require('../../projects/1601/assets/runtime/fan-x231-blender-asset.js'),M=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const layout=P().circulatorLayout(f),rule=P().definition(f).circulator;
  const baseParts=new Set(['rubber-base','round-base','base-collar']);
  const parts=A.parts.filter(p=>!p.name.startsWith('upright-')||layout.count===2||layout.count===1&&p.name==='upright-lower').map(p=>{

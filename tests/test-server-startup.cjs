@@ -40,6 +40,7 @@ function listen(server){return new Promise((resolve,reject)=>{server.once('error
   fs.mkdirSync(path.join(isolated,'scripts'));
   for(const file of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',file),path.join(isolated,'scripts',file));
   fs.cpSync(path.join(root,'src'),path.join(isolated,'src'),{recursive:true});
+  fs.cpSync(path.join(root,'projects/1601/assets/runtime'),path.join(isolated,'projects/1601/assets/runtime'),{recursive:true});
   active=run(port,isolated);await active.ready;
   const url=`http://127.0.0.1:${port}`;
   const info=await (await fetch(url+'/api/furnish/server')).json();

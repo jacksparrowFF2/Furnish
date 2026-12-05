@@ -20,7 +20,7 @@
 
 ## 来源与尺寸
 
-用户京东商品 SKU 10167132712534 经商品接口核对为 IKEA宜家家居官方旗舰店“VIHALS维哈斯新款折叠椅 白色”。[宜家中国单品页](https://www.ikea.cn/cn/zh/p/vihals-wei-ha-si-zhe-die-yi-bai-se-90592738/)对应货号905.927.38；[新加坡同货号页](https://www.ikea.com/sg/en/p/vihals-folding-chair-white-90592738/)公开3D接口返回[官方模型](https://web-api.ikea.com/sg/en/rotera/static/models/90592738-mini.glb)。接口元数据及未改动GLB归档于[参考目录](../assets/models/chair-vihals/references/)。内部网格名称含30569104，是同色国际地区货号，下载请求与元数据的productId均为90592738；未混用其它颜色或产品。
+用户京东商品 SKU 10167132712534 经商品接口核对为 IKEA宜家家居官方旗舰店“VIHALS维哈斯新款折叠椅 白色”。[宜家中国单品页](https://www.ikea.cn/cn/zh/p/vihals-wei-ha-si-zhe-die-yi-bai-se-90592738/)对应货号905.927.38；[新加坡同货号页](https://www.ikea.com/sg/en/p/vihals-folding-chair-white-90592738/)公开3D接口返回[官方模型](https://web-api.ikea.com/sg/en/rotera/static/models/90592738-mini.glb)。接口元数据及未改动GLB归档于[参考目录](../projects/1601/assets/models/chair-vihals/references/)。内部网格名称含30569104，是同色国际地区货号，下载请求与元数据的productId均为90592738；未混用其它颜色或产品。
 
 | 参数 | 依据／处理 |
 |---|---|
@@ -37,7 +37,7 @@
 
 优先复用官方资产，未继续进行照片手工重建。[IKEA Browser扩展](https://extensions.blender.org/add-ons/ikea-browser/)可以在Blender中直接导入官网模型；本次只读其公开接口方式，不安装或修改用户扩展。来源内容归原权利人，当前文件保留官方出处。
 
-Scoop Blender 5.2.3 LTS后台导入官方Draco／WebP资产。0.01 mm内重合点合并后按物理连通部分分出15件，UV仍按面角保留，源哈希固定后映射具名稳定身份；不根据运行时遍历顺序命名。原始官方文件、[可编辑BLEND](../assets/models/chair-vihals/v2/chair-vihals-v1.blend)、[折叠端态BLEND](../assets/models/chair-vihals/v2/chair-vihals-folded.blend)、[适配GLB](../assets/models/chair-vihals/v2/chair-vihals-v1.glb)及[离线资产](../src/data/chair-vihals-blender-asset.js)分别保留。正式源工程的官方贴图1024²，离线发布限定512²并内嵌RGBA，供生产、file及离线导出使用，不依赖远程下载。没有程序微表面。发布使用展开作者源；折叠BLEND是方便查看的端态副本。
+Scoop Blender 5.2.3 LTS后台导入官方Draco／WebP资产。0.01 mm内重合点合并后按物理连通部分分出15件，UV仍按面角保留，源哈希固定后映射具名稳定身份；不根据运行时遍历顺序命名。原始官方文件、[可编辑BLEND](../projects/1601/assets/models/chair-vihals/v2/chair-vihals-v1.blend)、[折叠端态BLEND](../projects/1601/assets/models/chair-vihals/v2/chair-vihals-folded.blend)、[适配GLB](../projects/1601/assets/models/chair-vihals/v2/chair-vihals-v1.glb)及[离线资产](../projects/1601/assets/runtime/chair-vihals-blender-asset.js)分别保留。正式源工程的官方贴图1024²，离线发布限定512²并内嵌RGBA，供生产、file及离线导出使用，不依赖远程下载。没有程序微表面。发布使用展开作者源；折叠BLEND是方便查看的端态副本。
 
 `product-rules`集中默认高度、落地包络与模型身份；`folding-chair-model`调用共享static-asset生产构造，再恢复UV及颜色／粗糙度／金属度／AO贴图。Furnish X宽、Y高、正面+Z，地面中心原点；Blender对应(x,-z,y)。`bodyParts()`、`directional()`及碰撞读取同源官方网格。没有椅型空腔豁免；U形框架等非凸件仍受已有截面凸包保守算法影响，不宣称逐三角面精确碰撞或内部净空。
 
@@ -47,7 +47,7 @@ Scoop Blender 5.2.3 LTS后台导入官方Draco／WebP资产。0.01 mm内重合�
 
 ```powershell
 node scripts/blender-asset.cjs author-chair-vihals <新目录>
-node scripts/blender-asset.cjs publish-chair-vihals assets/models/chair-vihals/v2/chair-vihals-v1.glb
+node scripts/blender-asset.cjs publish-chair-vihals projects/1601/assets/models/chair-vihals/v2/chair-vihals-v1.glb
 node tests/test-chair-vihals.cjs
 node tests/test-folding-chair-state.cjs
 node tests/test-folding-chair-desktop.cjs <只读正式文件路径>

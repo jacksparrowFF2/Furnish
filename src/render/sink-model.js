@@ -9,7 +9,7 @@ const supported=f=>(root.FurnishProducts||(typeof require==='function'?require('
 function buildDrain(T,f,customInset=false){
  const P=root.FurnishProducts||require('../core/product-rules.js'),placement=P.sinkDrainPlacement(f,customInset);
  if(!placement)return null;
- const asset=root.FurnishArrowAE59120BlenderAsset||require('../data/arrow-ae59120-2-blender-asset.js'),S=root.FurnishStaticAssetModel||require('./static-asset-model.js');
+ const asset=root.FurnishArrowAE59120BlenderAsset||require('../../projects/1601/assets/runtime/arrow-ae59120-2-blender-asset.js'),S=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const visible=part=>placement.flange||!P.sinkDrainModel.faceParts.includes(part.name);
  const [w,h,d]=asset.sizeMm,g=new T.Group();
  const drain=S.build(T,{...asset,parts:asset.parts.filter(visible)},{w,h,d},-P.sinkDrainModel.seat);

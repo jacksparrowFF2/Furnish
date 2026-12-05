@@ -6,11 +6,11 @@
 
 | 参考与对应特征 | 尺寸依据 | 几何表达与简化 |
 |---|---|---|
-| [规格正／侧视](../../../assets/models/night-light-mijia-4/references/product-page/dimensions.jpg)、[正面斜视](../../../assets/models/night-light-mijia-4/references/product-page/body.jpg) | Ø93.4 mm、厚 38.7 mm 标注。圆形面心约为直径 56%，曲率为估算。 | 圆盘外壳与圆形面心独立，使用不同白色粗糙度，中心标记用低对比几何近似。 |
-| [底座附件](../../../assets/models/night-light-mijia-4/references/product-page/base.jpg)、[壁装效果](../../../assets/models/night-light-mijia-4/references/product-page/wall-light.jpg) | 基座直径约 64 mm，含背胶增厚约 2.4 mm，均为估算。 | 背部窄筒、底座、背胶与乳白扩散环分层，扩散环背向墙面。 |
-| [侧边控制近照](../../../assets/models/night-light-mijia-4/references/product-page/controls.jpg)，[局部裁图](controls-reference-crop.jpg) | 截图原图 1080×1188，裁框约 (105,435,870,380)。开口宽及控件间距按近照比例估计。 | 侧壳留实际凹槽，拨片和圆形按键分件，省略印字和拨片表面细脊。 |
+| [规格正／侧视](../../../projects/1601/assets/models/night-light-mijia-4/references/product-page/dimensions.jpg)、[正面斜视](../../../projects/1601/assets/models/night-light-mijia-4/references/product-page/body.jpg) | Ø93.4 mm、厚 38.7 mm 标注。圆形面心约为直径 56%，曲率为估算。 | 圆盘外壳与圆形面心独立，使用不同白色粗糙度，中心标记用低对比几何近似。 |
+| [底座附件](../../../projects/1601/assets/models/night-light-mijia-4/references/product-page/base.jpg)、[壁装效果](../../../projects/1601/assets/models/night-light-mijia-4/references/product-page/wall-light.jpg) | 基座直径约 64 mm，含背胶增厚约 2.4 mm，均为估算。 | 背部窄筒、底座、背胶与乳白扩散环分层，扩散环背向墙面。 |
+| [侧边控制近照](../../../projects/1601/assets/models/night-light-mijia-4/references/product-page/controls.jpg)，[局部裁图](controls-reference-crop.jpg) | 截图原图 1080×1188，裁框约 (105,435,870,380)。开口宽及控件间距按近照比例估计。 | 侧壳留实际凹槽，拨片和圆形按键分件，省略印字和拨片表面细脊。 |
 
-原图 URL 与 SHA256 见 [型号档案](../../../assets/models/night-light-mijia-4/asset.json)。源工程按 Blender 米制坐标取正交正面和控件侧视。正面从 (0,−0.30,0.0467) 朝 (0,0,0.0467) 拍摄，正交宽 0.125 m。控件局部从 (0,−0.012,−0.20) 朝 (0,0.003,0.028) 拍摄，正交宽 0.091 m。另打开斜前、斜后和整侧灰模检查。对照前后均用同一机位、两盏面积灯、AgX、700×700 和 32 samples。营销图的相机和曝光未知，侧视滚转按控件可见方向取景。
+原图 URL 与 SHA256 见 [型号档案](../../../projects/1601/assets/models/night-light-mijia-4/asset.json)。源工程按 Blender 米制坐标取正交正面和控件侧视。正面从 (0,−0.30,0.0467) 朝 (0,0,0.0467) 拍摄，正交宽 0.125 m。控件局部从 (0,−0.012,−0.20) 朝 (0,0.003,0.028) 拍摄，正交宽 0.091 m。另打开斜前、斜后和整侧灰模检查。对照前后均用同一机位、两盏面积灯、AgX、700×700 和 32 samples。营销图的相机和曝光未知，侧视滚转按控件可见方向取景。
 
 ## 目视复核
 

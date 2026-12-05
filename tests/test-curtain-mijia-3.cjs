@@ -4,7 +4,7 @@ const R=require('../src/core/product-rules.js'),P=require('../src/core/project-c
 const G=require('../src/core/layout-geometry.js'),M=require('../src/render/window-covering-model.js');
 const SVG=require('../src/render/furniture-svg.js'),D=require('../src/core/design-core.js');
 const Repo=require('../src/core/repository-core.js'),Cache=require('../src/io/workspace-cache.js');
-const asset=require('../src/data/curtain-mijia-3-motor-blender-asset.js');
+const asset=require('../projects/1601/assets/runtime/curtain-mijia-3-motor-blender-asset.js');
 const f={id:'m3',name:'布帘',type:'curtain',cx:2000,cy:1000,rot:0,w:2500,d:100,h:2300,color:'#e9e7e0',mountHeight:30,
  curtainStyle:'single',curtainOpen:1,curtainDrive:{mode:'electric',motor:'mijia-3'}};
 R.validate(f);

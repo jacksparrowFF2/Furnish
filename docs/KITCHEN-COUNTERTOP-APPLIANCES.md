@@ -11,7 +11,7 @@
 | STABIL 901.635.25 | 屉身 Ø230 × 80，含把手布局包络 327.95 × 230.08 × 80.01 | [宜家蒸屉与叠装参考](https://www.ikea.cn/cn/zh/p/stabil-si-ta-bi-er-zheng-ti-bu-xiu-gang-90163525/) |
 | 美的 PM20M2 · 京东货号 100033969830 | 459 × 352 × 281 | [京东同款尺寸图](https://item.jd.com/100033969830.html)与[美的 PM20M2 说明书](https://dsdcp.smartmidea.net/mcsp/prod/20220215/c206cd4aea094103ad9bbdee5a5790d7.pdf) |
 
-[Blender 源工程和发布 GLB](../assets/models/kitchen-countertop-appliances/)来自 1601 的多视角建模。静态发布器按型号校验具名部件、底面原点和尺寸，输出独立的离线脚本。米家模型使用基本 PBR，九阳的独立视窗保留 0.24 透射，利仁控制面板保留 0.48 镜面强度，炒锅薄玻璃盖采用 0.52 透射，PM20M2 薄玻璃门窗采用 0.82 透射。物理扩展限定于对应型号的具名部件，透射系数用于视觉表现。电饭煲和微波炉为闭合模型。底锅与蒸屉按原净高叠放，配合仍需实物核对。
+[Blender 源工程和发布 GLB](../projects/1601/assets/models/kitchen-countertop-appliances/)来自 1601 的多视角建模。静态发布器按型号校验具名部件、底面原点和尺寸，输出独立的离线脚本。米家模型使用基本 PBR，九阳的独立视窗保留 0.24 透射，利仁控制面板保留 0.48 镜面强度，炒锅薄玻璃盖采用 0.52 透射，PM20M2 薄玻璃门窗采用 0.82 透射。物理扩展限定于对应型号的具名部件，透射系数用于视觉表现。电饭煲和微波炉为闭合模型。底锅与蒸屉按原净高叠放，配合仍需实物核对。
 
 现有自定义 OBJ 同时匹配品牌、型号和商品链接时，三维沿用原 OBJ 局部朝向、原点和实例尺寸，再通过正常家具路径应用底部标高、位置和旋转。预览中的光滑及金属部件沿用室内环境反射，GLB 保留发布材质参数。空间核对仍使用已保存的自定义实例几何和规则。PM20M2 沿用原厨房自定义微波炉的局部 −Z 正面约定，原位替换时保留底部标高、中心和朝向。其它型号继续使用自身的显示路径。
 
@@ -33,8 +33,8 @@ PM20M2 为台式，说明书摆放示意要求顶部大于 300 mm、左右与后
 
 ```sh
 blender -b --factory-startup --python scripts/publish-blender-asset.py -- \
-  assets/models/kitchen-countertop-appliances/air-refined.glb \
-  src/data/joyoung-air-fryer-kl65-v573-blender-asset.js --profile joyoung-air-fryer-kl65-v573
+  projects/1601/assets/models/kitchen-countertop-appliances/air-refined.glb \
+  projects/1601/assets/runtime/joyoung-air-fryer-kl65-v573-blender-asset.js --profile joyoung-air-fryer-kl65-v573
 node tests/test-kitchen-countertop-appliance-assets.cjs
 ```
 

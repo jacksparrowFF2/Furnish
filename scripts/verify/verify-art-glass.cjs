@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..'),run=path.join(root,'verification.noin
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
  const source=path.join(root,'projects/workspace.furnish.json'),before=hash(source);fs.mkdirSync(isolated,{recursive:true});
- for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
+ for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
  fs.mkdirSync(path.join(isolated,'scripts'),{recursive:true});for(const n of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',n),path.join(isolated,'scripts',n));
  fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));
  const socket=http.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));

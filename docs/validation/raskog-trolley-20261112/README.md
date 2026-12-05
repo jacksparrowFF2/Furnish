@@ -22,7 +22,7 @@
 - 独立发布发现实际底架宽349.014mm，没有放宽尺寸校验；v2只将估算底架横向拟合到标注350mm，原v1保留在本机作为修改前证据。未声称这是厂家底架分项尺寸。
 - v2已实际打开[灰模](author-v2-clay.png)、[材质](author-v2-material.png)、[网底局部](mesh-detail.png)、[脚轮局部](caster-detail.png)，对照官方整体与脚轮图。三层开口、卷边、双管与底架、金属叉架及刹车片传递完整；脚轮叉架比照片简化，层距与内部净空未测量。修改前[灰模](author-v1-clay.png)保留，底架不到1mm的尺寸修正没有宣称显著视觉提升。
 
-源工程、作者脚本、GLB、review.blend和离线资产SHA256见[source-hashes.json](source-hashes.json)，原始参考文件哈希见[资产档案](../../../assets/models/trolley-ikea-raskog-large/asset.json)。原GLB哈希为7de6ecc0f4e6a6a9d581e189b57fbd73c81a1caf1b3c1b2203299f18002d45f5。
+源工程、作者脚本、GLB、review.blend和离线资产SHA256见[source-hashes.json](source-hashes.json)，原始参考文件哈希见[资产档案](../../../projects/1601/assets/models/trolley-ikea-raskog-large/asset.json)。原GLB哈希为7de6ecc0f4e6a6a9d581e189b57fbd73c81a1caf1b3c1b2203299f18002d45f5。
 
 ## 验证状态
 

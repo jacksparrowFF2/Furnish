@@ -4,7 +4,7 @@
 
 ## 用户参考与结构选择
 
-实际打开[原尺寸图](../../../assets/models/fan-x231/references/user-dimensions.png)和[接缝批注](../../../assets/models/fan-x231/references/user-pole-joint.png)：全高1100mm、底座300mm有标注，下方杆体有中间接缝；用户明确要求通过增减立柱调高。没有短档标注、独立杆长或接头剖面。基于既有548mm建模杆长均分为274mm，派生0／1／2段的552／826／1100mm；前两档保留“估算”标记，不视为厂家安装规格。
+实际打开[原尺寸图](../../../projects/1601/assets/models/fan-x231/references/user-dimensions.png)和[接缝批注](../../../projects/1601/assets/models/fan-x231/references/user-pole-joint.png)：全高1100mm、底座300mm有标注，下方杆体有中间接缝；用户明确要求通过增减立柱调高。没有短档标注、独立杆长或接头剖面。基于既有548mm建模杆长均分为274mm，派生0／1／2段的552／826／1100mm；前两档保留“估算”标记，不视为厂家安装规格。
 
 v2源保留两段具名杆 `upright-lower`／`upright-upper`，其它27件身份保留。生产按实际总高h决定0／1／2段，只改变杆长及上部竖向位置；机头、控制柱和底座的竖向尺寸保持。默认标称全高与原材质保持，仅新增接缝。任意自定义h≥552沿杆长调整；旧h<552保留压缩兼容近似及原外包，未修改旧记录。复用h及mountHeight，无新专用字段。
 

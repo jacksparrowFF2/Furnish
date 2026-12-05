@@ -1,6 +1,6 @@
 # 阳台花架与盆栽：视觉及生产复核
 
-日期2026-10-31。范围为通用参数化布局模型，并非指定成品的Blender资产发布。编辑源为`src/render/balcony-garden-model.js`，原模型未覆盖。照片原件保留于`assets/models/balcony-garden/references/user/clivia.png`；模型含盆、底碟及植株，所有尺寸为暂定布局包络。
+日期2026-10-31。范围为通用参数化布局模型，并非指定成品的Blender资产发布。编辑源为`src/render/balcony-garden-model.js`，原模型未覆盖。照片原件保留于`projects/1601/assets/models/balcony-garden/references/user/clivia.png`；模型含盆、底碟及植株，所有尺寸为暂定布局包络。
 
 ## 建模前参考解读
 

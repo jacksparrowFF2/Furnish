@@ -18,7 +18,7 @@
 
 已有模型档案使用：
 
-1. `get_product_dossier({productId})` 读取 `assets/models/<productId>/asset.json` 和 `dossierRevision`；缺少档案时拒绝，不创建空目录。
+1. `get_product_dossier({productId})` 读取 `projects/1601/assets/models/<productId>/asset.json` 和 `dossierRevision`；缺少档案时拒绝，不创建空目录。
 2. `archive_product_reference({productId,dossierRevision,requestId,sourceUrl,capturedOn,note,capture?,imageBase64?,imageType?})` 记录已采集资料。原图可选 PNG/JPEG/WebP，二进制最多 2 MB。联网读取和新建档案沿 [商品采集入口](MODEL-ASSET-STORAGE.md#商品采集与自动归档)。
 3. 带 `capture` 的记录写入 `asset.json` 的 `productCaptures`，必须带来源和日期。原图和无 `capture` 的普通证据 JSON 按 SHA256 写入 `references/product-page/`，来源沿现有 `sourceLinks` 维护。原始完整链接照录，证据标记 `recorded-not-independently-verified`。
 

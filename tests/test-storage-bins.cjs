@@ -6,7 +6,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<.03,`${a} != ${b}`);
  const T=await import(JSON.parse(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
  const specs=Object.entries(require('../scripts/lib/storage-supply-specs.json')).filter(([,s])=>s.shape==='open-storage-bin');assert.equal(specs.length,7);let serial=0;const uid=()=> 'bin-'+(++serial);
  for(const [profile,s] of specs){
-  const a=require('../src/data/'+profile+'-blender-asset.js'),f={id:'unit',type:s.type,name:s.name,w:s.size[0],d:s.size[2],h:150,mountHeight:0,cx:1000,cy:2000,rot:0,color:s.color};
+  const a=require('../projects/1601/assets/runtime/'+profile+'-blender-asset.js'),f={id:'unit',type:s.type,name:s.name,w:s.size[0],d:s.size[2],h:150,mountHeight:0,cx:1000,cy:2000,rot:0,color:s.color};
   assert(P.supports(f,'inventoryArray'));assert(P.supports(f,'mountHeight'));assert(P.supports(f,'pose3D'));assert.equal(P.initial(f).mountHeight,0);assert(!f.inventoryArray);
   for(const part of a.parts)for(let i=0;i<part.positions.length;i+=9){const v=part.positions,A=new T.Vector3().fromArray(v,i),B=new T.Vector3().fromArray(v,i+3),C=new T.Vector3().fromArray(v,i+6);assert(B.sub(A).cross(C.sub(A)).length()>1e-14,profile+'/'+part.name+' degenerate triangle');}
   const model=M.build(T,f);model.updateMatrixWorld(true);

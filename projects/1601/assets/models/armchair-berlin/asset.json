@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "id": "armchair-berlin",
+  "name": "源氏木语-柏林单人沙发椅",
+  "types": [
+    "armchair_yeswood_berlin"
+  ],
+  "route": "blender",
+  "document": "docs/ARMCHAIR-YESWOOD-BERLIN.md",
+  "sourceLinks": [
+    "https://detail.tmall.com/item.htm?id=605016424357&skuId=6095872157959"
+  ],
+  "references": [
+    {
+      "path": "references/user/appearance.png",
+      "kind": "user",
+      "sha256": "a9bc3f556cea50cb9828d9cfd8e0698a88671b187afa6a92198db24e2b30c0c1",
+      "bytes": 745152,
+      "legacyPaths": [
+        "projects/1601/assets/models/armchair-berlin/references/appearance.png"
+      ],
+      "uploadNames": [
+        "codex-clipboard-4f577b15-1287-4caf-ac80-4d67a17415a5.png"
+      ]
+    },
+    {
+      "path": "references/user/dimensions.png",
+      "kind": "user",
+      "sha256": "965c90c1dd2266b1af317334c8b0cc84214796d364c6e4e929f1397275cd05ae",
+      "bytes": 642396,
+      "legacyPaths": [
+        "projects/1601/assets/models/armchair-berlin/references/dimensions.png"
+      ],
+      "uploadNames": [
+        "codex-clipboard-b9467e28-9974-4950-8f3e-5bb9855ca250.png"
+      ]
+    }
+  ],
+  "missingReferences": [],
+  "supportingFiles": [],
+  "validation": [
+    "docs/validation/armchair-berlin-20261029/README.md"
+  ],
+  "productCaptures": [
+    {
+      "sourceUrl": "https://detail.tmall.com/item.htm?id=605016424357&skuId=6095872157959",
+      "capturedOn": "2026-11-27",
+      "note": "天猫源氏木语官方旗舰店选中 0.71 米单人沙发椅。规格图标注橡木原木色、仿棉麻砂砾白与 710×850×845 mm，外观和尺寸与归档图片一致。页面另有预计到手活动说明。",
+      "status": "recorded-not-independently-verified",
+      "capture": {
+        "title": "源氏木语实木沙发椅可躺极简阳台休闲椅北欧椅子小户型客厅单人椅",
+        "shop": "源氏木语官方旗舰店",
+        "itemCode": "605016424357",
+        "variant": "Y83H04 · 橡木原木色 · 仿棉麻砂砾白 · 710×850×845 mm 单椅",
+        "priceFen": 117900,
+        "priceScope": "sku"
+      }
+    }
+  ]
+}

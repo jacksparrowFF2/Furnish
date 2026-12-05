@@ -14,10 +14,10 @@ const wirelessGrey={
 function build(T,f){
  const P=products(),key=P.value(f,'panelVariant'),{series,color}=P.panelSpec(f);
  let asset=series==='wireless'
-  ?root.FurnishPanelXiaomiWirelessAsset||(typeof require==='function'?require('../data/panel-xiaomi-wireless-blender-asset.js'):null)
+  ?root.FurnishPanelXiaomiWirelessAsset||(typeof require==='function'?require('../../projects/1601/assets/runtime/panel-xiaomi-wireless-blender-asset.js'):null)
   :series
-   ?(root.FurnishPanelXiaomiSwitch2Asset||(typeof require==='function'?require('../data/panel-xiaomi-switch2-blender-asset.js'):null))?.variants[key]
-   :(root.FurnishPanelBullG12Asset||(typeof require==='function'?require('../data/panel-bull-g12-blender-asset.js'):null))?.variants[key];
+   ?(root.FurnishPanelXiaomiSwitch2Asset||(typeof require==='function'?require('../../projects/1601/assets/runtime/panel-xiaomi-switch2-blender-asset.js'):null))?.variants[key]
+   :(root.FurnishPanelBullG12Asset||(typeof require==='function'?require('../../projects/1601/assets/runtime/panel-bull-g12-blender-asset.js'):null))?.variants[key];
  if(!asset)throw Error('86面板离线资产缺失：'+key);
  if(series==='wireless'&&color==='grey')asset={...asset,parts:asset.parts.map(part=>({
   ...part,material:{...part.material,...wirelessGrey[part.name]}

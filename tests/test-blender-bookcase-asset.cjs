@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const C=require('../src/core/cabinet-core.js'),D=require('../src/core/design-core.js'),M=require('../src/core/cabinet-motion.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),P=require('../src/core/project-core.js'),Model=require('../src/render/cabinet-model.js'),A=require('../src/data/y52y09-blender-asset.js');
+const C=require('../src/core/cabinet-core.js'),D=require('../src/core/design-core.js'),M=require('../src/core/cabinet-motion.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),P=require('../src/core/project-core.js'),Model=require('../src/render/cabinet-model.js'),A=require('../projects/1601/assets/runtime/y52y09-blender-asset.js');
 const f={...C.preset('book-y52y09-low'),type:'bookshelf_yeswood_y52y09',id:'bookcase',cx:0,cy:0,rot:0};
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/y52y09/y52y09-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/y52y09/y52y09-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,12);assert.equal(new Set(A.parts.map(p=>p.identity)).size,12);
 const near=(a,b,tol=.001)=>assert(Math.abs(a-b)<tol,`${a} != ${b}`);
 const plan={id:'bookcase',walls:[],doors:[],beams:[],rooms:[{id:'room',poly:[[-5000,-5000],[5000,-5000],[5000,5000],[-5000,5000]]}],ceilingHeight:3000};

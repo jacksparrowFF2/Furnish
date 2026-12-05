@@ -4,7 +4,7 @@
 
 已打开京东自营 SKU 100294066834 的同款原图整体、挂孔杆和端盖。图中仍为两排，每排一根穿孔晾杆搭配一根下被杆，端部竖向连接，米色杆身搭配粉色端盖。手摇器、滑轮走线与真实挂点未知尺寸留待现场。短款模型使用商品标注 2030 mm 重建长杆，穿孔以相同节距重新布置，每根示意 25 孔。实际孔数和吊座位置没有尺寸图确认。
 
-[京东商品原图](../../../assets/models/drying-rack-hotata-y024-2m/references/product-page/jd-100294066834.jpg)
+[京东商品原图](../../../projects/1601/assets/models/drying-rack-hotata-y024-2m/references/product-page/jd-100294066834.jpg)
 
 ## 轮廓、结构和材质
 

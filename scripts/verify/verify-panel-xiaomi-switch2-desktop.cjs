@@ -33,7 +33,7 @@ async function main(){
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,844));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.locator('#tgPanel').click();if(!await page.locator('#fPanelVariant').isVisible())await page.locator('#tgPanel').click();await page.locator('#fPanelVariant').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(run,'narrow.png')});await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,960));
   checks.push('locked control, 390px layout');
   await page.getByRole('button',{name:'3D 场景',exact:true}).click();await page.waitForFunction(()=>is3D()&&!switching);assert.equal(await page.evaluate(()=>furnitureRenderErrors.size),0);
-  const F=require('../lib/model-browser-fixture.cjs'),bundle=require('../../src/data/panel-xiaomi-switch2-blender-asset.js');
+  const F=require('../lib/model-browser-fixture.cjs'),bundle=require('../../projects/1601/assets/runtime/panel-xiaomi-switch2-blender-asset.js');
   for(const key of Object.keys(bundle.variants)){
    await page.locator('#fPanelVariant').selectOption(key);const exported=await F.capture(page,path.join(run,key+'.glb'));
    assert.equal(exported.parts.length,bundle.variants[key].parts.length);assert(exported.parts.every(p=>p.key.startsWith('explicit:panel-xiaomi-switch2:'+key+':')));assert(exported.bounds[0][1]>=1.19&&exported.bounds[1][1]<=1.40);

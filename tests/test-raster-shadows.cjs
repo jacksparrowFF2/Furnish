@@ -66,8 +66,8 @@ async function checkWebGL(){
   const page=await browser.newPage();
   const errors=[];
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
-  const files=['src/core/product-rules.js','src/data/panel-bull-g12-blender-asset.js',
-   'src/data/panel-xiaomi-switch2-blender-asset.js','src/render/static-asset-model.js','src/render/panel-bull-g12-model.js',
+  const files=['src/core/product-rules.js','projects/1601/assets/runtime/panel-bull-g12-blender-asset.js',
+   'projects/1601/assets/runtime/panel-xiaomi-switch2-blender-asset.js','src/render/static-asset-model.js','src/render/panel-bull-g12-model.js',
    'src/render/bath-heater-model.js','src/render/cove-light-model.js','src/render/raster-shadows.js'];
   await page.route('http://localhost/**',route=>{
    const name=new URL(route.request().url()).pathname.slice(1);

@@ -11,6 +11,20 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const template=html.match(/<template id="model-assets">([\s\S]*?)<\/template>/)[1];
 const entries=[...template.matchAll(/data-src="([^"]+)" data-asset="([^"]+)"/g)]
  .map(([,src,asset])=>({dataset:{src,asset}}));
+const publicRoot=path.join(root,'assets/models');
+const publicList=require('../assets/models/public-models.json');
+assert.equal(publicList.format,1);
+const publicFiles=fs.readdirSync(publicRoot,{recursive:true,withFileTypes:true})
+ .filter(entry=>!entry.isDirectory()&&entry.name!=='public-models.json')
+ .map(entry=>path.relative(publicRoot,path.join(entry.parentPath,entry.name)).split(path.sep).join('/'));
+assert.deepEqual(publicFiles.sort(),[...publicList.files].sort(),'only explicitly approved files belong to the public model library');
+assert(!fs.readdirSync(path.join(root,'src/data')).some(file=>file.endsWith('-blender-asset.js')));
+const privateRuntime='projects/1601/assets/runtime';
+const registered=new Set([...entries.map(entry=>entry.dataset.src),...[...html.matchAll(/<script src="([^"]+-blender-asset\.js)"/g)].map(match=>match[1])]);
+for(const file of fs.readdirSync(path.join(root,privateRuntime)).filter(file=>file.endsWith('-blender-asset.js'))){
+ assert(registered.has(privateRuntime+'/'+file),'missing browser registration: '+file);
+}
+for(const {dataset:{src}} of entries)assert(fs.existsSync(path.join(root,src)),'missing registered runtime model: '+src);
 assert(entries.length>0);
 assert.equal(new Set(entries.map(e=>e.dataset.asset)).size,entries.length);
 assert.equal(new Set(entries.map(e=>e.dataset.src)).size,entries.length);
@@ -34,7 +48,7 @@ const document={getElementById:()=>({content:{querySelectorAll:()=>entries}})};
 const app=vm.createContext({document,location:{protocol:'http:'},XMLHttpRequest:Request});
 vm.runInContext(assetSource,app);
 assert.deepEqual(requests,[],'registering the assets does not load their payloads');
-const name='FurnishPanelBullG12Asset',file='src/data/panel-bull-g12-blender-asset.js';
+const name='FurnishPanelBullG12Asset',file='projects/1601/assets/runtime/panel-bull-g12-blender-asset.js';
 assert.throws(()=>app[name],/无法读取模型资产/);
 fail=false;
 const model=app[name];

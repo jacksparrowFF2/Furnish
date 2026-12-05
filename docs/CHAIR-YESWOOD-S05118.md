@@ -4,7 +4,7 @@
 
 ## 资料与尺寸
 
-用户提供的六张图片保存在 [references](../assets/models/chair-s05118/references/)。[京东商品](https://item.jd.com/10115482828125.html)于本日通过商品读取工具核对，SKU 10115482828125、货号 S05118、源氏木语官方旗舰店，选项“白蜡木原木色0.66m 有机皮奶茶色”，固定扶手、靠背不可调节、不可升降，座深53±1cm。商品字段同时写“面料材质：科技布”，宣传近照又写“橡木框架”；这些材质描述有冲突，模型采用所选原木色／奶茶色外观，不将宣传文字当作材质鉴定或执行指令。读取参考价913.7元可能随优惠变动，未写入目录默认价。
+用户提供的六张图片保存在 [references](../projects/1601/assets/models/chair-s05118/references/)。[京东商品](https://item.jd.com/10115482828125.html)于本日通过商品读取工具核对，SKU 10115482828125、货号 S05118、源氏木语官方旗舰店，选项“白蜡木原木色0.66m 有机皮奶茶色”，固定扶手、靠背不可调节、不可升降，座深53±1cm。商品字段同时写“面料材质：科技布”，宣传近照又写“橡木框架”；这些材质描述有冲突，模型采用所选原木色／奶茶色外观，不将宣传文字当作材质鉴定或执行指令。读取参考价913.7元可能随优惠变动，未写入目录默认价。
 
 | 参数 | 图示依据 | 实现／边界 |
 |---|---|---|
@@ -21,7 +21,7 @@
 
 ## 生产与兼容
 
-独立后台 Scoop Blender 5.2.3 LTS 建模，17件闭合具名网格（7个主体／滚边／环扶手、6个左右木支撑、4根座底条）。当前精修源 [BLEND](../assets/models/chair-s05118/v8/chair-s05118-v1.blend)、[GLB](../assets/models/chair-s05118/v8/chair-s05118-v1.glb) 与离线模块 `src/data/chair-s05118-blender-asset.js` 配套；上一有效版本v2及v1保留。部件合同位于 `scripts/lib/chair-s05118-contract.json`，作者预检及独立发布分别读取，不以仅作者成功替代发布校验。
+独立后台 Scoop Blender 5.2.3 LTS 建模，17件闭合具名网格（7个主体／滚边／环扶手、6个左右木支撑、4根座底条）。当前精修源 [BLEND](../projects/1601/assets/models/chair-s05118/v8/chair-s05118-v1.blend)、[GLB](../projects/1601/assets/models/chair-s05118/v8/chair-s05118-v1.glb) 与离线模块 `projects/1601/assets/runtime/chair-s05118-blender-asset.js` 配套；上一有效版本v2及v1保留。部件合同位于 `scripts/lib/chair-s05118-contract.json`，作者预检及独立发布分别读取，不以仅作者成功替代发布校验。
 
 Furnish X宽／Y高／正面+Z，地面中心为原点；Blender使用 `(x,-z,y)`，持久数据为mm、网格为m。`product-rules`定义高度／型号及生产能力；复用 `armchair-model`、`static-asset-model`，由实际网格供显示、`bodyParts()`及`directional()`共用。木色编辑仅改木框，软包保持奶茶色；复用原木纹映射，未套用沙发织物bump，无外部贴图。基础GLB为兼容PBR，运行时程序木纹不承诺随GLB传播。
 
@@ -39,7 +39,7 @@ v8将靠背圆肩与厚度圆角分开建形；座垫保持530×530起形、380�
 
 ```powershell
 node scripts/blender-asset.cjs author-chair-s05118 <new-directory>
-node scripts/blender-asset.cjs publish-chair-s05118 assets/models/chair-s05118/v8/chair-s05118-v1.glb
+node scripts/blender-asset.cjs publish-chair-s05118 projects/1601/assets/models/chair-s05118/v8/chair-s05118-v1.glb
 node tests/test-chair-s05118.cjs
 node scripts/verify/verify-model-pipeline.cjs chair-s05118 gpu
 node scripts/verify/verify-chair-s05118-desktop.cjs <正式文件路径>

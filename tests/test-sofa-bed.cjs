@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const A=require('../src/data/sofa-bed-blender-asset.js'),M=require('../src/render/sofa-bed-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),C=require('../src/core/sofa-bed-core.js'),D=require('../src/core/design-core.js');
+const A=require('../projects/1601/assets/runtime/sofa-bed-blender-asset.js'),M=require('../src/render/sofa-bed-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),C=require('../src/core/sofa-bed-core.js'),D=require('../src/core/design-core.js');
 const f={id:'sofa',name:'沙发床',type:'sofa_bed_yeswood_y107h03',w:1250,d:838,h:770,cx:0,cy:0,rot:0,color:'#c89d68'},near=(a,b)=>assert(Math.abs(a-b)<.004,`${a} != ${b}`);
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/sofa-bed/v5/sofa-bed-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/sofa-bed/v5/sofa-bed-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,103);assert.equal(new Set(A.parts.map(p=>p.identity)).size,103);assert.deepEqual(A.parts.map(p=>p.name).sort(),C.spec().parts.map(p=>p.name).sort());assert.equal(A.motions.length,6);assert.equal(A.motions.find(m=>m.role==='front-pad').parent,'middle-pad');
 assert.equal(P.height({...f,h:undefined}),770);assert.equal(P.value(f,'sofaBedOpen'),false);assert.equal(P.initial(f).sofaBedOpen,false);assert.throws(()=>P.validateField(f,'sofaBedOpen',1));assert.throws(()=>C.frames(f,.5));
 assert.equal(D.replaceFurniture({...f,sofaBedOpen:true},{...f,type:'sofa'}).sofaBedOpen,undefined);

@@ -36,7 +36,12 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
  }
  function workspace(name,source,{directories=['src','styles','assets','vendor','templates','scripts'],files=['index.html']}={}){
   const target=inside(dir,path.join(dir,name));fs.mkdirSync(target,{recursive:true});
-  for(const entry of [...directories,...files])if(fs.existsSync(path.join(source,entry))){copy(path.join(source,entry),path.join(name,entry),{disposable:entry!=='docs'});if(entry==='docs')generated(path.join(target,entry));}
+  const entries=new Set([...directories,...files]);
+  if(entries.has('src')){
+   entries.add('projects/1601/assets/runtime');
+   if(entries.has('assets'))entries.add('projects/1601/assets/models');
+  }
+  for(const entry of entries)if(fs.existsSync(path.join(source,entry))){copy(path.join(source,entry),path.join(name,entry),{disposable:entry!=='docs'});if(entry==='docs')generated(path.join(target,entry));}
   copy(path.join(source,'projects/workspace.furnish.json'),path.join(name,'projects/workspace.furnish.json'),{disposable:false});
   return target;
  }

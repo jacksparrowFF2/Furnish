@@ -16,4 +16,4 @@
 
 正式二维使用轨道与三个凸出模块的俯视示意。三维与空间核对共用已发布的 23 件 Blender 网格，按现有 `directional()` 和 `bodyParts()` 计算；小孔仍用保守实体轮廓核对。沿原家具记录、`mountHeight`、旋转和镜像机制保存，底高只叠加一次，无新字段或格式版本。轨道在插座视图中计一个点位，三个插口属于同一模型。
 
-[参考资料与源文件](../assets/models/track-socket-bull-gb50k/README.md) · [视觉与生产验收](validation/track-socket-bull-gb50k-visual-20261118/README.md)
+[参考资料与源文件](../projects/1601/assets/models/track-socket-bull-gb50k/README.md) · [视觉与生产验收](validation/track-socket-bull-gb50k-visual-20261118/README.md)

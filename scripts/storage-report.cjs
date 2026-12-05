@@ -33,8 +33,8 @@ function inventory(root){
  ).map(entry=>path.relative(root,entry.file));
  const sections=[
   ['应用源码与离线库','应用入口仍会读取另列的运行资源',['index.html','src/app.js','src/core','src/io','src/render','src/ui','styles','vendor','desktop','assets/icons','manifest.webmanifest']],
-  ['运行数据与材质','包含户型样例、型号网格、商品价格和材质，分享前核对归属',['src/data','assets/materials','templates','examples']],
-  ['型号档案和模型源','包含来源图、工程和交换模型，公开范围按模型确认',['assets/models']],
+  ['应用数据与材质','包含户型样例、家具目录和材质，分享前核对归属',['src/data','assets/materials','templates','examples']],
+  ['公有模型白名单','核对清单登记的内容',['assets/models']],
   ['仓库中的项目资产和脚本','按项目保管',projectFolders],
   ['工作区、恢复和导出','按实际保存位置区分正式文件和旧快照',['projects/workspace.furnish.json','.local/furnish-recovery','.local/mcp-exports']],
   ['本机桌面包','核对安装目标及包内资源后迁移',['output/desktop']],

@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),P=require('../src/core/product-rules.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js'),C=require('../src/core/ceiling-core.js'),G=require('../src/core/layout-geometry.js'),Model=require('../src/render/downlight-model.js'),asset=require('../src/data/downlight-labot-ip65-blender-asset.js');
+const assert=require('node:assert/strict'),P=require('../src/core/product-rules.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js'),C=require('../src/core/ceiling-core.js'),G=require('../src/core/layout-geometry.js'),Model=require('../src/render/downlight-model.js'),asset=require('../projects/1601/assets/runtime/downlight-labot-ip65-blender-asset.js');
 const item=require('../src/data/catalog.js').library.flatMap(c=>c.items).find(i=>i[0]==='downlight_labot_ip65_7w');assert(item);
 const f={id:'labot',type:item[0],name:item[1],cx:500,cy:500,w:85,d:85,h:45,rot:0,color:item[4],...P.initial({type:item[0]}),mountHeight:2343};
 assert.equal(asset.parts.length,10);assert.deepEqual(asset.sizeMm,[85,45,85]);assert.equal(P.downlightSpec(f).lumens,null);assert.equal(P.downlightSpec(f).previewLumens,500);assert.throws(()=>P.editDownlight(f,'downlightWatts',5));

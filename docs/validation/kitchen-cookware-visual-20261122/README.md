@@ -1,6 +1,6 @@
 # 1601 电饭煲与锅具参考图建模复核
 
-2026-11-22。F40H8093S 闭盖、瓦达恩 104.883.83 带盖炒锅、IKEA 365+ 404.842.51 与 STABIL 901.635.25 叠放。尺寸采用[型号资料及现有布局包络](../../KITCHEN-COUNTERTOP-APPLIANCES.md)，细节按照片估算。使用 Blender 5.3.0（02f0899d78e3，macOS Blender.app），以可编辑 [Blender 工程](../../../assets/models/kitchen-countertop-appliances/kitchen-cookware.blend)保留旧、新构造和对比布光。GLB 与离线资产的 SHA256 对应由发布测试核对。
+2026-11-22。F40H8093S 闭盖、瓦达恩 104.883.83 带盖炒锅、IKEA 365+ 404.842.51 与 STABIL 901.635.25 叠放。尺寸采用[型号资料及现有布局包络](../../KITCHEN-COUNTERTOP-APPLIANCES.md)，细节按照片估算。使用 Blender 5.3.0（02f0899d78e3，macOS Blender.app），以可编辑 [Blender 工程](../../../projects/1601/assets/models/kitchen-countertop-appliances/kitchen-cookware.blend)保留旧、新构造和对比布光。GLB 与离线资产的 SHA256 对应由发布测试核对。
 
 ## 参考解读
 

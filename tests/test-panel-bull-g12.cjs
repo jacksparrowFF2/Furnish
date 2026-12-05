@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const P=require('../src/core/product-rules.js'),D=require('../src/core/design-core.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),R=require('../src/core/repository-core.js'),Cache=require('../src/io/workspace-cache.js'),M=require('../src/render/panel-bull-g12-model.js'),A=require('../src/data/panel-bull-g12-blender-asset.js');
+const P=require('../src/core/product-rules.js'),D=require('../src/core/design-core.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),R=require('../src/core/repository-core.js'),Cache=require('../src/io/workspace-cache.js'),M=require('../src/render/panel-bull-g12-model.js'),A=require('../projects/1601/assets/runtime/panel-bull-g12-blender-asset.js');
 const base={id:'panel',name:'86面板',type:'panel_bull_g12',w:86,d:10,h:86,cx:0,cy:0,rot:0,color:'#f5f5f2',mountHeight:1200,panelVariant:'socket5-diagonal'};
 const near=(a,b)=>assert(Math.abs(a-b)<.025,`${a} != ${b}`),sha=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const keys=Object.keys(P.panelVariants);assert.equal(keys.length,37);assert.deepEqual(Object.keys(A.variants),keys);

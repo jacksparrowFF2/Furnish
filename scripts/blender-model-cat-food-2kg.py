@@ -7,7 +7,7 @@ args=sys.argv[sys.argv.index('--')+1:];out=pathlib.Path(args[0]);out.mkdir(paren
 root=pathlib.Path(__file__).resolve().parent.parent
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 scene=bpy.context.scene;scene.unit_settings.system='METRIC';scene.unit_settings.scale_length=1
-source=bpy.data.images.load(str(root/'assets/models/cat-food-2kg/references/style.png'))
+source=bpy.data.images.load(str(root/'projects/1601/assets/models/cat-food-2kg/references/style.png'))
 pixels=list(source.pixels[:]);sw,sh=source.size
 # An atlas: front half, explicitly simplified reverse/side half. Four-corner
 # rectification removes the photographed bag's perspective, not its lighting.

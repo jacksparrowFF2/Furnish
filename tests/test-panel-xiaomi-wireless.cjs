@@ -4,7 +4,7 @@ const P=require('../src/core/product-rules.js'),E=require('../src/core/electrica
  D=require('../src/core/design-core.js'),G=require('../src/core/layout-geometry.js'),
  J=require('../src/core/project-core.js'),R=require('../src/core/repository-core.js'),
  W=require('../src/core/work-state.js'),S=require('../src/core/snapping.js'),
- M=require('../src/render/panel-bull-g12-model.js'),A=require('../src/data/panel-xiaomi-wireless-blender-asset.js');
+ M=require('../src/render/panel-bull-g12-model.js'),A=require('../projects/1601/assets/runtime/panel-xiaomi-wireless-blender-asset.js');
 const variant='xiaomi-wireless-2-white';
 const greyVariant='xiaomi-wireless-2-grey';
 const base={id:'panel',type:'panel_bull_g12',name:'86面板',cx:0,cy:0,rot:0,w:86,d:10,h:86,color:'#f5f5f2',mountHeight:647};
@@ -39,7 +39,7 @@ const pair=E.controlPairs([
  {...P.editPanelVariant(wireless,'xiaomi-2pro-2-white'),id:'main',name:'E01 · 门口双开'}
 ]);
 assert(pair.links.get('panel').get('main').has('mijia'));
-const source=require.resolve('../assets/models/panel-xiaomi-wireless/v1/panel-xiaomi-wireless-v1.glb');
+const source=require.resolve('../projects/1601/assets/models/panel-xiaomi-wireless/v1/panel-xiaomi-wireless-v1.glb');
 assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'));
 assert.deepEqual(A.parts.map(p=>p.name).sort(),['housing','left-indicator','left-rocker','mounting-back','right-indicator','right-rocker']);
 const issue={kind:'overlap',id:base.id},planContext={rooms:[],walls:[]};

@@ -18,10 +18,10 @@
 
 ## 资料
 
-- 用户[花架参考](../assets/models/balcony-garden/references/user/rack-reference.png)：金属立柱、木层板、底部开放、上方摆花；按定制外观近似，未复刻其具体五金或承重结构。
-- 用户[花盆尺寸参考](../assets/models/balcony-garden/references/user/pot-sizes.png)：5–8、10–15、15–20、25–30、35–50cm尺寸选项，本案暂按盆上口径理解；具体商品的口沿、底径和盆高仍需确认，未当成各物种的固定盆径要求。
+- 用户[花架参考](../projects/1601/assets/models/balcony-garden/references/user/rack-reference.png)：金属立柱、木层板、底部开放、上方摆花；按定制外观近似，未复刻其具体五金或承重结构。
+- 用户[花盆尺寸参考](../projects/1601/assets/models/balcony-garden/references/user/pot-sizes.png)：5–8、10–15、15–20、25–30、35–50cm尺寸选项，本案暂按盆上口径理解；具体商品的口沿、底径和盆高仍需确认，未当成各物种的固定盆径要求。
 
-- 用户君子兰[原图](../assets/models/balcony-garden/references/user/clivia.png)：深绿宽带状叶左右扇形、中心直立花梗、橙色伞形花序、米白敞口盆和独立底碟。照片无尺寸，背面、叶数和花数仅作近似。
+- 用户君子兰[原图](../projects/1601/assets/models/balcony-garden/references/user/clivia.png)：深绿宽带状叶左右扇形、中心直立花梗、橙色伞形花序、米白敞口盆和独立底碟。照片无尺寸，背面、叶数和花数仅作近似。
 - [小同宝酱：终于找到适合阳台养猫和绿植的架子了](https://www.xiaohongshu.com/search_result/69fb23640000000022028729?xsec_token=ABThFK9Oz5IGvzDXtNwCNC_w4uWwmi3nSJJQINOIqWd7E=&xsec_source=)：已读正文，植物架、猫砂盆与增高架组合。未取得笔记图片，不声称复刻图中产品或核验其尺寸。
 - [咕噜噜MKK：一面墙装下植物和猫砂柜](https://www.xiaohongshu.com/search_result/6a9fe3ef000000002b026285?xsec_token=ABxyS3_TL9Gha0D_OFfg-p2rfKG0qRvBouczuHiQSk0Ok=&xsec_source=)：已读正文，上植物、中收纳、下猫砂；13cm增高及5cm通风为笔记案例参数，本案未照搬。
 - ASPCA：[吊兰](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/spider-plant)、[豆瓣绿 Peperomia obtusifolia](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/blunt-leaf-peperomia)列为对猫无毒；[君子兰](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/clivia-lily)列为有毒。植物名须对应物种；高处摆放不替代用户承诺的隔离措施。

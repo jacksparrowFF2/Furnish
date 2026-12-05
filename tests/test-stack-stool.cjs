@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),R=require('../src/core/repository-core.js'),C=require('../src/io/workspace-cache.js'),M=require('../src/render/stack-stool-model.js'),A=require('../src/data/stack-stool-blender-asset.js');
+const P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),R=require('../src/core/repository-core.js'),C=require('../src/io/workspace-cache.js'),M=require('../src/render/stack-stool-model.js'),A=require('../projects/1601/assets/runtime/stack-stool-blender-asset.js');
 const f={id:'stool',name:'叠放方凳',type:'stool_citylong_370',w:370,d:370,h:467,cx:0,cy:0,rot:0,color:'#eee9dc'},near=(a,b)=>assert(Math.abs(a-b)<.003,`${a} != ${b}`);
-assert.equal(A.parts.length,5);assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/stack-stool/v4/stack-stool-v1.glb'))).digest('hex'));
+assert.equal(A.parts.length,5);assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/stack-stool/v4/stack-stool-v1.glb'))).digest('hex'));
 assert.equal(P.initial(f).stoolCount,1);assert.equal(P.initial(f).stoolPitch,70);assert.equal(P.stoolStack(f).height,467);
 for(const n of [0,1.1,13,NaN,'4'])assert.throws(()=>P.validateField(f,'stoolCount',n));
 for(const n of [49,201,Infinity,'70'])assert.throws(()=>P.validateField(f,'stoolPitch',n));

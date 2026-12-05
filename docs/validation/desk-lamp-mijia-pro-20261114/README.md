@@ -2,7 +2,7 @@
 
 ## 范围、来源与版本
 
-本次新建白色米家桌面学习灯Pro MJTD07YL，静态水平参考姿态。无上一正式资产；初稿及第二稿保留在本机output/desk-lamp-mijia-pro-20261114/drafts，最终源在assets/models/desk-lamp-mijia-pro/v1-final。全部正式源与脚本SHA256见[哈希](hashes.json)，引用原图SHA256见[资料清单](../../../assets/models/desk-lamp-mijia-pro/asset.json)。
+本次新建白色米家桌面学习灯Pro MJTD07YL，静态水平参考姿态。无上一正式资产；初稿及第二稿保留在本机output/desk-lamp-mijia-pro-20261114/drafts，最终源在assets/models/desk-lamp-mijia-pro/v1-final。全部正式源与脚本SHA256见[哈希](hashes.json)，引用原图SHA256见[资料清单](../../../projects/1601/assets/models/desk-lamp-mijia-pro/asset.json)。
 
 实际程序为C:/Users/SPH/scoop/apps/blender/current/blender.exe，5.2.3 LTS，Cycles／OptiX，作者预检与独立发布分开执行。整链路基于2873c972加本次未提交改动，实际生产脚本指纹与阶段记录见[report](report.json)。
 

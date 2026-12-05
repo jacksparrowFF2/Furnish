@@ -2,13 +2,13 @@
 
 ## 范围与版本
 
-2026-11-07，Codex新建330ml／500ml通用闭罐，七件稳定身份，默认白色喷涂与银色铝盖。无上一有效罐资产；初版检查，没有虚构前后修订图。工程位于`assets/models/storage-supplies/beverage-can-{330,500}/v1/`，作者为`blender-model-storage-supply.py`的beverage-can分支。哈希、实际二进制及各阶段结果见[pipeline-batch.json](pipeline-batch.json)、[330报告](pipeline-330.json)、[500报告](pipeline-500.json)。用户尚未评价成品。
+2026-11-07，Codex新建330ml／500ml通用闭罐，七件稳定身份，默认白色喷涂与银色铝盖。无上一有效罐资产；初版检查，没有虚构前后修订图。工程位于`projects/1601/assets/models/storage-supplies/beverage-can-{330,500}/v1/`，作者为`blender-model-storage-supply.py`的beverage-can分支。哈希、实际二进制及各阶段结果见[pipeline-batch.json](pipeline-batch.json)、[330报告](pipeline-330.json)、[500报告](pipeline-500.json)。用户尚未评价成品。
 
 实际程序`C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.3 LTS；作者EEVEE，生产图Cycles／GPU，具体设备保存在原批次render/result.json。源图不是第三方模型；没有引入外部网格、字体或纹理。
 
 ## 参考解读
 
-已实际打开四张用户原图和[罐顶局部](reference-top.png)；裁图来自user-2.png，像素框(190,160,255,170)。原图及SHA256见[asset.json](../../../assets/models/beverage-cans/asset.json)。
+已实际打开四张用户原图和[罐顶局部](reference-top.png)；裁图来自user-2.png，像素框(190,160,255,170)。原图及SHA256见[asset.json](../../../projects/1601/assets/models/beverage-cans/asset.json)。
 
 | 参考／特征 | 观察及对应部件 | 依据／未知 |
 |---|---|---|

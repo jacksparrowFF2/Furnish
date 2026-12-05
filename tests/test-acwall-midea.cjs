@@ -2,10 +2,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),J=require('../src/core/project-core.js'),W=require('../src/core/work-state.js'),M=require('../src/render/acwall-midea-model.js');
 const type='acwall_midea_mxc3p',f={id:'wall-ac',type,name:'风尊三代 Pro',w:870,d:199,h:295,cx:1000,cy:500,rot:0,mountHeight:2200,color:'#f4f4f1',price:0},near=(a,b)=>assert(Math.abs(a-b)<.002,`${a} != ${b}`);
 (async()=>{
- const T=await import(JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three),asset=require('../src/data/acwall-midea-mxc3p-blender-asset.js');
+ const T=await import(JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three),asset=require('../projects/1601/assets/runtime/acwall-midea-mxc3p-blender-asset.js');
  for(const p of asset.parts)for(let i=0;i<p.normals.length;i+=3)assert(Math.hypot(...p.normals.slice(i,i+3))>.9,p.name+' must have usable normals');
  assert.equal(asset.parts.length,17);assert.equal(new Set(asset.parts.map(p=>p.identity)).size,17);
- const file=require('node:path').resolve(__dirname,'../assets/models/acwall-midea-mxc3p/v2/acwall-midea-mxc3p-v1.glb');assert.equal(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'),asset.sourceSha256);
+ const file=require('node:path').resolve(__dirname,'../projects/1601/assets/models/acwall-midea-mxc3p/v2/acwall-midea-mxc3p-v1.glb');assert.equal(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'),asset.sourceSha256);
  assert.equal(P.initial({type}).mountHeight,2200);assert(P.supports(f,'mountHeight'));assert.equal(P.kind(f),'壁挂空调');P.validate(f);J.validateWork({furniture:[f]});assert(M.supported(f));assert(!M.supported({...f,type:'acwall'}));
  for(const mountHeight of [0,1800,2200])for(const rot of [0,90,37])for(const flip of [false,true]){
   const a={...f,mountHeight,rot,flip},g=M.build(T,a);g.position.set(a.cx/1000,0,a.cy/1000);g.rotation.y=-rot*Math.PI/180;g.scale.x=flip?-1:1;g.updateMatrixWorld(true);

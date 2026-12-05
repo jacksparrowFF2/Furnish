@@ -6,7 +6,7 @@ const supported=f=>!f.obj&&products().family(f,'night-light');
 
 function build(T,f){
  const P=products(),spec=P.definition(f).mijiaNightLight;
- const asset=root.FurnishMijiaNightLight4Asset||require('../data/night-light-mijia-4-blender-asset.js');
+ const asset=root.FurnishMijiaNightLight4Asset||require('../../projects/1601/assets/runtime/night-light-mijia-4-blender-asset.js');
  const h=P.height(f),base=P.value(f,'mountHeight');
  const g=(root.FurnishStaticAssetModel||require('./static-asset-model.js')).build(T,asset,{...f,h},base);
  const diffuser=g.children.find(mesh=>mesh.name==='rear-diffuser');

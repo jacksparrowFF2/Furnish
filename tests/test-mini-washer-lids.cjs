@@ -6,8 +6,8 @@ const J=require('../src/core/project-core.js'),D=require('../src/core/design-cor
 const M=require('../src/render/kitchen-countertop-appliance-model.js');
 const R=require('../src/core/repository-core.js');
 const Cache=require('../src/io/workspace-cache.js');
-const A=require('../src/data/mijia-xhqb10mj103-blender-asset.js');
-const source=fs.readFileSync(require.resolve('../assets/models/mijia-xhqb10mj103/v2/mijia-xhqb10mj103-v2.glb'));
+const A=require('../projects/1601/assets/runtime/mijia-xhqb10mj103-blender-asset.js');
+const source=fs.readFileSync(require.resolve('../projects/1601/assets/models/mijia-xhqb10mj103/v2/mijia-xhqb10mj103-v2.glb'));
 assert.equal(A.sourceSha256,crypto.createHash('sha256').update(source).digest('hex'));
 
 const washer={type:'mini_washer_mijia_xhqb10mj103',id:'washer',name:'洗衣机',color:'#fff',

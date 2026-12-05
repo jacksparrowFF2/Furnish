@@ -18,7 +18,7 @@
  function install(document){
   const entries=[...document.getElementById('model-assets').content.querySelectorAll('script')].map(script=>{
    const {asset:name,src:path}=script.dataset;
-   if(!/^Furnish\w+$/.test(name)||!/^src\/data\/[a-z0-9-]+-blender-asset\.js$/.test(path)){
+   if(!/^Furnish\w+$/.test(name)||!/^(?:assets\/models\/runtime|projects\/1601\/assets\/runtime)\/[a-z0-9-]+-blender-asset\.js$/.test(path)){
     throw Error('模型资产清单无效');
    }
    return {name,path};

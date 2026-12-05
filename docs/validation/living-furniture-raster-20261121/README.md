@@ -6,9 +6,9 @@
 
 | 原图 | 实际观察及取舍 |
 | --- | --- |
-| [用户提供的沙发面料图](../../../assets/models/yeswood-sofa/references/user/reference-fabric.png) | 已查看下半部的松绿正面和右下织物特写。可辨靠垫正面竖向条绒、坐包鼓面和柔和绒光。条纹设为约 6 mm 的模型采样，外观图无可标定尺度。颜色和反射参数为近似。原图 SHA-256 `cb2855d2130db2ad2b958eeb2062792e3ef6bb4a7eff66fd6c7a9414b405aa28`。 |
-| [用户提供的沙发斜视](../../../assets/models/yeswood-sofa/references/user/reference-side.png) | 已查看侧框与扶手、坐包转角。这张是梨白款，只用于辨认共有结构。模型保留原木框、接缝、支脚和软包鼓度。原图 SHA-256 `af2a955b6df659f79cf9f090043ba9ee97c692ef0adb4f05709360e9f5830522`。 |
-| [用户提供的白色岩板茶几](../../../assets/models/cherry-coffee-table/references/user/white-top.png) | 已查看白台面、细圆边与下方木基板。照片中台面色泽均匀，重点是高光过渡和分层。岩板沿原白色及粗糙度 0.28，复用主视图已有的预滤波环境贴图。原图 SHA-256 `5e55db1e7c66885704f61cb98f0d5f8fb690b83bdd1591e20135d48a91082a3c`。 |
+| [用户提供的沙发面料图](../../../projects/1601/assets/models/yeswood-sofa/references/user/reference-fabric.png) | 已查看下半部的松绿正面和右下织物特写。可辨靠垫正面竖向条绒、坐包鼓面和柔和绒光。条纹设为约 6 mm 的模型采样，外观图无可标定尺度。颜色和反射参数为近似。原图 SHA-256 `cb2855d2130db2ad2b958eeb2062792e3ef6bb4a7eff66fd6c7a9414b405aa28`。 |
+| [用户提供的沙发斜视](../../../projects/1601/assets/models/yeswood-sofa/references/user/reference-side.png) | 已查看侧框与扶手、坐包转角。这张是梨白款，只用于辨认共有结构。模型保留原木框、接缝、支脚和软包鼓度。原图 SHA-256 `af2a955b6df659f79cf9f090043ba9ee97c692ef0adb4f05709360e9f5830522`。 |
+| [用户提供的白色岩板茶几](../../../projects/1601/assets/models/cherry-coffee-table/references/user/white-top.png) | 已查看白台面、细圆边与下方木基板。照片中台面色泽均匀，重点是高光过渡和分层。岩板沿原白色及粗糙度 0.28，复用主视图已有的预滤波环境贴图。原图 SHA-256 `5e55db1e7c66885704f61cb98f0d5f8fb690b83bdd1591e20135d48a91082a3c`。 |
 
 固定客厅斜视。相机为模型坐标 `(9530, 5320, 1470) mm`，看向 `(7600, 3800, 610) mm`，水平视角 51°。保持保存的 11:00 日景、主灯关闭、墙高 2.8 m、同一曝光。关闭侧栏和施工叠加进入家具模式。原生画布 2840 × 1554，DPR 2。截图为真实 WebGL 生产画布。
 

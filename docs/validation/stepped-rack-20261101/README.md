@@ -8,8 +8,8 @@
 
 实际打开两张原图：
 
-- [生活照片](../../../assets/models/balcony-garden/references/user/stepped-rack-photo.png)：木色细框、上下两层条板，上层靠后，下部开放容纳猫砂设备。侧后有斜撑；木材、五金和承重未知。图上“胖猫没问题”不作为承重依据。
-- [标注图](../../../assets/models/balcony-garden/references/user/stepped-rack-dimensions.png)：总深500、上层深250、下层顶650、两层高差350、总高1000mm，长度自选。这是图示参考架的尺寸，不是当前阳台的强制尺寸。
+- [生活照片](../../../projects/1601/assets/models/balcony-garden/references/user/stepped-rack-photo.png)：木色细框、上下两层条板，上层靠后，下部开放容纳猫砂设备。侧后有斜撑；木材、五金和承重未知。图上“胖猫没问题”不作为承重依据。
+- [标注图](../../../projects/1601/assets/models/balcony-garden/references/user/stepped-rack-dimensions.png)：总深500、上层深250、下层顶650、两层高差350、总高1000mm，长度自选。这是图示参考架的尺寸，不是当前阳台的强制尺寸。
 
 本次采用宽1160、总深550、总高1300、下层顶800mm，保留既有设备／猫砂盆下部使用空间。模板上层深300mm；实际副本选360mm，为暂定盆径及冠幅提供位置。立柱30方、板厚20、板条间隙8均为可调设计值，不是厂家或结构计算结论。当前木色为平涂近似，没有实木纹理或防水涂层选型。
 

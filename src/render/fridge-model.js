@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 function build(T,f,options={}){
- const P=root.FurnishProducts||require('../core/product-rules.js'),C=root.FurnishFridge||require('../core/fridge-core.js'),asset=root.FurnishFridgeBlenderAsset||require('../data/fridge-blender-asset.js'),r=P.definition(f).fridgeMotion,scale=[f.w/r.size[0],P.height(f)/r.size[1],f.d/r.size[2]],group=new T.Group(),pivots=new Map();
+ const P=root.FurnishProducts||require('../core/product-rules.js'),C=root.FurnishFridge||require('../core/fridge-core.js'),asset=root.FurnishFridgeBlenderAsset||require('../../projects/1601/assets/runtime/fridge-blender-asset.js'),r=P.definition(f).fridgeMotion,scale=[f.w/r.size[0],P.height(f)/r.size[1],f.d/r.size[2]],group=new T.Group(),pivots=new Map();
  for(const m of C.motions(f)){const pivot=new T.Group();pivot.position.set(...m.pivot.map(v=>v/1000));if(m.axis==='y')pivot.rotation.y=m.angle;else pivot.position.z+=m.travel/1000;pivot.name='motion:'+m.role;pivot.userData.fridgeRole=m.role;pivot.userData.fridgeMotion={axis:m.axis,pivot:m.pivot,angle:m.angle,travel:m.travel};group.add(pivot);pivots.set(m.role,{pivot,m});}
  for(const part of asset.parts){const frame=pivots.get(part.role),origin=frame?.m.pivot||[0,0,0],positions=part.positions.map((v,i)=>{
   // Exported seven-decimal metre coordinates can put the nominal roof

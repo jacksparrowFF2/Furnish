@@ -4,7 +4,7 @@
 
 ## 尺寸与参考
 
-[同型号产品图转载](https://www.ithome.com/0/795/480.htm)及[规格图](https://n.sinaimg.cn/spider20240913/8/w750h2458/20240913/e99e-7e40bfc954679fe33f7f39dff41173d1.jpg)已归档到[资料目录](../assets/models/desk-lamp-mijia-pro/asset.json)。标注：灯头宽520mm、图示整高470mm、灯臂铰接中心距344mm、底座213×159mm，灯头深56mm。344mm不能当作整灯占深。
+[同型号产品图转载](https://www.ithome.com/0/795/480.htm)及[规格图](https://n.sinaimg.cn/spider20240913/8/w750h2458/20240913/e99e-7e40bfc954679fe33f7f39dff41173d1.jpg)已归档到[资料目录](../projects/1601/assets/models/desk-lamp-mijia-pro/asset.json)。标注：灯头宽520mm、图示整高470mm、灯臂铰接中心距344mm、底座213×159mm，灯头深56mm。344mm不能当作整灯占深。
 
 库外包520×420×470mm（宽×深×高），420mm占深由水平参考姿态推算；立柱、各厚度、铰轴、按键图样和接缝细节为建模估算。模型静态摆放，不支持调臂，不表达完整机械行程或厂家安装净距。无实物近照，视觉依据为营销图。
 

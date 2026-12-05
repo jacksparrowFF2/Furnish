@@ -10,13 +10,13 @@
 
 ## 模型
 
-型号类型为 `rangehood_fotile_03_jcd10ta`。有可编辑 [Blender 源](../assets/models/hood-03/v1/hood-03-v1.blend)、[GLB](../assets/models/hood-03/v1/hood-03-v1.glb)及离线生产资产。模型由侧楔壳体、分层上翻玻璃和固定下片、导烟结构、油杯、风机箱、错位出风罩口和有真实内孔的波纹管组成。铝箔波纹、细部厚度、上翻轴和开角是布置近似。使用没有外加装饰罩的商品外观。
+型号类型为 `rangehood_fotile_03_jcd10ta`。有可编辑 [Blender 源](../projects/1601/assets/models/hood-03/v1/hood-03-v1.blend)、[GLB](../projects/1601/assets/models/hood-03/v1/hood-03-v1.glb)及离线生产资产。模型由侧楔壳体、分层上翻玻璃和固定下片、导烟结构、油杯、风机箱、错位出风罩口和有真实内孔的波纹管组成。铝箔波纹、细部厚度、上翻轴和开角是布置近似。使用没有外加装饰罩的商品外观。
 
 700 mm 直立管段表达本项目从出风口上升至吊顶附近的占位。直径和长度独立于可编辑离地高和主机高度。最终弯头、水平段、固定件和公共烟道接口位置待复尺。模型保留完整开启扫掠，实际管身进入生产实体、方向测距和碰撞。吊柜顶板需要按实测开孔，任意柜板和吊顶不会被模型自动切孔。
 
 ```sh
 node scripts/blender-asset.cjs author-hood-03 <new-directory>
-node scripts/blender-asset.cjs publish-hood-03 assets/models/hood-03/v1/hood-03-v1.glb
+node scripts/blender-asset.cjs publish-hood-03 projects/1601/assets/models/hood-03/v1/hood-03-v1.glb
 node scripts/verify/verify-model-pipeline.cjs hood-03 cpu
 ```
 

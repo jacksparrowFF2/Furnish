@@ -2,7 +2,7 @@
 
 2026-11-30。基线 `1d45a2c3`。对象是 1601 中两张宜家 SVARTSENAP 斯瓦谢纳自然色餐垫。货号 505.279.62，长度 45 cm，宽度 35 cm，100% 染织棉。采集时宜家中国商品页显示 ¥7.99，页面销售主体为宜家中国，具体门店及实时库存未核定。用户方案沿用现有采购数据。 [宜家中国商品页](https://www.ikea.cn/cn/zh/p/svartsenap-place-mat-natural-50527962/)
 
-使用[宜家同货号原图](../../../assets/models/ikea-svartsenap-50527962/references/product-page/svartsenap-natural-50527962-front.jpg)，照片 SHA-256 为 `dac7688eed1e1bfbe6a9bed2a465188e21c2d7c7a7eeff9d23b5471cf215be48`。原图 750 × 750，织面主体约跨 714 个像素。横向读取织面正中原图 (100, 188, 548, 405)，主重复约 2.16 像素，按 450 mm 的实物长度折算约 1.36 mm。该读数为图像估计，织物实际粗糙度、高度与摄影灯光未知。 [原图来源](https://www.ikea.com/ph/en/images/products/svartsenap-placemat-natural__1089663_pe861634_s5.jpg?f=l)
+使用[宜家同货号原图](../../../projects/1601/assets/models/ikea-svartsenap-50527962/references/product-page/svartsenap-natural-50527962-front.jpg)，照片 SHA-256 为 `dac7688eed1e1bfbe6a9bed2a465188e21c2d7c7a7eeff9d23b5471cf215be48`。原图 750 × 750，织面主体约跨 714 个像素。横向读取织面正中原图 (100, 188, 548, 405)，主重复约 2.16 像素，按 450 mm 的实物长度折算约 1.36 mm。该读数为图像估计，织物实际粗糙度、高度与摄影灯光未知。 [原图来源](https://www.ikea.com/ph/en/images/products/svartsenap-placemat-natural__1089663_pe861634_s5.jpg?f=l)
 
 正式材质按货号和保存的 OBJ 网格指纹匹配。原网格约 450.905 × 349.869 × 3.468 mm，保持原落地偏移、部件、尺寸和颜色编辑语义。底色与法线在原网格局部 X/Z 平面取样，沿短边保留细纹。一个 16 mm 纹理块包含 12 个主要纹理周期。两张 64 × 64 纹理由餐垫共用，使用逐级缩小过滤。粗糙度 0.91 和法线强度 0.35 用于表现偏哑光棉面。
 

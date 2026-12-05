@@ -1,6 +1,6 @@
 # 美的 PM20M2 参考图建模复核
 
-2026-11-22。京东短链解析为 [SKU 100033969830](https://item.jd.com/100033969830.html)，京东商品尺寸图、[美的规格页](https://www.midea.cn/0/1000000000400742653021.html)及[同型号说明书](https://dsdcp.smartmidea.net/mcsp/prod/20220215/c206cd4aea094103ad9bbdee5a5790d7.pdf)给出的外包一致，为 459 × 352 × 281 mm。闭合姿态使用 20 L 平板款，原位替换旧 C32 23 L。可编辑 [Blender 源工程](../../../assets/models/kitchen-countertop-appliances/midea-pm20m2.blend)和[交换 GLB](../../../assets/models/kitchen-countertop-appliances/micro-pm20m2-refined.glb)采用分别保存和独立发布。
+2026-11-22。京东短链解析为 [SKU 100033969830](https://item.jd.com/100033969830.html)，京东商品尺寸图、[美的规格页](https://www.midea.cn/0/1000000000400742653021.html)及[同型号说明书](https://dsdcp.smartmidea.net/mcsp/prod/20220215/c206cd4aea094103ad9bbdee5a5790d7.pdf)给出的外包一致，为 459 × 352 × 281 mm。闭合姿态使用 20 L 平板款，原位替换旧 C32 23 L。可编辑 [Blender 源工程](../../../projects/1601/assets/models/kitchen-countertop-appliances/midea-pm20m2.blend)和[交换 GLB](../../../projects/1601/assets/models/kitchen-countertop-appliances/micro-pm20m2-refined.glb)采用分别保存和独立发布。
 
 | 参考 | 已查看的识别特征 | 原图 SHA256 |
 | --- | --- | --- |

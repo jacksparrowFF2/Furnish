@@ -2,7 +2,7 @@
 
 ## 范围与参考
 
-2026-12-03。新建设备档案 [hood-03](../../../assets/models/hood-03/asset.json)，源工程和运行资产均关联到该型号。Blender 5.3.0，实际程序为本机 Blender.app 中的 Blender。来源、原图和局部依据随产品档案保留。
+2026-12-03。新建设备档案 [hood-03](../../../projects/1601/assets/models/hood-03/asset.json)，源工程和运行资产均关联到该型号。Blender 5.3.0，实际程序为本机 Blender.app 中的 Blender。来源、原图和局部依据随产品档案保留。
 
 | 参考 | 定位 | 识别特征与依据 |
 | --- | --- | --- |

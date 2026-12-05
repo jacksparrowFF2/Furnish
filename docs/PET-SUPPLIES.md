@@ -19,7 +19,7 @@
 ## 源与发布
 
 - 作者脚本：[blender-model-pet-supplies.py](../scripts/blender-model-pet-supplies.py)，独立后台Blender，不清空活动工程。
-- 当前源：`assets/models/pet-bowl/v1/pet-bowl-v1.blend`／`.glb`；`assets/models/litter-bag/v7/litter-bag-v1.blend`／`.glb`。猫砂v1–v4保留；v4鼓包被用户否定，v7按用户批注改为平直主体与独立折放提手。未发布迭代v5/v6留在output/litter-bag-iterations-20261106。
+- 当前源：`projects/1601/assets/models/pet-bowl/v1/pet-bowl-v1.blend`／`.glb`；`projects/1601/assets/models/litter-bag/v7/litter-bag-v1.blend`／`.glb`。猫砂v1–v4保留；v4鼓包被用户否定，v7按用户批注改为平直主体与独立折放提手。未发布迭代v5/v6留在output/litter-bag-iterations-20261106。
 - 入口：`node scripts/blender-asset.cjs author-pet-bowl <新目录>`、`author-litter-bag <新目录>`；对应publish命令沿严格静态发布器重新导入，核对部件集合、身份、尺寸、PBR和来源哈希；不支持纹理／骨骼／动画。
 - 生产：[pet-supply-model.js](../src/render/pet-supply-model.js)复用static-asset-model；实体沿FurnitureSolids／bodyParts，测距沿directional。网格分部的数值凸包为保守表示，不能把碗腔认定为通用设备嵌入豁免或真实容积。
 - 整链路登记：`node scripts/verify/verify-model-pipeline.cjs --list`；专项：`pet-bowl,litter-bag gpu`。

@@ -3,7 +3,7 @@ import bpy, pathlib, sys, json, math, importlib.util, bmesh
 root=pathlib.Path(__file__).resolve().parents[2]
 berlin='--berlin' in sys.argv
 profile='armchair-berlin' if berlin else 'armchair'
-source_file=root/('assets/models/armchair-berlin/v3/armchair-berlin-v1.glb' if berlin else 'assets/models/armchair/v4/armchair-v1.glb')
+source_file=root/('projects/1601/assets/models/armchair-berlin/v3/armchair-berlin-v1.glb' if berlin else 'projects/1601/assets/models/armchair/v4/armchair-v1.glb')
 run=root/('output/'+profile+'-validation')
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)

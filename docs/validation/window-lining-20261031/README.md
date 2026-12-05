@@ -4,7 +4,7 @@
 
 ## 参考解读与视觉复核
 
-三份用户原图已实际打开，来源、字节数和SHA256见[asset.json](../../../assets/models/window-lining/asset.json)。照片未提供尺寸，所有初值只是布局假设。
+三份用户原图已实际打开，来源、字节数和SHA256见[asset.json](../../../projects/1601/assets/models/window-lining/asset.json)。照片未提供尺寸，所有初值只是布局假设。
 
 | 特征 | 参考与局部 | 实现与未知 |
 |---|---|---|

@@ -7,7 +7,7 @@
 v7提手竖起模型保留；v8为闭盖／提手放平版本。宽340、深240、默认总高180mm（原尺寸图标注闭盖18cm；竖起22cm仍为历史参考）。提手U形开口保留，通过刚体变换落入盖顶凹槽，未整体压缩箱体、提手或卡扣。局部支座高度、槽深与槽宽依外观估算；没有新增动画、开合状态字段或厂家机构声明。
 
 - 实际程序：C:/Users/SPH/scoop/apps/blender/current/blender.exe，5.2.3 LTS；作者预览EEVEE，正式GPU OPTIX／RTX4070TiSUPER。
-- 源工程：assets/models/storage-supplies/toolbox-shimoyama-9l/v8/toolbox-shimoyama-9l-v1.blend；源GLB、作者及运行资产见[hashes.json](hashes.json)。
+- 源工程：projects/1601/assets/models/storage-supplies/toolbox-shimoyama-9l/v8/toolbox-shimoyama-9l-v1.blend；源GLB、作者及运行资产见[hashes.json](hashes.json)。
 - 13个具名部件维持原身份。箱身仍高145mm，盖顶180mm，放平提手实际167..180mm、深向43mm、横向109mm；与旧提手形状刚性一致。
 
 ## 同机位局部对照

@@ -4,7 +4,7 @@
 
 ## 建模前参考解读
 
-主要原图为 `assets/models/panel-bull-g12/references/user/detail-switch-socket.png` 和 `detail-information-electronic.png`，由用户从同一商品的详情页截图提供。原字节与SHA256收录在同目录 `asset.json`。详情图完整正面用于轮廓及孔位，商品参数用于86×86及60孔距；初次规格缩略图促销文字遮挡，不作为被遮部分的细节依据。
+主要原图为 `projects/1601/assets/models/panel-bull-g12/references/user/detail-switch-socket.png` 和 `detail-information-electronic.png`，由用户从同一商品的详情页截图提供。原字节与SHA256收录在同目录 `asset.json`。详情图完整正面用于轮廓及孔位，商品参数用于86×86及60孔距；初次规格缩略图促销文字遮挡，不作为被遮部分的细节依据。
 
 | 识别特征 | 参考观察 | 几何／材质表达与未知 |
 |---|---|---|
@@ -22,8 +22,8 @@
 
 源前视正交、宽0.115 m；相机Blender坐标(0,−0.22,0.043)，目标(0,0,0.043)。斜视(0.13,−0.24,0.13)，同一目标。Cycles24采样、700×700、AgX、曝光0，面积灯(0.03,−0.16,0.17)、8 W／0.18 m。详情单品为近正面图，原拍摄焦距及照明未知；仅匹配主要正面比例，不宣称精确摄影测量。
 
-- [灰模斜视](../../../assets/models/panel-bull-g12/v7/grey-oblique.png)、[材质前视](../../../assets/models/panel-bull-g12/v7/front.png)、[材质斜视](../../../assets/models/panel-bull-g12/v7/oblique.png)来自同一源。
-- [全37款生产同源网格](../../../assets/models/panel-bull-g12/v7/variants.png)按产品规则顺序8列排列；无铭牌文字，信息口保持静态闭盖。
+- [灰模斜视](../../../projects/1601/assets/models/panel-bull-g12/v7/grey-oblique.png)、[材质前视](../../../projects/1601/assets/models/panel-bull-g12/v7/front.png)、[材质斜视](../../../projects/1601/assets/models/panel-bull-g12/v7/oblique.png)来自同一源。
+- [全37款生产同源网格](../../../projects/1601/assets/models/panel-bull-g12/v7/variants.png)按产品规则顺序8列排列；无铭牌文字，信息口保持静态闭盖。
 - 初版v1–v6及每版相同机位前／斜图已保留在本机忽略目录 `.local/panel-bull-g12-author-history/`，未覆盖。最终交付源为v7。
 
 ## 分阶段复核

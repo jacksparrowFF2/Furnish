@@ -31,6 +31,7 @@ async function port(){const server=http.createServer();await new Promise(r=>serv
   fs.mkdirSync(path.join(isolated,'scripts'));
   for(const file of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',file),path.join(isolated,'scripts',file));
   fs.cpSync(path.join(root,'src'),path.join(isolated,'src'),{recursive:true});
+  fs.cpSync(path.join(root,'projects/1601/assets/runtime'),path.join(isolated,'projects/1601/assets/runtime'),{recursive:true});
   prior=await connect({root:fs.realpathSync(isolated),executable:process.execPath,port:chosen});
   const old=(await (await fetch(prior.url+'api/furnish/server')).json()).pid;
   fs.appendFileSync(path.join(isolated,'scripts/serve.cjs'),'\n// Backend update for restart acceptance.\n');

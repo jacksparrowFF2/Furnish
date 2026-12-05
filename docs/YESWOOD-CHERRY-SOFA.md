@@ -18,7 +18,7 @@
 
 ## 资料与尺寸
 
-主要依据为用户于 2026-10-11 提供的[四张商品截图](../assets/models/yeswood-sofa/references/user/)。初版未取得原京东 SKU 的完整详情。 [京东商品页](https://item.jd.com/10096040538224.html)
+主要依据为用户于 2026-10-11 提供的[四张商品截图](../projects/1601/assets/models/yeswood-sofa/references/user/)。初版未取得原京东 SKU 的完整详情。 [京东商品页](https://item.jd.com/10096040538224.html)
 
 | 参数 | 值 | 依据 |
 |---|---|---|

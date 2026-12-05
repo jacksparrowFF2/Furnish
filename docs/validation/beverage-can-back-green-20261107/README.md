@@ -6,7 +6,7 @@
 
 两规格统一sRGB **#007746 / RGB(0,119,70)**，取自330ml v6正面未印字绿区的运行RGBA像素x307、y818（底向上）。旧背景经量化约#044d24；只替换纯绿背面及76–90°侧面渐变，保留76°内全部正面像素。500ml按同一包装绿色使用该代表色；照片高光和不同图片色差不作为厂家色号标定。
 
-没有加文字、复制正面图案或添加自发光；两款粗糙度.42／金属度.12、7件三角形、UV、尺寸、离地、阵列、几何语义版本保持。新源`assets/models/storage-supplies/beverage-can-{330,500}/v7/`，v6和原白罐v1保留；runtime version=3，geometryVersion=1，无新实例字段／项目版本。
+没有加文字、复制正面图案或添加自发光；两款粗糙度.42／金属度.12、7件三角形、UV、尺寸、离地、阵列、几何语义版本保持。新源`projects/1601/assets/models/storage-supplies/beverage-can-{330,500}/v7/`，v6和原白罐v1保留；runtime version=3，geometryVersion=1，无新实例字段／项目版本。
 
 ## 同条件实际渲染及看图
 

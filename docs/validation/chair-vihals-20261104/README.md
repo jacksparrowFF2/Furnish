@@ -4,7 +4,7 @@
 
 ## 来源、特征与未知
 
-原图、元数据、官方GLB的逐文件哈希在[asset.json](../../../assets/models/chair-vihals/asset.json)，源工程及运行资产哈希另见[pipeline-batch.json](pipeline-batch.json)。第一次有效源为v1，没有历史发布源被覆盖。Blender路径 `C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.3 LTS；实际OptiX／RTX 4070 Ti SUPER，报告记录了程序哈希与应用源码指纹。
+原图、元数据、官方GLB的逐文件哈希在[asset.json](../../../projects/1601/assets/models/chair-vihals/asset.json)，源工程及运行资产哈希另见[pipeline-batch.json](pipeline-batch.json)。第一次有效源为v1，没有历史发布源被覆盖。Blender路径 `C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.3 LTS；实际OptiX／RTX 4070 Ti SUPER，报告记录了程序哈希与应用源码指纹。
 
 | 参考 | 来源／用途 | 观察与处理 |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 1391724_pe965844.jpg | 同页尺寸图 | 430脚宽／440背宽、800高、450坐高、390×410座、折叠880×90；已实际打开 |
 | 1547019_pe1020304.jpg | 同页载荷图 | 仅为产品资料，程序不做承重验证 |
 
-官方原图链接格式为 `https://www.ikea.com/sg/en/images/products/vihals-folding-chair-white__<上述编号>_s5.jpg?f=xl`，主图编号1370474_pe958747。尺寸依据优先中国单品页及接口元数据，完整URL保留在[产品档案](../../../assets/models/chair-vihals/asset.json)。
+官方原图链接格式为 `https://www.ikea.com/sg/en/images/products/vihals-folding-chair-white__<上述编号>_s5.jpg?f=xl`，主图编号1370474_pe958747。尺寸依据优先中国单品页及接口元数据，完整URL保留在[产品档案](../../../projects/1601/assets/models/chair-vihals/asset.json)。
 
 参考主图裁框(200,20,520,500)见[座背局部](reference-crops/seat-back.png)。弧面、圆管、后缘层次来自官方网格；隐藏机构和真实铰轴未知，不编造。原模外宽443mm与单品标称430mm有差异，适配外包按标称，原件保留；见[型号文档](../../CHAIR-IKEA-VIHALS.md)。
 

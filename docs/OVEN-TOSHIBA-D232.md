@@ -1,6 +1,6 @@
 # 东芝小白茶 Mix D232
 
-京东分享链接解析为 SKU 10232038915570。白色 D232 为 23 L 微蒸烤一体机。商品规格图标注整机宽 420、深 399、高 337 mm，支持台式与嵌入式摆放。正面下部左侧排汽，供电规格图标注家用 220 V、10 A。 [京东商品](https://item.jd.com/10232038915570.html) · [原始规格图](../assets/models/toshiba-d232/references/product-page/jd-fourth.jpg)
+京东分享链接解析为 SKU 10232038915570。白色 D232 为 23 L 微蒸烤一体机。商品规格图标注整机宽 420、深 399、高 337 mm，支持台式与嵌入式摆放。正面下部左侧排汽，供电规格图标注家用 220 V、10 A。 [京东商品](https://item.jd.com/10232038915570.html) · [原始规格图](../projects/1601/assets/models/toshiba-d232/references/product-page/jd-fourth.jpg)
 
 ## Furnish 模型
 
@@ -17,7 +17,7 @@
 
 ## 源工程与复验
 
-[可编辑 Blender 工程](../assets/models/toshiba-d232/v1/toshiba-d232-v1.blend) · [交换 GLB](../assets/models/toshiba-d232/v1/toshiba-d232-v1.glb) · [参考和渲染复核](validation/toshiba-d232-visual-20261125/README.md)
+[可编辑 Blender 工程](../projects/1601/assets/models/toshiba-d232/v1/toshiba-d232-v1.blend) · [交换 GLB](../projects/1601/assets/models/toshiba-d232/v1/toshiba-d232-v1.glb) · [参考和渲染复核](validation/toshiba-d232-visual-20261125/README.md)
 
 ```sh
 node scripts/blender-asset.cjs author-toshiba-d232 <新输出目录>

@@ -25,7 +25,7 @@ if mode=='negative':
 elif mode=='readback':
  folder=pathlib.Path(args[1]);output=pathlib.Path(args[2]);results=[];files=sorted(folder.rglob('*.glb'))+sorted(folder.rglob('scene.blend'));expected={}
  for volume in [330,500]:
-  script=(root/f'src/data/beverage-can-{volume}-blender-asset.js').read_text(encoding='utf-8');asset=json.loads(script.split('const asset=',1)[1].split(';if(typeof module',1)[0]);raw=base64.b64decode(asset['textures'][0]['rgba']);step=768*4
+  script=(root/f'projects/1601/assets/runtime/beverage-can-{volume}-blender-asset.js').read_text(encoding='utf-8');asset=json.loads(script.split('const asset=',1)[1].split(';if(typeof module',1)[0]);raw=base64.b64decode(asset['textures'][0]['rgba']);step=768*4
   flipped=b''.join(raw[y*step:(y+1)*step] for y in range(1023,-1,-1));part=next(p for p in asset['parts'] if p['name']=='body');uv=part['uvs']
   # Three's DataTexture array is written into a top-down PNG; Blender's glTF
   # importer also flips V. Verify both transformations, which cancel visually.

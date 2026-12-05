@@ -6,8 +6,8 @@
 
 | 参考 | 实际打开的原图 | 可确认特征 | 尺寸与未知 |
 |---|---|---|---|
-| 水碗 | assets/models/pet-bowl/references/user-dimensions.png | 低圆筒、奶油外壁、灰银金属内胆与圆唇、明显凹腔 | 用户图65高，跨口箭头180；R字样不规范，暂按直径。隐藏底部、壁厚及水量未知 |
-| 猫砂 | assets/models/litter-bag/references/mix-packaging-family.jpg | 同系列白蓝软包装、Mix／2.5kg、上部封口 | 同系列营销图，不保证同SKU批次；不以透视图推厂家尺寸。初版300×400×100为布局假设；最终v4改用用户提供的250×220×80 |
+| 水碗 | projects/1601/assets/models/pet-bowl/references/user-dimensions.png | 低圆筒、奶油外壁、灰银金属内胆与圆唇、明显凹腔 | 用户图65高，跨口箭头180；R字样不规范，暂按直径。隐藏底部、壁厚及水量未知 |
+| 猫砂 | projects/1601/assets/models/litter-bag/references/mix-packaging-family.jpg | 同系列白蓝软包装、Mix／2.5kg、上部封口 | 同系列营销图，不保证同SKU批次；不以透视图推厂家尺寸。初版300×400×100为布局假设；最终v4改用用户提供的250×220×80 |
 
 参考原图SHA256、字节数及来源URL记录在各产品asset.json。只采用可辨认文字，未将促销标签、广告功效或无法辨认的小字刻入模型。图中猫粮不建入水碗，水面另作不透明PBR示意。
 

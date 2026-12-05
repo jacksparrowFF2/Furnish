@@ -56,9 +56,9 @@ function referenceFile(directory,entry){
 }
 function dossiers(){
  const products=[];
- for(const entry of fs.readdirSync(path.join(root,'assets/models'),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+ for(const entry of fs.readdirSync(path.join(root,'projects/1601/assets/models'),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
   if(!entry.isDirectory())continue;
-  const directory=path.join(root,'assets/models',entry.name),file=path.join(directory,'asset.json');if(!fs.existsSync(file))continue;
+  const directory=path.join(root,'projects/1601/assets/models',entry.name),file=path.join(directory,'asset.json');if(!fs.existsSync(file))continue;
   const product=JSON.parse(fs.readFileSync(file,'utf8'));
   if(product.format!==1||product.id!==entry.name||!Array.isArray(product.references)||!Array.isArray(product.types)||!Array.isArray(product.missingReferences))throw Error('Invalid product dossier: '+entry.name);
   const paths=new Set();for(const r of [...product.references,...(product.supportingFiles||[])]){referenceFile(directory,r);if(paths.has(r.path))throw Error('Duplicate reference: '+r.path);paths.add(r.path);}
@@ -84,7 +84,7 @@ function build(){
   const runtime=require(path.join(root,p.asset.runtime));if(hash(p.asset.glb)!==runtime.sourceSha256)throw Error('Source mismatch: '+p.id);
   const current=new Set([p.asset.blend,p.asset.glb]),files=[];
   function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,e.name);if(e.isDirectory())walk(file);else if(/\.(blend|glb)$/i.test(e.name)){const filePath=rel(file);files.push({path:filePath,role:current.has(filePath)?'published-source':e.name==='material-studio.blend'?'material-studio':'retained-other',sha256:hash(filePath),bytes:fs.statSync(file).size});}}}
-  walk(supplies[p.id]?path.dirname(path.dirname(path.join(root,p.asset.glb))):path.join(root,'assets/models',p.id));
+  walk(supplies[p.id]?path.dirname(path.dirname(path.join(root,p.asset.glb))):path.join(root,'projects/1601/assets/models',p.id));
   const modelModule=P.curtainMotor(p.fixture)?'window-covering':P.definition(p.fixture)?.solidModel?.module,constructor=modelModule?'src/render/'+modelModule+'-model.js':null;
   const author=p.id==='curtain-mijia-3-motor'?'scripts/blender-model-curtain-mijia-3-pro-motor.py':balcony.has(p.id)?'scripts/blender-model-balcony-appliance.py':['mattress-y83b33','pillow-y83b33','duvet-y83b33','mattress-y17b02','duvet-y17b02'].includes(p.id)?'scripts/blender-model-y83b33-bedding.py':p.id.startsWith('mijia-ceiling-')?'scripts/blender-model-mijia-ceiling.py':garments[p.id]?'scripts/blender-model-garment-photos.py':['beverage-can-330','beverage-can-500'].includes(p.id)?'scripts/blender-model-beverage-can-printed.py':p.id==='cat-food-2kg'?'scripts/blender-model-cat-food-2kg.py':supplies[p.id]?'scripts/blender-model-storage-supply.py':['pet-bowl','litter-bag'].includes(p.id)?'scripts/blender-model-pet-supplies.py':'scripts/blender-model-'+(p.id.startsWith('washer')?'washer':p.id==='hood-03'?'hood':p.id==='corner-bookcase-580'?'corner-bookcase':p.id==='drying-rack-hotata-y024-2m'?'drying-rack-hotata-y024':p.id)+'.py';
   models.push({profile:p.id,type:p.type,name:p.fixture.name,sizeMm:p.id==='curtain-mijia-3-motor'?[runtime.sizeMm[0],runtime.sizeMm[2],runtime.sizeMm[1]]:[p.fixture.w,p.fixture.d,p.fixture.h],parts:p.asset.parts,runtimeVersion:runtime.version,runtime:{path:p.asset.runtime,sha256:textHash(p.asset.runtime),normalization:'utf8-lf'},sourceSha256:runtime.sourceSha256,current:{blend:p.asset.blend,glb:p.asset.glb},document:'docs/'+docs[p.id],constructor:constructor&&fs.existsSync(path.join(root,constructor))?constructor:null,author:fs.existsSync(path.join(root,author))?author:null,files:files.sort((a,b)=>a.path.localeCompare(b.path))});
@@ -105,7 +105,7 @@ function build(){
   const [w,h,d]=runtime.sizeMm;
   models.push({profile:product.id,type:null,name:product.name,sizeMm:[w,d,h],parts:runtime.parts.map(p=>p.name),runtimeVersion:runtime.version,runtime:{path:runtimePath,sha256:textHash(runtimePath),normalization:'utf8-lf'},sourceSha256:runtime.sourceSha256,current:{blend,glb},document:product.document,constructor,author,files:[blend,glb].map(file=>({path:file,role:'published-source',sha256:hash(file),bytes:fs.statSync(path.join(root,file)).size}))});
  }
- for(const m of models){const product=products.find(p=>p.id===m.profile);if(!product)throw Error('Missing product dossier: '+m.profile);m.dossier=product.manifest;m.references=product.references.map(r=>'assets/models/'+m.profile+'/'+r.path);}
+ for(const m of models){const product=products.find(p=>p.id===m.profile);if(!product)throw Error('Missing product dossier: '+m.profile);m.dossier=product.manifest;m.references=product.references.map(r=>'projects/1601/assets/models/'+m.profile+'/'+r.path);}
  return {format:2,description:'Generated repository index; paths relative to repository root. This is metadata, not the application loading manifest.',counts:{blenderModels:models.length,parametricVerificationConfigurations:parametric.length,verificationConfigurations:profiles.length,catalogEntries:catalog.length,catalogTypes:new Set(catalog.map(i=>i.type)).size,productDossiers:products.length,referenceImages:products.reduce((n,p)=>n+p.references.length,0),missingReferences:products.reduce((n,p)=>n+p.missingReferences.length,0)},models,products,parametric,catalog};
 }
 module.exports={build,docs,dossiers,referenceFile};

@@ -88,7 +88,7 @@ function sinkDrainParts(f,customInset=false){
   if(!drain)return [];
   const toWorld=(x,z)=>K.world(f,drain.x+x,drain.z+z);
   if(!drainMeshBounds){
-    const asset=root.FurnishArrowAE59120BlenderAsset||require('../data/arrow-ae59120-2-blender-asset.js');
+    const asset=root.FurnishArrowAE59120BlenderAsset||require('../../projects/1601/assets/runtime/arrow-ae59120-2-blender-asset.js');
     // Use production mesh bands so the empty space between the curved hose
     // and the trap is not filled by a single full-assembly collision box.
     drainMeshBounds=asset.parts.flatMap(({name,positions})=>{

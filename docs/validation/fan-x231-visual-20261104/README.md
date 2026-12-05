@@ -2,7 +2,7 @@
 
 ## 范围与版本
 
-2026-11-04，执行者复核；新建白色、小暴风PRO、静态加高姿态。无上一有效资产。源和GLB在 `assets/models/fan-x231/v1/`，作者脚本 `scripts/blender-model-fan-x231.py`，正式离线资产 `src/data/fan-x231-blender-asset.js`；哈希见本目录 `hashes.json`。
+2026-11-04，执行者复核；新建白色、小暴风PRO、静态加高姿态。无上一有效资产。源和GLB在 `projects/1601/assets/models/fan-x231/v1/`，作者脚本 `scripts/blender-model-fan-x231.py`，正式离线资产 `projects/1601/assets/runtime/fan-x231-blender-asset.js`；哈希见本目录 `hashes.json`。
 
 Blender实际程序 `C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.3 LTS。源外观图用Cycles、24采样、CPU；正式三机位请求GPU，实际OPTIX／RTX 4070 Ti SUPER，无回退。技术批次 `output/model-pipeline/selection-cC1mda/`，可恢复源码副本保留；报告归档为 [pipeline-report.json](pipeline-report.json)。后续文档与资产索引更新不冒充重跑整个批次。
 
@@ -10,7 +10,7 @@ Blender实际程序 `C:/Users/SPH/scoop/apps/blender/current/blender.exe`，5.2.
 
 | 参考 | 原图与来源 | 用途与未知 |
 |---|---|---|
-| R1 | [营销原图](../../../assets/models/fan-x231/references/product-promotion.jpg)，[来源](https://news.mydrivers.com/1/1111/1111755.htm) | 图中明确FA18-X231；白色产品外观。非实机近照，布光和焦距未知 |
+| R1 | [营销原图](../../../projects/1601/assets/models/fan-x231/references/product-promotion.jpg)，[来源](https://news.mydrivers.com/1/1111/1111755.htm) | 图中明确FA18-X231；白色产品外观。非实机近照，布光和焦距未知 |
 | R2 | [京东商品页](https://item.jd.com/100324618104.html)，工具返回SKU100324618104 | 长宽300mm、高1100mm、18cm三叶、旋钮式；价格动态，目录不固定 |
 
 先实际打开R1全图，制作后再次打开 [原图局部](reference-head-controls.png)。裁切框为原图790×2050中的 `(285,575,235,415)`，未拉伸。图片“9寸大风筒”和商品叶径18cm含义不同，不混用。

@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const A=require('../src/data/cat-tower-blender-asset.js'),M=require('../src/render/cat-tower-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
+const A=require('../projects/1601/assets/runtime/cat-tower-blender-asset.js'),M=require('../src/render/cat-tower-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
 const f={id:'tower',type:'cat_tower_jd_10141711472484',name:'通天柱套餐二',w:800,d:470,h:2400,cx:0,cy:0,rot:0,color:'#dfc79d'},near=(a,b)=>assert(Math.abs(a-b)<.03,`${a} != ${b}`);
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/cat-tower/v2/cat-tower-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/cat-tower/v2/cat-tower-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,60);assert.equal(new Set(A.parts.map(p=>p.identity)).size,60);assert.equal(P.height({...f,h:undefined}),2400);
 assert.throws(()=>P.validate({...f,h:2099}));assert.throws(()=>P.validate({...f,h:2751}));
 for(const p of A.parts){assert(p.positions.every(Number.isFinite));assert.equal(p.positions.length,p.normals.length);if(p.material.transparent)assert(['left-acrylic-bowl','right-acrylic-bowl','left-bowl-rim','right-bowl-rim'].includes(p.name));}

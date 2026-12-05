@@ -4,7 +4,7 @@ async function main(args=process.argv.slice(2)){
  const [operation,input]=args;if(!['author','publish'].includes(operation)||!input)throw Error('author <new-directory> | publish <panel-bull-g12-v1.glb>');
  const root=path.resolve(__dirname,'..'),source=path.resolve(input),blender=require('./blender-server.cjs').findBlender();if(!blender)throw Error('Blender is required');
  const script=operation==='author'?'blender-model-panel-bull-g12.py':'publish-panel-bull-g12.py';
- const target=path.join(root,'src/data/panel-bull-g12-blender-asset.js');
+ const target=path.join(root,'projects/1601/assets/runtime/panel-bull-g12-blender-asset.js');
  if(operation==='publish'&&(!fs.statSync(source).isFile()||path.basename(source)!=='panel-bull-g12-v1.glb'||!fs.readFileSync(source).equals(fs.readFileSync(path.join(path.dirname(source),'socket5-diagonal.glb')))))throw Error('Publish the bundle primary GLB matching its default variant');
  const dir=operation==='author'?source:path.dirname(source);fs.mkdirSync(dir,{recursive:true});
  const contract=path.join(dir,'panel-contract.json');fs.writeFileSync(contract,JSON.stringify(require('../src/core/product-rules.js').panelVariants));

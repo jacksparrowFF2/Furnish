@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const V=require('../lib/browser-verification.cjs'),F=require('../lib/model-browser-fixture.cjs');
 (async()=>{
  const root=path.resolve(process.argv[2]),out=path.resolve(process.argv[3]);assert.notEqual(root,V.projectRoot);const scene=JSON.parse(fs.readFileSync(path.join(out,'scene.json')));
- if(!fs.existsSync(path.join(root,'index.html'))){fs.mkdirSync(root,{recursive:true});for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','scripts','templates'])fs.cpSync(path.join(V.projectRoot,name),path.join(root,name),{recursive:true});}
+ if(!fs.existsSync(path.join(root,'index.html'))){fs.mkdirSync(root,{recursive:true});for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','scripts','templates','projects/1601/assets'])fs.cpSync(path.join(V.projectRoot,name),path.join(root,name),{recursive:true});}
  const server=await V.staticServer(root);process.env.FURNISH_VERIFY_ROOT=root;process.env.FURNISH_VERIFY_URL=server.baseURL;const browser=await V.launch();
  try{
   const page=await browser.newPage({viewport:{width:1200,height:1000}});await page.goto(server.baseURL+'index.html');await F.install(page,{fixture:scene[0],companions:scene.slice(1)});

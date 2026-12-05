@@ -45,12 +45,12 @@ function build({out,portable=false,runtimeOnly=false,platform=process.platform,a
   require('./windows-app-icon.cjs').apply(path.join(out,'Furnish.exe'),path.join(root,'assets/icons/furnish.ico'));
  }
  fs.renameSync(path.join(out,'LICENSE'),path.join(out,'LICENSE.electron'));
- for(const name of ['index.html','manifest.webmanifest','LICENSE','start-furnish.cmd','connect-codex.cmd','start-furnish.command','start-furnish-desktop.command','connect-codex.command','src','styles','vendor','assets','templates','examples']){
+ for(const name of ['index.html','manifest.webmanifest','LICENSE','start-furnish.cmd','connect-codex.cmd','start-furnish.command','start-furnish-desktop.command','connect-codex.command','src','styles','vendor','assets','templates','examples','projects/1601/assets/runtime','projects/1601/assets/models']){
   const options={recursive:true};
-  if(runtimeOnly&&name==='assets')options.filter=file=>{
-   const segments=path.relative(path.join(root,'assets'),file).split(path.sep);
+  if(runtimeOnly&&name==='projects/1601/assets/models')options.filter=file=>{
+   const segments=path.relative(path.join(root,name),file).split(path.sep);
    // Keep product dossier references and all assets used by the offline app.
-   return segments[0]!=='models'||segments[2]==='references'||!(/\.(?:blend\d*|glb)$/i.test(file)&&fs.lstatSync(file).isFile());
+   return segments[1]==='references'||!(/\.(?:blend\d*|glb)$/i.test(file)&&fs.lstatSync(file).isFile());
   };
   fs.cpSync(path.join(root,name),path.join(out,name),options);
  }

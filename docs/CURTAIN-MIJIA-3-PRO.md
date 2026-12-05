@@ -1,6 +1,6 @@
 # 米家智能窗帘 3 Pro · MJZNCL08LM
 
-京东自营商品编号 100341996966。电机为单侧安装的一体式双驱盒，两片帘布沿同一套拼接轨道移动。厂家参数图标注电机沿轨方向宽 111 mm、进深 59 mm、含凸起高 93 mm。两片帘布的样式和轨道长度按现场配置。 [京东商品](https://item.jd.com/100341996966.html) · [小米商城](https://www.mi.com/shop/buy/detail?product_id=23885) · [原始参数图](../assets/models/curtain-mijia-3-pro-motor/references/dimensions.jpg)
+京东自营商品编号 100341996966。电机为单侧安装的一体式双驱盒，两片帘布沿同一套拼接轨道移动。厂家参数图标注电机沿轨方向宽 111 mm、进深 59 mm、含凸起高 93 mm。两片帘布的样式和轨道长度按现场配置。 [京东商品](https://item.jd.com/100341996966.html) · [小米商城](https://www.mi.com/shop/buy/detail?product_id=23885) · [原始参数图](../projects/1601/assets/models/curtain-mijia-3-pro-motor/references/dimensions.jpg)
 
 ## Furnish 模型
 
@@ -10,7 +10,7 @@
 - 双开通用布帘原位替换时保留家具 ID、尺寸、颜色、中心、朝向、底高和收起比例。方案 34 的主卧和次卧按 E70、E71 常电预留，分别选择左端、右端电机。导轨中心线沿用原布帘布置。两房完成面模型标高为 60 mm，原顶为 2700 mm，方案中将总高校为 2640 mm。单开布帘仍按目录替换。
 - 电源线走向、窗帘盒净空和安装固定孔位以现场及随货说明复尺。轨道截面和可见接缝属于布局模型估算。
 
-独立电机的 Blender、GLB、离线资产和参考图见[产品档案](../assets/models/curtain-mijia-3-pro-motor/README.md)。整套窗帘的生产复核见[验证记录](validation/curtain-mijia-3-pro-20261119/README.md)。
+独立电机的 Blender、GLB、离线资产和参考图见[产品档案](../projects/1601/assets/models/curtain-mijia-3-pro-motor/README.md)。整套窗帘的生产复核见[验证记录](validation/curtain-mijia-3-pro-20261119/README.md)。
 
 ## 双电动轨与暖白纱帘（2026-11-20）
 

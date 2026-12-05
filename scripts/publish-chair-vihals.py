@@ -45,7 +45,7 @@ try:
   if max(abs(min(values)-low),abs(max(values)-high))>1e-6:raise ValueError('Reference envelope changed')
  payload={'format':1,'version':2,'motions':spec['motions'],'id':'chair-ikea-vihals','sizeMm':[430,800,470],'sourceSha256':hashlib.sha256(source.read_bytes()).hexdigest(),'parts':parts,'textures':textures}
  body=json.dumps(payload,separators=(',',':'),allow_nan=False)
- text='/* Official VIHALS derived asset; see assets/models/chair-vihals/README.md. */\n(function(root){const asset='+body+';if(typeof module==="object"&&module.exports)module.exports=asset;else root.FurnishVihalsBlenderAsset=asset;})(typeof globalThis!=="undefined"?globalThis:this);\n'
+ text='/* Official VIHALS derived asset; see projects/1601/assets/models/chair-vihals/README.md. */\n(function(root){const asset='+body+';if(typeof module==="object"&&module.exports)module.exports=asset;else root.FurnishVihalsBlenderAsset=asset;})(typeof globalThis!=="undefined"?globalThis:this);\n'
  target.parent.mkdir(parents=True,exist_ok=True);temp=target.with_suffix('.tmp');temp.write_text(text,encoding='utf-8');temp.replace(target)
  result.write_text(json.dumps({'passed':True,'parts':len(parts),'textures':len(textures),'blender':bpy.app.version_string}))
 except Exception as e:

@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),P=require('../src/core/product-rules.js'),D=require('../src/core/design-core.js'),J=require('../src/core/project-core.js'),M=require('../src/render/storage-supply-model.js'),A=require('../src/data/toolbox-shimoyama-9l-blender-asset.js'),C=require('../src/data/catalog.js');
+const assert=require('node:assert/strict'),fs=require('node:fs'),P=require('../src/core/product-rules.js'),D=require('../src/core/design-core.js'),J=require('../src/core/project-core.js'),M=require('../src/render/storage-supply-model.js'),A=require('../projects/1601/assets/runtime/toolbox-shimoyama-9l-blender-asset.js'),C=require('../src/data/catalog.js');
 const near=(a,b)=>assert(Math.abs(a-b)<.03,`${a} != ${b}`);
 (async()=>{
  const item=C.library.flatMap(c=>c.items).find(i=>i[0]==='toolbox_shimoyama_9l');assert.equal(item[6],180);assert.equal(P.height({type:item[0]}),180);

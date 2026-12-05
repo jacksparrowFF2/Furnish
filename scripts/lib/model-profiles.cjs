@@ -52,6 +52,7 @@ suites['track-socket-bull-gb50k']=['track-socket-bull-gb50k'];
 suites['toshiba-d232']=['kitchen-countertop-appliance-assets'];
 for(const id of ['mijia-xhqb10mj103','haier-ec8fa','panasonic-ni-m150np-p'])suites[id]=suites['toshiba-d232'];
 suites['drying-rack-hotata-y024']=suites['drying-rack-hotata-y024-2m']=['drying-rack-hotata'];
+suites['crank-hotata-y024-2m']=['drying-rack-hotata'];
 suites['night-light-mijia-4']=['night-light-mijia-4'];
 suites['desk-lamp-mijia-pro']=['desk-lamp'];suites.cove_light=['cove-light'];
 const mijiaCeilingLights=require('./mijia-ceiling-light-specs.json');
@@ -73,6 +74,7 @@ function testsFor(id,type){
  const garden=P.definition(type)?.garden;
  const base=suites[id]||suites[type]||(type.startsWith('table_folding_')?['folding-table']:type.startsWith('sink_arrow_')?['sink','sink-plan-snapping']:garden?['balcony-garden',...(garden.stepped?['stepped-plant-rack']:[])]:P.definition(type)?.covering||type==='curtain'?['window-coverings','window-covering-mount']:type.startsWith('pocketdoor_')?['pocket-door','wide-pocket-door','pocket-identities']:P.definition(type)?.telescopic||type==='slidingdoor'?['telescopic-20','telescopic-floor-tracks']:B.supported({type})?['cabinet-model','cabinet-interior-distances']:[]);
  const list=[...base];
+ if(P.definition(type)?.countertop&&!list.includes('kitchen-countertop-appliance-assets'))list.push('kitchen-countertop-appliance-assets');
  if(id==='block')list.splice(0,list.length,'block-placeholder');
  if(type==='curtain'&&!list.includes('curtain-height'))list.push('curtain-height');
  for(const name of list)if(!fs.existsSync(path.join(root,'tests/test-'+name+'.cjs')))throw Error('Missing model suite: '+id+'/'+name);
@@ -107,7 +109,7 @@ function operate(f){
  return f;
 }
 function sourceFiles(profile){
- const runtime='src/data/'+profile+'-blender-asset.js',asset=require(path.join(root,runtime)),base=path.join(root,'assets/models',supplySpecs[profile]?'storage-supplies':profile),files=[];
+ const runtime='projects/1601/assets/runtime/'+profile+'-blender-asset.js',asset=require(path.join(root,runtime)),base=path.join(root,'projects/1601/assets/models',supplySpecs[profile]?'storage-supplies':profile),files=[];
  const walk=dir=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())walk(file);else if(entry.name.startsWith(profile+'-v')&&/^\d+\.glb$/.test(entry.name.slice(profile.length+2)))files.push(file);}};walk(base);
  const glb=files.find(file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')===asset.sourceSha256);
  if(!glb||!fs.existsSync(glb.replace(/\.glb$/,'.blend')))throw Error('Cannot locate published author source: '+profile);

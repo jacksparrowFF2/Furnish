@@ -12,7 +12,6 @@ try{
  const project=job.discard('external project');
  function write(file,data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data);}
  write(path.join(root,'projects/workspace.furnish.json'),'legacy');
- write(path.join(root,'assets/models/demo/demo.blend'),'model');
  write(path.join(root,'projects/1601/README.md'),'project inventory');
  const bedding=path.join(root,'projects/1601/assets/models/bedding/demo.blend');
  write(bedding,'project model');

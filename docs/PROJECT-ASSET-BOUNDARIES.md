@@ -6,10 +6,11 @@
 | --- | --- | --- |
 | 应用源码 | `index.html`、`src/core/`、`src/io/`、`src/ui/`、`src/render/`、`styles/`、`vendor/`、`desktop/`、通用 `scripts/` | 承担应用逻辑和通用构造。部分型号构造、选择逻辑和资产路径仍直接接在应用入口或模块中 |
 | 通用模型 | `src/render/basic-furniture-model.js`、`src/render/legacy-furniture-model.js`、`src/render/cabinet-model.js` 等应用构造入口 | 沙发、桌椅等通用模型由代码生成。参数化柜体的构造器通用，某个 case 保存的柜体尺寸、板件和宿主关系属于项目 |
-| 运行时数据 | `src/data/`、`assets/materials/` | 内置户型、家具目录、型号网格、价格信息、饰面和贴图共处。应用加载或家具库可见只说明资产可在当前仓库使用，公有归属需要单独登记 |
-| 型号模型档案 | `assets/models/<型号>/`、`assets/models/index.json`、关联的 `docs/` | 型号作者工程、交换 GLB、商品参考图、采购采集与验证有关联。索引按发布和验证需要组织，里面尚无公有授权字段 |
+| 应用运行数据 | `src/data/`、`assets/materials/` | 内置户型、通用家具目录、语言与材质资源 |
+| 公有静态模型 | [assets/models/public-models.json](../assets/models/public-models.json) | 白名单按相对文件路径登记。现有具体型号没有获准进入，清单为空 |
+| 项目型号档案 | `projects/1601/assets/models/<型号>/`、[索引](../projects/1601/assets/models/index.json) | 保存作者工程、交换文件、参考图、采购来源，同时索引运行网格和验证 |
 | 1601 正式户型和 case | 本机配置的 `workspace.furnish.json` 以及同目录的备份、恢复和手工导出 | 原始户型、各 case、项目内嵌模型和某些内置户型编辑槽同存于工作区。定位 case 使用记录 ID，使用名称查找时可能遇到重命名 |
-| 1601 项目资产 | [projects/1601/](../projects/1601/README.md)、正式工作区家具 OBJ、关联型号档案 | 明确专用的独立文件已归项目目录。仍由通用入口消费的型号网格在原发布路径，迁移时需要一起更新作者源、发布器、浏览器与 Node 加载、型号索引和验证 |
+| 1601 运行模型 | `projects/1601/assets/runtime/`、正式工作区家具 OBJ | 运行目录包含 84 份预生成网格和归档参考价。浏览器和 Node 从项目路径加载，家具记录继续引用原模型类型或内嵌 OBJ |
 | 1601 素材与成果 | `docs/validation/`、`verification.noindex/`、`output/`、`.local/`、附件与 Git 历史 | 房间截图、导出、备份、渲染工程及原始参考资料散存在此。核对内容后按项目保管 |
 
 ## 分享边界
@@ -20,4 +21,4 @@
 
 ## 结构改进
 
-1601 的旧版三件床品和四个专用建模／渲染脚本已移入 [项目目录](../projects/1601/README.md)。这批文件过去混在应用级型号目录和通用脚本目录。项目目录使用现有保存及导出方式，历史证据与型号索引仍可追溯原位置。 `node scripts/storage-report.cjs` 可分别查看应用、混合运行数据、型号档案、项目资源和正式存档位置。
+项目目录使用现有保存与导出格式。桌面便携包按需复制项目模型目录，项目工作区与历史备份沿独立的存档路径管理。浏览器和预览保持同一网格格式，历史验证材料里的路径记录对应当时的版本，旧的生成预览可以重新生成。运行 `node scripts/storage-report.cjs` 查看应用、公有白名单、项目资源和正式存档的位置。

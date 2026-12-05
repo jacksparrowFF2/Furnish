@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const Products=require('../src/core/product-rules.js');
 const Geometry=require('../src/core/layout-geometry.js');
-const Asset=require('../src/data/hood-03-blender-asset.js');
+const Asset=require('../projects/1601/assets/runtime/hood-03-blender-asset.js');
 const Design=require('../src/core/design-core.js');
 
 const type='rangehood_fotile_03_jcd10ta';

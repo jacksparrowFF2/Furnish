@@ -1,7 +1,7 @@
 /* Imported double folding leaves, fitted before rigid X rotation; production + numeric. */
 (function(root){'use strict';
 function build(T,f,{phase}={}){
- const P=root.FurnishProducts||require('../core/product-rules.js'),C=root.FurnishDishwasherFold||require('../core/dishwasher-fold-core.js'),A=root.FurnishDishwasherBlenderAsset||require('../data/dishwasher-blender-asset.js'),group=new T.Group(),body=new T.Group(),parents=new Map(),spec=C.spec();group.add(body);body.position.y=P.value(f,'mountHeight')/1000;
+ const P=root.FurnishProducts||require('../core/product-rules.js'),C=root.FurnishDishwasherFold||require('../core/dishwasher-fold-core.js'),A=root.FurnishDishwasherBlenderAsset||require('../../projects/1601/assets/runtime/dishwasher-blender-asset.js'),group=new T.Group(),body=new T.Group(),parents=new Map(),spec=C.spec();group.add(body);body.position.y=P.value(f,'mountHeight')/1000;
  for(const frame of C.frames(f,phase)){const pivot=new T.Group();pivot.position.set(...frame.position.map(v=>v/1000));if(frame.role!=='basket')pivot.rotation.x=frame.angle;pivot.name='motion:'+frame.role;pivot.userData.dishwasherPart=frame.role==='basket'?'basket-slide':frame.role+'-door';(parents.get(frame.parent)||body).add(pivot);parents.set(frame.role,pivot);}
  for(const part of A.parts){const partScale=C.partScale(f,part),origin=spec.motions.find(m=>m.role===part.role)?.pivot||[0,0,0],positions=part.positions.map((v,i)=>(v-origin[i%3]/1000)*partScale[i%3]),normals=[];
   for(let i=0;i<part.normals.length;i+=3){const n=part.normals.slice(i,i+3).map((v,k)=>v/partScale[k]),l=Math.hypot(...n);normals.push(...n.map(v=>v/l));}

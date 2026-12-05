@@ -6,11 +6,11 @@
 
 | 参考 | 实际查看区域 | 识别特征与依据 |
 | --- | --- | --- |
-| [京东同款外观原图](../../../assets/models/panel-xiaomi-wireless/references/jd-appearance.jpg) | 白色主体在图中约 (124, 560, 385, 445) | 双片等宽按键几乎铺满正面，中央是贯通的细直缝，靠底每键一个竖向短指示窗。斜视可见连续后壳和按键后沿的层次。 |
-| [小米有品按键原图](../../../assets/models/panel-xiaomi-wireless/references/white-in-use.jpg) | 面板约 (250, 101, 581, 576)，左键指示窗约 (392, 565, 12, 18) | 近正面确认外角圆弧、中央内侧直角和指示窗相对位置。按压中的右键仅用于核对分件。 |
-| [小米说明书](../../../assets/models/panel-xiaomi-wireless/references/manual.pdf) | 结构示意、安装及基本参数 | XMWS01XS 外包 86 × 86 × 11 mm，双键及底部扣手有示意。截面、扣手尺寸和实际塑料材料牌号未知。 |
+| [京东同款外观原图](../../../projects/1601/assets/models/panel-xiaomi-wireless/references/jd-appearance.jpg) | 白色主体在图中约 (124, 560, 385, 445) | 双片等宽按键几乎铺满正面，中央是贯通的细直缝，靠底每键一个竖向短指示窗。斜视可见连续后壳和按键后沿的层次。 |
+| [小米有品按键原图](../../../projects/1601/assets/models/panel-xiaomi-wireless/references/white-in-use.jpg) | 面板约 (250, 101, 581, 576)，左键指示窗约 (392, 565, 12, 18) | 近正面确认外角圆弧、中央内侧直角和指示窗相对位置。按压中的右键仅用于核对分件。 |
+| [小米说明书](../../../projects/1601/assets/models/panel-xiaomi-wireless/references/manual.pdf) | 结构示意、安装及基本参数 | XMWS01XS 外包 86 × 86 × 11 mm，双键及底部扣手有示意。截面、扣手尺寸和实际塑料材料牌号未知。 |
 
-参考图原字节及 SHA-256 见[产品档案](../../../assets/models/panel-xiaomi-wireless/asset.json)。两条镜像布置的指示窗以正面估算为约 0.65 × 1.6 mm，中心距底约 14 mm。用凹孔和静态扩散件表达，不依靠表面印点。按键中缝估算 0.42 mm，外角估算 2.8 mm。两键、背板、外壳和指示窗分别分件。按键下边的小扣手按说明书位置建盲槽，背面未见的标签、电池及墙内配件省略。
+参考图原字节及 SHA-256 见[产品档案](../../../projects/1601/assets/models/panel-xiaomi-wireless/asset.json)。两条镜像布置的指示窗以正面估算为约 0.65 × 1.6 mm，中心距底约 14 mm。用凹孔和静态扩散件表达，不依靠表面印点。按键中缝估算 0.42 mm，外角估算 2.8 mm。两键、背板、外壳和指示窗分别分件。按键下边的小扣手按说明书位置建盲槽，背面未见的标签、电池及墙内配件省略。
 
 ## 作者视图
 
@@ -33,7 +33,7 @@
 
 ## 两种无线配色与 G12 系列配色
 
-按[京东深空灰同款](../../../assets/models/panel-xiaomi-wireless/references/jd-grey.jpg)核对微亮按键边、较深侧壳和浅色指示窗。两种无线配色共用锁定的 86 × 86 × 11 mm 网格和部件身份。无线灰色只覆盖该产品具名外观材质。公牛 G12 采用原网格可着色区域，背板和指示件沿用原材质。
+按[京东深空灰同款](../../../projects/1601/assets/models/panel-xiaomi-wireless/references/jd-grey.jpg)核对微亮按键边、较深侧壳和浅色指示窗。两种无线配色共用锁定的 86 × 86 × 11 mm 网格和部件身份。无线灰色只覆盖该产品具名外观材质。公牛 G12 采用原网格可着色区域，背板和指示件沿用原材质。
 
 以 macOS 打包桌面与独立工作区验证家具属性、插座布置、撤销重做和首次保存后刷新。实测更换两类配色后的生产 GLB 保留部件身份、顶点数和世界边界，按键材质变化，G12 背板材质保持。用 Blender 5.3.0 从两份生产 GLB 取对应的 12 个面板部件，在同一相机和曝光下渲染并目视对照，左为 G12 双开，右为小米无线双开。[深色](panel-colors-dark.jpg) · [白色](panel-colors-light.jpg)
 

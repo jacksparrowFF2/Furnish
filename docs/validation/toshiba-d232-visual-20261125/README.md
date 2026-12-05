@@ -4,9 +4,9 @@
 
 | 参考 | 已查看的特征 | SHA256 |
 | --- | --- | --- |
-| [正面与柜内示意](../../../assets/models/toshiba-d232/references/product-page/jd-main.jpg) | 白色齐平门面，宽黑窗，右下旋钮，独立底饰板 | `354e914bd12076ee0fab714a71f48eed191fc93d0072a6dc6d98067af6720c05` |
-| [触控与前排蒸汽局部](../../../assets/models/toshiba-d232/references/product-page/jd-third.jpg) | 开口位于底饰板左下，触控图案在窗下，与面板齐平 | `b88e9e90377904cc47d0e747ccd188b20e1da1d427c344664dc4916ade4c4272` |
-| [尺寸与右斜视](../../../assets/models/toshiba-d232/references/product-page/jd-fourth.jpg) | 420 × 399 × 337 mm（宽×深×高），23 L，后方白色壳体与低黑底座 | `df1cade2b674972c8f60f13a5f05b558dc935b7f480c395d70e0554a3fd2c044` |
+| [正面与柜内示意](../../../projects/1601/assets/models/toshiba-d232/references/product-page/jd-main.jpg) | 白色齐平门面，宽黑窗，右下旋钮，独立底饰板 | `354e914bd12076ee0fab714a71f48eed191fc93d0072a6dc6d98067af6720c05` |
+| [触控与前排蒸汽局部](../../../projects/1601/assets/models/toshiba-d232/references/product-page/jd-third.jpg) | 开口位于底饰板左下，触控图案在窗下，与面板齐平 | `b88e9e90377904cc47d0e747ccd188b20e1da1d427c344664dc4916ade4c4272` |
+| [尺寸与右斜视](../../../projects/1601/assets/models/toshiba-d232/references/product-page/jd-fourth.jpg) | 420 × 399 × 337 mm（宽×深×高），23 L，后方白色壳体与低黑底座 | `df1cade2b674972c8f60f13a5f05b558dc935b7f480c395d70e0554a3fd2c044` |
 
 正面裁切框为 `(324,196,408,326)`，触控与排汽局部为 `(19,134,508,255)`，坐标单位为原图像素。正面参考中窗约占面板宽度的 75%，底饰板约 34 mm 高，旋钮约 43 mm 直径，均为外观估算。窗框、玻璃、内胆、底饰板与底左出风口按独立几何表达。照片中的食物及启动后的亮屏内容不进入模型。背部细节、门轴、门开启角度及嵌装净距待同型号安装资料确认。
 

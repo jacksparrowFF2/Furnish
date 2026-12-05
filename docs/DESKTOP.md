@@ -115,7 +115,7 @@ node scripts/package-desktop.cjs --portable --out output/desktop/Furnish-portabl
 node scripts/package-desktop.cjs --portable --runtime-only --out output/desktop/Furnish-runtime.noindex
 ```
 
-此选项保留程序、离线生产模型、材质、商品档案和参考图，省去 `assets/models/` 内的 `.blend`、`.blend` 数字备份及发布 `.glb`。档案仍保留建模文件的来源路径，查阅或重建这些文件时使用完整仓库。主程序中的场景 GLB 导出继续使用离线生产模型。`--portable` 单独使用时仍制作完整模型资料包。两种便携包都从新目录启动，通过原项目导入入口接续设计。
+此选项保留程序、离线生产模型、材质、商品档案和参考图，省去 `projects/1601/assets/models/` 内的 `.blend`、`.blend` 数字备份及发布 `.glb`。档案仍保留建模文件的来源路径，查阅或重建这些文件时使用完整仓库。主程序中的场景 GLB 导出继续使用离线生产模型。`--portable` 单独使用时仍制作完整模型资料包。两种便携包都从新目录启动，通过原项目导入入口接续设计。
 
 ## 验证与边界
 

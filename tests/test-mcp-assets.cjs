@@ -3,8 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const A=require('../scripts/lib/test-artifacts.cjs'),C=require('../src/core/mcp-core.js'),R=require('../scripts/mcp-references.cjs'),E=require('../scripts/mcp-artifacts.cjs');
 const job=A.createRun({parent:path.resolve('verification.noindex/desktop-verification'),prefix:'mcp-assets-'});let passed=false;
 try{
- const root=path.join(job.dir,'root');job.discard('root');fs.mkdirSync(path.join(root,'assets/models/example'),{recursive:true});
- const file=path.join(root,'assets/models/example/asset.json');fs.writeFileSync(file,JSON.stringify({format:1,id:'example',references:[],sourceLinks:[]}));
+ const root=path.join(job.dir,'root');job.discard('root');fs.mkdirSync(path.join(root,'projects/1601/assets/models/example'),{recursive:true});
+ const file=path.join(root,'projects/1601/assets/models/example/asset.json');fs.writeFileSync(file,JSON.stringify({format:1,id:'example',references:[],sourceLinks:[]}));
  const before=R.call(root,'get_product_dossier',{productId:'example'}),url='https://www.xiaohongshu.com/explore/example?xsec_token=sample&xsec_source=pc_search';
  const imageBase64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1cAAAAASUVORK5CYII=';
  const args={productId:'example',dossierRevision:before.dossierRevision,requestId:'archive-1',sourceUrl:url,capturedOn:'2026-11-17',note:'页面资料；尺寸未独立确认',imageType:'png',imageBase64};C.validate('archive_product_reference',args);
@@ -15,7 +15,7 @@ try{
  const hash=current.dossierRevision;
  for(const bad of [{imageBase64:'not an image',imageType:'png'},{imageBase64:Buffer.from('secret').toString('base64'),imageType:'jpeg'}])assert.throws(()=>R.call(root,'archive_product_reference',{...args,dossierRevision:hash,requestId:JSON.stringify(bad),...bad}));
  assert.equal(R.call(root,'get_product_dossier',{productId:'example'}).dossierRevision,hash);
- assert.throws(()=>R.call(root,'get_product_dossier',{productId:'../../elsewhere'}));assert.throws(()=>R.call(root,'get_product_dossier',{productId:'missing'}));assert(!fs.existsSync(path.join(root,'assets/models/missing')),'read must not create directories');
+ assert.throws(()=>R.call(root,'get_product_dossier',{productId:'../../elsewhere'}));assert.throws(()=>R.call(root,'get_product_dossier',{productId:'missing'}));assert(!fs.existsSync(path.join(root,'projects/1601/assets/models/missing')),'read must not create directories');
  for(const extra of [{sourceUrl:'file:///etc/passwd'},{capturedOn:'2026-02-30'},{imageType:'png',imageBase64:undefined}])assert.throws(()=>C.validate('archive_product_reference',{productId:'example',dossierRevision:hash,requestId:'bad',note:'test',...extra}));
  const capture={title:'采集商品',shop:'示例店',itemCode:'123456',priceFen:12345,priceScope:'sku'};
  const paidListing={...args,dossierRevision:hash,requestId:'archive-price',capture};

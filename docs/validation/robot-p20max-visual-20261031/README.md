@@ -13,7 +13,7 @@
 
 ## 参考解读
 
-所有原图均在 `assets/models/robot-p20max/references/user/`，为此前用户提供的本地原件；本轮实际打开下列五份原图及下列局部，没有新增网络资料。
+所有原图均在 `projects/1601/assets/models/robot-p20max/references/user/`，为此前用户提供的本地原件；本轮实际打开下列五份原图及下列局部，没有新增网络资料。
 
 | 原件 | 用途与观察 | 不确定项 |
 |---|---|---|

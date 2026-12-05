@@ -4,7 +4,7 @@ if(!global.gc){const r=require('node:child_process').spawnSync(process.execPath,
 (async()=>{
 const R=require('../scripts/server-runtime.cjs'),dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'furnish-server-memory-')));
 try{
- const scripts=path.join(dir,'scripts'),data=path.join(dir,'src/data');fs.mkdirSync(scripts,{recursive:true});fs.mkdirSync(data,{recursive:true});const entry=path.join(scripts,'entry.cjs');const shared=path.join(dir,'shared.cjs');fs.writeFileSync(shared,'module.exports=1;');fs.writeFileSync(entry,"module.exports=require('../shared.cjs');");const asset=path.join(data,'large.js');fs.writeFileSync(asset,'const value=1;');
+ const scripts=path.join(dir,'scripts'),data=path.join(dir,'projects/1601/assets/runtime');fs.mkdirSync(scripts,{recursive:true});fs.mkdirSync(data,{recursive:true});const entry=path.join(scripts,'entry.cjs');const shared=path.join(dir,'shared.cjs');fs.writeFileSync(shared,'module.exports=1;');fs.writeFileSync(entry,"module.exports=require('../shared.cjs');");const asset=path.join(data,'large.js');fs.writeFileSync(asset,'const value=1;');
  const liveBuffers=new Set(),wrappedFs={...fs,readFileSync(...args){const b=fs.readFileSync(...args);if(Buffer.isBuffer(b))liveBuffers.add(new WeakRef(b));return b;}};
  const scope={module:{exports:{}},require:name=>name==='node:fs'?wrappedFs:require(name)};scope.require.resolve=require.resolve;
  vm.runInNewContext(fs.readFileSync(require.resolve('../scripts/server-runtime.cjs'),'utf8'),scope);const runtime=scope.module.exports,watch=runtime.watch(entry);

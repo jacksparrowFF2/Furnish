@@ -1,8 +1,8 @@
 # 美的风尊三代 Pro 大1.5匹室内挂机
 
-用户分享的[京东链接](https://3.cn/3c4-E4Xa?jkl=@F7EltCy2xD@)解析到[自营商品 100328209650](https://item.jd.com/100328209650.html)，型号为 **KFR-35GW/MXC3P**。分享文案中的“CA8680”没有作为产品型号使用。2026-11-14取得参数表及同商品轮播细节图，完整来源／原图哈希见[资产档案](../assets/models/acwall-midea-mxc3p/asset.json)。
+用户分享的[京东链接](https://3.cn/3c4-E4Xa?jkl=@F7EltCy2xD@)解析到[自营商品 100328209650](https://item.jd.com/100328209650.html)，型号为 **KFR-35GW/MXC3P**。分享文案中的“CA8680”没有作为产品型号使用。2026-11-14取得参数表及同商品轮播细节图，完整来源／原图哈希见[资产档案](../projects/1601/assets/models/acwall-midea-mxc3p/asset.json)。
 
-商品参数与[尺寸标注图](../assets/models/acwall-midea-mxc3p/references/carousel-10.jpg)一致：室内机 **宽870 × 高295 × 深199 mm**，面板ABS，净重11kg。库与项目仍按w/d/h存储，因此是870/199/295。价格受活动影响，目录参考价格保持未知。外机、遥控器、铜管、电源线和挂板不纳入本室内机模型。
+商品参数与[尺寸标注图](../projects/1601/assets/models/acwall-midea-mxc3p/references/carousel-10.jpg)一致：室内机 **宽870 × 高295 × 深199 mm**，面板ABS，净重11kg。库与项目仍按w/d/h存储，因此是870/199/295。价格受活动影响，目录参考价格保持未知。外机、遥控器、铜管、电源线和挂板不纳入本室内机模型。
 
 ## 外观与依据
 
@@ -24,7 +24,7 @@
 
 ## 源与维护
 
-当前源在`assets/models/acwall-midea-mxc3p/v2/`，文件名沿管线`acwall-midea-mxc3p-v1.blend/.glb`。v1-initial及v1-final保留为过程源；v1-final两段银色椭圆饰边中点退化、GLB回读失败，不能再发布。v2修正内外椭圆半径，独立发布器增加零角点法线拒绝门禁。来源GLB哈希由离线资产记录。
+当前源在`projects/1601/assets/models/acwall-midea-mxc3p/v2/`，文件名沿管线`acwall-midea-mxc3p-v1.blend/.glb`。v1-initial及v1-final保留为过程源；v1-final两段银色椭圆饰边中点退化、GLB回读失败，不能再发布。v2修正内外椭圆半径，独立发布器增加零角点法线拒绝门禁。来源GLB哈希由离线资产记录。
 
 ```powershell
 node scripts/blender-asset.cjs author-acwall-midea-mxc3p <新目录>

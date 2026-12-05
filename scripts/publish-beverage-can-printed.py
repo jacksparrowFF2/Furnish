@@ -23,7 +23,7 @@ try:
  for mesh in doc.get('meshes',[]):
   for p in mesh['primitives']:
    if p.get('mode',4)!=4 or p.get('targets'):raise ValueError('Only static triangle meshes')
- baseline=load(root/'assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.glb'));baseline_geometry={name:geometry(o) for name,o in baseline.items()}
+ baseline=load(root/'projects/1601/assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.glb'));baseline_geometry={name:geometry(o) for name,o in baseline.items()}
  objects=load(source)
  sys.path.insert(0,str(root/'scripts/lib'));from blender_asset_preflight import check_contract
  contract={'profile':profile,'materialSlots':1,'parts':[{'name':n,'identity':profile+'-v1:'+n} for n in spec['parts']],'motions':[]};check_contract(bpy.context.scene,contract)

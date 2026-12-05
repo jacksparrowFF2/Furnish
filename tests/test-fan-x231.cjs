@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
-const A=require('../src/data/fan-x231-blender-asset.js'),M=require('../src/render/circulator-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
+const A=require('../projects/1601/assets/runtime/fan-x231-blender-asset.js'),M=require('../src/render/circulator-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
 const f={id:'fan',type:'fan_airmate_fa18_x231',name:'循环扇',w:300,d:300,h:1100,cx:0,cy:0,rot:0,color:'#eeeee9'},near=(a,b)=>assert(Math.abs(a-b)<.003,`${a} != ${b}`);
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../assets/models/fan-x231/v2/fan-x231-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve('../projects/1601/assets/models/fan-x231/v2/fan-x231-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,29);assert.equal(new Set(A.parts.map(p=>p.identity)).size,29);assert.equal(P.height({...f,h:undefined}),1100);
 assert.equal(A.parts.filter(p=>/^blade-\d$/.test(p.name)).length,3);
 assert(A.parts.some(p=>p.name==='front-swirl-grille'));assert(A.parts.some(p=>p.name==='u-cradle'));

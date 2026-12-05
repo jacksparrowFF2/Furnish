@@ -4,7 +4,7 @@
 
 ## 依据与方向
 
-[用户商品链接](https://detail.tmall.com/item.htm?abbucket=0&id=635382906309&mi_id=0000n64ioooJG8d3oTuI_3sSR6yl6NubVt7Jui-6QXW-OA4&rn=1d72a6e371179b1c55984da266deb1b9&skuId=5776584417656&spm=a1z10.3-b-s.w4011-14781637738.244.629a5884FD6Y30)。本次淘宝商品接口返回平台错误，网页读取失败；未取得标题、SKU、价格、正文及材质说明，不能声称已核验网页。使用用户提供的六张截图，[尺寸图](../assets/models/side-table/references/user/reference-1.png)、[短边正视](../assets/models/side-table/references/user/reference-3.png)、[开启照片](../assets/models/side-table/references/user/reference-6.png)。图2、5为相反方向观察，和尺寸图的同一结构兼容，不新增镜像型号。
+[用户商品链接](https://detail.tmall.com/item.htm?abbucket=0&id=635382906309&mi_id=0000n64ioooJG8d3oTuI_3sSR6yl6NubVt7Jui-6QXW-OA4&rn=1d72a6e371179b1c55984da266deb1b9&skuId=5776584417656&spm=a1z10.3-b-s.w4011-14781637738.244.629a5884FD6Y30)。本次淘宝商品接口返回平台错误，网页读取失败；未取得标题、SKU、价格、正文及材质说明，不能声称已核验网页。使用用户提供的六张截图，[尺寸图](../projects/1601/assets/models/side-table/references/user/reference-1.png)、[短边正视](../projects/1601/assets/models/side-table/references/user/reference-3.png)、[开启照片](../projects/1601/assets/models/side-table/references/user/reference-6.png)。图2、5为相反方向观察，和尺寸图的同一结构兼容，不新增镜像型号。
 
 | 参数 | 模型采用值 | 依据 |
 |---|---|---|
@@ -24,7 +24,7 @@
 
 ## 模型、尺寸编辑和状态
 
-独立后台Blender 4.5.15 LTS建模，保存[可编辑源工程](../assets/models/side-table/side-table-v1.blend)及[GLB](../assets/models/side-table/side-table-v1.glb)；再经独立Blender重新导入和受限side-table发布配置，生成离线普通脚本资产。35个独立部件、2个抽屉父节点、10块活动板。发布检查稳定身份、逐件尺寸／中心、轴心及层级、外包、材质及来源SHA256。错误轴心即使反向补偿子网格使闭合外观相同，也必须拒绝并保留上一资产。
+独立后台Blender 4.5.15 LTS建模，保存[可编辑源工程](../projects/1601/assets/models/side-table/side-table-v1.blend)及[GLB](../projects/1601/assets/models/side-table/side-table-v1.glb)；再经独立Blender重新导入和受限side-table发布配置，生成离线普通脚本资产。35个独立部件、2个抽屉父节点、10块活动板。发布检查稳定身份、逐件尺寸／中心、轴心及层级、外包、材质及来源SHA256。错误轴心即使反向补偿子网格使闭合外观相同，也必须拒绝并保留上一资产。
 
 `side-table-core`派生具名板件目标尺寸；`side-table-model`逐板拟合导入网格，再对抽屉父节点作刚性平移。改外宽深高保持已定义板厚和185 mm上层净高，扩大下部柜区；抽屉内深按长边内跨同比变化，内宽为深度−80，内高保持80。非标尺寸仅是布局草模；允许范围宽≥500、深≥180、高≥560 mm，防止结构倒置。圆角随单板拟合有轻微非等比变化，未模拟五金孔、榫接、刹车运动及承载性能。木纹和白色岩板为视觉近似，未宣称材质认证或大理石天然纹理。
 
@@ -40,7 +40,7 @@
 
 ```powershell
 node scripts/blender-asset.cjs author-side-table <新目录>
-node scripts/blender-asset.cjs publish-side-table assets/models/side-table/side-table-v1.glb
+node scripts/blender-asset.cjs publish-side-table projects/1601/assets/models/side-table/side-table-v1.glb
 node tests/test-side-table.cjs
 node tests/test-side-table-project-v36.cjs
 node scripts/verify/verify-side-table.cjs

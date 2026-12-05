@@ -5,13 +5,13 @@
 ## 范围与版本
 
 - 作者：scripts/blender-model-shimoyama-toolbox.py，由共享storage-supply作者执行。
-- 源：assets/models/storage-supplies/toolbox-shimoyama-9l/v5，BLEND／GLB／运行资产哈希见[hashes.json](hashes.json)。v1首轮外包校验失败，v2/v3保留阶段改正，v5为外观有效发布，v6补齐薄壁底面，v7修复提手内侧重复端点为最终发布。
+- 源：projects/1601/assets/models/storage-supplies/toolbox-shimoyama-9l/v5，BLEND／GLB／运行资产哈希见[hashes.json](hashes.json)。v1首轮外包校验失败，v2/v3保留阶段改正，v5为外观有效发布，v6补齐薄壁底面，v7修复提手内侧重复端点为最终发布。
 - 程序：C:/Users/SPH/scoop/apps/blender/current/blender.exe，5.2.3 LTS。作者预览EEVEE，正式渲染GPU OPTIX／RTX4070TiSUPER；请求与实际设备一致，无CPU回退，见[pipeline-report.json](pipeline-report.json)。
 - 相关源码指纹、GLB源哈希、生产文件未变校验见[pipeline-batch.json](pipeline-batch.json)。报告在测试开始时读取HEAD，最终提交另外包含本批变更；不表示对提交后全项目重跑。
 
 ## 参考解读
 
-原图及SHA256、字节数、用户提供完整URL见[asset.json](../../../assets/models/toolbox-shimoyama-9l/asset.json)。原图实际打开，图片文字仅为资料。京东商品读取确认品牌、SKU及34×24×18cm；抓取40.8元未当成确定采购报价。
+原图及SHA256、字节数、用户提供完整URL见[asset.json](../../../projects/1601/assets/models/toolbox-shimoyama-9l/asset.json)。原图实际打开，图片文字仅为资料。京东商品读取确认品牌、SKU及34×24×18cm；抓取40.8元未当成确定采购报价。
 
 | 参考 | 用途／对应 | 缺失 |
 |---|---|---|

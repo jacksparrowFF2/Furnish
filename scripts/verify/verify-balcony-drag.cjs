@@ -2,8 +2,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process'),{_electron}=require('playwright');
 const project=path.resolve(__dirname,'../..'),source=path.resolve(process.argv[2]||require('../workspace-files.cjs').create(project).info({inspect:false}).file),baseline=process.argv[3]||'f927c4a8',run=require('../lib/test-artifacts.cjs').scratchDirectory(path.join(project,'verification.noindex/playwright/balcony-drag-')),root=path.join(run,'workspace'),hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),originalHash=hash();
-fs.mkdirSync(root);for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets'])fs.cpSync(path.join(project,name),path.join(root,name),{recursive:true});
-fs.mkdirSync(path.join(root,'scripts'));for(const name of require('../package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(project,'scripts',name),path.join(root,'scripts',name));fs.mkdirSync(path.join(root,'projects'));
+fs.mkdirSync(root);for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(project,name),path.join(root,name),{recursive:true});
+fs.mkdirSync(path.join(root,'scripts'));for(const name of require('../package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(project,'scripts',name),path.join(root,'scripts',name));fs.mkdirSync(path.join(root,'projects'),{recursive:true});
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
 async function freePort(){const s=http.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
 async function exercise(mode){let desktop;try{

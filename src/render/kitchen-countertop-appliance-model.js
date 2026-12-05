@@ -4,7 +4,7 @@
 const products=root.FurnishProducts||require('../core/product-rules.js');
 const byModel=new Map(Object.values(products.types).filter(r=>r.countertop).map(r=>[r.identity.model,r.countertop]));
 const profile=f=>!f.obj&&products.definition(f)?.countertop;
-const load=p=>root[p.assetGlobal]||(typeof require==='function'?require('../data/'+p.asset+'-blender-asset.js'):null);
+const load=p=>root[p.assetGlobal]||(typeof require==='function'?require('../../projects/1601/assets/runtime/'+p.asset+'-blender-asset.js'):null);
 function asset(f){
  const builtIn=profile(f);
  if(builtIn)return load(builtIn);

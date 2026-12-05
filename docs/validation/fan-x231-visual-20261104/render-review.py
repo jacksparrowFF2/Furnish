@@ -1,7 +1,7 @@
 import bpy,sys,pathlib,math
 from mathutils import Vector
 root=pathlib.Path.cwd();out=root/'docs/validation/fan-x231-visual-20261104';out.mkdir(parents=True,exist_ok=True)
-bpy.ops.wm.open_mainfile(filepath=str(root/'assets/models/fan-x231/v1/fan-x231-v1.blend'))
+bpy.ops.wm.open_mainfile(filepath=str(root/'projects/1601/assets/models/fan-x231/v1/fan-x231-v1.blend'))
 s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.samples=24;s.render.resolution_x=640;s.render.resolution_y=960;s.render.resolution_percentage=100
 s.world.color=(.3,.3,.3);s.view_settings.view_transform='AgX'
 for name,loc,power,size in [('key',(1,-2,2.3),140,2),('fill',(-1,-1,1),70,1.5),('rim',(1,1,1.8),110,1.2)]:

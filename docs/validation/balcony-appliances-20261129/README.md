@@ -1,6 +1,6 @@
 # 三款阳台家电的 Blender 视觉核对
 
-作者场景与发布校验使用 Blender 5.3.0（02f0899d78e3）。输入原图、来源及 SHA-256 见 [米家](../../../assets/models/mijia-xhqb10mj103/asset.json)、[海尔](../../../assets/models/haier-ec8fa/asset.json)、[松下](../../../assets/models/panasonic-ni-m150np-p/asset.json) 档案。机身和接口尺寸的依据见 [型号文档](../../BALCONY-APPLIANCES-24.md)。
+作者场景与发布校验使用 Blender 5.3.0（02f0899d78e3）。输入原图、来源及 SHA-256 见 [米家](../../../projects/1601/assets/models/mijia-xhqb10mj103/asset.json)、[海尔](../../../projects/1601/assets/models/haier-ec8fa/asset.json)、[松下](../../../projects/1601/assets/models/panasonic-ni-m150np-p/asset.json) 档案。机身和接口尺寸的依据见 [型号文档](../../BALCONY-APPLIANCES-24.md)。
 
 | 模型 | 结构 | 基本正面 | 斜视材质 |
 | --- | --- | --- | --- |

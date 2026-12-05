@@ -257,8 +257,8 @@ const curtainOpening=Object.freeze({formatVersion:111,sideFields:Object.freeze([
 const mijiaCurtainMotor=Object.freeze({
  id:'mijia-3-pro',brand:'米家',
  references:{
-  diagram:'assets/models/curtain-mijia-3-pro-motor/references/installation.jpg',
-  dimensions:'assets/models/curtain-mijia-3-pro-motor/references/dimensions.jpg',
+  diagram:'projects/1601/assets/models/curtain-mijia-3-pro-motor/references/installation.jpg',
+  dimensions:'projects/1601/assets/models/curtain-mijia-3-pro-motor/references/dimensions.jpg',
  },
  model:'米家智能窗帘 3 Pro · MJZNCL08LM',
  sourceUrl:'https://item.jd.com/100341996966.html',
@@ -268,7 +268,7 @@ const mijiaCurtainMotor=Object.freeze({
 const mijiaCurtain3Motor=Object.freeze({
  id:'mijia-3',brand:'米家',model:'米家智能窗帘 3 · MJZNCL09LM',formatVersion:120,
  sourceUrl:'https://item.jd.com/100317270147.html',assetId:'curtain_mijia_3_motor',
- references:{dimensions:'assets/models/curtain-mijia-3-motor/references/dimensions.png',diagram:'assets/models/curtain-mijia-3-motor/references/installation.png'},
+ references:{dimensions:'projects/1601/assets/models/curtain-mijia-3-motor/references/dimensions.png',diagram:'projects/1601/assets/models/curtain-mijia-3-motor/references/installation.png'},
  size:[103,77,54],minHeight:120,trackDepth:26,trackHeight:24,trackSeat:10,
  footprintMin:{w:300,d:54},styles:['single','double'],
 });

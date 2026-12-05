@@ -75,7 +75,7 @@ function berlinFrontRailUV(geometry){
  return uv;
 }
 function build(T,f){
- const P=products(),profile=P.definition(f).armchairProfile,A=profile==='s05118'?(root.FurnishS05118BlenderAsset||require('../data/chair-s05118-blender-asset.js')):profile==='berlin'?(root.FurnishBerlinArmchairBlenderAsset||require('../data/armchair-berlin-blender-asset.js')):(root.FurnishArmchairBlenderAsset||require('../data/armchair-blender-asset.js')),M=root.FurnishStaticAssetModel||require('./static-asset-model.js');
+ const P=products(),profile=P.definition(f).armchairProfile,A=profile==='s05118'?(root.FurnishS05118BlenderAsset||require('../../projects/1601/assets/runtime/chair-s05118-blender-asset.js')):profile==='berlin'?(root.FurnishBerlinArmchairBlenderAsset||require('../../projects/1601/assets/runtime/armchair-berlin-blender-asset.js')):(root.FurnishArmchairBlenderAsset||require('../../projects/1601/assets/runtime/armchair-blender-asset.js')),M=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const g=M.build(T,A,{...f,h:P.height(f)},0);
  // Same small, offline procedural maps in the application and production preview.
  if(T.DataTexture&&g.children[0]?.material){

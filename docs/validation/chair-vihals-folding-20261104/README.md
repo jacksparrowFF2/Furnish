@@ -4,9 +4,9 @@
 
 ## 来源、版本与坐标
 
-实际重新打开[官方折叠尺寸图](../../../assets/models/chair-vihals/references/1391724_pe965844.jpg)及[折叠场景照片](../../../assets/models/chair-vihals/references/1414874_pe974960.jpg)，并对照上次已归档的背侧近照。完整来源与原件SHA256见[asset.json](../../../assets/models/chair-vihals/asset.json)。图上折叠高880／深90，原网格实际折起约895.648／89.081；差异不隐藏。折叠照片中的座面应在靠背下方，两道U框收拢，座面底壳／包边仍可见，销钉和侧铰片保留；隐藏机构与准确轴心未知。
+实际重新打开[官方折叠尺寸图](../../../projects/1601/assets/models/chair-vihals/references/1391724_pe965844.jpg)及[折叠场景照片](../../../projects/1601/assets/models/chair-vihals/references/1414874_pe974960.jpg)，并对照上次已归档的背侧近照。完整来源与原件SHA256见[asset.json](../../../projects/1601/assets/models/chair-vihals/asset.json)。图上折叠高880／深90，原网格实际折起约895.648／89.081；差异不隐藏。折叠照片中的座面应在靠背下方，两道U框收拢，座面底壳／包边仍可见，销钉和侧铰片保留；隐藏机构与准确轴心未知。
 
-上一有效源为v1，保留。新源v2：[展开作者工程](../../../assets/models/chair-vihals/v2/chair-vihals-v1.blend)、[折叠端态副本](../../../assets/models/chair-vihals/v2/chair-vihals-folded.blend)、[GLB](../../../assets/models/chair-vihals/v2/chair-vihals-v1.glb)。源／程序／相关源码指纹及阶段结果见[pipeline-batch.json](pipeline-batch.json)、[pipeline-report.json](pipeline-report.json)。Scoop current Blender5.2.3 LTS，OptiX／RTX4070Ti SUPER；米制网格，Furnish(x,y,z)转Blender(x,-z,y)。
+上一有效源为v1，保留。新源v2：[展开作者工程](../../../projects/1601/assets/models/chair-vihals/v2/chair-vihals-v1.blend)、[折叠端态副本](../../../projects/1601/assets/models/chair-vihals/v2/chair-vihals-folded.blend)、[GLB](../../../projects/1601/assets/models/chair-vihals/v2/chair-vihals-v1.glb)。源／程序／相关源码指纹及阶段结果见[pipeline-batch.json](pipeline-batch.json)、[pipeline-report.json](pipeline-report.json)。Scoop current Blender5.2.3 LTS，OptiX／RTX4070Ti SUPER；米制网格，Furnish(x,y,z)转Blender(x,-z,y)。
 
 ## 固定相机与阶段复核
 

@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),G=require('../src/core/layout-geometry.js'),P=require('../src/core/product-rules.js'),J=require('../src/core/project-core.js');
-const A=require('../src/data/trolley-ikea-raskog-large-blender-asset.js');
+const A=require('../projects/1601/assets/runtime/trolley-ikea-raskog-large-blender-asset.js');
 const f={id:'cart',type:'trolley_ikea_raskog_large',name:'拉斯克',w:350,d:450,h:770,cx:0,cy:0,rot:0,mountHeight:0};
 const box=(id,w,h,d,cx,cy,bottom)=>({id,type:'block',w,h,d,cx,cy,rot:0,mountHeight:bottom});
 assert.equal(A.parts.length,67);assert.equal(P.initial(f).mountHeight,0);

@@ -4,7 +4,7 @@
 const P=()=>root.FurnishProducts||require('../core/product-rules.js');
 const supported=f=>f.type==='cat_tower_jd_10141711472484'&&!f.obj;
 function build(T,f){
- const A=root.FurnishCatTowerBlenderAsset||require('../data/cat-tower-blender-asset.js'),M=root.FurnishStaticAssetModel||require('./static-asset-model.js'),rule=P().definition(f).catTower;
+ const A=root.FurnishCatTowerBlenderAsset||require('../../projects/1601/assets/runtime/cat-tower-blender-asset.js'),M=root.FurnishStaticAssetModel||require('./static-asset-model.js'),rule=P().definition(f).catTower;
  P().validate(f);
  const h=P().height(f),top=new Set(rule.topParts),scale=(h-rule.topAssembly-rule.fixedHeight)/(rule.referenceHeight-rule.topAssembly-rule.fixedHeight);
  const parts=A.parts.map(p=>{

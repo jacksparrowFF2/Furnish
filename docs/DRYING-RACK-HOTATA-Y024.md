@@ -21,7 +21,7 @@
 
 同一居中位置，2 米款的杆端可退出洗衣机上方吊柜门的 0–90° 开启区。2.4 米款在下降 900 mm 的端态可避开，升向原顶过程中仍可与两扇门相交。施工前用实际孔距和开门范围放样，并核对衣架、被子及实物止点。
 
-[京东 2 米款](https://item.jd.com/100294066834.html) · [2 米款源与离线文件](../assets/models/drying-rack-hotata-y024-2m/README.md)
+[京东 2 米款](https://item.jd.com/100294066834.html) · [2 米款源与离线文件](../projects/1601/assets/models/drying-rack-hotata-y024-2m/README.md)
 
 ## Furnish 中的安装与升降
 
@@ -47,7 +47,7 @@
 
 走线由手摇器沿窄墙垂直到原顶下的转角器，再在顶面分向两排的右端吊座。按当前模型，明线投影距 E46 面板外缘最近约 140 mm。开关暗管、底盒走向、原装绳长、实际转角器需要现场确认。
 
-[配件源文件](../assets/models/crank-hotata-y024-2m/README.md) · [外观复核](validation/crank-hotata-y024-2m-visual-20261119/README.md)
+[配件源文件](../projects/1601/assets/models/crank-hotata-y024-2m/README.md) · [外观复核](validation/crank-hotata-y024-2m-visual-20261119/README.md)
 
 ## 阳台布置试算
 
@@ -64,4 +64,4 @@
 - 有业主遇到师傅到场才判定基层不适合安装，又因晾杆超长增加退货难度。提前拍洗衣柜、楼板和候选摇器墙面给安装方，比落点之后再补问更稳妥。[避雷 手摇晾衣架安装](https://www.xiaohongshu.com/search_result/68a9dd9a000000001c03f852?xsec_token=ABf-iNQuHPOcFK2fNPzV6v3Io8pF6Zr6bOmSao2rnGwEc=&xsec_source=)
 - 安装从业者单独提醒过转角滑轮与手摇器对齐、顶座调平和避免把受力固定在饰面上。文内通用尺寸不作为 Y024 厂家参数。[手摇晾衣架安装有什么要求](https://www.xiaohongshu.com/search_result/69f9f4bb0000000036030208?xsec_token=ABeVwuwMJIvPTf9IOrbdD95LLK1N-LBmzmSee2EC2LwTs=&xsec_source=)
 
-[源工程、原图与离线文件](../assets/models/drying-rack-hotata-y024/README.md) · [轮廓、结构和材质复核](validation/drying-rack-hotata-y024-visual-20261119/README.md)
+[源工程、原图与离线文件](../projects/1601/assets/models/drying-rack-hotata-y024/README.md) · [轮廓、结构和材质复核](validation/drying-rack-hotata-y024-visual-20261119/README.md)

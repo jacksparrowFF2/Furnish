@@ -1,6 +1,6 @@
 # 柏林单人沙发椅验收
 
-2026-10-29，终版源目录`assets/models/armchair-berlin/v3`。
+2026-10-29，终版源目录`projects/1601/assets/models/armchair-berlin/v3`。
 
 已通过：
 

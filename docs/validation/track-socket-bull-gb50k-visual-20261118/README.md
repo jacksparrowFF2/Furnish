@@ -1,6 +1,6 @@
 # GB50K 参考图建模与视觉复核
 
-2026-11-18 至 19。新建公牛 GN‑GB50K 墨云灰 500 mm＋3 五孔固定外观，源工程与离线发布见[档案](../../../assets/models/track-socket-bull-gb50k/README.md)。参考原件的完整地址、字节数及 SHA256 见[来源清单](../../../assets/models/track-socket-bull-gb50k/asset.json)。
+2026-11-18 至 19。新建公牛 GN‑GB50K 墨云灰 500 mm＋3 五孔固定外观，源工程与离线发布见[档案](../../../projects/1601/assets/models/track-socket-bull-gb50k/README.md)。参考原件的完整地址、字节数及 SHA256 见[来源清单](../../../projects/1601/assets/models/track-socket-bull-gb50k/asset.json)。
 
 | 参考 | 识别点 | 尺寸依据和限制 |
 | --- | --- | --- |

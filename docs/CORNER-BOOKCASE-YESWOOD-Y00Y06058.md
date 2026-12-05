@@ -4,7 +4,7 @@
 
 ## 资料与模型范围
 
-在用户给出的[0.45米商品页面](https://item.jd.com/100093046007.html)选择「(原木色)0.58米转角书柜」后，实际SKU为[100093046001](https://item.jd.com/100093046001.html)，货号Y00Y06058，源氏木语京东自营旗舰店。对应[规格图](../assets/models/corner-bookcase-580/references/product-page/dimensions-reference.avif)明确标注两边58 cm、总高190 cm，故采用 **580×580×1900 mm**。页面参数表「柜体宽度45 cm」与所选SKU规格图冲突，记录此差异并采用型号对应图，不沿错误参数表制作450mm。
+在用户给出的[0.45米商品页面](https://item.jd.com/100093046007.html)选择「(原木色)0.58米转角书柜」后，实际SKU为[100093046001](https://item.jd.com/100093046001.html)，货号Y00Y06058，源氏木语京东自营旗舰店。对应[规格图](../projects/1601/assets/models/corner-bookcase-580/references/product-page/dimensions-reference.avif)明确标注两边58 cm、总高190 cm，故采用 **580×580×1900 mm**。页面参数表「柜体宽度45 cm」与所选SKU规格图冲突，记录此差异并采用型号对应图，不沿错误参数表制作450mm。
 
 图片确认五层、六块L形水平板、左右交替端挡及两面背板。未取得0.58米款的内部逐项尺寸图，板厚20、底座30、背板20、圆边4 mm及端挡／L形臂宽比例250/450均为外观布局估算；不将0.45款内部标注推广为0.58款厂家尺寸。按该估算，每格净高350，端挡臂宽约322.2、模型内深约302.2、缺角约257.8×257.8 mm。内深、承重、安装、防倾倒和五金均待实物或厂家核对。目录不固定写入动态促销价。
 
@@ -12,7 +12,7 @@
 
 ## 实现与兼容
 
-独立[Blender源工程](../assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.blend)与[GLB](../assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.glb)，来源SHA256留在[资料记录](validation/corner-bookcase-y00y06058-20261031/source.json)。正式离线资产为 `src/data/corner-bookcase-580-blender-asset.js`，ID `corner-bookcase-y00y06058@1`；14具名网格沿 `corner-bookcase-580-v1:` 身份接入。
+独立[Blender源工程](../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.blend)与[GLB](../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.glb)，来源SHA256留在[资料记录](validation/corner-bookcase-y00y06058-20261031/source.json)。正式离线资产为 `projects/1601/assets/runtime/corner-bookcase-580-blender-asset.js`，ID `corner-bookcase-y00y06058@1`；14具名网格沿 `corner-bookcase-580-v1:` 身份接入。
 
 复用corner-bookcase-core／model，按产品规则选各自标称尺寸、独立源资产及逐板拟合。改外包宽深高保留已定义20mm板厚／30mm底座和五层；宽深变更时臂宽按本模型比例变化，非标规格是布局草模。柜内空间共21片，L板以两片保守矩形包络表达，保留缺角；其余板件读取实际生产网格。沿CabinetMotion.solidParts／Geometry.bodyParts／Snapping.directional和cabinetInterior，不新增型号碰撞豁免。
 

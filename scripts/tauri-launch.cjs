@@ -7,7 +7,7 @@ async function freePort(){const s=net.createServer();await new Promise((r,j)=>s.
 function prepare({sourceRoot=root,source=process.env.FURNISH_TEST_PROJECT||require('./workspace-files.cjs').create(sourceRoot).info({inspect:false}).file}={}){
  const job=require('./lib/test-artifacts.cjs').createRun({parent:path.join(root,'verification.noindex/tauri-comparison'),prefix:'compare-',env:{...process.env,FURNISH_KEEP_TEST_WORKSPACES:'1'}});
  const before=hash(source),workspace=path.join(job.dir,'workspace');fs.mkdirSync(workspace,{recursive:true});
- for(const name of ['src','styles','vendor','assets','templates','index.html','manifest.webmanifest','LICENSE'])if(fs.existsSync(path.join(sourceRoot,name)))job.copy(path.join(sourceRoot,name),path.join('workspace',name));
+ for(const name of ['src','styles','vendor','assets','templates','index.html','manifest.webmanifest','LICENSE','projects/1601/assets'])if(fs.existsSync(path.join(sourceRoot,name)))job.copy(path.join(sourceRoot,name),path.join('workspace',name));
  job.copy(source,'workspace/projects/workspace.furnish.json',{disposable:false});
  for(const name of require('./package-desktop.cjs').runtimeFiles)job.copy(path.join(sourceRoot,'scripts',name),path.join('workspace/scripts',name));
  const metadata={version:1,source:path.resolve(source),sourceHash:before,createdAt:new Date().toISOString()};

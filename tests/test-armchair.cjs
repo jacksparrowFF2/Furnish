@@ -1,9 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),url=require('node:url');
 const berlin=process.argv.includes('--berlin');
-const A=require(berlin?'../src/data/armchair-berlin-blender-asset.js':'../src/data/armchair-blender-asset.js'),M=require('../src/render/armchair-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
+const A=require(berlin?'../projects/1601/assets/runtime/armchair-berlin-blender-asset.js':'../projects/1601/assets/runtime/armchair-blender-asset.js'),M=require('../src/render/armchair-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js');
 const f={id:'chair',name:'单人沙发',type:berlin?'armchair_yeswood_berlin':'armchair_yeswood_y09hs',w:berlin?710:725,d:berlin?850:900,h:berlin?845:905,cx:0,cy:0,rot:0,color:'#be9465'},near=(a,b)=>assert(Math.abs(a-b)<.003,`${a} != ${b}`);
-assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve(berlin?'../assets/models/armchair-berlin/v3/armchair-berlin-v1.glb':'../assets/models/armchair/v4/armchair-v1.glb'))).digest('hex'));
+assert.equal(A.sourceSha256,crypto.createHash('sha256').update(fs.readFileSync(require.resolve(berlin?'../projects/1601/assets/models/armchair-berlin/v3/armchair-berlin-v1.glb':'../projects/1601/assets/models/armchair/v4/armchair-v1.glb'))).digest('hex'));
 assert.equal(A.parts.length,28);assert.equal(new Set(A.parts.map(p=>p.identity)).size,28);assert.equal(P.height({...f,h:undefined}),berlin?845:905);
 if(berlin){assert(A.parts.some(p=>p.name==='waist-pillow'));assert.equal(A.parts.filter(p=>p.name.startsWith('straight-arm')).length,2);assert(!A.parts.some(p=>p.name==='back-headrest'));}
 if(berlin){const seat=A.parts.find(p=>p.name==='seat-cushion');for(const [axis,size]of [[0,620],[2,710]]){const v=seat.positions.filter((_,i)=>i%3===axis);near((Math.max(...v)-Math.min(...v))*1000,size);}const rail=A.parts.find(p=>p.name==='seat-front-rail').positions.filter((_,i)=>i%3===1);assert(Math.max(...rail)*1000>=310,'Frame must support the seat cushion');}

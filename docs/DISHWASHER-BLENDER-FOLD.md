@@ -4,13 +4,13 @@
 
 ## 资产与装配
 
-[Blender源工程](../assets/models/dishwasher/dishwasher-v1.blend)及[GLB](../assets/models/dishwasher/dishwasher-v1.glb)含60个具名网格、3个运动父节点：底门水平X轴、跟随底门的上片水平X轴、下篮滑轨。箱体保持中空、双层网篮、餐盘／碗、屏幕和出气格栅等识别细节；隐藏结构及餐具为布局近似，未保留每一项旧装饰小件。
+[Blender源工程](../projects/1601/assets/models/dishwasher/dishwasher-v1.blend)及[GLB](../projects/1601/assets/models/dishwasher/dishwasher-v1.glb)含60个具名网格、3个运动父节点：底门水平X轴、跟随底门的上片水平X轴、下篮滑轨。箱体保持中空、双层网篮、餐盘／碗、屏幕和出气格栅等识别细节；隐藏结构及餐具为布局近似，未保留每一项旧装饰小件。
 
 独立后台Blender按产品描述建模，另一次后台Blender重新导入GLB，校验部件身份、闭合尺寸／中心、轴声明、静止枢轴、父子关系和来源哈希，发布为离线普通脚本。右手坐标转换仍为Furnish毫米 `(x,y,z)` → Blender米 `(x,-z,y)`。未操作活动Blender或精修工程。
 
 ```powershell
 node scripts/blender-asset.cjs author-dishwasher output/dishwasher-new-source
-node scripts/blender-asset.cjs publish-dishwasher assets/models/dishwasher/dishwasher-v1.glb
+node scripts/blender-asset.cjs publish-dishwasher projects/1601/assets/models/dishwasher/dishwasher-v1.glb
 node scripts/preview-dishwasher.cjs
 ```
 

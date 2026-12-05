@@ -4,7 +4,7 @@
 
 ## 范围、资料与识别特征
 
-用户指出v4包装“是一个方块，不是这种鼓鼓的”，再提供红框批注：25×22×8cm只指下部填充主体，上方另是提手。实际打开了原同系列营销图、用户完整批注和v4材质图。原批注完整保存`assets/models/litter-bag/references/user-body-handle-annotation.png`，哈希及字节数在asset.json；红框大致范围x493–1103、y570–1295（按聊天展示1419×1422图估计，未作为像素量尺或生成裁图）。图片中的广告标签没有刻入模型。
+用户指出v4包装“是一个方块，不是这种鼓鼓的”，再提供红框批注：25×22×8cm只指下部填充主体，上方另是提手。实际打开了原同系列营销图、用户完整批注和v4材质图。原批注完整保存`projects/1601/assets/models/litter-bag/references/user-body-handle-annotation.png`，哈希及字节数在asset.json；红框大致范围x493–1103、y570–1295（按聊天展示1419×1422图估计，未作为像素量尺或生成裁图）。图片中的广告标签没有刻入模型。
 
 | 特征 | 依据与优先级 | 实现与未知 |
 |---|---|---|
@@ -18,9 +18,9 @@
 
 v4与v7作者脚本采用同机位：Blender坐标(.45,-.65,.62)m，目标(0,0,.05)m，正交比例.57m；Cycles 24 samples、800²、同一灯光／世界。不是参考照片相机匹配，照片参数未知，未作像素配准。
 
-- 修改前：`assets/models/litter-bag/v4/material-front.png`，已打开，鼓起顶部与薄边不符合用户描述。
+- 修改前：`projects/1601/assets/models/litter-bag/v4/material-front.png`，已打开，鼓起顶部与薄边不符合用户描述。
 - v5：改为平面方块，之后收到提手批注；v6新增独立提手，灰白材质轮廓较弱；两次未发布工程／图保留在`output/litter-bag-iterations-20261106`。
-- v7：`assets/models/litter-bag/v7/clay-front.png`与`material-front.png`已打开；最多处理两项：主体鼓度→平面、独立开孔提手及可辨薄膜材质。背视图一并生成，正式生产三机位另行检查。
+- v7：`projects/1601/assets/models/litter-bag/v7/clay-front.png`与`material-front.png`已打开；最多处理两项：主体鼓度→平面、独立开孔提手及可辨薄膜材质。背视图一并生成，正式生产三机位另行检查。
 - 保留v4有效源；当前可编辑v7 BLEND／GLB，脚本`blender-model-pet-supplies.py`；来源哈希由运行资产与资产索引共同记录。6件身份，真实提手孔没有封面，不用贴图假孔。
 
 ## 尺寸、生产与实际方案
