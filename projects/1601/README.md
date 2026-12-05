@@ -9,6 +9,7 @@
 | 三件旧版床品的作者工程与交换模型 | [assets/models/bedding/v2/](assets/models/bedding/v2/)，含 BLEND、GLB、OBJ 和放置记录 |
 | 项目型号档案 | [assets/models/](assets/models/)，含作者工程、GLB、参考资料和索引 |
 | 项目运行时资源 | [assets/runtime/](assets/runtime/)，含离线模型网格和归档参考价 |
+| 模型验证工程 | [assets/validation/](assets/validation/)，存放项目专用 Blender 对比工程 |
 | 项目专用建模与渲染脚本 | [scripts/](scripts/) |
 | 客厅效果图与床品验收 | [客厅样板](../../docs/BLENDER-1601-LIVING.md) · [床品同机位对照](../../docs/validation/1601-bedding-visual-20261124/README.md) |
 
