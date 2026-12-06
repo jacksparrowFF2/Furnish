@@ -22,3 +22,14 @@ __pycache__/
 /projects/.workspace-owner-*
 /projects/case-history/
 /projects/*/cases/
+
+# Private storage when a project directory is selected as the save location.
+/projects/*/workspace.furnish.json
+/projects/*/backups/
+/projects/*/recoveries/
+/projects/*/case-history/
+/projects/*/damaged/
+/projects/*/manual-backups/
+/projects/*/.workspace-*.tmp
+/projects/*/.workspace.lock
+/projects/*/.workspace-owner-*

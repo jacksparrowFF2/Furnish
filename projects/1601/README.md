@@ -2,6 +2,8 @@
 
 | 内容 | 位置 |
 | --- | --- |
+| 本机正式工作区 | `workspace.furnish.json`，由仓库的 `.local/storage.json` 指向 `projects/1601/` |
+| 正式工作区的整库备份与恢复副本 | `backups/`、`recoveries/`。旧 case 级历史留在 `case-history/`，手工备份及旧导出归档在 `manual-backups/` |
 | 原始户型 | 正式工作区中名称为 `1601` 的 `workspace.customPlans` 条目，户型 ID 为 `custom_mv37igji` |
 | 当前布置 | `workspace.work[custom_mv37igji]` |
 | 各个 case | `workspace.designs` 中匹配该户型 ID 的条目，当前可编辑 case 由 `workspace.activeDesigns[custom_mv37igji]` 指向。旧 case 还可能在正式目录的 `backups/`、`recoveries/`、手工备份和项目导出里 |
@@ -14,6 +16,6 @@
 | 项目专用建模与渲染脚本 | [scripts/](scripts/) |
 | 客厅效果图与床品验收 | [客厅样板](../../docs/BLENDER-1601-LIVING.md) · [床品同机位对照](../../docs/validation/1601-bedding-visual-20261124/README.md) |
 
-正式存档路径以本机「保存位置与历史备份」为准。仓库根项目目录中的 [旧工作区](../workspace.furnish.json) 适合复现历史和运行旧测试。新 case 仍在正式工作区创建，通过 Furnish 导出私有副本时可以独立保管。
+正式存档路径以应用的「保存位置与历史备份」为准。本机工作区、备份、恢复记录和 case 目录均由 Git 忽略。仓库上一级的 [旧工作区](../workspace.furnish.json) 用于复现历史和运行旧测试。新 case 在正式工作区创建，可通过 Furnish 单独导出。
 
 项目使用的具体型号在 [现有型号索引](assets/models/index.json) 查找其作者工程、GLB、运行时 JS 和构造入口。型号资产的全部版本采用同一归属，内嵌 OBJ 随 case 保持项目归属。
