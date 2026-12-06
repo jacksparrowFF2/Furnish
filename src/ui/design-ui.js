@@ -4,16 +4,105 @@
  const D=FurnishDesign,P=FurnishProject,clone=v=>JSON.parse(JSON.stringify(v));
  const sides={left:['左侧','Left'],right:['右侧','Right'],top:['上侧','Top'],bottom:['下侧','Bottom']};
  const useName=id=>tr(...D.uses[id]);
- function recovery(){const entries=hist.filter(h=>h.planId===PLAN.id);openDialog({title:tr('自动快照','Automatic snapshots'),wide:true,body:`<p>${tr('编辑前定期保留快照；清空、重置、载入方案或项目前额外保留恢复点。每个户型最多 8 条，预览确认后恢复。','Periodic snapshots preserve earlier edits; clearing, resetting or loading a design/project creates an extra recovery point. Preview before restoring; up to 8 per plan.')}</p>${historySaveErr?`<p class="project-error">${tr('恢复记录尚未写入本地存储，请导出项目文件备份。','Recovery points could not be persisted; export a project backup.')}</p>`:''}<button class="btn primary" id="recovery-create">${tr('保留当前恢复点','Keep a recovery point')}</button><div style="display:grid;gap:10px;margin-top:14px">${entries.map(h=>`<button class="btn" data-recovery-preview="${h.ts}" style="text-align:left;white-space:normal;line-height:1.7">${esc(new Date(h.ts).toLocaleString())} · ${esc(h.reason||'历史快照')}<br>${h.n} ${tr('件家具','items')} · ${tr('预览／恢复','Preview / restore')}</button>`).join('')||`<p>${tr('暂无恢复记录','No recovery points yet')}</p>`}</div>`,actions:[{label:tr('关闭','Close')}],onOpen:()=>{$('#recovery-create').onclick=()=>{snapshot(true,state,'手动保留');recovery();};document.querySelectorAll('[data-recovery-preview]').forEach(b=>b.onclick=()=>previewRecovery(Number(b.dataset.recoveryPreview)));}});}
- function previewRecovery(ts){const h=hist.find(h=>h.ts===ts&&h.planId===PLAN.id);if(!h)return;let next,plan;try{next=fixWork(P.validateWork(h.data),PLAN);P.validatePlanWork(PLAN,next);plan=P.effectivePlan(PLAN,next);}catch(e){return toast(e.message);}const b=plan.bounds;let preview=planThumb(plan);const furniture=next.furniture.map(f=>`<polygon points="${P.polygon(f).map(p=>p.join(',')).join(' ')}" fill="${/^#[0-9a-f]{3,8}$/i.test(f.color)?f.color:'#d3bd9b'}" stroke="#685c4f" stroke-width="15"/>`).join('');preview=preview.replace('</svg>',furniture+'</svg>');
-  openDialog({title:tr('预览恢复点','Preview recovery point'),wide:true,body:`<p>${esc(new Date(h.ts).toLocaleString())} · ${esc(h.reason||'历史快照')}</p><p>${tr('当前','Current')}: ${state.furniture.length} ${tr('件家具；恢复点','items; recovery point')}: ${next.furniture.length} ${tr('件家具','items')} · ${P.quantities(plan,next.architecture).net.toFixed(2)} m²</p>${preview.replace('<svg ','<svg class="project-thumb" ')}<p>${tr('恢复前会保留当前工作内容，恢复后也可撤销。已确认的原始承重结构继续受到保护。','The current work is saved before recovery; restoring is undoable. Confirmed original structure remains protected.')}</p><p id="recovery-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出此恢复点','Export this point'),fn:()=>{try{const packed=P.pack({planId:PLAN.id,name:PLAN.name,current:clone(next),designs:[],catalog:clone(store.custom||[])});P.previewPlan(P.unpack(packed),PLANS);download('恢复点-'+h.ts+'.furnish.json',new Blob([JSON.stringify(packed,null,2)],{type:'application/json'}));}catch(e){$('#recovery-error').textContent=e.message;}return false;}},{label:tr('恢复到此记录','Restore this point'),cls:'primary',fn:()=>{try{if(state.architecture)next.architecture=P.protectOriginal(state.architecture,next.architecture);snapshot(true,state,'恢复记录前');const before=snap();state=clone(next);ui.sel=null;commit(before);renderAll();toast(tr('已恢复，可撤销或从恢复记录找回原布置。','Restored; undo or use recovery points to retrieve the prior layout.'));return true;}catch(e){$('#recovery-error').textContent=e.message;return false;}}}]});
+ function caseDesign(planId,caseId){return store.designs.find(d=>d.editable===true&&d.planId===planId&&d.id===caseId);}
+ function recovery(caseId=D.activeDesign(store,PLAN.id)?.id){
+  const planId=PLAN.id,design=caseId&&caseDesign(planId,caseId),active=D.activeDesign(store,planId);
+  if(caseId&&!design)return toast(tr('方案不存在','Design not found'));
+  const entries=hist.filter(h=>h.planId===planId&&(h.caseId??null)===(caseId??null));
+  const title=design?designDisplayName(design.name,editableDesignRows().indexOf(design)):tr('户型旧历史','Unassigned plan history');
+  openDialog({title:title+' · '+tr('版本历史','Version history'),wide:true,body:`
+   <p>${design?tr('恢复只会替换此方案的布置。','Restoring replaces the layout of this design only.'):tr('这些旧快照没有方案归属，可以预览或导出。','These snapshots have no design association. Preview or export them.')}</p>
+   ${historySaveErr?`<p class="project-error">${tr('最近的快照尚未写入本机存储。','The latest snapshot could not be saved locally.')}</p>`:''}
+   <div class="actions">${design||!active?`<button class="btn primary" id="recovery-create">${tr('保留当前版本','Keep current version')}</button>`:''}${design&&hist.some(h=>h.planId===planId&&!h.caseId)?`<button class="btn" id="recovery-unassigned">${tr('查看户型旧快照','View unassigned snapshots')}</button>`:''}</div>
+   <p id="recovery-message" class="project-error" role="alert"></p>
+   <div id="recovery-versions" style="display:grid;gap:10px;margin-top:14px"></div>`,
+   actions:[{label:tr('关闭','Close')}],onOpen:()=>{
+    const host=$('#recovery-versions'),status=$('#recovery-message'),create=$('#recovery-create'),legacy=$('#recovery-unassigned');
+    function draw(disk=[]){
+     if(!host.isConnected)return;
+     const rows=[...entries.map(h=>({ts:h.ts,reason:h.reason,entry:h})),...disk.map(v=>({...v,reason:tr('正式保存版本','Saved version')}))].sort((a,b)=>b.ts-a.ts);
+     host.innerHTML=rows.map((h,index)=>`<button class="btn" data-recovery-preview="${index}" style="text-align:left;white-space:normal">${esc(new Date(h.ts).toLocaleString())} · ${esc(h.reason||'历史快照')}</button>`).join('')||`<p>${tr('暂无版本','No versions yet')}</p>`;
+     host.querySelectorAll('button').forEach(button=>button.onclick=async()=>{
+      const row=rows[Number(button.dataset.recoveryPreview)];button.disabled=true;
+      try{
+       const h=row.entry??await window.FurnishRepository.caseHistory(planId,caseId,row.id);
+       if(host.isConnected)previewRecovery(h);
+      }catch(error){if(host.isConnected)status.textContent=error.message;}
+      finally{button.disabled=false;}
+     });
+    }
+    draw();
+    if(design&&window.FurnishRepository?.caseHistory){
+     window.FurnishRepository.caseHistory(planId,caseId).then(draw,error=>{if(host.isConnected)status.textContent=error.message;});
+    }
+    if(legacy)legacy.onclick=()=>recovery(null);
+    if(create)create.onclick=async()=>{
+     create.disabled=true;
+     try{
+      const target=caseId&&caseDesign(planId,caseId);
+      if(PLAN.id!==planId||caseId&&!target)throw Error(tr('方案已变化，请重新打开版本历史。','The design changed. Reopen version history.'));
+      const current=!target||D.activeDesign(store,planId)?.id===caseId?state:target.work;
+      if(target&&window.FurnishRepository?.saveCaseVersion)await window.FurnishRepository.saveCaseVersion(planId,caseId);
+      else {
+       await snapshot(true,current,'手动保留',planId,{caseId:caseId??null});
+       if(historySaveErr)throw Error(tr('本机快照保存失败','The local snapshot could not be saved'));
+      }
+      if(host.isConnected)recovery(caseId);
+     }catch(error){if(host.isConnected)status.textContent=error.message;}
+     finally{create.disabled=false;}
+    };
+   }});
+ }
+ function previewRecovery(value){
+  const active=D.activeDesign(store,PLAN.id);
+  const h=typeof value==='number'?hist.find(h=>h.ts===value&&h.planId===PLAN.id&&h.caseId===active?.id):value;
+  if(!h||h.planId!==PLAN.id)return;
+  const design=h.caseId&&caseDesign(h.planId,h.caseId);
+  if(h.caseId&&!design)return toast(tr('方案不存在','Design not found'));
+  const current=design&&design.id!==active?.id?design.work:state;
+  let next,plan;
+  try{
+   next=fixWork(P.validateWork(h.data),PLAN);
+   if(current.architecture)next.architecture=P.protectOriginal(current.architecture,next.architecture);
+   P.validatePlanWork(PLAN,next);plan=P.effectivePlan(PLAN,next);
+  }catch(error){return toast(error.message);}
+  const furniture=next.furniture.map(f=>`<polygon points="${P.polygon(f).map(p=>p.join(',')).join(' ')}" fill="${/^#[0-9a-f]{3,8}$/i.test(f.color)?f.color:'#d3bd9b'}" stroke="#685c4f" stroke-width="15"/>`).join('');
+  const preview=planThumb(plan).replace('</svg>',furniture+'</svg>').replace('<svg ','<svg class="project-thumb" ');
+  const actions=[{label:tr('取消','Cancel')},{label:tr('导出此版本','Export version'),fn:()=>{
+   try{
+    if(PLAN.id!==h.planId)throw Error(tr('户型已变化','Floor plan changed'));
+    const packed=P.pack({planId:h.planId,name:PLAN.name,current:clone(next),designs:[],catalog:clone(store.custom||[])});
+    P.previewPlan(P.unpack(packed),PLANS);
+    download('恢复点-'+h.ts+'.furnish.json',new Blob([JSON.stringify(packed,null,2)],{type:'application/json'}));
+   }catch(error){$('#recovery-error').textContent=error.message;}
+   return false;
+  }}];
+  if(design||!active)actions.push({label:design?tr('恢复此方案','Restore this design'):tr('恢复当前布置','Restore current layout'),cls:'primary',fn:()=>{
+   try{
+    if(PLAN.id!==h.planId||repositoryBooting||storageWiping)throw Error(tr('户型已变化','Floor plan changed'));
+    const target=h.caseId&&caseDesign(h.planId,h.caseId),selected=D.activeDesign(store,h.planId);
+    if(h.caseId&&!target||!h.caseId&&selected)throw Error(tr('方案已变化，请重新打开版本历史。','The design changed. Reopen version history.'));
+    const onCanvas=!target||target.id===selected?.id,previous=onCanvas?state:target.work,restored=clone(next);
+    if(previous.architecture)restored.architecture=P.protectOriginal(previous.architecture,restored.architecture);
+    P.validatePlanWork(PLAN,restored);
+    snapshot(true,previous,'恢复版本前',h.planId,{caseId:h.caseId??null});
+    if(onCanvas){const before=snap();state=restored;ui.sel=null;commit(before);renderAll({replan:true});}
+    else {
+     store.designs=store.designs.map(d=>d===target?{...d,ts:Date.now(),work:restored}:d);
+     save({syncCanvas:false});renderDesigns();
+    }
+    toast(tr('已恢复此版本','Version restored'));
+    return true;
+   }catch(error){$('#recovery-error').textContent=error.message;return false;}
+  }});
+  openDialog({title:tr('预览历史版本','Preview version'),wide:true,body:`<p>${esc(new Date(h.ts).toLocaleString())} · ${esc(h.reason||'历史版本')}</p><p>${current.furniture.length} → ${next.furniture.length} ${tr('件家具','items')}</p>${preview}<p id="recovery-error" class="project-error" role="alert"></p>`,actions});
  }
  function saveDesignAction(action,options){
   const old=store.designs.find(d=>d.id===options.id&&d.planId===PLAN.id);
   const source={designs:store.designs,activeDesigns:{...store.activeDesigns}};
   if(action==='create'&&options.editable===true)D.preserveCurrentDesign(source,PLAN.id,fixWork(clone(state),PLAN));
   const next=D.manageDesign(source.designs,PLAN.id,action,options);
-  if(old&&['update','delete'].includes(action))snapshot(true,old.work,(action==='update'?'更新记录前：':'删除记录前：')+old.name);
+  if(old&&['update','delete'].includes(action))snapshot(true,old.work,(action==='update'?'更新记录前：':'删除记录前：')+old.name,PLAN.id,{caseId:old.editable===true?old.id:null});
   const active=D.activeDesign(store,PLAN.id);
   if(action==='create'&&options.editable===true){snapshot(true,state,'新建设计方案前');save();}
   store.designs=next;
@@ -70,18 +159,18 @@
  function designs({tab=designManagerTab,selection=[],scrollTop=0}={}){
   const planId=PLAN.id,rows=store.designs.filter(d=>d.planId===planId);
   const entries={designs:editableDesignRows(),history:rows.filter(d=>d.editable!==true)};
-  const names={designs:tr('设计方案','Designs'),history:tr('历史记录','History')};
+  const names={designs:tr('设计方案','Designs'),history:tr('户型旧历史','Unassigned history')};
   const group=(key)=>entries[key].map((d,index)=>{
    const editable=key==='designs';
    const title=`<label class="design-manager-check"><input type="checkbox" data-design-select-index="${index}" ${selection.includes(d)?'checked':''}><b>${esc(editable?designDisplayName(d.name,index):d.name)}</b></label>`;
-   const actions=editable?[['load','切换','Switch'],['rename','名称／备注','Name / notes'],['duplicate','复制为新方案','Copy as design'],['delete','删除','Delete']]:[['load','恢复到当前方案','Restore into current'],['duplicate','复制为设计方案','Copy as design'],['rename','名称／备注','Name / notes'],['delete','删除','Delete']];
+   const actions=editable?[['load','切换','Switch'],['history','版本历史','Version history'],['rename','名称／备注','Name / notes'],['duplicate','复制为新方案','Copy as design'],['delete','删除','Delete']]:[['load','恢复到当前方案','Restore into current'],['duplicate','复制为设计方案','Copy as design'],['rename','名称／备注','Name / notes'],['delete','删除','Delete']];
    return `<article class="design-record">${title}<p>${d.work.furniture.length} ${tr('件家具','items')} · ${esc(new Date(d.ts).toLocaleString())}<br>${esc(d.work.designNote||'')}</p><div class="actions">${actions.map(([action,zh,en])=>`<button class="btn" data-design-action="${action}" data-design-id="${esc(d.id)}">${tr(zh,en)}</button>`).join('')}</div></article>`;
   }).join('')||`<p>${tr('暂无记录','No records')}</p>`;
   const deleteLabels={designs:tr('删除所选方案','Delete selected designs'),history:tr('删除所选历史','Delete selected history')};
   const tabMarkup=key=>`<button class="btn ${key===tab?'on':''}" id="design-manager-tab-${key}" role="tab" aria-selected="${key===tab}" aria-controls="design-manager-panel-${key}" tabindex="${key===tab?0:-1}">${names[key]}</button>`;
   const panelMarkup=key=>{
    const editable=key==='designs';
-   const create=editable?`<button class="btn primary" id="design-create">${tr('新建设计方案','New design')}</button>`:`<button class="btn" id="design-history">${tr('保留当前历史记录','Save history record')}</button>`;
+   const create=editable?`<button class="btn primary" id="design-create">${tr('新建设计方案','New design')}</button>`:`<button class="btn" id="design-history">${tr('查看版本历史','View version history')}</button>`;
    return `<section class="design-manager-panel" id="design-manager-panel-${key}" role="tabpanel" aria-labelledby="design-manager-tab-${key}" ${key!==tab?'hidden':''}>
     <div class="actions design-manager-tools">${create}${entries[key].length?`
      <label class="design-manager-check"><input type="checkbox" data-select-all>${editable?tr('全选设计方案','Select all designs'):tr('全选历史记录','Select all history records')}</label>
@@ -93,8 +182,8 @@
    <div class="actions design-manager-tabs" role="tablist" aria-label="${tr('方案与历史','Designs and history')}">${designTabs.map(tabMarkup).join('')}</div>
    ${designTabs.map(panelMarkup).join('')}
   </div>`,actions:[{label:tr('关闭','Close')}],onOpen:()=>{
-   $('#design-create').onclick=()=>editDesign('create',undefined,true);$('#design-history').onclick=()=>editDesign('create');
-   document.querySelectorAll('#dlgBody [data-design-action]').forEach(b=>b.onclick=()=>{const id=b.dataset.designId,d=rows.find(d=>d.id===id);if(b.dataset.designAction==='load'){closeDialog();if(d?.editable===true)switchDesign(id);else restoreDesignHistory(id);}else editDesign(b.dataset.designAction,id);});
+   $('#design-create').onclick=()=>editDesign('create',undefined,true);$('#design-history').onclick=()=>recovery();
+   document.querySelectorAll('#dlgBody [data-design-action]').forEach(b=>b.onclick=()=>{const id=b.dataset.designId,d=rows.find(d=>d.id===id);if(b.dataset.designAction==='load'){closeDialog();if(d?.editable===true)switchDesign(id);else restoreDesignHistory(id);}else if(b.dataset.designAction==='history')recovery(id);else editDesign(b.dataset.designAction,id);});
    const tabs=designTabs.map(key=>$('#design-manager-tab-'+key));
    const panels=designTabs.map(key=>$('#design-manager-panel-'+key));
    const activate=index=>{
@@ -210,7 +299,7 @@
  function delivery(){const ready=!!window.View3D?.image();openDialog({title:tr('导出方案成果','Export design report'),wide:true,body:`<p>${tr('导出可离线打开的 HTML，包含平面布置、房间材料、家具清单、完整预算及可编辑项目。打开后可打印为 PDF。','Export an offline HTML report with plan, materials, items, costs and an editable project; print it to PDF.')}</p><p><button class="btn" data-readiness-open>打开交付前核对清单</button> <button class="btn" id="delivery-presentation">编辑方案讲解</button></p><label>阅读对象<select id="delivery-audience"><option value="both">完整交付（用户与装修公司）</option><option value="owner">用户讲解版</option><option value="contractor">装修公司交底版</option></select></label><p class="project-note">讲解页按阅读对象筛选；清单、预算和核对记录保留为交付依据。已过期的讲解图片不会作为当前方案导出。</p><div class="project-grid"><label>${tr('成果名称','Report title')}<input id="delivery-title" maxlength="100" value="${esc(PLAN.name+' · 装修方案')}"></label><label>${tr('方案说明','Design notes')}<textarea id="delivery-note" maxlength="1000" rows="4">${esc(state.designNote||'')}</textarea></label></div><div class="chiprow" style="margin:14px 0"><label class="btn"><input type="checkbox" id="delivery-dims" checked> ${tr('包含图纸尺寸链','Include dimension chains')}</label><label class="btn"><input type="checkbox" id="delivery-measures" checked> ${tr('包含已保存测量线','Include saved measurements')}</label><label class="btn"><input type="checkbox" id="delivery-notes" checked> ${tr('包含文字标注','Include notes')}</label></div><p><label><input type="checkbox" id="delivery-3d" ${ready?'checked':'disabled'}> ${tr('附上当前三维视角','Include current 3D view')}</label></p>${ready?'':`<p class="project-note">${tr('先切换到 3D 并调整视角，再打开此窗口即可附上效果图。','Visit 3D and choose a view before exporting to include an image.')}</p>`}<p id="delivery-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出成果 HTML','Export HTML'),cls:'primary',fn:()=>{try{const title=$('#delivery-title').value.trim()||PLAN.name;const html=reportHTML(title,$('#delivery-note').value,$('#delivery-3d').checked,{dimensions:$('#delivery-dims').checked,measurements:$('#delivery-measures').checked,notes:$('#delivery-notes').checked},{audience:$('#delivery-audience').value});download(title.replace(/[\\/:*?"<>|]/g,'_')+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));return true;}catch(e){$('#delivery-error').textContent=e.message;return false;}}}],onOpen:()=>{$('#delivery-presentation').onclick=()=>FurnishPresentationUI.open();}});}
  window.FurnishDesignUI={renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),workflow,roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
  $('#projectWorkspace').onclick=workflow;
- const recoveryButton=document.createElement('button');recoveryButton.className='btn';recoveryButton.id='recoveryPoints';recoveryButton.textContent=tr('自动快照','Automatic snapshots');$('#file-recovery-actions').append(recoveryButton);recoveryButton.onclick=()=>{recovery();$('#fileMenu').open=false;};renderHist();
+ const recoveryButton=document.createElement('button');recoveryButton.className='btn';recoveryButton.id='recoveryPoints';recoveryButton.textContent=tr('版本历史','Version history');$('#file-recovery-actions').append(recoveryButton);recoveryButton.onclick=()=>{recovery();$('#fileMenu').open=false;};renderHist();
  const originalOpen=FurnishWorkspace.open;FurnishWorkspace.open=tab=>{originalOpen(tab);if(tab==='compare'){$('#project-content').insertAdjacentHTML('afterbegin',`<p><button class="btn" id="cmp-manage">${tr('管理方案与历史','Manage designs and history')}</button></p>`);$('#cmp-manage').onclick=designs;}};
  $('#vSelection').onclick=()=>window.View3D?.focusSelection();
 })();

@@ -3,7 +3,7 @@
  'use strict';
  const C=FurnishRepositoryCore,clone=v=>JSON.parse(JSON.stringify(v));
  async function request(route,method='GET',body,extraHeaders={}){
-  const timeout=method==='GET'&&route==='/workspace'?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
+  const timeout=method==='GET'&&(route==='/workspace'||route.startsWith('/case-history/'))?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
   try{const response=await fetch('/api/furnish'+route,{method,cache:'no-store',signal:abort.signal,headers:{...(body?{'Content-Type':'application/json','X-Furnish-Request':'workspace-v1'}:{}),...extraHeaders},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Object.assign(Error(value.error||'仓库服务不可用'),{status:response.status,...(value.code?{code:value.code}:{}),...(value.supportedWorkspaceVersions?{supportedWorkspaceVersions:value.supportedWorkspaceVersions}:{})});return value;}
   catch(e){if(e.name==='AbortError')throw Object.assign(Error('本地文件请求超时（'+timeout/1000+' 秒），请保留浏览器缓存并重试'),{code:'ETIMEDOUT'});throw e;}
@@ -116,7 +116,12 @@
    await showDrawing();
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository={revision:repositoryClient.revision,clean:await fingerprint(store)};await cache(store);}
    else{renderWorkspace();store._repository={revision:null};repositoryClient.schedule(store);}
-   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage};
+   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,
+    caseHistory:(planId,caseId,id)=>request('/case-history/'+[planId,caseId,...(id?[id]:[])].map(encodeURIComponent).join('/')),
+    async saveCaseVersion(planId,caseId){
+     await autosave.flush();await repositoryClient.flush();
+     return request('/case-history/'+[planId,caseId].map(encodeURIComponent).join('/'),'POST',{baseRevision:repositoryClient.revision});
+    }};
   }catch(e){
    await showDrawing('正在打开可用的本机方案…','Opening the available local design…');
    // Do not mark a disconnected file store as saved, or overwrite any cache.

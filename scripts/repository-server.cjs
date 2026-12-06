@@ -16,6 +16,11 @@ function create(root){
    if(req.method==='GET'&&route==='/api/furnish/storage'){reply(200,files.info());return true;}
    if(req.method==='GET'&&route==='/api/furnish/backups'){reply(200,files.backups());return true;}
    if(req.method==='GET'&&route.startsWith('/api/furnish/backups/')){reply(200,files.getBackup(route.slice('/api/furnish/backups/'.length)));return true;}
+   const history=/^\/api\/furnish\/case-history\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(route)?.slice(1).map(value=>value===undefined?value:decodeURIComponent(value));
+   if(history&&req.method==='GET'){
+    const [plan,design,version]=history;
+    reply(200,version?files.caseVersion(plan,design,version):files.caseVersions(plan,design));return true;
+   }
    if(!['PUT','POST'].includes(req.method))throw Object.assign(Error('不支持的请求'),{status:405});
    if(req.headers['content-type']!=='application/json'||req.headers['x-furnish-request']!=='workspace-v1')throw Object.assign(Error('无效的保存请求'),{status:403});
    const savesWorkspace=route==='/api/furnish/workspace'&&req.method==='PUT'||route==='/api/furnish/recoveries'&&req.method==='POST';
@@ -24,7 +29,8 @@ function create(root){
    if(Number(req.headers['content-length'])>limit)throw tooLarge();
    let size=0,chunks=[];for await(const chunk of req){size+=chunk.length;if(size>limit)throw tooLarge();chunks.push(chunk);}
    const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-   if(route==='/api/furnish/workspace'&&req.method==='PUT')reply(200,write(body.workspace,body.baseRevision));
+   if(history&&!history[2]&&req.method==='POST')reply(200,files.saveCaseVersion(history[0],history[1],body.baseRevision));
+   else if(route==='/api/furnish/workspace'&&req.method==='PUT')reply(200,write(body.workspace,body.baseRevision));
    else if(route==='/api/furnish/recoveries'&&req.method==='POST')reply(200,recover(body.workspace));
    else if(route==='/api/furnish/storage'&&req.method==='POST')reply(200,files.setLocation(body.directory,body.baseRevision));
    else if(route==='/api/furnish/restore'&&req.method==='POST')reply(200,files.restore(body.id,body.baseRevision));

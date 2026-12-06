@@ -140,12 +140,14 @@ const autosave = FurnishAutosave.create({
   onChange: status => { saveErr=status.error; savePending=status.pending; savedAt=status.savedAt; syncSaved(); },
   onFailure: () => {if(!repositoryClient)toast(tr('自动保存失败，请立即导出项目文件备份。','Autosave failed; export a project file now.'));},
 });
-function save({defer=false,furnitureId}={}){
+function save({defer=false,furnitureId,syncCanvas=true}={}){
   if(storageWiping)return;
   if(repositoryBooting)return;
   store.updatedAt=Math.max(Date.now(),(store.updatedAt||0)+1);
-  store.work[PLAN.id] = state;
-  FurnishDesign.saveActiveDesign(store,PLAN.id,state,undefined,{furnitureId});
+  if(syncCanvas){
+    store.work[PLAN.id] = state;
+    FurnishDesign.saveActiveDesign(store,PLAN.id,state,undefined,{furnitureId});
+  }
   const requiredVersion=FurnishProject.formatVersion([...Object.values(store.work),...store.designs.map(d=>d.work)],store.custom);
   store.v=Math.max(store.v>=7?Math.max(9,store.v):store.v,requiredVersion,2);STORE='huxing-design-v'+store.v;
   autosave.save(store,{defer});

@@ -20,3 +20,4 @@ __pycache__/
 /projects/.workspace-*.tmp
 /projects/.workspace.lock
 /projects/.workspace-owner-*
+/projects/case-history/

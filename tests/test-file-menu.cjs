@@ -55,8 +55,8 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   await page.locator('#moreMenu>summary').click();await page.locator('.file-maintenance>summary').click();await page.locator('#resetMenu').click();assert(await page.locator('#dlg').isVisible());await page.locator('#dlgClose').click();
   await page.evaluate(()=>{hist=[{planId:PLAN.id,ts:Date.now(),n:state.furniture.length,reason:'入口验收',data:{...JSON.parse(snap()),designNote:'snapshot restored'}}];renderHist();});
   const note=await page.evaluate(()=>state.designNote);await page.locator('#moreMenu>summary').click();await page.locator('#recoveryPoints').click();await page.locator('[data-recovery-preview]').click();
-  await page.locator('#dlgActions').getByRole('button',{name:'恢复到此记录',exact:true}).click();assert.equal(await page.evaluate(()=>state.designNote),'snapshot restored');await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.designNote),note);
-  await page.locator('#bar-manage-designs').click();assert(await page.locator('#design-history').isVisible());await page.locator('#dlgClose').click();
+  await page.locator('#dlgActions').getByRole('button',{name:'恢复当前布置',exact:true}).click();assert.equal(await page.evaluate(()=>state.designNote),'snapshot restored');await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.designNote),note);
+  await page.locator('#bar-manage-designs').click();await page.locator('#design-manager-tab-history').click();assert(await page.locator('#design-history').isVisible());await page.locator('#dlgClose').click();
   for(const viewport of [{width:1440,height:1000},{width:932,height:900},{width:390,height:844}]){
    await page.setViewportSize(viewport);await page.waitForTimeout(150);
    for(const id of ['saveMenu','fileMenu','moreMenu']){

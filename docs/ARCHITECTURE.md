@@ -1,3 +1,5 @@
+2026-12-06（case 历史）。正式保存沿同一工作区锁先归档变更前的单个 case，独立记录带户型、case ID、时间和内容哈希。恢复只通过现有保存入口更新目标 case。浏览器恢复点携带可选 case ID，旧无归属恢复点保留。见 [按 case 保存版本](REPOSITORY-SAVES.md#按-case-保存版本)。
+
 2026-12-06（项目模型路径）。公有静态模型使用 `assets/models/public-models.json` 白名单。1601 的型号档案和运行网格分别在 `projects/1601/assets/models` 与 `projects/1601/assets/runtime`。浏览器保留 HTTP 延迟读取与 file:// 经典脚本路径，Node 模型解析和后台指纹读取同一套项目网格。桌面包单独复制资产目录。项目类型、case ID 和保存格式沿原契约。
 
 2026-12-01（施工图按参考 DWG 排版）。同一组纸面实体驱动 A4 横向打印和模型空间 CAD 输出。按原图框坐标、图签和 PL 图号组织十页，点位、尺寸、图例及引线直接进对应图面。见 [图册契约](CONTRACTOR-DRAWINGS.md)。

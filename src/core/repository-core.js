@@ -54,5 +54,5 @@
   if(cleanFingerprint&&cacheFingerprint===cleanFingerprint)return 'file';
   if(cacheRevision===revision)return 'resume';return 'conflict';
  }
- return {workspaceVersions,portable,text,storedText,validate,parse,decision};
+ return {workspaceVersions,portable,text,storedText,validate,parse,decision,canonicalWork:canonical};
 });

@@ -58,22 +58,24 @@ function restoreDesignHistory(id){
     toast(tr('已恢复历史记录，可撤销','History restored; undo available'));
   }catch(e){toast(e.message);}
 }
-function snapshot(force,data=state,reason='自动快照',planId=PLAN.id,{owned=false}={}){
+function snapshot(force,data=state,reason='自动快照',planId=PLAN.id,{owned=false,caseId=FurnishDesign.activeDesign(store,planId)?.id}={}){
   if(storageWiping)return;
-  const now = Date.now();
-  if (!force && now - lastSnap < 30000) return;     // 节流：30 秒内只存一次（force 用于导入/重置等大动作）
-  lastSnap = now;
-  hist=FurnishProject.recoveryEntry(hist,planId,data,reason,now,{owned});persistHistory();
+  const now=Date.now(),scope=JSON.stringify([planId,caseId??null]);
+  if(!force&&now-(lastSnapshots.get(scope)||0)<30000)return;
+  lastSnapshots.set(scope,now);
+  hist=FurnishProject.recoveryEntry(hist,planId,data,reason,now,{owned,caseId});
+  const saved=persistHistory();
   renderHist();
+  return saved;
 }
 function renderHist(){
   const button=$('#recoveryPoints');if(!button)return;
-  const count=hist.filter(h=>h.planId===PLAN.id).length;
-  button.textContent=tr(`自动快照（${count}）`,`Automatic snapshots (${count})`);
+  button.textContent=tr('版本历史','Version history');
 }
 
 const HIST_KEY='huxing-history';
-let hist=[],lastSnap=0,historySaveErr=false,historyPersistence,shareCodec,shareLoader;
+const lastSnapshots=new Map();
+let hist=[],historySaveErr=false,historyPersistence,shareCodec,shareLoader;
 function persistHistory(){return historyPersistence.persist(hist);}
 function prepareSharedWork(work,id){
   if(work.plan&&work.plan!==id)throw Error('Shared plan identity mismatch');

@@ -1,0 +1,62 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {createRun}=require('../scripts/lib/test-artifacts.cjs');
+const Files=require('../scripts/workspace-files.cjs');
+const C=require('../src/core/repository-core.js'),P=require('../src/core/project-core.js');
+const plan=require('../src/data/plans.js')[0];
+let count=0;
+const work=require('../src/core/work-state.js').create({
+ makeId:()=>String(++count),colorFor:()=> '#eeeeee',materials:require('../src/data/catalog.js').materials
+}).fresh(plan);
+const job=createRun({prefix:'case-history-'});
+let passed=false;
+try{
+ const root=job.discard('source');fs.mkdirSync(root);
+ const api=Files.create(root),firstWork={...work,designNote:'first'};
+ const caseRecord=(id,work,ts,editable=true)=>({id,planId:plan.id,editable,name:'Case '+id,ts,work});
+ const a=caseRecord('a',firstWork,1),b=caseRecord('b',{...work,designNote:'independent'},2);
+ const legacy=caseRecord('legacy',{...work,designNote:'unassigned'},3,false);
+ const workspace={v:Math.max(2,P.formatVersion([work])),planId:plan.id,customPlans:[],designs:[a,b,legacy],activeDesigns:{[plan.id]:'a'},work:{[plan.id]:firstWork}};
+ const first=api.write(workspace,null),before=api.read().workspace;
+ assert.deepEqual(api.caseVersions(plan.id,'a'),[]);
+ const next=structuredClone(before);
+ next.designs.find(d=>d.id==='a').work.designNote='second';
+ next.designs.find(d=>d.id==='a').ts=4;
+ next.work[plan.id].designNote='second';
+ const second=api.write(next,first.revision);
+ const [version]=api.caseVersions(plan.id,'a');
+ assert.equal(api.caseVersion(plan.id,'a',version.id).data.designNote,'first');
+ assert.deepEqual(api.caseVersions(plan.id,'b'),[]);
+ assert.throws(()=>api.caseVersion(plan.id,'b',version.id),/不存在/);
+ assert.throws(()=>api.caseVersion(plan.id,'a','../bad'),/编号无效/);
+ assert.throws(()=>api.saveCaseVersion(plan.id,'b',first.revision),e=>e.status===409);
+ const currentCopy=api.saveCaseVersion(plan.id,'b',second.revision);
+ assert(currentCopy.added);
+ assert(!api.saveCaseVersion(plan.id,'b',second.revision).added);
+ const old=structuredClone(before);
+ old.designs.push(caseRecord('removed',{...work,designNote:'recovered'},5));
+ const recovery=api.recover(old);
+ const recoveryFile=path.join(root,'.local/furnish-recovery',recovery.id+'.json');
+ const bytes=fs.readFileSync(recoveryFile);
+ assert.equal(api.migrateCaseHistory(plan.id).added,1);
+ assert.deepEqual(api.caseVersions(plan.id,'removed'),[]);
+ const migrated=api.migrateCaseHistory(plan.id,{apply:true});
+ assert.equal(migrated.byCase.removed,1);
+ assert(migrated.unassigned>0&&migrated.protectedBackups>0);
+ assert.equal(api.migrateCaseHistory(plan.id,{apply:true}).added,0);
+ assert.deepEqual(fs.readFileSync(recoveryFile),bytes);
+ assert.deepEqual(api.caseVersions(plan.id,'legacy'),[]);
+ assert.equal(api.read().revision,second.revision);
+ const relocated=job.discard('relocated');
+ api.setLocation(relocated,second.revision);
+ assert.deepEqual(api.caseVersions(plan.id,'a'),[version]);
+ assert.deepEqual(fs.readFileSync(api.info().file,'utf8'),C.text(next));
+
+ let log=P.recoveryEntry([],plan.id,work,'legacy',1);
+ for(const caseId of ['a','b'])for(let i=0;i<10;i++)log=P.recoveryEntry(log,plan.id,work,caseId,i+2,{caseId});
+ assert.equal(log.filter(e=>!e.caseId).length,1);
+ assert.equal(log.filter(e=>e.caseId==='a').length,8);
+ assert.equal(log.filter(e=>e.caseId==='b').length,8);
+ console.log('PASS independent case versions, scoped reads, revision checks, exact legacy preservation, idempotent migration, relocation and per-case cache');
+ passed=true;
+}finally{job.finish(passed);}
