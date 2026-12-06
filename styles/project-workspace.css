@@ -4,6 +4,9 @@
 .project-grid input,.project-grid select{width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
 .project-nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .project-nav .on{background:var(--action-bg);color:var(--on-action)}
+.delivery-review-rows{display:grid;gap:8px}
+.delivery-review-rows article{border:1px solid var(--line);padding:10px 12px;border-radius:10px;overflow-wrap:anywhere}
+.delivery-review-rows article p{margin:4px 0 8px;color:var(--muted)}
 #dlg:has(.contractor-preview) .dlg-box{width:min(1100px,100%)}
 .contractor-preview{display:grid;gap:10px}
 .contractor-source,.contractor-compare{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}

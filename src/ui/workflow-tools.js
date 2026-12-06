@@ -59,6 +59,7 @@ function syncBadge(){
  badge.innerHTML=ico('warn')+(checking?t('空间核对 · 更新中…','Space checks · Updating…'):checkError?t('空间核对待修复','Space checks need repair'):t(`空间核对 · 需处理 ${c.unresolved} · 信息不足 ${c.pending}`,`Space checks · To review ${c.unresolved} · Missing info ${c.pending}`));
  badge.title=checkError||t('查看冲突、未知信息和已核对事项','Review conflicts, missing information and reviewed findings');
  const summary=$('#panel .review-summary');if(summary)summary.innerHTML=reviewSummary();
+ window.FurnishDesignUI?.renderProjectFlow();
 }
 function reviewPanelOpen(){return ui.tab==='space'&&(!ui.sel||ui.panelScope==='design');}
 function spacePanel(){
@@ -266,5 +267,6 @@ function initialize(){
  document.addEventListener('click',e=>{const target=e.target.closest('button');if(!target)return;if(target.matches('[data-review-filter]')){ui.spaceFilter=target.dataset.reviewFilter;openSpace();}if(target.matches('[data-price-details]'))priceDetails();if(target.matches('[data-material-specs]'))materialSpecs();if(target.matches('[data-space-filter]')){ui.spaceFilter=target.dataset.spaceFilter;renderPanel();$(`[data-space-filter="${ui.spaceFilter}"]`)?.focus({preventScroll:true});}if(target.matches('[data-space-full]'))openFullSpace();if(target.matches('[data-space-beam-edit]'))FurnishWorkspace.reviewBeam(target.dataset.spaceBeamEdit);if(target.matches('[data-space-locate]'))FurnishWorkspace.locateIssue(issues[+target.dataset.spaceLocate]);if(target.matches('[data-space-accept]')){const {ignored,...issue}=issues[+target.dataset.spaceAccept],key=P.checkFingerprint(issue,effective(),state.furniture,state.spaceThreshold||800);mutate(()=>state.spaceIgnored=ignored?(state.spaceIgnored||[]).filter(v=>v!==key):[...(state.spaceIgnored||[]).slice(-99),key]);renderPanel();}if(target.matches('[data-space-propose]'))propose(target.dataset.spacePropose);});
  const distanceAction=e=>{const target=e.target.closest('[data-wall-net]');if(!target||e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();netDistance(target.dataset.wallTarget,target.dataset.wallNet);};svg.addEventListener('pointerdown',distanceAction,true);svg.addEventListener('keydown',distanceAction,true);
 }
-window.FurnishWorkflowTools={clearDistances:()=>$('#gWallNet')?.remove(),redrawDistances:wallDimensions,afterPanel,afterRender,spacePanel,stylePanel,previewStyle,surfacePanel,disposeDialog,materialSpecs,priceDetails,exportDXF,openSpace};initialize();installLibraryResize();
+window.FurnishWorkflowTools={clearDistances:()=>$('#gWallNet')?.remove(),redrawDistances:wallDimensions,afterPanel,afterRender,spacePanel,stylePanel,previewStyle,surfacePanel,disposeDialog,materialSpecs,priceDetails,exportDXF,openSpace,
+ reviewProgress:()=>({status:checking?'checking':checkError?'error':'ready',issues})};initialize();installLibraryResize();
 })();

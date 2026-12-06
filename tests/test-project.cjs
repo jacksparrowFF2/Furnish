@@ -61,4 +61,43 @@ test('Renovation impact uses effective opening overrides and legacy wall identit
  assert.equal(items.find(i=>i.id==='slide').index,0);
  assert.deepEqual(P.renovationImpact(base,{...work,architecture:{phase:'survey',draft:d}}),{hasBaseline:false,items:[]});
 });
+test('Workflow resumption uses existing sources, reviews, layout and delivery evidence',()=>{
+ const d=fixture(),working={...work(),architecture:{phase:'survey',draft:d}};
+ d.beams=[
+  {id:'unknown',name:'待量梁',poly:[[320,250],[520,250],[520,350],[320,350]],review:'beam-height'},
+  {id:'recorded',name:'已录梁',poly:[[980,250],[1090,250],[1090,350],[980,350]],review:'beam-height',bottomHeight:2240,topHeight:2500},
+  {id:'roof',name:'贴顶梁',poly:[[471,640],[580,640],[580,740],[471,740]],review:'beam-height',ceilingThickness:260}
+ ];
+ d.openings=[
+  {id:'candidate',wall:d.walls[2].id,t:.28,length:900,kind:'window',side:1,entry:false,sill:900,head:2400,review:'window-height'},
+  {id:'stored',wall:d.walls[0].id,t:.25,length:900,kind:'door',side:1,entry:true}
+ ];
+ const p=G.build(d),original=clone(working);
+ let progress=P.workflowProgress(p,working);
+ assert.equal(progress.resume,'survey');
+ assert.equal(progress.source.kind,'dxf');
+ assert.equal(progress.structure.status,'unverified');
+ assert.deepEqual(progress.survey,{pending:4,beams:3,modelBeams:1,roofBasedBeams:1,openings:2,candidateOpenings:1,rooms:2,unassignedRooms:2});
+ assert.deepEqual(working,original,'workflow progress is read-only');
+ working.architecture.draft=G.editBeam(d,'unknown',2130,2400);
+ working.architecture.draft=G.editOpening(working.architecture.draft,'candidate',{sill:950,head:2400});
+ working.rooms=Object.fromEntries(p.rooms.map(r=>[r.id,{use:'living'}]));
+ progress=P.workflowProgress(p,working);
+ assert.equal(progress.resume,'changes');
+ assert.equal(progress.survey.pending,0);
+ working.architecture=P.architecture({...working.architecture,phase:'design'});
+ working.furniture.push({id:'chair',type:'chair',name:'座椅',cx:1650,cy:1150,w:350,d:350,h:800,brand:'试验',model:'A',price:50,rot:0});
+ const issues=[{id:'chair',kind:'front',ignored:true},{id:'chair',kind:'outside'}];
+ progress=P.workflowProgress(p,working,{changes:2,space:{status:'ready',issues}});
+ assert.equal(progress.resume,'design');
+ assert.deepEqual(progress.structure,{status:'locked',changes:2});
+ assert.deepEqual(progress.design,{furniture:1,ceiling:0,hasLayout:true,pending:1,accepted:1,status:'ready'});
+ assert.equal(progress.delivery.pending,1);
+ progress=P.workflowProgress(p,working,{space:{status:'checking',issues},delivery:{generated:1,changed:1,changedDrawings:true,manualPending:2}});
+ assert.equal(progress.resume,'delivery');
+ assert.equal(progress.design.accepted,0,'a running review may not use counts from a previous geometry');
+ assert.equal(progress.delivery.pending,2);
+ assert.equal(progress.delivery.changedDrawings,true);
+ assert.equal(P.workflowProgress({walls:[],rooms:[]},{rooms:{},furniture:[]}).resume,'source');
+});
 console.log(`${passed} product roadmap regression checks passed`);

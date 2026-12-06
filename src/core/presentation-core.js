@@ -45,7 +45,7 @@
  function canonical(v){if(Array.isArray(v))return v.map(canonical);if(object(v))return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v;}
  function fingerprint(v){const s=JSON.stringify(canonical(v))??'undefined';let a=2166136261,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i);}return 'p1-'+(a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');}
  function sourceKey(plan,work){const {presentation,scene3d,...source}=work;return fingerprint({plan,work:source});}
- function documentKey(plan,work){const {release,...content}=work.presentation||empty();return fingerprint({source:sourceKey(plan,work),content});}
+ function documentKey(plan,work,source=sourceKey(plan,work)){const {release,...content}=work.presentation||empty();return fingerprint({source,content});}
  function empty(){return {version:1,title:'',overview:'',pages:[],issues:[]};}
  function data(work){return clone(work.presentation||empty());}
  function page(id){return {id,title:'新的设计讲解',audience:'both',roomId:'',furnitureIds:[],need:'',approach:'',basis:'',tradeoff:'',instruction:''};}

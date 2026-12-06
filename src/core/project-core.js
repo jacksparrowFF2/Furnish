@@ -330,21 +330,58 @@
   }
   return items;
  }
- function readiness(plan,work){
+ function workflowProgress(plan,work,{changes=0,space,delivery}={}){
+  const architecture=work.architecture,draft=architecture?.draft;
+  const hasPlan=!!plan.walls?.length;
+  const source=!hasPlan?'missing':draft?.source==='dxf'?'dxf':draft?.image?'image':draft?'editable':'builtin';
+  const structure=!hasPlan?'missing':architecture?.phase==='survey'?'unverified':architecture?.baseline?'locked':'preset';
+  const review=surveyReview(plan,work),counts={beam:0,opening:0,room:0};
+  for(const item of review)counts[item.kind]++;
+  const beams=draft?.beams||[],rooms=plan.rooms.filter(r=>r.counted!==false);
+  const openingCount=draft?.openings?.length??((plan.doors?.length||0)+(plan.slides?.length||0)+
+   new Set((plan.wins||[]).map((w,i)=>w.bayId||i)).size);
+  const survey={
+   pending:review.length,beams:beams.length,modelBeams:counts.beam,
+   roofBasedBeams:beams.filter(b=>b.ceilingThickness!==undefined).length,
+   openings:openingCount,candidateOpenings:counts.opening,
+   rooms:rooms.length,unassignedRooms:counts.room
+  };
+  const furniture=work.furniture.length,ceiling=work.ceilings?.items?.length||0;
+  const hasLayout=!!(furniture||ceiling||work.notes?.length);
+  const reviewed=space?.status==='ready',issues=reviewed?space.issues:[];
+  const reviewPending=issues.filter(i=>!i.ignored).length;
+  const deliveryReview=readiness(plan,work,{surveyItems:review,spaceIssues:issues});
+  const pending=deliveryReview.pending+(delivery?.manualPending||0);
+  let resume='design';
+  if(!hasPlan)resume='source';
+  else if(delivery?.generated||delivery?.release)resume='delivery';
+  else if(!hasLayout){
+   if(survey.pending)resume='survey';
+   else if(structure==='unverified'||changes)resume='changes';
+  }
+  return {
+   resume,source:{kind:source,originalDXF:!!draft?.sourceDXF,attachments:work.assets?.length||0},
+   survey,structure:{status:structure,changes},
+   design:{furniture,ceiling,hasLayout,pending:reviewPending,accepted:issues.length-reviewPending,status:space?.status||'checking'},
+   delivery:{pending,manualPending:delivery?.manualPending||0,status:space?.status||'checking',generated:delivery?.generated||0,
+    changed:delivery?.changed||0,changedDrawings:!!delivery?.changedDrawings,release:delivery?.release||null}
+  };
+ }
+ function readiness(plan,work,{surveyItems=surveyReview(plan,work),spaceIssues=review(plan,work)}={}){
   const items=[];
   if(work.architecture?.phase==='survey')items.push({kind:'structure',name:'原始结构',message:'尚未确认原始墙体与门窗',action:'structure'});
-  for(const item of surveyReview(plan,work)){
+  for(const item of surveyItems){
    const {kind,id,name,reason}=item;
-   if(kind==='beam')items.push({kind:'structure',id,name:'DXF 房梁',message:'已保留房梁投影，不参与房间分割；梁高待核对，三维按顶部贴房顶和默认梁厚示意；请在编辑户型确认',action:'structure'});
-   else if(kind==='opening')items.push({kind:'structure',id,name:reason==='window-height'?'DXF 窗洞':'DXF 门洞',message:reason==='window-height'?'二维图纸未提供高度，请核对窗台高与窗顶高并确认修改':'门洞由轮廓断口推导，请核对位置、宽度及开启方向并确认修改',action:'structure'});
-   else items.push({kind:'room',id,name,message:'房间用途未分类',action:'room'});
+   if(kind==='beam')items.push({kind:'structure',id,name,message:'已保留房梁投影，三维按默认梁厚示意，梁底与梁顶待实测',action:'structure',survey:item});
+   else if(kind==='opening')items.push({kind:'structure',id,name,message:reason==='window-height'?'二维图纸沿用窗高初值，待核对窗台与窗顶':'门洞由轮廓断口推导，待核对位置、宽度及开启方向',action:'structure',survey:item});
+   else items.push({kind:'room',id,name,message:'房间用途未分类',action:'room',survey:item});
   }
   for(const f of work.furniture){
    const missing=[];if(f.h===undefined)missing.push('高度');if(!f.brand?.trim())missing.push('品牌');if(!f.model?.trim())missing.push('型号');
    if(missing.length)items.push({kind:'spec',id:f.id,name:f.name,message:'待补充：'+missing.join('、'),action:'product'});
    if(f.price===undefined)items.push({kind:'price',id:f.id,name:f.name,message:'使用参考价格，尚未录入确认单价',action:'product'});
   }
-  for(const issue of review(plan,work))items.push({...issue,kind:'space',issue,action:'space'});
+  for(const issue of spaceIssues)items.push({...issue,kind:'space',issue,action:'space'});
   const pending=items.filter(v=>!v.ignored),counts=Object.fromEntries(['structure','room','spec','price','space'].map(k=>[k,pending.filter(v=>v.kind===k).length]));
   return {items,counts,pending:pending.length,reviewed:items.length-pending.length,ready:pending.length===0};
  }
@@ -836,7 +873,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,readiness,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,workflowProgress,readiness,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

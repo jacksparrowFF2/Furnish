@@ -233,8 +233,11 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .project-stages .btn[aria-current="step"]::after{content:"";position:absolute;inset:auto 8px 0;height:2px;background:currentColor;border-radius:2px}
 .project-stages small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .project-stage-badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent-ink);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-#project-stage-actions:not([hidden]){position:absolute;top:calc(100% + 8px);left:8px;z-index:10;display:flex;flex-wrap:wrap;gap:5px;width:max-content;max-width:calc(100% - 8px);padding:6px;border:1px solid var(--s-line);border-radius:var(--surface-radius);background:var(--s-panel);box-shadow:var(--shadow-md)}
+#project-stage-actions:not([hidden]){position:absolute;top:calc(100% + var(--stage-action-offset,8px));left:8px;z-index:10;display:flex;flex-wrap:wrap;gap:5px;width:max-content;max-width:calc(100% - 8px);padding:6px;border:1px solid var(--s-line);border-radius:var(--surface-radius);background:var(--s-panel);box-shadow:var(--shadow-md)}
+#project-stage-actions{--ink:var(--s-ink);--muted:var(--s-muted);--hover:var(--s-hover);--panel:var(--s-panel);--card:var(--s-card);--line:var(--s-line);color:var(--ink)}
 #project-stage-actions .btn{min-height:30px;padding:4px 10px;font-size:12px}
+#project-stage-actions .btn:not(.primary){color:var(--ink)}
+#project-stage-actions .project-stage-facts{flex:0 0 100%;margin:0;padding:3px 7px 5px;color:var(--s-muted);font-size:12px;line-height:1.45}
 #project-stage-actions>details>summary{color:var(--s-ink);background:var(--s-card);border-color:var(--s-line)}
 #plan-display-note{margin:8px 0 0;color:var(--muted);font-size:11px}
 #placement-status{animation:none}

@@ -71,7 +71,7 @@ function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
  }
  function reviewPending(){
   if(!sameSource()){refresh();return;}
-  FurnishReadiness.open();
+  FurnishReadiness.open({onClose:refresh});
  }
  function render(){
   const previous=FurnishPresentationUI.lastExport('contractor-'+format);
