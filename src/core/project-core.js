@@ -49,6 +49,88 @@
   const old=new Map(base.walls.map(w=>[w.id,w])),now=new Map(next.walls.map(w=>[w.id,w]));
   return {removed:base.walls.filter(w=>!now.has(w.id)||signature(w,base)!==signature(now.get(w.id),next)),added:next.walls.filter(w=>!old.has(w.id)||signature(w,next)!==signature(old.get(w.id),base))};
  }
+ function renovationImpact(base,work,{structuresOnly=false}={}){
+  const a=work.architecture;
+  if(a&&!a.baseline)return {hasBaseline:false,items:[]};
+  const original=clone(a?buildDraft(a.baseline):base);
+  const next=effectivePlan(base,work),items=[],areas=[],G=geometry();
+  (original.doors||[]).forEach(d=>Object.assign(d,G.doorOverride(d)));
+  (original.slides||[]).forEach(s=>Object.assign(s,slideOverrides(s)));
+  bays().applyWindows(original);
+  const round=n=>Math.round(n*1000)/1000;
+  function shapeKey(poly){
+   const points=poly.map(p=>p.map(round).join(','));
+   return points.flatMap((p,i)=>{const q=points[(i+1)%points.length];return p===q?[]:[[p,q].sort().join(':')];}).sort().join('|');
+  }
+  const walls=(plan,draft)=>new Map(draft
+   ?draft.walls.map(w=>[w.id,core().wallRect(w,draft.scale,draft.walls)])
+   :plan.walls.map((w,i)=>[plan.finishWallIds?.[i]??'builtin_'+i,w]));
+  const beforeWalls=walls(original,a?.baseline),nextWalls=walls(next,a?.draft),changedWalls=new Set();
+  const change=(before,after)=>!before?'added':!after?'removed':'changed';
+  for(const id of new Set([...beforeWalls.keys(),...nextWalls.keys()])){
+   const before=beforeWalls.get(id),after=nextWalls.get(id);
+   if(before&&after&&JSON.stringify(before)===JSON.stringify(after))continue;
+   changedWalls.add(id);
+   for(const part of [before,after])if(part)areas.push(rect(part));
+   items.push({kind:'wall',id,name:id,change:change(before,after),poly:rect(after||before)});
+  }
+
+  function openingGeometry(plan){
+   const result=new Map(),refs=[['doors','doorRefs','door'],['wins','winRefs','window'],['slides','slideRefs','slide']];
+   for(const [list,ref,kind] of refs)(plan[list]||[]).forEach((o,i)=>{
+    const id=o.bayId||plan[ref]?.[i]||kind+'_'+i;
+    const row=result.get(id)||{name:o.name,parts:[],polys:[],kind,index:i,ref:plan[ref]?.[i]};
+    row.parts.push([kind,o.rect,o.sill,o.head,o.h,o.c,o.o,o.len,o.doorType,o.hingeAngles,o.panels,o.stackSide,o.floorTrack,o.bayType,o.frameLine]);
+    row.polys.push(rect(o.rect));
+    if(kind==='door'&&o.h&&o.c&&o.o&&Number.isFinite(o.len))row.polys.push(...G.doorSwingPolygons(o));
+    result.set(id,row);
+   });
+   return result;
+  }
+  const beforeOpen=openingGeometry(original),nextOpen=openingGeometry(next);
+  const draftOpenings=new Map((a?.draft.openings||[]).map(o=>[o.id,o]));
+  for(const id of new Set([...beforeOpen.keys(),...nextOpen.keys()])){
+   const before=beforeOpen.get(id),after=nextOpen.get(id);
+   const draft=draftOpenings.get(id)||draftOpenings.get(after?.ref);
+   if(before&&after&&JSON.stringify(before.parts)===JSON.stringify(after.parts)&&!changedWalls.has(draft?.wall))continue;
+   const object=after||before;
+   areas.push(...(before?.polys||[]),...(after?.polys||[]));
+   items.push({kind:'opening',id,name:draft?.name||object.name,change:change(before,after),poly:object.polys[0],openingKind:object.kind,index:after?.index,draftId:draft?.id});
+  }
+
+  const beforeBeams=new Map((original.beams||[]).map(b=>[b.id,b])),nextBeams=new Map((next.beams||[]).map(b=>[b.id,b]));
+  const beamKey=b=>JSON.stringify([shapeKey(b.poly),b.bottomHeight,b.topHeight,b.ceilingThickness]);
+  for(const id of new Set([...beforeBeams.keys(),...nextBeams.keys()])){
+   const before=beforeBeams.get(id),after=nextBeams.get(id);
+   if(before&&after&&beamKey(before)===beamKey(after))continue;
+   const object=after||before;
+   if(before)areas.push(before.poly);
+   if(after)areas.push(after.poly);
+   const elevation=b=>b?core().beamVertical(b,ceilingHeight(work)):null;
+   items.push({kind:'beam',id,name:object.name||id,change:change(before,after),poly:object.poly,beforeHeight:elevation(before),afterHeight:elevation(after)});
+  }
+  if(structuresOnly)return {hasBaseline:true,items};
+
+  const roomKey=r=>(r.rings||[r.poly]).map(shapeKey).sort().join('|');
+  const originalRooms=original.rooms.filter(r=>r.counted!==false),currentRooms=next.rooms.filter(r=>r.counted!==false);
+  const oldShapes=new Set(originalRooms.map(roomKey)),newShapes=new Set(currentRooms.map(roomKey));
+  const changedRooms=currentRooms.filter(r=>!oldShapes.has(roomKey(r)));
+  const resizedRooms=[...changedRooms,...originalRooms.filter(r=>!newShapes.has(roomKey(r)))];
+  const affectedBoxes=areas.map(G.bbox);
+  const overlapsBox=([x,y,X,Y],margin=0)=>affectedBoxes.some(([a,b,A,B])=>x<A+margin&&X>a-margin&&y<B+margin&&Y>b-margin);
+  for(const r of currentRooms){
+   const resized=changedRooms.includes(r);
+   if(resized||(r.polys||[r.poly]).some(poly=>overlapsBox(G.bbox(poly),1))){
+    items.push({kind:'room',id:r.id,name:r.name,poly:r.poly,reason:resized?'boundary':'nearby'});
+   }
+  }
+  for(const f of work.furniture||[]){
+   const zone=resizedRooms.some(r=>inside([f.cx,f.cy],r.poly));
+   const overlaps=!zone&&affectedBoxes.length&&G.footprints(f).some(poly=>overlapsBox(G.bbox(poly)));
+   if(zone||overlaps)items.push({kind:'furniture',id:f.id,name:f.name,reason:zone?'room':'projection'});
+  }
+  return {hasBaseline:true,items};
+ }
  function ceilingHeight(work={}){
   const value=work.ceilingHeight===undefined?2800:work.ceilingHeight;
   if(!num(value)||value<1000||value>10000)fail('层高须为 1000–10000 mm');
@@ -173,6 +255,7 @@
  // Draft topology is independent of furniture positions. Keep one value-based
  // build and clone it before applying mutable opening/finish overrides.
  let effectiveDraftCache=null;
+ function slideOverrides(s,overrides){return {panels:s._panels0??s.panels??2,floorTrack:s._floorTrack0??s.floorTrack,stackSide:s._stackSide0??s.stackSide,...overrides};}
  // Read a version without inheriting the currently rendered opening overrides.
  function effectivePlan(base,work){
   let plan;
@@ -185,7 +268,7 @@
   if(plan.wallRefs)plan.wallRefs=kept.map(i=>plan.wallRefs[i]);
   plan.walls=kept.map(i=>plan.walls[i]);
   (plan.doors||[]).forEach((d,i)=>Object.assign(d,geometry().doorOverride(d,work.open?.d?.[i])));
-  (plan.slides||[]).forEach((s,i)=>Object.assign(s,{panels:s._panels0??s.panels??2,floorTrack:s._floorTrack0??s.floorTrack,stackSide:s._stackSide0??s.stackSide},work.open?.s?.[i]||{}));
+  (plan.slides||[]).forEach((s,i)=>Object.assign(s,slideOverrides(s,work.open?.s?.[i])));
   bays().applyWindows(plan,work.open?.w);
   plan.rooms=plan.rooms.map(r=>({...r,name:work.rooms?.[r.id]?.name||r.name,ceilingHeight:roomCeilingHeight(work,r)}));
   const finished=floors().derive(finishes().derive(plan,work),work),tiled=work.wallTiling?wallTiles().derive(finished,work):finished;return ceilings().derive(tiled,work);
@@ -753,7 +836,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,readiness,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,readiness,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

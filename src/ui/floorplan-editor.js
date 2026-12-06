@@ -10,9 +10,10 @@
   $('header .brand').before(button);
   button.onclick=()=>openEditor();
   window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options)};
-  function openEditor(forceNew=false,{onSaved,onClose,reviewOpening}={}) {
+  function openEditor(forceNew=false,{onSaved,onClose,reviewOpening,focusWall}={}) {
     if(document.querySelector('.trace-overlay')) return false;
     if(reviewOpening&&!state.architecture?.draft.openings.some(o=>o.id===reviewOpening))return false;
+    if(focusWall&&!state.architecture?.draft.walls.some(w=>w.id===focusWall))return false;
     if(!forceNew&&!state.architecture&&!window.FurnishWorkspace.copyBuiltin())return;
     const originalArch=!forceNew&&state.architecture?FurnishProject.architecture(state.architecture):null;
     const original=originalArch?.draft,sourceWork=state,sourceDraft=state.architecture?.draft;
@@ -666,7 +667,7 @@
           actions:[{label:text('取消','Cancel')},{label:text('下载修复后 DXF','Download repaired DXF'),fn:()=>{if(candidate&&repaired)download(file.name.replace(/\.dxf$/i,'')+'-furnish-fixed.dxf',new Blob([FurnishDXFRepair.exportDXF(repaired)],{type:'application/dxf'}));return false;}},{label:text('导入校验后的户型','Import validated plan'),cls:'primary',fn:()=>{if(!candidate)return false;checkpoint();candidate.sourceDXF=raw;draft=candidate;phase='survey';baseline=null;box=[0,0,draft.width,draft.height];setMode('door');return true;}}]});$('#dlg').style.zIndex='90';
       }catch(error){report(text('DXF 读取失败：','DXF could not be read: ')+error.message,true);}finally{loading=false;q('#trace-finish').disabled=false;}
     };
-    q('#trace-finish').onclick=()=>{if(reviewOpening&&(state!==sourceWork||state.architecture?.draft!==sourceDraft))return report(text('方案已变化，请返回清单重新打开。','The design changed. Return to the checklist and reopen.'),true);
+    q('#trace-finish').onclick=()=>{if((reviewOpening||focusWall)&&(state!==sourceWork||state.architecture?.draft!==sourceDraft))return report(text('方案已变化，请返回清单重新打开。','The design changed. Return to the checklist and reopen.'),true);
       if(boundaryBase)return report('请先应用或取消边界预览。',true);
       if(pendingOpening)return report('请先确认或取消门窗预览。',true);
       draft.name=q('#trace-name').value.trim();
@@ -695,6 +696,12 @@
       box=[x-span/2,y-span/2,span,span];
       openingProperties();
       (q('#trace-properties input:not(:disabled)')||q('#op-cancel')).focus();
+    }else if(focusWall){
+      const w=draft.walls.find(w=>w.id===focusWall);
+      const center=w.a.map((v,i)=>(v+w.b[i])/2),span=Math.max(Math.hypot(w.a[0]-w.b[0],w.a[1]-w.b[1])*1.5,1500/draft.scale);
+      box=[center[0]-span/2,center[1]-span/2,span,span];
+      mode='properties';wallProperties(w);
+      q('#trace-canvas').focus();
     }else{render();q(original?'#trace-canvas':'#trace-dxf').focus();}
     return true;
   }

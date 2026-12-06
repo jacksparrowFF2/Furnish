@@ -228,6 +228,7 @@ main.drawer-panel #fab-editor{visibility:hidden}
 #plan-display-note{margin:8px 0 0;color:var(--muted);font-size:11px}
 #placement-status{animation:none}
 #placement-status:not(:empty){position:absolute;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:6px 10px;border:1px solid var(--s-line);border-radius:8px;background:var(--s-overlay);color:var(--s-ink);font-size:12px;pointer-events:none;z-index:5}
+#impact-return:not([hidden]){position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;background:var(--s-panel);color:var(--s-ink);border-color:var(--s-line);box-shadow:var(--shadow-sm)}
 @media(max-width:700px){
  .design-bar{gap:4px;padding:4px}
  .design-actions,.design-picker>span{display:none}

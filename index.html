@@ -2469,6 +2469,7 @@ function focusSelection({itemId}={}){
  else if(ui.sel?.kind==='room'){const r=ROOMS.find(r=>r.id===ui.sel.id);if(r)box=bbox(r.poly);}
  else if(ui.sel?.kind==='win')box=WINS[ui.sel.id]?.rect;
  else if(ui.sel?.kind==='door')box=DOORS[ui.sel.id]?.rect;
+ else if(ui.sel?.kind==='slide')box=SLIDES[ui.sel.id]?.rect;
  if(box)flyToBox(box);else toast(tr('先选中房间、家具或门窗，再定位观察。','Select a room, item or opening first.'));
 }
 function observationBounds(){
@@ -3575,7 +3576,7 @@ function restoreInspectionView(view){
   observationSelection=JSON.stringify(ui.sel);
   observationCutaway=view.cutaway;
   $('#vRestoreWalls').hidden=false;
- }
+ }else if(observationTarget)clearObservation();
  fly=null;
  setPose(view.pose);
  camera.quaternion.copy(view.rotation);

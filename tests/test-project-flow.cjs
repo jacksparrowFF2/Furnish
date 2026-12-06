@@ -34,7 +34,7 @@ async function ready(page){
  await page.waitForFunction(()=>!repositoryBooting);
  await page.locator('#repository-loading').waitFor({state:'hidden'});
 }
-async function walk(page,job,mode,copy,surveyCopy,download){
+async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
@@ -154,6 +154,8 @@ async function walk(page,job,mode,copy,surveyCopy,download){
  assert.deepEqual(errors,[]);
  console.log('PASS '+mode+' legacy project → 3D beam review → same pose and selection → undo, redo and reload');
  await walkSurvey(page,job,mode,surveyCopy);
+ await walkImpact(page,job,mode,impactCopy);
+ assert.deepEqual(errors,[]);
 }
 function surveyFixture(job){
  const source=JSON.parse(fs.readFileSync(legacy,'utf8'));
@@ -270,12 +272,108 @@ async function walkSurvey(page,job,mode,{file,locked}){
  await close();
  console.log('PASS '+mode+' survey checklist → exact beam, opening and room → apply, cancel, undo, redo and reload');
 }
+function impactFixture(job){
+ const dxf=require('../src/io/dxf-import.js'),P=require('../src/core/project-core.js');
+ const draft=dxf.draft(dxf.parse(fs.readFileSync(path.join(root,'examples/sample-centerlines.dxf'),'utf8')),{layers:['WALL_CENTER'],mmPerUnit:1,id:'custom_impact',name:'拆改验收旧项目'});
+ draft.walls.forEach((wall,i)=>wall.kind=i===4?'n':'b');
+ const wall=draft.walls[4].id;
+ draft.openings=[{id:'partition-door',wall,t:.5,length:900,kind:'door',name:'隔墙门',side:1,entry:false}];
+ draft.beams=[{id:'survey-beam',name:'次梁',poly:[[320,250],[520,250],[520,350],[320,350]],review:'beam-height'}];
+ const furniture=[
+  {id:'near',name:'梁下座椅',type:'chair',color:'#ccc4b3',cx:1650,cy:1150,w:350,d:350,h:800,rot:0},
+  {id:'far',name:'隔壁座椅',type:'chair',color:'#b2bda8',cx:4600,cy:3500,w:350,d:350,h:800,rot:0}
+ ];
+ const packed=P.pack({planId:draft.id,current:{architecture:{phase:'design',draft,baseline:structuredClone(draft)},rooms:{},furniture},designs:[],catalog:[]});
+ packed.version=1;
+ const file=path.join(job.dir,'legacy-impact-copy.furnish.json');
+ fs.writeFileSync(file,JSON.stringify(packed));
+ return {file,wall};
+}
+async function walkImpact(page,job,mode,{file,wall}){
+ const list=page.locator('#renovation-impact-list'),close=()=>page.locator('#dlgClose').click();
+ const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
+ const open=async()=>{await stage(page,'changes');await action(page,'changes-impact');await list.waitFor();};
+ await stage(page,'source');
+ const chooser=page.waitForEvent('filechooser');
+ await action(page,'source-import');await (await chooser).setFiles(file);
+ await page.getByRole('button',{name:'导入并打开',exact:true}).click();
+ await page.locator('#dlg').waitFor({state:'hidden'});
+ if(await page.evaluate(()=>is3D()))await page.locator('[data-view="2d"]').click();
+ await page.waitForFunction(()=>!is3D()&&!switching);
+ const version=await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom));
+ await open();assert.match(await list.innerText(),/原始基线一致/);await close();
+ await stage(page,'survey');await action(page,'survey-beam');
+ await page.locator('#beam-review-bottom').fill('1850');
+ await page.locator('#beam-review-top').fill('2200');
+ await page.getByRole('button',{name:'应用梁高',exact:true}).click();await close();
+ const count=()=>page.locator('[data-project-stage="changes"] small').innerText();
+ assert.match(await count(),/1 项结构变化/);
+ await page.evaluate(()=>{drawer('panel',true);selectIds(['far']);});
+ const context=()=>page.evaluate(()=>({selection:ui.sel,viewport:{...view}}));
+ const origin=await context();
+ await open();
+ assert.equal(await row('beam','survey-beam').count(),1);
+ assert.equal(await row('room','room1').count(),1);
+ assert.equal(await row('room','room2').count(),0);
+ assert.equal(await row('furniture','far').count(),0);
+ await row('furniture','near').click();
+ assert.equal(await page.evaluate(()=>ui.sel.id),'near');
+ assert.ok(await page.locator('#fX').isVisible());
+ await page.locator('#impact-return').click();await list.waitFor();
+ assert.deepEqual(await context(),origin,'restore the previous 2D view and selection');
+ await row('room','room1').click();
+ await page.locator('.survey-plan-highlight').waitFor();
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();await list.waitFor();
+ await close();
+ await page.locator('[data-view="3d"]').click();
+ await page.waitForFunction(()=>is3D()&&!switching,null,{timeout:120000});
+ await page.evaluate(async()=>{
+  selectIds(['near']);
+  await View3D.automationCamera({mode:'orbit'});
+ });
+ const camera=()=>page.evaluate(async()=>({view:await View3D.automationCamera(),selection:ui.sel}));
+ const origin3D=await camera();
+ assert.deepEqual(origin3D.view.focusIds,[]);
+ await open();await row('furniture','near').click();
+ await page.waitForFunction(async()=> (await View3D.automationCamera()).focusIds.includes('near'));
+ await page.locator('#impact-return').click();await list.waitFor();
+ assert.deepEqual(await camera(),origin3D,'restore same-object 3D selection, camera and cutaway');
+ await close();await page.locator('[data-view="2d"]').click();
+ await page.waitForFunction(()=>!is3D()&&!switching);
+ await page.evaluate(wall=>{select({kind:'wall',id:'w'+PLAN.wallRefs.indexOf(wall)});openSelectionProperties();},wall);
+ await page.locator('#wall-thickness').fill('240');await page.locator('#wall-apply').click();
+ await open();await row('wall',wall).click();
+ assert.equal(await page.locator('#wp-thickness').inputValue(),'240.00');
+ await page.locator('#wp-thickness').fill('220');await page.locator('#wp-apply').click();
+ await page.locator('#trace-finish').click();await list.waitFor();
+ assert.equal(await page.evaluate(id=>state.architecture.draft.walls.find(w=>w.id===id).thickness,wall),220);
+ await row('opening','partition-door').click();
+ await page.locator('.trace-opening-review #trace-properties').waitFor();
+ assert.equal(await page.locator('.trace-opening-review [data-o="partition-door"][stroke="#ef5a24"]').count(),1);
+ await page.locator('#op-cancel').click();await list.waitFor();await close();
+ await page.evaluate(id=>FurnishWorkspace.demolish('w'+PLAN.wallRefs.indexOf(id)),wall);
+ await open();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-impact-checklist.png')});
+ await row('opening','partition-door').click();
+ assert.ok(await page.locator('.survey-plan-highlight').isVisible());
+ assert.match(await page.locator('#dlgBody').innerText(),/已移除/);
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();await list.waitFor();await close();
+ assert.equal(await page.evaluate(()=>ROOMS.length),1);
+ await page.locator('#undo').click();await open();
+ assert.doesNotMatch(await row('wall',wall).innerText(),/已移除/);await close();
+ await page.locator('#redo').click();assert.equal(await page.evaluate(()=>saveNow()),true);
+ await page.reload();await ready(page);await open();
+ assert.match(await row('wall',wall).innerText(),/已移除/);
+ assert.equal(await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom)),version);
+ await close();
+ console.log('PASS '+mode+' renovation impact → beam, room, wall, opening and furniture → return, undo and reload');
+}
 async function main(){
  const job=createRun({parent:path.join(root,'verification.noindex/project-flow'),prefix:'verification-'});
  let desktop,browser,passed=false;
  try{
   const workspace=job.workspace('workspace',root,{privateProjects:false,files:['index.html','manifest.webmanifest']});
-  const copy=job.copy(legacy,'legacy-input.furnish.json',{disposable:false}),surveyCopy=surveyFixture(job);
+  const copy=job.copy(legacy,'legacy-input.furnish.json',{disposable:false}),surveyCopy=surveyFixture(job),impactCopy=impactFixture(job);
   const port=await freePort();
   const env={...process.env,FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
@@ -283,7 +381,7 @@ async function main(){
   const page=await desktop.firstWindow();
   await page.waitForURL(`http://127.0.0.1:${port}/`);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,960));
-  await walk(page,job,'desktop',copy,surveyCopy,async(file,click)=>{
+  await walk(page,job,'desktop',copy,surveyCopy,impactCopy,async(file,click)=>{
    await desktop.evaluate(({BrowserWindow},destination)=>{
     globalThis.testDownload=new Promise(resolve=>BrowserWindow.getAllWindows()[0].webContents.session.once('will-download',(_event,item)=>{
      item.setSavePath(destination);item.once('done',(_event,status)=>resolve(status));
@@ -296,7 +394,7 @@ async function main(){
   browser=await chromium.launch({headless:true,channel:'chrome'});
   const offline=await browser.newPage({viewport:{width:1440,height:960},offline:true});
   await offline.goto(pathToFileURL(path.join(workspace,'index.html')).href);
-  await walk(offline,job,'file',copy,surveyCopy,async(file,click)=>{
+  await walk(offline,job,'file',copy,surveyCopy,impactCopy,async(file,click)=>{
    const pending=offline.waitForEvent('download');
    await click();await (await pending).saveAs(file);
   });

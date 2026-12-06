@@ -24,4 +24,41 @@ test('Flat, non-finite and empty imported meshes are rejected before restoration
 test('Backup preserves raw attachments and rejects malformed attachment data',()=>{const w=work();w.assets=[{name:'original.dxf',data:'RFhG'}];const p=P.unpack(P.pack({planId:'custom_project',current:w,designs:[],catalog:[]}));assert.deepEqual(p.current.assets,w.assets);w.assets[0].data='<script>';assert.throws(()=>P.validateWork(w),/附件/);});
 test('Interior door deducts both painted wall faces',()=>{const d=fixture();d.openings=[{id:'inside',wall:d.walls[4].id,t:.5,length:900,kind:'door',side:1,entry:false}];const q=P.quantities(G.build(d));assert(Math.abs((q.wall-q.paint)-.9*2.1*2)<1e-8);});
 test('Retained openings keep sill heights and swing overrides after IDs reindex',()=>{const before={doorRefs:['removed','retained'],winRefs:['win'],doors:[{rect:[0,0,900,200]},{rect:[1000,1000,1900,1200]}]},after={doorRefs:['retained'],winRefs:['win'],doors:[{rect:[2000,1000,2900,1200]}]},settings={d:{1:{h:[1900,1200],c:[-1,0],o:[0,-1]}},w:{0:1.2}};const mapped=P.remapOpenings(before,after,settings);assert.deepEqual(mapped.d[0].h,[2900,1200]);assert.deepEqual(mapped.d[0].o,[0,-1]);assert.equal(mapped.w[0],1.2);});
+test('Renovation impact tracks beam elevation, removed partitions and linked spaces in old designs',()=>{
+ const d=fixture(),wall=d.walls[4].id;
+ d.openings=[{id:'partition-door',wall,t:.5,length:900,kind:'door',side:1,entry:false,review:'door-gap'}];
+ d.beams=[{id:'beam',name:'梁',poly:[[320,250],[520,250],[520,350],[320,350]],review:'beam-height'}];
+ const plan=G.build(d),seed={...work(),architecture:{draft:clone(d),baseline:clone(d),phase:'design'},furniture:[
+  {id:'near',type:'seat',name:'梁下物件',cx:1650,cy:1150,w:300,d:300,rot:0},
+  {id:'far',type:'seat',name:'隔壁物件',cx:4600,cy:3500,w:300,d:300,rot:0}
+ ]};
+ const signature=w=>P.renovationImpact(plan,w).items.map(i=>[i.kind,i.id,i.change||i.reason]);
+ const scope=clone(seed);
+ assert.deepEqual(signature(scope),[]);
+ delete scope.architecture.draft.openings[0].review;
+ assert.deepEqual(signature(scope),[],'manual review alone does not change opening geometry');
+ scope.architecture.draft=G.editBeam(scope.architecture.draft,'beam',1850,2200);
+ assert.deepEqual(signature(scope),[['beam','beam','changed'],['room','room1','nearby'],['furniture','near','projection']]);
+ scope.architecture.draft.walls.pop();
+ scope.architecture.draft.openings=[];
+ const expected=[['wall',wall,'removed'],['opening','partition-door','removed'],['beam','beam','changed'],['room','room1','boundary'],['furniture','near','room'],['furniture','far','room']];
+ assert.deepEqual(signature(scope),expected);
+ const payload={planId:d.id,current:scope,designs:[],catalog:[]};
+ assert.deepEqual(signature(P.unpack(P.pack(payload)).current),expected);
+ assert.deepEqual(signature(seed),[],'derive without altering the saved original');
+});
+test('Renovation impact uses effective opening overrides and legacy wall identities',()=>{
+ const d=fixture();
+ d.openings=[
+  {id:'slide',wall:d.walls[0].id,t:.25,length:1400,kind:'slide',side:1,entry:false},
+  {id:'window',wall:d.walls[2].id,t:.28,length:900,kind:'window',side:1,entry:false}
+ ];
+ const base=G.build(d),work={rooms:{},furniture:[]};
+ assert.deepEqual(P.renovationImpact(base,work).items,[]);
+ const changed={...work,open:{s:{0:{panels:3}},w:{0:{sill:1.1}}},demolished:['w0']};
+ const items=P.renovationImpact(base,changed,{structuresOnly:true}).items;
+ assert.deepEqual(items.map(i=>[i.kind,i.id,i.change]),[['wall','builtin_0','removed'],['opening','window','changed'],['opening','slide','changed']]);
+ assert.equal(items.find(i=>i.id==='slide').index,0);
+ assert.deepEqual(P.renovationImpact(base,{...work,architecture:{phase:'survey',draft:d}}),{hasBaseline:false,items:[]});
+});
 console.log(`${passed} product roadmap regression checks passed`);
