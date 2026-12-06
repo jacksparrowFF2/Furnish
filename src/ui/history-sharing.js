@@ -27,10 +27,7 @@ function editableDesignRows(){
   return store.designs.filter(d=>d.planId===PLAN.id&&d.editable===true);
 }
 function designDisplayName(name,index){
-  const number=index+1;
-  const savedNumber=/(^|[·・]\s*)(方案\s*|Design\s+)\d+(?=$|[\s·・:：-])/i;
-  if(savedNumber.test(name))return name.replace(savedNumber,(_,prefix,tag)=>prefix+(/方案/.test(tag)?`方案${number}`:`Design ${number}`));
-  return tr(`方案${number} · ${name}`,`Design ${number} · ${name}`);
+  return FurnishDesign.designDisplayName(name,index,tr);
 }
 function renderDesignBar(){
   const host=$('#design-picker');

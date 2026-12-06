@@ -3,6 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os'),zlib=require('node:zlib'),{constants:bufferLimits}=require('node:buffer');
 const C=require('../src/core/repository-core.js');
 const P=require('../src/core/project-core.js');
+const {designDisplayName}=require('../src/core/design-core.js');
 const digest=text=>crypto.createHash('sha256').update(text).digest('hex');
 const conflict=message=>Object.assign(Error(message),{status:409});
 const busy=()=>Object.assign(Error('另一个服务正在保存，请稍后重试'),{status:423});
@@ -159,8 +160,48 @@ function create(root,{now=Date.now}={}){
  function legacyCasePath(base,planId,caseId,options){
   return caseFolders(base,['case-history',casePart(planId),casePart(caseId)],options);
  }
+ function caseFolderLabel(workspace,design,project){
+  const parts=design.name.split(/\s*[·・]\s*/);
+  if(parts.length>1&&parts[0]===path.basename(project))parts.shift();
+  const cases=workspace.designs.filter(d=>d.editable===true&&d.planId===design.planId);
+  return designDisplayName(parts.join(' · '),cases.findIndex(d=>d.id===design.id));
+ }
+ function caseFolderBasename(label){
+  const clean=label.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').replace(/^[. ]+|[. ]+$/g,'');
+  const name=Array.from(clean).slice(0,45).join('').replace(/[. ]+$/g,'')||'未命名方案';
+  return /^(?:id-|hash-)|^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name)?'方案 · '+name:name;
+ }
+ function projectCaseFolder(project,caseId,{create=false,label}={}){
+  const cases=caseFolders(project,['cases'],{create}),legacy=path.join(cases,casePart(caseId));
+  const entries=fs.existsSync(cases)?fs.readdirSync(cases,{withFileTypes:true}):[];
+  const matches=[];
+  for(const entry of entries){
+   if(!entry.isDirectory())continue;
+   const directory=path.join(cases,entry.name),file=path.join(directory,'.case.json');
+   noLink(file);
+   if(!fs.existsSync(file))continue;
+   const identity=JSON.parse(fs.readFileSync(file,'utf8'));
+   if(identity?.format===1&&identity.caseId===caseId)matches.push(directory);
+  }
+  if(matches.length>1)throw conflict('有多个目录登记了同一个 case，已保留原件');
+  const bound=matches[0];
+  if(bound&&bound!==legacy)return bound;
+  noLink(legacy);
+  if(!create||!label)return legacy;
+  const basename=caseFolderBasename(label),occupied=new Set(entries.map(entry=>entry.name.normalize('NFC').toLowerCase()));
+  let name=basename,index=1;
+  while(occupied.has(name.normalize('NFC').toLowerCase())||fs.lstatSync(path.join(cases,name),{throwIfNoEntry:false}))name=basename+' ('+(++index)+')';
+  const target=path.join(cases,name);
+  // Bind the old folder before renaming it so a retry can still resolve it.
+  const hasLegacy=fs.existsSync(legacy),source=hasLegacy?legacy:folder(cases,name,{mode:0o700});
+  const marker=path.join(source,'.case.json');
+  if(hasLegacy&&!bound&&fs.existsSync(marker))throw conflict('旧 case 目录已登记其他方案，已保留原件');
+  atomic(marker,JSON.stringify({format:1,caseId})+'\n',{mode:0o600});
+  if(hasLegacy)fs.renameSync(legacy,target);
+  return target;
+ }
  function historyPath(project,planId,caseId,options){
-  return project?caseFolders(project,['cases',casePart(caseId),'history'],options):legacyCasePath(dir,planId,caseId,options);
+  return project?caseFolders(projectCaseFolder(project,caseId,options),['history'],options):legacyCasePath(dir,planId,caseId,options);
  }
  function caseFiles(directory){
   return fs.existsSync(directory)?fs.readdirSync(directory).filter(name=>caseVersionPattern.test(name)).sort().reverse():[];
@@ -192,7 +233,8 @@ function create(root,{now=Date.now}={}){
  }
  function storeCase(record,apply=true){
   const data=JSON.stringify(record),id=String(record.ts).padStart(13,'0')+'-'+digest(data)+'.json.gz';
-  const target=historyPath(projectFolders().get(record.planId),record.planId,record.caseId,{create:apply}),file=path.join(target,id);
+  const label=typeof record.name==='string'&&record.name||'历史方案';
+  const target=historyPath(projectFolders().get(record.planId),record.planId,record.caseId,{create:apply,label}),file=path.join(target,id);
   noLink(file);
   if(fs.existsSync(file))return {id,added:false};
   if(apply)atomic(file,zlib.gzipSync(data,{level:1}),{mode:0o600});
@@ -226,7 +268,8 @@ function create(root,{now=Date.now}={}){
   for(const design of workspace.designs){
    const project=projects.get(design.planId);
    if(!project||design.editable!==true)continue;
-   const directory=path.dirname(historyPath(project,design.planId,design.id,{create:true}));
+   const label=caseFolderLabel(workspace,design,project);
+   const directory=path.dirname(historyPath(project,design.planId,design.id,{create:true,label}));
    const payload=caseProjectData(workspace,design),old=known.get(JSON.stringify([design.planId,design.id]));
    if(old&&fs.existsSync(path.join(directory,'current.furnish.json'))){
     const before=caseProjectData(previous.workspace,old);
@@ -244,7 +287,8 @@ function create(root,{now=Date.now}={}){
    if(!project)throw Error('请先登记对应的 projects/<项目>/project.json');
    const {workspace}=readAt(dir),design=workspace?.designs.find(d=>d.editable===true&&d.planId===planId&&d.id===caseId);
    if(!design)throw Error('未找到此 case 的当前方案');
-   const history=historyPath(project,planId,caseId,{create:true}),legacy=legacyCasePath(dir,planId,caseId);
+   const history=historyPath(project,planId,caseId,{create:true,label:caseFolderLabel(workspace,design,project)});
+   const legacy=legacyCasePath(dir,planId,caseId);
    let copied=0;
    for(const id of caseFiles(legacy)){
     const source=path.join(legacy,id),target=path.join(history,id);

@@ -55,11 +55,19 @@ try{
  const projectRoot=path.join(root,'projects','example');
  fs.mkdirSync(projectRoot,{recursive:true});
  fs.writeFileSync(path.join(projectRoot,'project.json'),JSON.stringify({format:1,planId:plan.id}));
- const aFolder=path.join(projectRoot,'cases','id-a'),bFolder=path.join(projectRoot,'cases','id-b');
+ const folders=path.join(projectRoot,'cases'),legacyFolder=path.join(folders,'id-a');
+ const collision=path.join(folders,'方案1 · Case a');
+ fs.mkdirSync(legacyFolder,{recursive:true});fs.writeFileSync(path.join(legacyFolder,'notes.txt'),'keep with this case');
+ fs.mkdirSync(collision);fs.writeFileSync(path.join(collision,'notes.txt'),'another folder');
+ const aFolder=path.join(folders,'方案1 · Case a (2)'),bFolder=path.join(folders,'方案2 · Case b');
  const moved=api.organizeCase(plan.id,'a');
  assert.equal(moved.file,path.join(aFolder,'current.furnish.json'));
  assert.equal(moved.history,path.join(aFolder,'history'));
  assert.equal(moved.copied,1);
+ assert(!fs.existsSync(legacyFolder));
+ assert.equal(fs.readFileSync(path.join(aFolder,'notes.txt'),'utf8'),'keep with this case');
+ assert.equal(fs.readFileSync(path.join(collision,'notes.txt'),'utf8'),'another folder');
+ assert.equal(JSON.parse(fs.readFileSync(path.join(aFolder,'.case.json'))).caseId,'a');
  assert.equal(api.organizeCase(plan.id,'a').copied,0);
  assert.deepEqual(api.caseVersions(plan.id,'a'),[version]);
  assert.equal(api.read().revision,second.revision);
@@ -96,6 +104,14 @@ try{
  assert.deepEqual(api.write(fourthWork,fourth.revision),{revision:fourth.revision});
  assert.equal(opened(moved.file).current.designNote,'fourth');
  assert.deepEqual(fs.readFileSync(bFile),bBytes);
+ const renamed=path.join(folders,'桌面手工改名');
+ fs.renameSync(aFolder,renamed);
+ assert.equal(api.caseVersion(plan.id,'a',previous.id).data.designNote,'second');
+ const fifthWork=api.read().workspace;
+ fifthWork.designs[0].name='已编辑显示名称';
+ api.write(fifthWork,fourth.revision);
+ assert.deepEqual(opened(path.join(renamed,'current.furnish.json')).designs.map(d=>d.name),['已编辑显示名称']);
+ assert(!fs.existsSync(aFolder));
 
  let log=P.recoveryEntry([],plan.id,work,'legacy',1);
  for(const caseId of ['a','b'])for(let i=0;i<10;i++)log=P.recoveryEntry(log,plan.id,work,caseId,i+2,{caseId});
