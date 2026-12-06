@@ -17,18 +17,14 @@ function switchDesign(id,{throwOnError=false}={}){
     undoStack.length=redoStack.length=0;ui.sel=null;ui.mA=null;ui.mCur=null;hoverRoom='';
     renderDesignBar();
     save();renderAll({replan:true});renderHist();$('#fileMenu').open=false;
-    const index=editableDesignRows().findIndex(row=>row.id===id);
-    const label=designDisplayName(d.name,index);
-    toast(tr(`已切换到「${label}」`,`Switched to "${label}"`));
+    toast(tr(`已切换到「${d.name}」`,`Switched to "${d.name}"`));
     return true;
   }catch(e){if(throwOnError)throw e;toast(e.message);}
 }
 function editableDesignRows(){
   return store.designs.filter(d=>d.planId===PLAN.id&&d.editable===true);
 }
-function designDisplayName(name,index){
-  return FurnishDesign.designDisplayName(name,index,tr);
-}
+function designNumber(index){return String(index+1).padStart(2,'0');}
 function renderDesignBar(){
   const host=$('#design-picker');
   const active=FurnishDesign.activeDesign(store,PLAN.id),rows=editableDesignRows();
@@ -38,7 +34,7 @@ function renderDesignBar(){
   const select=host.querySelector('#design-select');if(select)select.value=active?.id||'';
   if(host.dataset.renderKey===key)return;host.dataset.renderKey=key;
   const count=tr(`总方案数 ${rows.length}`,`Total designs ${rows.length}`);
-  host.innerHTML=`<span>${count}</span><select id="design-select" aria-label="${tr('切换方案','Switch design')}" ${repositoryBooting?'disabled':''}>${!active?`<option value="">${tr('当前布置','Current layout')}</option>`:''}${rows.map((d,index)=>`<option value="${esc(d.id)}" ${d.id===active?.id?'selected':''}>${esc(designDisplayName(d.name,index))}</option>`).join('')}</select>`;
+  host.innerHTML=`<span>${count}</span><select id="design-select" aria-label="${tr('切换方案','Switch design')}" ${repositoryBooting?'disabled':''}>${!active?`<option value="">${tr('当前布置','Current layout')}</option>`:''}${rows.map((d,index)=>`<option value="${esc(d.id)}" ${d.id===active?.id?'selected':''}>${designNumber(index)} | ${esc(d.name)}</option>`).join('')}</select>`;
   $('#design-select').onchange=e=>{const id=e.target.value;try{if(id)switchDesign(id);}finally{renderDesignBar();}};
   document.querySelectorAll('[data-design-command]').forEach(b=>b.disabled=repositoryBooting);
 }

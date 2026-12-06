@@ -227,6 +227,7 @@ main.drawer-panel #fab-editor{visibility:hidden}
 }
 
 .design-record{padding:12px;margin:10px 0;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.design-record .design-number{color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 #dlgBody:has(>.design-manager){display:flex;overflow:hidden}
 .design-manager{display:flex;flex-direction:column;width:100%;min-width:0}
 .design-manager-tabs,.design-manager-tools{flex:none;align-items:center}

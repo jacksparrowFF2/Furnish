@@ -9,7 +9,7 @@
   const planId=PLAN.id,design=caseId&&caseDesign(planId,caseId),active=D.activeDesign(store,planId);
   if(caseId&&!design)return toast(tr('方案不存在','Design not found'));
   const entries=hist.filter(h=>h.planId===planId&&(h.caseId??null)===(caseId??null));
-  const title=design?designDisplayName(design.name,editableDesignRows().indexOf(design)):tr('户型旧历史','Unassigned plan history');
+  const title=design?.name??tr('户型旧历史','Unassigned plan history');
   openDialog({title:title+' · '+tr('版本历史','Version history'),wide:true,body:`
    <p>${design?tr('恢复只会替换此方案的布置。','Restoring replaces the layout of this design only.'):tr('这些旧快照没有方案归属，可以预览或导出。','These snapshots have no design association. Preview or export them.')}</p>
    ${historySaveErr?`<p class="project-error">${tr('最近的快照尚未写入本机存储。','The latest snapshot could not be saved locally.')}</p>`:''}
@@ -118,26 +118,29 @@
   const local=store.designs.filter(d=>d.planId===PLAN.id);
   const taken=name=>local.some(d=>d.name.trim()===name);
   let name=d?.name;
-  if(action==='create'){
-   const prefix=tr(editable?'方案':'历史记录',editable?'Design':'History');
-   let number=local.filter(d=>(d.editable===true)===editable).length+1;
+  if(action==='create'&&editable){
+   const base=tr('新方案','New design');
+   name=base;
+   for(let suffix=2;taken(name);suffix++)name=`${base} (${suffix})`;
+  }else if(action==='create'){
+   const prefix=tr('历史记录','History');
+   let number=local.filter(d=>d.editable!==true).length+1;
    do{name=`${prefix} ${number++}`;}while(taken(name));
   }
   if(action==='duplicate'){const base=name.slice(0,65);let n=1;do{name=base+' · 副本 '+n++;}while(taken(name));}
-  const deleteName=action==='delete'&&d.editable===true?designDisplayName(d.name,editableDesignRows().indexOf(d)):d?.name;
   const labels={create:editable?['新建设计方案','New design']:['保存历史记录','Save history record'],rename:['编辑名称与备注','Edit name & notes'],update:['用当前布置更新方案','Update with current work'],duplicate:['复制为设计方案','Copy as design'],delete:['删除命名方案','Delete design']};
-  openDialog({title:tr(...labels[action]),body:action==='delete'?`<p>${tr('删除','Delete')}「${esc(deleteName)}」？${tr('当前画布布置会保留，备份文件中的方案不受影响。','The current canvas and exported backups are retained.')}</p>`:`${action==='update'?`<p class="project-note">${tr('将覆盖此方案的墙体、家具、材料、预算和三维展示设置。当前画布不会改变。','Replace this saved design with the current walls, furniture, materials, costs and 3D settings.')}</p>`:''}<div class="project-grid"><label>${tr('方案名称','Name')}<input id="design-name" maxlength="80" value="${esc(name)}"></label><label>${tr('备注','Notes')}<textarea id="design-note" maxlength="500" rows="3">${esc((action==='create'||action==='update'?state:d.work).designNote||'')}</textarea></label></div><p id="design-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:action==='delete'?tr('确认删除','Delete'):tr('保存','Save'),cls:action==='delete'?'danger':'primary',fn:()=>{try{saveDesignAction(action,{id,editable,name:$('#design-name')?.value,work:editable?fixWork(clone(action==='duplicate'?d.work:state),PLAN):clone(state),note:$('#design-note')?.value});return true;}catch(e){const target=$('#design-error');if(target)target.textContent=e.message;else toast(e.message);return false;}}}]});
+  openDialog({title:tr(...labels[action]),body:action==='delete'?`<p>${tr('删除','Delete')}「${esc(d.name)}」？${tr('当前画布布置会保留，备份文件中的方案不受影响。','The current canvas and exported backups are retained.')}</p>`:`${action==='update'?`<p class="project-note">${tr('将覆盖此方案的墙体、家具、材料、预算和三维展示设置。当前画布不会改变。','Replace this saved design with the current walls, furniture, materials, costs and 3D settings.')}</p>`:''}<div class="project-grid"><label>${tr('方案名称','Name')}<input id="design-name" maxlength="80" value="${esc(name)}"></label><label>${tr('备注','Notes')}<textarea id="design-note" maxlength="500" rows="3">${esc((action==='create'||action==='update'?state:d.work).designNote||'')}</textarea></label></div><p id="design-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:action==='delete'?tr('确认删除','Delete'):tr('保存','Save'),cls:action==='delete'?'danger':'primary',fn:()=>{try{saveDesignAction(action,{id,editable,name:$('#design-name')?.value,work:editable?fixWork(clone(action==='duplicate'?d.work:state),PLAN):clone(state),note:$('#design-note')?.value});return true;}catch(e){const target=$('#design-error');if(target)target.textContent=e.message;else toast(e.message);return false;}}}]});
  }
  const designTabs=['designs','history'];
  let designManagerTab='designs';
  function confirmDesignDeletion(planId,tab,records,scrollTop){
   const editable=tab==='designs';
-  const count=records.length,rows=editable?editableDesignRows():[];
+  const count=records.length;
   const scope=editable?tr(`${count} 个设计方案`,`${count} designs`):tr(`${count} 条历史记录`,`${count} history records`);
   openDialog({title:editable?tr('批量删除设计方案','Delete designs'):tr('批量删除历史记录','Delete history records'),body:`
    <p>${tr(`将删除以下 ${scope}。删除后无法通过撤销恢复。`,`Delete the following ${scope}? This action cannot be undone.`)}</p>
    ${records.includes(D.activeDesign(store,planId))?`<p>${tr('所选包含当前方案。确认后，当前画布将作为「当前布置」保留。','The selection includes the active design. The canvas will be kept as the current layout.')}</p>`:''}
-   <ul class="design-manager-removals">${records.map(d=>`<li>${esc(editable?designDisplayName(d.name,rows.indexOf(d)):d.name)}</li>`).join('')}</ul>
+   <ul class="design-manager-removals">${records.map(d=>`<li>${esc(d.name)}</li>`).join('')}</ul>
    <p id="design-manager-error" class="project-error" role="alert"></p>`,actions:[
    {label:tr('取消','Cancel'),fn:()=>{
     designs({tab,selection:records,scrollTop});
@@ -162,7 +165,7 @@
   const names={designs:tr('设计方案','Designs'),history:tr('户型旧历史','Unassigned history')};
   const group=(key)=>entries[key].map((d,index)=>{
    const editable=key==='designs';
-   const title=`<label class="design-manager-check"><input type="checkbox" data-design-select-index="${index}" ${selection.includes(d)?'checked':''}><b>${esc(editable?designDisplayName(d.name,index):d.name)}</b></label>`;
+   const title=`<label class="design-manager-check"><input type="checkbox" data-design-select-index="${index}" ${selection.includes(d)?'checked':''}>${editable?`<span class="design-number">${designNumber(index)}</span>`:''}<b>${esc(d.name)}</b></label>`;
    const actions=editable?[['load','切换','Switch'],['history','版本历史','Version history'],['rename','名称／备注','Name / notes'],['duplicate','复制为新方案','Copy as design'],['delete','删除','Delete']]:[['load','恢复到当前方案','Restore into current'],['duplicate','复制为设计方案','Copy as design'],['rename','名称／备注','Name / notes'],['delete','删除','Delete']];
    return `<article class="design-record">${title}<p>${d.work.furniture.length} ${tr('件家具','items')} · ${esc(new Date(d.ts).toLocaleString())}<br>${esc(d.work.designNote||'')}</p><div class="actions">${actions.map(([action,zh,en])=>`<button class="btn" data-design-action="${action}" data-design-id="${esc(d.id)}">${tr(zh,en)}</button>`).join('')}</div></article>`;
   }).join('')||`<p>${tr('暂无记录','No records')}</p>`;

@@ -495,12 +495,6 @@
  }
  // Active selection is workspace metadata; work records and project snapshots stay independent.
  function activeDesign(workspace,planId){return workspace.designs.find(d=>d.editable===true&&d.planId===planId&&d.id===workspace.activeDesigns?.[planId]);}
- function designDisplayName(name,index,translate=zh=>zh){
-  const number=index+1;
-  const savedNumber=/(^|[·・]\s*)(方案\s*|Design\s+)\d+(?=$|[\s·・:：-])/i;
-  if(savedNumber.test(name))return name.replace(savedNumber,(_,prefix,tag)=>prefix+(/方案/.test(tag)?'方案'+number:'Design '+number));
-  return translate('方案'+number+' · '+name,'Design '+number+' · '+name);
- }
  function saveActiveDesign(workspace,planId,work,now=Date.now(),{furnitureId}={}){
   const d=activeDesign(workspace,planId);if(!d)return;
   // A differing record proves that the active design needs a new snapshot.
@@ -517,6 +511,6 @@
   (workspace.activeDesigns||={})[planId]=workspace.designs.at(-1).id;
  }
  root.FurnishDesign={applyInventoryArray,inventoryMembers,attachInventoryArray,editInventoryArray,validateInventoryArrays,normalizeInventoryArrays,transformFurniture,products,showerInstallation,laundryStack,normalizeLaundryStacks,uses,inferUse,styleFloor,bounds,resizeAnchors,resizeAnchorPosition,cabinetResizeAnchors,resizeAnchorChoices,resizeFurniture,replaceFurniture,expandGroups,groupFurniture,ungroupFurniture,pasteFurniture,catalogSnapshot,catalogSource,serviceKinds,validateServicePoint,restoreNotes,restoreFurniture,deliveryBounds,measurementGeometry,wallGaps,furnitureVerticalBounds,furnitureHeightMeasurements,planFurnitureOrder,waterheaterClearances,placeAtGap,placeAtDirectionalGap,placeSelectionAtDirectionalGap,sceneSettings,patchSceneSettings,validateSceneSettings,manageDesign,activeDesign,saveActiveDesign,preserveCurrentDesign};
- Object.assign(root.FurnishDesign,{applyCabinetTemplate,deleteDesignRecords,designDisplayName});
+ Object.assign(root.FurnishDesign,{applyCabinetTemplate,deleteDesignRecords});
  if(typeof module!=='undefined')module.exports=root.FurnishDesign;
 })(typeof window==='undefined'?globalThis:window);

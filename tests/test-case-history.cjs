@@ -56,10 +56,10 @@ try{
  fs.mkdirSync(projectRoot,{recursive:true});
  fs.writeFileSync(path.join(projectRoot,'project.json'),JSON.stringify({format:1,planId:plan.id}));
  const folders=path.join(projectRoot,'cases'),legacyFolder=path.join(folders,'id-a');
- const collision=path.join(folders,'方案1 · Case a');
+ const collision=path.join(folders,'Case a');
  fs.mkdirSync(legacyFolder,{recursive:true});fs.writeFileSync(path.join(legacyFolder,'notes.txt'),'keep with this case');
  fs.mkdirSync(collision);fs.writeFileSync(path.join(collision,'notes.txt'),'another folder');
- const aFolder=path.join(folders,'方案1 · Case a (2)'),bFolder=path.join(folders,'方案2 · Case b');
+ const aFolder=path.join(folders,'Case a (2)'),bFolder=path.join(folders,'Case b');
  const moved=api.organizeCase(plan.id,'a');
  assert.equal(moved.file,path.join(aFolder,'current.furnish.json'));
  assert.equal(moved.history,path.join(aFolder,'history'));
@@ -109,15 +109,52 @@ try{
  assert.equal(api.caseVersion(plan.id,'a',previous.id).data.designNote,'second');
  const fifthWork=api.read().workspace;
  fifthWork.designs[0].name='已编辑显示名称';
- api.write(fifthWork,fourth.revision);
- assert.deepEqual(opened(path.join(renamed,'current.furnish.json')).designs.map(d=>d.name),['已编辑显示名称']);
+ const fifth=api.write(fifthWork,fourth.revision);
+ const updatedFolder=path.join(folders,'已编辑显示名称');
+ assert.deepEqual(opened(path.join(updatedFolder,'current.furnish.json')).designs.map(d=>d.name),['已编辑显示名称']);
+ assert(!fs.existsSync(renamed));
  assert(!fs.existsSync(aFolder));
+ assert.equal(api.caseVersion(plan.id,'a',previous.id).data.designNote,'second');
+
+ // An old workspace and numbered case directory may have different numbers.
+ const legacyNamed=api.read().workspace;
+ legacyNamed.designs[0].name='example · 方案24 · 照明深化';
+ legacyNamed.designs[1].name='方案2';
+ legacyNamed.designs.push(caseRecord('light',{...work,designNote:'keep name'},7));
+ legacyNamed.designs.at(-1).name='照明深化';
+ const oldNamed=api.write(legacyNamed,fifth.revision);
+ const oldNamedFolder=path.join(folders,'方案1 · 照明深化');
+ fs.renameSync(path.join(folders,legacyNamed.designs[0].name),oldNamedFolder);
+ fs.writeFileSync(path.join(oldNamedFolder,'.case.json'),JSON.stringify({format:1,caseId:'a'}));
+ const historyBytes=fs.readFileSync(path.join(oldNamedFolder,'history',previous.id));
+ const versions=api.caseVersions(plan.id,'a');
+ const preview=api.migrateCaseNames(plan.id);
+ assert.deepEqual(preview.renamed,[
+  {id:'a',from:'example · 方案24 · 照明深化',to:'照明深化 (2)'},
+  {id:'b',from:'方案2',to:'未命名方案'}
+ ]);
+ assert.equal(api.read().revision,oldNamed.revision);
+ const upgrade=api.migrateCaseNames(plan.id,{apply:true});
+ const newFolder=path.join(folders,'照明深化 (2)'),unnamed=path.join(folders,'未命名方案');
+ assert(!fs.existsSync(oldNamedFolder));
+ assert.deepEqual(fs.readFileSync(path.join(newFolder,'history',previous.id)),historyBytes);
+ assert.deepEqual(api.caseVersions(plan.id,'a'),versions);
+ assert.equal(api.caseVersion(plan.id,'a',previous.id).data.designNote,'second');
+ assert.equal(opened(path.join(newFolder,'current.furnish.json')).designs[0].name,'照明深化 (2)');
+ assert.equal(opened(path.join(unnamed,'current.furnish.json')).designs[0].name,'未命名方案');
+ assert.equal(api.migrateCaseNames(plan.id,{apply:true}).revision,upgrade.revision);
+ const remaining=api.read().workspace;
+ const unnamedBytes=fs.readFileSync(path.join(unnamed,'current.furnish.json'));
+ const removal=require('../src/core/design-core.js').deleteDesignRecords(remaining,plan.id,[remaining.designs[0]],true);
+ api.write({...remaining,...removal},upgrade.revision);
+ assert.deepEqual(fs.readFileSync(path.join(unnamed,'current.furnish.json')),unnamedBytes);
+ assert.equal(api.caseVersion(plan.id,'a',previous.id).data.designNote,'second');
 
  let log=P.recoveryEntry([],plan.id,work,'legacy',1);
  for(const caseId of ['a','b'])for(let i=0;i<10;i++)log=P.recoveryEntry(log,plan.id,work,caseId,i+2,{caseId});
  assert.equal(log.filter(e=>!e.caseId).length,1);
  assert.equal(log.filter(e=>e.caseId==='a').length,8);
  assert.equal(log.filter(e=>e.caseId==='b').length,8);
- console.log('PASS independent case history, exact legacy preservation, idempotent relocation, portable current files and synchronization retry');
+ console.log('PASS case name migration, independent history, stable folders on deletion, portable current files and synchronization retry');
  passed=true;
 }finally{job.finish(passed);}
