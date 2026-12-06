@@ -25,7 +25,9 @@ function prepareWorkspace(job, {sourceRoot = root, source = process.env.FURNISH_
   for (const project of models.registered(sourceRoot)) {
     const directory=path.join('projects',project.name);
     job.copy(project.file,path.join('workspace',directory,'project.json'));
-    job.copy(path.dirname(project.manifest),path.join('workspace',directory,'assets/runtime'));
+    if(project.manifest)job.copy(path.dirname(project.manifest),path.join('workspace',directory,'assets/runtime'));
+    if(project.lighting)job.copy(project.lighting.file,path.join('workspace',directory,'assets/lighting.json'));
+    for(const reference of project.references)job.copy(models.localPath(project,reference),path.join('workspace',reference));
   }
   for (const script of require('../package-desktop.cjs').runtimeFiles) {
     job.copy(path.join(sourceRoot, 'scripts', script), path.join('workspace/scripts', script));

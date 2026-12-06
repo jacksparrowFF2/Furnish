@@ -30,11 +30,11 @@
   }
   function readRegistry(rows){
    const result=new Map();
-   for(const {planId,assets,references=[]} of rows){
+   for(const {planId,assets,references=[],referencesOffline={},lighting,lightingOffline} of rows){
     if(typeof planId!=='string'||result.has(planId)||!Array.isArray(assets)||assets.some(({name,path})=>
      !/^Furnish\w+$/.test(name)||!/^projects\/[a-z0-9_-]+\/assets\/runtime\/(?:[a-z0-9-]+-blender-asset|archived-product-prices)\.js$/i.test(path)))throw Error('项目模型清单无效');
     if(!Array.isArray(references)||references.some(path=>!/^projects\/[a-z0-9_-]+\/assets\/models\/[a-z0-9-]+\/references\/[a-z0-9-]+\.(?:jpg|png)$/i.test(path)))throw Error('项目参考图清单无效');
-    result.set(planId,{assets,references});
+    result.set(planId,{assets,references,referencesOffline,lighting,lightingOffline});
    }
    return result;
   }
@@ -73,8 +73,13 @@
    pending=pending.then(async()=>{
     if(planId!==next)return;
     expose([]);
-    await Promise.all((entries||[]).filter(row=>!loaded.has(row.path)).map(async({name,path})=>{
-     try{await script(path);loaded.set(path,window[name]);}
+    if(project?.lightingOffline?.startsWith('file:')&&!project.lighting){
+     try{await script(project.lightingOffline);project.lighting=window.FurnishOfflineLighting;}
+     catch(error){console.warn(error.message);}
+     finally{delete window.FurnishOfflineLighting;}
+    }
+    await Promise.all((entries||[]).filter(row=>!loaded.has(row.path)).map(async({name,path,url})=>{
+     try{await script(url?.startsWith('file:')?url:path);loaded.set(path,window[name]);}
      catch(error){console.warn(error.message);}
      finally{delete window[name];}
     }));
@@ -82,8 +87,11 @@
    });
    return pending;
   }
-  function reference(name){return manifest?.references.find(file=>file.split('/').slice(2).join('/')===name);}
-  return {discover,activate,reference,hasProject:()=>!!manifest,ready:()=>pending};
+  function reference(name){
+   const file=manifest?.references.find(file=>file.split('/').slice(2).join('/')===name);
+   return offline&&manifest?.referencesOffline[file]?.startsWith('file:')?manifest.referencesOffline[file]:file;
+  }
+  return {discover,activate,reference,lightingFor:id=>registry.get(id??planId)?.lighting,hasProject:()=>!!manifest,ready:()=>pending};
  }
 
  if(typeof module==='object'&&module.exports)module.exports={

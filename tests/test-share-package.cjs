@@ -19,10 +19,11 @@ const browserErrors = [];
 function auditPrivateCopies(app) {
   const root=path.resolve(__dirname,'..');
   const candidates=['projects/workspace.furnish.json'];
-  const privateProject=path.join(root,'projects/1601');
-  const records=fs.existsSync(privateProject)?fs.readdirSync(privateProject,{recursive:true,withFileTypes:true}):[];
-  for(const item of records) {
-    if(item.isFile())candidates.push(path.join(item.parentPath,item.name));
+  const projects=require('../scripts/project-models.cjs').locations(root);
+  for(const {directory} of projects) {
+    for(const item of fs.readdirSync(directory,{recursive:true,withFileTypes:true})) {
+      if(item.isFile())candidates.push(path.join(item.parentPath,item.name));
+    }
   }
   const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   const sizes=new Set(relativeFiles.map(name=>fs.statSync(path.join(app,name)).size));
@@ -31,7 +32,13 @@ function auditPrivateCopies(app) {
     const file=path.resolve(root,candidate),stat=fs.statSync(file,{throwIfNoEntry:false});
     if(stat?.isFile()&&sizes.has(stat.size))privateHashes.add(sha(file));
   }
-  for(const name of relativeFiles)assert.ok(!privateHashes.has(sha(path.join(app,name))),'Project data copied into '+name);
+  const approved=new Set(include);
+  for(const name of relativeFiles) {
+    const hash=sha(path.join(app,name)),original=path.join(root,name);
+    // Standalone project deliverables also contain copies of app resources.
+    const publicSource=approved.has(name)&&fs.existsSync(original)&&sha(original)===hash;
+    assert.ok(!privateHashes.has(hash)||publicSource,'Project data copied into '+name);
+  }
 }
 
 async function ready(page) {

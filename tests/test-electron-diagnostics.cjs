@@ -27,7 +27,9 @@ try {
   const explicit = write(sourceRoot, 'projects/workspace.furnish.json', '{"explicit":true}');
   write(sourceRoot, '.local/storage.json', JSON.stringify({version:1, directory:path.dirname(external)}));
   write(sourceRoot, 'projects/1601/cases/private/case.furnish.json');
-  write(sourceRoot, 'projects/1601/assets/runtime/fixture-asset.js');
+  write(sourceRoot, 'projects/1601/project.json',JSON.stringify({format:1,planId:'fixture',modelManifest:'assets/runtime/manifest.json'}));
+  write(sourceRoot, 'projects/1601/assets/runtime/manifest.json',JSON.stringify({format:1,assets:{FurnishFixtureAsset:'fixture-blender-asset.js'}}));
+  write(sourceRoot, 'projects/1601/assets/runtime/fixture-blender-asset.js');
   write(sourceRoot, 'index.html');
   for (const name of runtimeFiles) write(sourceRoot, path.join('scripts', name));
 
@@ -44,7 +46,7 @@ try {
       const copy = path.join(input.workspace, 'projects/workspace.furnish.json');
       assert.equal(hashFile(copy), input.sourceHash);
       assert.ok(fs.existsSync(path.join(input.workspace, 'scripts/serve.cjs')));
-      assert.ok(fs.existsSync(path.join(input.workspace, 'projects/1601/assets/runtime/fixture-asset.js')));
+      assert.ok(fs.existsSync(path.join(input.workspace, 'projects/1601/assets/runtime/fixture-blender-asset.js')));
       assert.ok(!fs.existsSync(path.join(input.workspace, '.local/storage.json')));
       assert.ok(!fs.existsSync(path.join(input.workspace, 'projects/1601/cases')));
       write(job.dir, 'memory.json', 'evidence');

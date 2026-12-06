@@ -33,8 +33,6 @@ function html(source) {
   source = replace(source, /FurnishKitchenCountertopApplianceModel\.asset\(f\)\?\.id/, 'undefined');
   source = replace(source, /^  if\(typeof FurnishSinkModel!=='undefined'&&FurnishSinkModel\.supported\(f\)\)\{[^\n]+\r?\n/m, '');
   source = source.replaceAll(":typeof FurnishSinkModel!=='undefined'&&FurnishSinkModel.supported(f)?M(FurnishProducts.value(f,'counterElevation')):0", ':0');
-  source = replace(source, /reflectPaint:PLAN\.id==='custom_mv37igji'/, 'reflectPaint:false');
-  source = replace(source, /  const satinFloor=\[[^\n]+\];\n  const floorAppearance=[^\n]+;/, '  const floorAppearance=()=>({refined:false});');
   source = replace(source, /<button[^\n]+id="vBlender"[^\n]+<\/button>/, '');
   for (const name of omitted) {
     if (!name.startsWith('src/render/')) continue;

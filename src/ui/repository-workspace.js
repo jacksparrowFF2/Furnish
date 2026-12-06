@@ -2,10 +2,13 @@
 (function(){
  'use strict';
  const C=FurnishRepositoryCore,clone=v=>JSON.parse(JSON.stringify(v));
+ let repositoryFile;
+ const cacheReceipt=(revision,clean)=>({revision,clean,...(repositoryFile?{file:repositoryFile}:{})});
+ const openingKey='furnish-opening-workspace';
  async function request(route,method='GET',body,extraHeaders={}){
   const timeout=method==='GET'&&(route==='/workspace'||route.startsWith('/case-history/'))?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
-  try{const response=await fetch('/api/furnish'+route,{method,cache:'no-store',signal:abort.signal,headers:{...(body?{'Content-Type':'application/json','X-Furnish-Request':'workspace-v1'}:{}),...extraHeaders},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Object.assign(Error(value.error||'仓库服务不可用'),{status:response.status,...(value.code?{code:value.code}:{}),...(value.supportedWorkspaceVersions?{supportedWorkspaceVersions:value.supportedWorkspaceVersions}:{})});return value;}
+  try{const response=await fetch('/api/furnish'+route,{method,cache:'no-store',signal:abort.signal,headers:{...(body?{'Content-Type':'application/json','X-Furnish-Request':'workspace-v1',...(repositoryFile?{'X-Furnish-Workspace':encodeURIComponent(repositoryFile)}:{})}:{}),...extraHeaders},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Object.assign(Error(value.error||'仓库服务不可用'),{status:response.status,...(value.code?{code:value.code}:{}),...(value.supportedWorkspaceVersions?{supportedWorkspaceVersions:value.supportedWorkspaceVersions}:{})});if(method==='GET'&&route==='/workspace')repositoryFile??=value.storage?.file;return value;}
   catch(e){if(e.name==='AbortError')throw Object.assign(Error('本地文件请求超时（'+timeout/1000+' 秒），请保留浏览器缓存并重试'),{code:'ETIMEDOUT'});throw e;}
   finally{clearTimeout(timer);}
  }
@@ -59,17 +62,41 @@
     for(const [id,work] of Object.entries(workspace.work||{})){const button=document.createElement('button');button.className='btn';const name=work.architecture?.draft?.name||PLANS.find(p=>p.id===id)?.name||id;button.textContent=`载入 ${name}（${work.furniture?.length||0} 件）`;button.onclick=()=>{openDialog({title:'载入恢复副本',body:`<p>将载入 ${esc(name)} 的恢复布置，现有布置先保留恢复点。命名方案和家具库按项目导入规则合并。</p>`,actions:[{label:'取消'},{label:'确认载入',cls:'primary',fn:()=>{try{FurnishWorkspace.restore({planId:id,name,current:clone(work),designs:clone((workspace.designs||[]).filter(d=>d.planId===id)),catalog:clone(workspace.custom||[])});return true;}catch(e){toast(e.message);return false;}}}]});};section.append(button);}host.append(section);});
   }catch(e){toast('无法读取本机恢复副本：'+e.message);}
  }
+ async function flushActive(){
+  if(!repositoryClient?.flush)throw Error('文件保存尚未就绪，请重启服务后刷新');
+  await autosave.flush();await repositoryClient.flush();
+  if(repositoryClient.pending||repositoryClient.blocked)throw Error('当前修改尚未保存，请先处理保存状态');
+ }
+ async function openProject(){
+  try{
+   const entries=await request('/projects');
+   const options=entries.map(project=>`<option value="${esc(project.directory)}">${esc(project.name)}</option>`).join('');
+   openDialog({title:'打开项目目录',body:`<p>选择已登记的项目，或粘贴含 project.json 和正式工作区的完整目录路径。</p><label>项目目录<input id="project-directory" list="project-directories" style="width:100%;box-sizing:border-box"></label><datalist id="project-directories">${options}</datalist><p id="project-open-status" role="status"></p>`,actions:[{label:'取消'},{label:'登记并打开',cls:'primary',fn:()=>{
+    const directory=$('#project-directory').value.trim(),status=$('#project-open-status'),buttons=[...$('#dlgActions').querySelectorAll('button')];
+    buttons.forEach(b=>b.disabled=true);
+    (async()=>{
+     try{
+      await flushActive();
+      const opened=await request('/projects/open','POST',{directory,baseRevision:repositoryClient.revision});
+      repositoryClient.stop();
+      try{window.sessionStorage.setItem(openingKey,opened.file);}catch{/* The cache also carries its source file. */}
+      location.reload();
+     }catch(error){status.textContent=error.message;buttons.forEach(b=>b.disabled=false);}
+    })();
+    return false;
+   }}]});
+  }catch(error){toast('无法打开项目目录：'+error.message);}
+ }
  async function openStorage(){
   if(location.protocol==='file:'){toast('直接打开 HTML 时使用浏览器缓存。请导出备份；启动本地服务后可选择正式保存位置。');return;}
   try{
    const info=await request('/storage');
    openDialog({title:'保存位置与历史备份',wide:true,body:`<p>正式文件：<strong style="overflow-wrap:anywhere">${esc(info.file)}</strong></p><p>最后成功写入：${info.savedAt?esc(new Date(info.savedAt).toLocaleString()):'尚无正式文件'}</p><p>修改位置会复制正式文件、历史备份与恢复副本，原目录保留。目标有不同项目时停止迁移。</p><label>保存文件夹（完整路径）<input id="storage-directory" style="width:100%;box-sizing:border-box" value="${esc(info.directory)}"></label><p>自动保留${esc(info.retention)}。同盘历史用于找回旧版，请另行备份到其他磁盘。</p><p id="storage-feedback" role="status"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="storage-move">保存到此位置</button><button class="btn" id="storage-retry">重试文件保存</button></div><h3>自动历史备份</h3><p>恢复会替换整个工作区（含全部户型和命名方案），当前正式文件会先自动备份。</p><div id="storage-backups"></div>`,actions:[{label:'关闭'}]});
    const feedback=$('#storage-feedback');
-   async function flush(){if(!repositoryClient?.flush)throw Error('文件保存尚未就绪，请重启服务后刷新');await autosave.flush();await repositoryClient.flush();if(repositoryClient.blocked)throw Error('文件有冲突，请刷新后处理恢复副本');}
    $('#storage-retry').onclick=async()=>{try{if(!repositoryClient?.retry)throw Error('请重启本地服务后刷新');await repositoryClient.retry();feedback.textContent='正式文件保存成功。';}catch(e){feedback.textContent=e.message;}};
    $('#storage-move').onclick=async()=>{
     const button=$('#storage-move');button.disabled=true;
-    try{await flush();await request('/storage','POST',{directory:$('#storage-directory').value,baseRevision:repositoryClient.revision});location.reload();}
+    try{await flushActive();await request('/storage','POST',{directory:$('#storage-directory').value,baseRevision:repositoryClient.revision});location.reload();}
     catch(e){feedback.textContent='未能确认保存位置：'+e.message+'。请刷新核对，原目录保留。';button.disabled=false;}
    };
    const entries=await request('/backups'),host=$('#storage-backups');if(!host)return;
@@ -77,7 +104,7 @@
    for(const entry of entries){
     const row=document.createElement('p');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';const label=document.createElement('span');label.textContent=new Date(entry.savedAt).toLocaleString()+' · '+Math.ceil(entry.bytes/1024)+' KB';row.append(label);
     const get=document.createElement('button');get.className='btn';get.textContent='下载';get.onclick=async()=>{try{const value=await request('/backups/'+entry.id);download(entry.id,new Blob([value.raw],{type:'application/json'}));}catch(e){toast(e.message);}};row.append(get);
-    const restore=document.createElement('button');restore.className='btn';restore.textContent='恢复此版本';restore.onclick=()=>openDialog({title:'恢复整个工作区',body:`<p>将恢复 ${esc(new Date(entry.savedAt).toLocaleString())} 的全部户型、命名方案及家具库。当前正式文件先保留历史备份；损坏文件另存原始副本。浏览器编辑也先保存恢复副本。</p><p id="storage-restore-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认恢复',cls:'primary',fn:()=>{const buttons=Array.from($('#dlgActions').querySelectorAll('button'));buttons.forEach(b=>b.disabled=true);(async()=>{try{if(!info.damagedRevision)await flush();await request('/recoveries','POST',{workspace:store});const restored=await request('/restore','POST',{id:entry.id,baseRevision:info.damagedRevision||repositoryClient.revision});store._repository={revision:restored.revision,clean:await fingerprint(store)};store.updatedAt=Math.max(Date.now(),(store.updatedAt||0)+1);if(!await cache(store))throw Error('正式文件已恢复，但浏览器无法保存恢复标记。请先清理浏览器缓存再重新打开，避免旧编辑覆盖恢复结果。');location.reload();}catch(e){$('#storage-restore-error').textContent='恢复未完成：'+e.message;buttons.forEach(b=>b.disabled=false);}})();return false;}}]});row.append(restore);host.append(row);
+    const restore=document.createElement('button');restore.className='btn';restore.textContent='恢复此版本';restore.onclick=()=>openDialog({title:'恢复整个工作区',body:`<p>将恢复 ${esc(new Date(entry.savedAt).toLocaleString())} 的全部户型、命名方案及家具库。当前正式文件先保留历史备份；损坏文件另存原始副本。浏览器编辑也先保存恢复副本。</p><p id="storage-restore-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认恢复',cls:'primary',fn:()=>{const buttons=Array.from($('#dlgActions').querySelectorAll('button'));buttons.forEach(b=>b.disabled=true);(async()=>{try{if(!info.damagedRevision)await flushActive();await request('/recoveries','POST',{workspace:store});const restored=await request('/restore','POST',{id:entry.id,baseRevision:info.damagedRevision||repositoryClient.revision});store._repository=cacheReceipt(restored.revision,await fingerprint(store));store.updatedAt=Math.max(Date.now(),(store.updatedAt||0)+1);if(!await cache(store))throw Error('正式文件已恢复，但浏览器无法保存恢复标记。请先清理浏览器缓存再重新打开，避免旧编辑覆盖恢复结果。');location.reload();}catch(e){$('#storage-restore-error').textContent='恢复未完成：'+e.message;buttons.forEach(b=>b.disabled=false);}})();return false;}}]});row.append(restore);host.append(row);
    }
   }catch(e){toast('无法读取保存设置：'+e.message);}
  }
@@ -113,12 +140,16 @@
     return;
    }
    stage(1,'正在读取并校验正式文件…','Reading and validating the workspace…');
-   repositoryClient=FurnishRepositoryStorage.create({request,writeWorkspace,fingerprint,ensureBackend,delay:60000,debounce:false,onChange:()=>syncSaved(),onAcknowledge:({revision})=>{if(storageWiping)return;store._repository={revision,clean:revision};cache(store);}});
-   const next=await repositoryClient.initialize([repositoryInitialCache,saved,...FurnishWorkspaceCache.candidates({read:key=>localStorage.getItem(key),key:STORE})]);
+   repositoryClient=FurnishRepositoryStorage.create({request,writeWorkspace,fingerprint,ensureBackend,delay:60000,debounce:false,onChange:()=>syncSaved(),onAcknowledge:({revision})=>{if(storageWiping)return;store._repository=cacheReceipt(revision,revision);cache(store);}});
+   let opening=false;
+   try{opening=!!window.sessionStorage?.getItem(openingKey);}catch{/* Storage may be blocked. */}
+   const candidates=opening?[]:[repositoryInitialCache,saved,...FurnishWorkspaceCache.candidates({read:key=>localStorage.getItem(key),key:STORE})];
+   const next=await repositoryClient.initialize(candidates);
+   if(opening)try{window.sessionStorage.removeItem(openingKey);}catch{/* Storage may be blocked. */}
    await globalThis.FurnishModelAssets?.discover(next?.planId??PLAN.id);
    await showDrawing();
-   if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository={revision:repositoryClient.revision,clean:await fingerprint(store)};await cache(store);}
-   else{renderWorkspace();store._repository={revision:null};repositoryClient.schedule(store);}
+   if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository=cacheReceipt(repositoryClient.revision,await fingerprint(store));await cache(store);}
+   else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
    window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,
     caseHistory:(planId,caseId,id)=>request('/case-history/'+[planId,caseId,...(id?[id]:[])].map(encodeURIComponent).join('/')),
     async saveCaseVersion(planId,caseId){
@@ -131,7 +162,7 @@
    if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))try{applyWorkspace(saved);}catch{/* Leave invalid data untouched for manual recovery. */}
    const message='本地正式文件未能加载，已暂停文件保存。可在“保存位置与历史备份”恢复版本，或重启 start-furnish.cmd 后刷新：'+e.message;
    repositoryClient={status:{mode:'error',message},schedule(){},get pending(){return false;},stop(){}};toast(message);
-  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);if(location.protocol!=='file:'){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();}
+  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);if(location.protocol!=='file:'){if(window.FurnishModelAssets){const project=document.createElement('button');project.className='btn';project.id='open-project-directory';project.textContent='打开项目目录';project.onclick=()=>{$('#fileMenu').open=false;openProject();};$('#file-backup-actions').append(project);}const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();}
  }
  let cachedUnload=null;
  window.FurnishDesktopUnload={

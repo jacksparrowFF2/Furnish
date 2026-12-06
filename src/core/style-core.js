@@ -51,7 +51,7 @@ function surfaceColor(work,kind,id){const a=work?.styleAppearance;const override
 function frameKey(plan,index){return plan.winRefs?.[index]??'window:'+index;}
 function editSurface(work,kind,id,value){if(!products().styleAppearance.surfaces.includes(kind)||typeof id!=='string'||!id||value!==undefined&&!validColor(value))throw Error('表面配色无效');validateAppearance(work.styleAppearance);work.styleAppearance??={version:1};const a=work.styleAppearance,key=kind+'Overrides';if(value===undefined){if(a[key]){delete a[key][id];if(!Object.keys(a[key]).length)delete a[key];}}else Object.defineProperty(a[key]??={},id,{value,enumerable:true,configurable:true,writable:true});if(Object.keys(a).length===1)delete work.styleAppearance;}
 const materialValue=(work,key,id)=>{const rows=work.styleAppearance?.[key];return rows&&Object.hasOwn(rows,id)?rows[id]:undefined;};
-const architecturalPaint=plan=>plan?.id==='custom_mv37igji'?'#faf7ef':undefined;
+const architecturalPaint=plan=>root.FurnishModelAssets?.lightingFor(plan?.id)?.paint;
 const doorKey=(plan,index)=>(root.FurnishDraft||require('./floorplan-core.js')).doorKey(plan,'door',index);
 function doorIndex(plan,id){return (plan.doors||[]).findIndex((d,index)=>!d.entry&&doorKey(plan,index)===id);}
 function doorFinish(work,id){

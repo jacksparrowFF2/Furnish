@@ -41,7 +41,7 @@ async function main(args=process.argv.slice(2)){
  try{
  const privateCases=new Set(['beam-roof','cut-board-motion','dxf-supplement','multi-region-merge','pipe-collisions','short-wall-area-3d','short-wall-zones','current-bays','tv-floor-overlay','sink-link-current',...Object.keys(require('./verify/verify-cabinet-current.browser.cjs').flows)]);
  const needsPrivate=selected.some(name=>privateCases.has(name));
- const privateDir=path.join(V.projectRoot,'projects/1601/archives');
+ const privateDir=require('./project-models.cjs').projectPath(V.projectRoot,'projects/1601/archives');
  const root=job.workspace('workspace 迁移 #',V.projectRoot,{privateProjects:needsPrivate});
  job.copy(path.join(V.projectRoot,'tests/fixtures'),'workspace 迁移 #/tests/fixtures');
  const fixtureDir=path.join(root,'tests/fixtures/browser');

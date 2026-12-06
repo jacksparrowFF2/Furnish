@@ -11,14 +11,15 @@ const blender=require('./blender-server.cjs').create(root);
 const demo=require('./interactive-demo-server.cjs').create();
 const models=require('./project-models.cjs');
 const applicationPaths=new Set(['src','styles','assets','vendor','templates','examples']);
-function canServe(file){
+function staticFile(file,req){
  const relative=path.relative(root,file),segments=relative.split(path.sep);
- if(path.isAbsolute(relative)||segments.some(segment=>segment.startsWith('.')))return false;
+ if(path.isAbsolute(relative)||segments.some(segment=>segment.startsWith('.')))return null;
  if(segments[0]==='projects'){
-  const request=segments.join('/');
-  return models.registered(root).some(project=>project.references.includes(request)||project.assets.some(asset=>asset.path===request))&&models.regular(root,file);
+  const host=req.headers.host||'',origin=req.headers.origin;
+  if(!/^(127\.0\.0\.1|localhost):\d+$/.test(host)||origin&&origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')return null;
+  return models.resource(root,segments.join('/'));
  }
- return (relative==='index.html'||relative==='manifest.webmanifest'||applicationPaths.has(segments[0]))&&(!fs.existsSync(file)||models.regular(root,file));
+ return (relative==='index.html'||relative==='manifest.webmanifest'||applicationPaths.has(segments[0]))&&(!fs.existsSync(file)||models.regular(root,file))?file:null;
 }
 const updates=require('./backend-update.cjs').create({entry:__filename,root:instance.root,port,instance,busy:()=>blender.busy});
 const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.json':'application/json','.webmanifest':'application/manifest+json','.pdf':'application/pdf','.wasm':'application/wasm','.dxf':'text/plain','.obj':'text/plain'};
@@ -47,7 +48,7 @@ function updateBeforeWrite(req,res){
  const state=updates.ensure();if(!state.updateAvailable&&!state.updating)return false;
  req.resume();res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':'2'}).end(JSON.stringify({code:'BACKEND_UPDATING',error:state.updateError||state.lastUpdateError||(state.updateBusy?'正在渲染，后台更新将等待任务结束；编辑保留在恢复缓存':'后台代码已更新，正在自动接替服务；编辑保留在恢复缓存，请稍候')}));return true;
 }
-const server=http.createServer(async(req,res)=>{if(control(req,res)||updateBeforeWrite(req,res)||await demo.handle(req,res)||await blender.handle(req,res)||await repository.handle(req,res))return;let file;try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!['GET','HEAD'].includes(req.method)||!canServe(file)){res.writeHead(403).end();return;}}catch{res.writeHead(400).end();return;}const stream=fs.createReadStream(file);
+const server=http.createServer(async(req,res)=>{if(control(req,res)||updateBeforeWrite(req,res)||await demo.handle(req,res)||await blender.handle(req,res)||await repository.handle(req,res))return;let file;try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);file=staticFile(path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname)),req);if(!['GET','HEAD'].includes(req.method)||!file){res.writeHead(403).end();return;}}catch{res.writeHead(400).end();return;}const stream=fs.createReadStream(file);
  // Bound in-flight asset buffers. Open/stat before headers preserves 404 for
  // missing, unreadable and directory paths; interrupted reads fail explicitly.
  res.once('close',()=>stream.destroy());

@@ -1,28 +1,27 @@
-/* The 1601 night trial uses only the emitting surfaces of the installed fixtures. */
+/* Selected project fixture surfaces for viewport bloom. */
 (function(root){
 'use strict';
 
-const ceiling='ceiling_area_fmvntr1ym2_part_1';
-const sideboard='fmv62bwbp1';
-const fixtures=new Set(['fmwf2mkf01','fmwf2mkf12','fmvs67k751']);
+const activeProfile=()=>root.FurnishModelAssets?.lightingFor()?.bloom;
 
-function sourceWeight(mesh){
- if(!mesh.isMesh||!mesh.material?.emissive)return 0;
+function sourceWeight(mesh,profile=activeProfile()){
+ if(!profile||!mesh.isMesh||!mesh.material?.emissive)return 0;
  const part=mesh.userData.ceiling;
- if(part?.id===ceiling&&['light','diffuser'].includes(part.part))return 1;
+ if(part?.id===profile.ceiling&&['light','diffuser'].includes(part.part))return 1;
  const data=mesh.material.userData;
  if(!data.ceilingPanelEmitter&&!data.downlightEmitter&&mesh.userData.cabinetSection!=='led')return 0;
  for(let node=mesh;node;node=node.parent){
   const id=node.userData.fid;
   if(!id)continue;
-  if(id===sideboard&&mesh.userData.cabinetSection==='led')return 1;
-  return fixtures.has(id)&&(data.ceilingPanelEmitter||data.downlightEmitter)?.8:0;
+  if(id===profile.sideboard&&mesh.userData.cabinetSection==='led')return 1;
+  return profile.fixtures.includes(id)&&(data.ceilingPanelEmitter||data.downlightEmitter)?.8:0;
  }
  return 0;
 }
-function washSource(mesh){
+function washSource(mesh,profile=activeProfile()){
+ if(!profile)return null;
  const wash=root.FurnishCeilingModel?.washMask(mesh);
- return wash?.ceilingIds.size===1&&wash.ceilingIds.has(ceiling)?wash:null;
+ return wash?.ceilingIds.size===1&&wash.ceilingIds.has(profile.ceiling)?wash:null;
 }
 
 const seedVertex=`

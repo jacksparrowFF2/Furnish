@@ -3,9 +3,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const M=require('../scripts/lib/model-asset-index.cjs'),I=require('../scripts/index-model-assets.cjs');
 const root=path.resolve(__dirname,'..'),index=M.build();
+const projectPaths=require('../scripts/project-models.cjs');
+const modelDirectory=projectPaths.projectPath(root,'projects/1601/assets/models');
 const historicalIds='aluminum-light-channel aquarium-mijia-2pro armchair armchair-berlin cabinet-design-references cat-tree ceiling-lighting chair-s05118 cherry-coffee-table circulation-fan-references corner-bookcase corner-bookcase-580 curtain-references dishwasher downlight-dl269 entry-console entry-pegboard fridge hood litter-box panel-light pet-feeder-mijia-2 robot-p20max se2 secondary-wardrobe shoe-bench shower-arrow side-table sliding-door-references sofa-bed stack-stool tea-bar tv-cabinet-references wardrobe-desk-references washer washer-tg10k60w window-bench-references y52y09 yeswood-sofa'.split(' ');
 assert.equal(historicalIds.length,39);assert(historicalIds.every(id=>index.products.some(p=>p.id===id)),'all original dossiers remain present');
-const manifests=fs.readdirSync(path.join(root,'projects/1601/assets/models'),{withFileTypes:true}).filter(e=>e.isDirectory()&&fs.existsSync(path.join(root,'projects/1601/assets/models',e.name,'asset.json')));
+const manifests=fs.readdirSync(modelDirectory,{withFileTypes:true}).filter(e=>e.isDirectory()&&fs.existsSync(path.join(modelDirectory,e.name,'asset.json')));
 assert.equal(index.counts.productDossiers,manifests.length);assert.equal(index.counts.blenderModels,index.models.length);assert(index.models.length>=15);
 assert.equal(index.counts.referenceImages,index.products.reduce((n,p)=>n+p.references.length,0));assert.equal(index.counts.missingReferences,index.products.reduce((n,p)=>n+p.missingReferences.length,0));
 const lining=index.products.find(p=>p.id==='window-lining');assert.deepEqual(lining.types,['quartz_sill','window_surround']);assert.equal(lining.references.length,3);
@@ -13,10 +15,10 @@ assert(index.products.filter(p=>historicalIds.includes(p.id)).reduce((n,p)=>n+p.
 assert.equal(new Set(index.products.map(p=>p.id)).size,index.products.length);
 for(const p of index.products){
  assert(!JSON.stringify(p).includes('Users/SPH'));assert(!/"[A-Za-z]:[\\/]/.test(JSON.stringify(p)));
- for(const r of p.references)assert(fs.existsSync(path.join(root,'projects/1601/assets/models',p.id,r.path)));
- for(const r of p.missingReferences){if(typeof r==='string')assert(r.trim().length);else{assert.equal(r.status,'not-found-locally');assert(fs.existsSync(path.join(root,r.document)));}}
+ for(const r of p.references)assert(fs.existsSync(path.join(modelDirectory,p.id,r.path)));
+ for(const r of p.missingReferences){if(typeof r==='string')assert(r.trim().length);else{assert.equal(r.status,'not-found-locally');assert(fs.existsSync(projectPaths.documentPath(root,r.document)));}}
 }
-for(const m of index.models){assert(index.products.some(p=>p.id===m.profile));assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root,m.current.glb))).digest('hex'),m.sourceSha256);}
+for(const m of index.models){assert(index.products.some(p=>p.id===m.profile));assert.equal(crypto.createHash('sha256').update(fs.readFileSync(projectPaths.projectPath(root,m.current.glb))).digest('hex'),m.sourceSha256);}
 assert.equal(index.products.find(p=>p.id==='chair-s05118').references.length,6);
 assert.equal(index.products.find(p=>p.id==='armchair').references.length,9);
 assert.equal(index.products.find(p=>p.id==='sofa-bed').references.filter(r=>r.kind==='product-page-original').length,9);

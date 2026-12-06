@@ -1,13 +1,14 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),walk=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(path.join(dir,entry.name)):[path.join(dir,entry.name)]);
-const project=path.join(root,'projects/1601'),models=path.join(project,'assets/models'),installed=fs.existsSync(models);
+const projectPaths=require('../scripts/project-models.cjs');
+const project=projectPaths.projectPath(root,'projects/1601/'),models=path.join(project,'assets/models'),installed=fs.existsSync(models);
 const inventory=path.join(project,'archives/repository-private-files.json');
 const moved=fs.existsSync(inventory)?JSON.parse(fs.readFileSync(inventory,'utf8')):[];
 function archived(file){
  const relative=path.relative(root,file).split(path.sep).join('/');
  const entry=moved.find(({source})=>relative===source||relative.startsWith(source+'/'));
- return entry?path.join(root,entry.archive+relative.slice(entry.source.length)):file;
+ return projectPaths.projectPath(root,entry?entry.archive+relative.slice(entry.source.length):relative);
 }
 const docs=[...walk(path.join(root,'docs')),...walk(path.join(root,'skills')),...(installed?walk(models):[]),path.join(root,'README.md')].filter(file=>file.endsWith('.md'));
 let links=0;
@@ -19,7 +20,7 @@ for(const file of docs)for(const [,raw] of fs.readFileSync(file,'utf8').matchAll
  assert.ok(fs.existsSync(resolved)||fs.existsSync(archived(resolved)),'Broken documentation link: '+path.relative(root,file)+' → '+target);links++;
 }
 const archive=JSON.parse(fs.readFileSync(path.join(root,'docs/validation/output-cleanup-20261016.json'),'utf8'));
-const references=installed?require('../projects/1601/assets/models/index.json').products.flatMap(p=>p.references.map(r=>({directory:path.join(models,p.id),reference:r}))):[];
+const references=installed?require(path.join(models,'index.json')).products.flatMap(p=>p.references.map(r=>({directory:path.join(models,p.id),reference:r}))):[];
 for(const record of installed?[...archive.preserved,...archive.previewTemplates]:[]){
  const target=path.resolve(root,record.retained);assert.ok(target.startsWith(root+path.sep));
  if(!fs.existsSync(target)&&!fs.existsSync(archived(target))){

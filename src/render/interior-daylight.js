@@ -1,35 +1,12 @@
-/* Room-scoped raster daylight and floor contact for 1601. */
+/* Room-scoped raster daylight and floor contact for configured projects. */
 (function(root){
 'use strict';
-const planId='custom_mv37igji';
-const livingRooms=['area_fmv3qb1oi4','area_fmv3p2ig914','area_fmv3qajd93'];
-const livingRoomSet=new Set(livingRooms);
-const finishRooms=new Set([livingRooms[0],livingRooms[2]]);
-const bedrooms=['area_fmv3p1fkz7','area_fmv3oztg03'];
-const nightFinishRooms=new Set([...finishRooms,...bedrooms]);
-const paintRooms=new Set([...finishRooms,...bedrooms,'bay_cad_window_11_5','bay_cad_window_10_4']);
-const entryRoom='area_fmv3qb1oi5';
-const kitchenRoom='area_fmv3qcck717';
-const adjoiningIds=new Set([entryRoom,kitchenRoom]);
-const entryFalloff=1250; // mm from the open boundary
-const apertures=[
- // Opening ref, room receiving the light, additional continuous or bay floor.
- ['cad_window_9_3','area_fmv3p2ig914',livingRooms],
- ['cad_window_23_6','area_fmv3p2ig914',['area_fmv3p2ig914','area_fmv3qb1oi4']],
- ['cad_window_11_5:front',bedrooms[0],[bedrooms[0],'bay_cad_window_11_5']],
- ['cad_window_8_2',bedrooms[0],[bedrooms[0]]],
- ['cad_window_10_4:front',bedrooms[1],[bedrooms[1],'bay_cad_window_10_4']],
- ['cad_window_6_0','area_fmv3qcck717',['area_fmv3qcck717']],
- ['cad_window_7_1','area_fmv3qdfiz23',['area_fmv3qdfiz23']]
-];
+const daylightFor=id=>root.FurnishModelAssets?.lightingFor(id)?.daylight;
 const contactTypes=/^(sofa|armchair|chair|coffeetable|table|roundtable|bed|nightstand|desk|cabinet|bookshelf|cat_tree|cat_tower|plant_clivia|plant_spider|aircon_floor)/;
 const cabinetContactTolerance=.005;
-const sideboardId='fmv62bwbp1';
-const counterApplianceId='fmwvo7jc21';
-const coffeeTableId='fmvglvcws1', coffeeTrayId='softdecor_80376725';
-const throwPillowIds=['softdecor_70635989','softdecor_00281137'];
 const resolution=192;
-const maxApertures=apertures.length+1; // slot zero is always unlit
+const maxApertures=8; // slot zero is always unlit
+const maxPillows=2;
 // Tile lengths in metres and micro-height in metres. Painted boards and
 // stone use local board coordinates; veneer uses its existing physical UVs.
 const finishSurfaces={
@@ -76,6 +53,16 @@ function latexHeight(x,y){
 }
 
 function create(T,scene,{wx,wz,inside}){
+ let livingRooms=[],livingRoomSet=new Set(),finishRooms=new Set(),paintRooms=new Set(),nightFinishRooms=new Set(),adjoiningIds=new Set(),apertures=[];
+ let entryRoom,kitchenRoom,entryFalloff,sideboardId,counterApplianceId,coffeeTableId,coffeeTrayId,throwPillowIds=[];
+ function configure(profile){
+  ({livingRooms,entryRoom,kitchenRoom,entryFalloff,apertures,sideboardId,counterApplianceId,coffeeTableId,coffeeTrayId,throwPillowIds}=profile);
+  livingRoomSet=new Set(livingRooms);
+  finishRooms=new Set(profile.finishRooms);
+  nightFinishRooms=new Set([...finishRooms,...profile.bedrooms]);
+  paintRooms=new Set([...nightFinishRooms,...profile.bays]);
+  adjoiningIds=new Set([entryRoom,kitchenRoom]);
+ }
  const uniforms={
   furnishDaylightMap:{value:null},furnishDaylightBounds:{value:new T.Vector4()},
   furnishDaylightSources:{value:Array.from({length:maxApertures},()=>new T.Vector4(0,0,0,0))},
@@ -95,7 +82,7 @@ function create(T,scene,{wx,wz,inside}){
   furnishFinishLights:{value:[new T.Vector4(),new T.Vector4()]},
   furnishSofaPose:{value:new T.Vector4()},furnishSofaSize:{value:new T.Vector4()},
   furnishSofaVisible:{value:0},
-  furnishPillowContacts:{value:throwPillowIds.map(()=>new T.Vector4())},
+  furnishPillowContacts:{value:Array.from({length:maxPillows},()=>new T.Vector4())},
   furnishNicheInverse:{value:new T.Matrix4()},
   furnishNicheBounds:{value:new T.Vector4()},
   furnishNicheHeight:{value:new T.Vector2()},
@@ -411,7 +398,7 @@ function create(T,scene,{wx,wz,inside}){
     `:''}
     ${seatReceiver?`
      uniform vec4 furnishSofaPose;
-     uniform vec4 furnishPillowContacts[${throwPillowIds.length}];
+     uniform vec4 furnishPillowContacts[${maxPillows}];
     `:''}
     ${apertureReceiver?`
     float furnishApertureSun(int id){
@@ -814,7 +801,7 @@ function create(T,scene,{wx,wz,inside}){
      vec2 seatPoint=vec2(dot(seatOffset,vec2(furnishSofaPose.z,-furnishSofaPose.w)),
                          dot(seatOffset,vec2(furnishSofaPose.w,furnishSofaPose.z)));
      float cushionShade=0.0;
-     for(int i=0;i<${throwPillowIds.length};i++){
+     for(int i=0;i<${maxPillows};i++){
       vec4 support=furnishPillowContacts[i];
       vec2 offset=(seatPoint-support.xy)/vec2(0.15,0.075);
       cushionShade=max(cushionShade,(1.0-smoothstep(0.15,1.0,length(offset)))*support.w
@@ -1190,9 +1177,11 @@ function create(T,scene,{wx,wz,inside}){
   patch.instanceMatrix.needsUpdate=true;
  }
  function begin(plan,archFloor,archUp,furnG,furniture){
-  if(plan?.id!==planId||!plan.rooms?.length){
+  const profile=daylightFor(plan?.id);
+  if(!profile||!plan?.rooms?.length){
    reset();return;
   }
+  configure(profile);
   const openings=apertures.map(([ref])=>plan.wins?.[plan.winRefs?.indexOf(ref)]);
   const zones=root.FurnishZoneGeometry||require('../core/zone-geometry.js');
   const entry=plan.rooms.find(room=>room.id===entryRoom),entryEdges=new Map();
@@ -1518,8 +1507,7 @@ function create(T,scene,{wx,wz,inside}){
   sourceMaterial:mesh=>decorated.get(mesh)?.source};
 }
 function linkedFloorWindows(plan,roomId){
- if(plan.id!==planId)return [];
- return apertures.flatMap(([ref,source,rooms])=>{
+ return (daylightFor(plan.id)?.apertures??[]).flatMap(([ref,source,rooms])=>{
   const window=plan.wins?.[plan.winRefs?.indexOf(ref)];
   return window&&source!==roomId&&rooms.includes(roomId)?[{window,source}]:[];
  });

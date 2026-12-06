@@ -43,12 +43,14 @@ function bundle(input){
  const html=fs.readFileSync(path.join(template,'index.html'),'utf8');
  const offline=source.match(/<script type="importmap">[\s\S]*?<\/script>\s*<script type="module">[\s\S]*?<\/script>/)?.[0];
  if(!offline)throw Error('找不到生产三维模块');
- const assets=projectModels.browser(root).find(project=>project.planId===scene.work.plan)?.assets.map(asset=>asset.path)||[];
+ const project=projectModels.registered(root).find(project=>project.planId===scene.work.plan);
+ const assets=project?.assets.map(asset=>asset.path)||[];
  const extraScripts=new Set(['src/ui/observation-layers.js','vendor/three-r160/smaa.offline.js']);
  const scripts=Array.from(source.matchAll(/<script src="([^"]+)"><\/script>/g),match=>match[1]).filter(file=>
   /^(src\/(core|data|render)\/)/.test(file)||extraScripts.has(file));
  const sources=[...scripts,...assets].map(file=>'<script src="'+file+'"></script>').join('\n');
- const scope='<script>globalThis.FurnishModelAssets={hasProject:()=>'+String(assets.length>0)+'};</script>\n';
+ const lighting=JSON.stringify(project?.lighting?.data??null).replace(/</g,'\\u003c');
+ const scope='<script>globalThis.FurnishModelAssets={hasProject:()=>'+String(!!project?.manifest)+',lightingFor:()=>'+lighting+'};</script>\n';
  const runtime=scope+sources+'\n<script src="viewer.js"></script>\n'+offline;
  const files=[
   ...scripts,...assets,
@@ -59,7 +61,7 @@ function bundle(input){
   ['demo-data.js','const FurnishDemo = JSON.parse('+JSON.stringify(JSON.stringify(scene))+');\nglobalThis.FurnishDemo = FurnishDemo;\n'],
   ['index.html',html.replace('<!-- FURNISH_DEMO_RUNTIME -->',()=>runtime)]
  ]);
- const copies=new Map(Array.from(new Set(files),file=>[file,path.join(root,file)]));
+ const copies=new Map(Array.from(new Set(files),file=>[file,projectModels.projectPath(root,file)]));
  for(const file of ['viewer.js','demo.css'])copies.set(file,path.join(template,file));
  return {copies,generated};
 }

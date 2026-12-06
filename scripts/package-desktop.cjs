@@ -49,15 +49,16 @@ function build({out,portable=false,runtimeOnly=false,withProject,platform=proces
  }
  fs.renameSync(path.join(out,'LICENSE'),path.join(out,'LICENSE.electron'));
  const projectDir=project&&`projects/${project.name}`;
- const privateFiles=project?[projectDir+'/project.json',projectDir+'/assets/runtime',projectDir+'/assets/models']:[];
+ const privateFiles=project?[projectDir+'/project.json',...(project.manifest?[projectDir+'/assets/runtime',projectDir+'/assets/models']:[]),...(project.lighting?[projectDir+'/assets/lighting.json']:[])]:[];
  for(const name of ['index.html','manifest.webmanifest','LICENSE','start-furnish.cmd','connect-codex.cmd','start-furnish.command','start-furnish-desktop.command','connect-codex.command','src','styles','vendor','assets','templates','examples',...privateFiles]){
+  const source=projectModels.projectPath(root,name);
   const options={recursive:true};
   if(runtimeOnly&&name===projectDir+'/assets/models')options.filter=file=>{
-   const segments=path.relative(path.join(root,name),file).split(path.sep);
+   const segments=path.relative(source,file).split(path.sep);
    // Keep product dossier references and all assets used by the offline app.
    return segments[1]==='references'||!(/\.(?:blend\d*|glb)$/i.test(file)&&fs.lstatSync(file).isFile());
   };
-  if(name!==projectDir+'/assets/models'||fs.existsSync(path.join(root,name)))fs.cpSync(path.join(root,name),path.join(out,name),options);
+  if(name!==projectDir+'/assets/models'||fs.existsSync(source))fs.cpSync(source,path.join(out,name),options);
  }
  if(project)projectModels.offline(out);
  fs.mkdirSync(path.join(out,'scripts'));

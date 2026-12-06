@@ -5,8 +5,8 @@ const projects=require('./project-models.cjs');
 const modelCodeDirectories=['../src/core','../src/data','../src/render','../src/io','../assets/models/runtime'];
 function modelFiles(base){
  const root=path.resolve(base,'..');
- return projects.registered(root).flatMap(project=>[project.file,project.manifest,
-  ...project.assets.map(asset=>path.join(root,asset.path)).filter(file=>projects.regular(root,file))]);
+ return projects.registered(root).flatMap(project=>[project.file,project.manifest,project.lighting?.file,
+  ...project.assets.map(asset=>projects.localPath(project,asset.path)).filter(file=>projects.regular(project.directory,file))].filter(Boolean));
 }
 function sources(entry){
  const base=path.dirname(entry),sources=new Map();

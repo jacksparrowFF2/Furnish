@@ -2,9 +2,10 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const root=path.resolve(__dirname,'..'),kinds=['user','product-page','product-page-original','annotations'];
+const {projectPath}=require('./project-models.cjs');
 function importReference(id,source,kind='user',repositoryRoot=root){
  if(!/^[a-z0-9][a-z0-9-]*$/.test(id)||!kinds.includes(kind))throw Error('Invalid product id or reference kind');
- const directory=path.join(repositoryRoot,'projects/1601/assets/models',id),manifest=path.join(directory,'asset.json');
+ const directory=projectPath(repositoryRoot,'projects/1601/assets/models/'+id),manifest=path.join(directory,'asset.json');
  if(!fs.existsSync(manifest))throw Error('Create the product asset.json dossier first');
  const product=JSON.parse(fs.readFileSync(manifest,'utf8'));if(product.id!==id||product.format!==1||!Array.isArray(product.references))throw Error('Invalid product dossier');source=path.resolve(source);
  if(!/\.(png|jpe?g|webp|avif)$/i.test(source)||!fs.statSync(source).isFile())throw Error('Expected a local PNG/JPEG/WebP/AVIF image');

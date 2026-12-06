@@ -34,7 +34,8 @@
    loadedValidatedFile=false;
    await ensureBackend();
    const disk=await request('/workspace','GET');revision=disk.revision;storage=disk.storage||null;lastSavedAt=storage?.savedAt||null;
-   const candidates=caches.filter(w=>repositoryCore().workspaceVersions.includes(w?.v)&&Object.keys(w.work||{}).length).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+   const candidates=caches.filter(w=>repositoryCore().workspaceVersions.includes(w?.v)&&Object.keys(w.work||{}).length&&
+    (!storage?.file||!w._repository?.file||w._repository.file===storage.file)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
    const cache=candidates[0],seen=new Set();let cacheHash=null;
    for(const c of candidates){const hash=await fingerprint(c);if(c===cache)cacheHash=hash;if(hash!==revision&&!seen.has(hash)){await archive(c);seen.add(hash);}}
    if(!disk.workspace){if(!cache){publish('ready','本地正式文件自动保存已启用');return null;}publish('pending','正在迁移浏览器设计到本地正式文件…');const result=await writeOnStartup(cache,null);revision=result.revision;lastSavedAt=Date.now();publish('saved','设计已保存到本地正式文件');return {...cache,_repository:{revision}};}

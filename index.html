@@ -831,7 +831,7 @@ const VIEWPORT_RESOLUTION_SETTLE_MS=180;
 try{gtaoEnabled=localStorage.getItem('furnish-viewport-gtao-v1')==='1';}catch{}
 try{bloomEnabled=localStorage.getItem('furnish-viewport-bloom-v1')==='1';}catch{}
 try{smaaEnabled=localStorage.getItem('furnish-viewport-smaa-v1')==='1';}catch{}
-const viewportEffectScope=()=>PLAN.id==='custom_mv37igji'&&['smooth','raster-daylight'].includes(globalThis.FurnishProgressiveView?.mode());
+const viewportEffectScope=()=>!!globalThis.FurnishModelAssets?.lightingFor(PLAN.id)?.viewportEffects&&['smooth','raster-daylight'].includes(globalThis.FurnishProgressiveView?.mode());
 const viewportDaylight=()=>!bloomNight&&wantsIndoorDaylight()&&indoorDaylight?.active();
 function viewportEffects(){return viewportAO??=FurnishViewportGTAO.create(THREE,renderer,{onSmaaChange:()=>invalidate()});}
 function withLinearViewport(render){
@@ -1774,7 +1774,7 @@ function queueCeilingWash(){
     if(!active||anim||fly||viewportPointer||opt.sunPreview||!opt.lamps)return;
     if(!ceilingWashJob){
       ceilingDisplay.restore();
-      ceilingWashJob=FurnishCeilingModel.washSteps(THREE,archUp,{reflectPaint:PLAN.id==='custom_mv37igji'});
+      ceilingWashJob=FurnishCeilingModel.washSteps(THREE,archUp,{reflectPaint:!!globalThis.FurnishModelAssets?.lightingFor(PLAN.id)?.reflectPaint});
       try{ceilingWashJob.next();}finally{applyObservationLayers();}
     }
     const start=performance.now();let step;
@@ -1825,8 +1825,8 @@ const syncIdentity=FurnishPartIdentity;
     addSolarOccluder(roof,0,FurnishProject.roomCeilingHeight(state,room)/1000,0);
   }
   ground.position.y=Math.min(-.015,...Object.values(finishPlan.floorFinish?.areas||{}).flatMap(a=>[a.rawZ,a.finishedZ].filter(Number.isFinite).map(v=>v/1000-.015)));
-  const satinFloor=['area_fmv3qb1oi4','area_fmv3qajd93','area_fmv3p2ig914'];
-  const floorAppearance=roomId=>({refined:finishPlan.id==='custom_mv37igji'&&satinFloor.includes(roomId)&&appearanceWork.rooms[roomId]?.mat==='tile800'});
+  const satinFloor=globalThis.FurnishModelAssets?.lightingFor(finishPlan.id)?.satinFloor??[];
+  const floorAppearance=roomId=>({refined:satinFloor.includes(roomId)&&appearanceWork.rooms[roomId]?.mat==='tile800'});
   const roomApertures=new Map(),floorModel=FurnishFloorFinishModel;
   const finishRooms=FurnishWallFinish.spatial(finishPlan).rooms;
   const windowCoordinates={wx,wz,inside:FurnishGeometry.inPoly};

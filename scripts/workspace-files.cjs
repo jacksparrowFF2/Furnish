@@ -3,6 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os'),zlib=require('node:zlib'),{constants:bufferLimits}=require('node:buffer');
 const C=require('../src/core/repository-core.js');
 const P=require('../src/core/project-core.js');
+const models=require('./project-models.cjs');
 const digest=text=>crypto.createHash('sha256').update(text).digest('hex');
 const conflict=message=>Object.assign(Error(message),{status:409});
 const busy=()=>Object.assign(Error('另一个服务正在保存，请稍后重试'),{status:423});
@@ -73,6 +74,8 @@ function create(root,{now=Date.now}={}){
  }
  const primary=base=>path.join(base,'workspace.furnish.json');
  function readAt(base){
+  const registered=Object.values(models.settings(root).projects??{}).includes(base);
+  if(registered&&(!models.regular(base,path.join(base,'project.json'))||!models.regular(base,primary(base))))throw conflict('已登记的项目目录或正式文件当前不可用，请检查原位置');
   folder(base);const file=primary(base);noLink(file);if(!fs.existsSync(file))return {revision:null,workspace:null};
   const raw=fs.readFileSync(file);
   // Cache only exact, already validated bytes. External changes (even with the
@@ -142,19 +145,7 @@ function create(root,{now=Date.now}={}){
   return target;
  }
  function projectFolders(){
-  const directory=path.join(root,'projects'),projects=new Map();
-  if(!fs.existsSync(directory))return projects;
-  noLink(directory);
-  for(const entry of fs.readdirSync(directory,{withFileTypes:true})){
-   if(!entry.isDirectory()||entry.name.startsWith('.'))continue;
-   const projectRoot=path.join(directory,entry.name),file=path.join(projectRoot,'project.json');
-   noLink(file);
-   if(!fs.existsSync(file))continue;
-   const project=JSON.parse(fs.readFileSync(file,'utf8'));
-   if(project.format!==1||typeof project.planId!=='string'||!project.planId||projects.has(project.planId))throw Error('项目目录登记无效或重复：'+entry.name);
-   projects.set(project.planId,projectRoot);
-  }
-  return projects;
+  return new Map(models.locations(root).map(({planId,directory})=>[planId,directory]));
  }
  function legacyCasePath(base,planId,caseId,options){
   return caseFolders(base,['case-history',casePart(planId),casePart(caseId)],options);
@@ -544,11 +535,33 @@ function create(root,{now=Date.now}={}){
      }
      preserveLegacyCaseBackups(next,new Set([...legacyCaseBackups(next),...legacyCaseBackups(dir)]));
     }
-    folder(path.dirname(config));atomic(config,JSON.stringify({version:1,directory:next},null,2)+'\n');dir=next;return info({inspect:false});
+    folder(path.dirname(config));atomic(config,JSON.stringify({...models.settings(root),version:1,directory:next},null,2)+'\n');dir=next;return info({inspect:false});
    });
   });
  }
- return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};
+ function openProject(directory,baseRevision){
+  if(typeof directory!=='string'||!path.isAbsolute(directory.trim()))throw Error('请输入外部项目的完整文件夹路径');
+  const project=models.describe(directory.trim()),next=project.directory;
+  if(!models.regular(next,primary(next)))throw Error('项目目录中缺少正式工作区 workspace.furnish.json');
+  return locked(dir,()=>{
+   check();
+   if(readAt(dir).revision!==baseRevision)throw conflict('当前工作区已变化，请刷新后再打开项目');
+   const open=()=>{
+    const settings=models.settings(root);
+    const updated={...settings,version:1,directory:next,projects:{...settings.projects,[project.planId]:next}};
+    const selected=models.registered(root,updated).find(item=>item.planId===project.planId);
+    const resources=[...selected.assets.map(asset=>asset.path),...selected.references];
+    if(resources.some(file=>!models.regular(next,models.localPath(selected,file))))throw Error('项目模型或参考图清单包含缺失文件');
+    const destination=models.withSettings(root,updated,()=>readAt(next));
+    if(!destination.workspace?.work[project.planId])throw Error('项目登记与正式工作区的户型不一致');
+    folder(path.dirname(config));atomic(config,JSON.stringify(updated,null,2)+'\n',{mode:0o600});
+    dir=next;syncedCaseRevision=null;
+    return info({inspect:false});
+   };
+   return next===dir?open():locked(next,open);
+  });
+ }
+ return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,openProject,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};
 }
 module.exports={create,digest};
 if(require.main===module){

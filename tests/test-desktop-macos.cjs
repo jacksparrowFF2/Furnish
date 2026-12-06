@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {applicationRoot,workspaceRoot}=require('../desktop/policy.cjs'),{desktopExecutable}=require('../scripts/launch-desktop.cjs');
 const {build,macArchitecture}=require('../scripts/package-desktop.cjs');
+const models=require('../scripts/project-models.cjs');
 const job=require('../scripts/lib/test-artifacts.cjs').createRun({parent:path.resolve(__dirname,'../verification.noindex/desktop-verification'),prefix:'macos-layout-'});
 let passed=false;
 try{
@@ -17,7 +18,7 @@ try{
  assert.throws(()=>build({out,platform:'darwin',arch:'x64',electronExecutable:executable}),/架构/);assert(!fs.existsSync(out));
  const commands=[];
  assert.throws(()=>build({out,runtimeOnly:true}),/--with-project/);assert(!fs.existsSync(out));
- const installedProject=require('../scripts/project-models.cjs').registered(path.resolve(__dirname,'..')).some(p=>p.name==='1601');
+ const installedProject=models.registered(path.resolve(__dirname,'..')).some(p=>p.name==='1601');
  build({out,portable:true,...(installedProject?{runtimeOnly:true,withProject:'1601'}:{}),platform:'darwin',arch:'arm64',electronExecutable:executable,run:(file,args)=>commands.push({file,args})});
  const full=job.discard('full-portable');
  build({out:full,portable:true,platform:'darwin',arch:'arm64',electronExecutable:executable,run:()=>{}});
@@ -41,7 +42,7 @@ try{
  const include=['templates/interactive-demo/index.html','scripts/project-models.cjs'];
  if(installedProject)include.push('projects/1601/assets/runtime/fan-x231-blender-asset.js','projects/1601/assets/models/curtain-mijia-3-pro-motor/references/installation.jpg','projects/1601/assets/models/arrow-ae59120-2/asset.json');
  for(const file of include){
-  assert.deepEqual(fs.readFileSync(path.join(out,file)),fs.readFileSync(path.resolve(__dirname,'..',file)));
+  assert.deepEqual(fs.readFileSync(path.join(out,file)),fs.readFileSync(models.projectPath(path.resolve(__dirname,'..'),file)));
  }
  for(const file of ['main.cjs','policy.cjs','backend.cjs','diagnostics.cjs','package.json'])assert(fs.statSync(path.join(app,'Contents/Resources/app',file)).isFile());
  assert.equal(fs.readFileSync(path.join(app,'Contents/Resources/electron.icns')).subarray(0,4).toString(),'icns');

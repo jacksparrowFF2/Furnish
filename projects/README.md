@@ -1,18 +1,23 @@
 # Furnish 项目目录
 
-项目以户型为基础，可以包含多个 case。每个 case 对应一个命名的装修方案，项目模型可由多个 case 共用。使用按型号公开登记的公有模型时，case 只保存该模型的引用和实例参数。
+项目以户型为基础，可以包含多个 case。项目模型由同一项目的各 case 共用。每个已登记项目可以放在仓库外。
 
-| 位置 | 内容 |
+## 登记或换机
+
+1. 将项目目录完整复制到新位置。保留 `project.json`、正式 `workspace.furnish.json` 以及 `cases/`、`backups/`、`recoveries/` 和 `assets/` 等子目录。
+2. 启动 Furnish 本地服务或 Electron。在「导入／导出 → 打开项目目录」粘贴该目录的绝对路径，选择「登记并打开」。当前工作区先保存。成功后读取目标目录原有的正式文件。
+3. 确认方案、私有模型和历史。之后可在同一入口选择已登记的目录。
+
+| 文件或目录 | 用途 |
 | --- | --- |
-| [1601/](1601/README.md) | 1601 确认归属的建模文件、项目专用脚本和存档位置说明 |
-| `workspace.furnish.json` | 未配置正式目录时的默认保存入口，由 Git 忽略。旧真实存档放在 1601 的本机归档 |
-| 应用「保存位置与历史备份」中的实际目录 | 在用工作区、正式历史备份与恢复副本。配置来自 `.local/storage.json` |
-| `<项目>/cases/<方案名称>/` | 登记项目的本机案例目录，内含 `current.furnish.json` 与 `history/`。Furnish 通过目录里的 `.case.json` 找到对应方案。Git 忽略这部分私有数据 |
+| `project.json` | 登记户型 ID，可选运行模型清单和项目光照配置 |
+| `workspace.furnish.json` | 正式工作区，保存户型、方案和项目设置 |
+| `cases/<方案名称>/` | 当前方案文件与按 case 保存的历史 |
+| `assets/models/` | 建模源、参考图和模型资料索引 |
+| `assets/runtime/` | 运行模型和清单 |
+| `assets/lighting.json` | 可选的项目光照配置 |
+| `archives/`、`deliverables/` | 历史归档和可分发成果 |
 
-新项目特有的模型源、参考资料和中间交换模型按 `projects/<项目>/assets/models/<模型>/` 归档，专用脚本放在该项目的 `scripts/`。在正式保存目录内，户型、当前布置及命名方案继续用 Furnish 工作区格式保存。独立 case 文件通过已有导出入口生成，避免把一个可编辑方案维护成两份正式数据。
-
-随项目保留 `project.json` 和可选的 `assets/runtime/manifest.json`。在新电脑安装私有项目后，本地服务会读取项目清单。要直接打开 `index.html` 使用私有模型，先从程序根目录运行 `node scripts/project-models.cjs` 生成本机索引。
-
-整体换机时，把私有项目放到新程序的 `projects/<项目>/`。正式工作区沿 [桌面迁移步骤](../docs/DESKTOP.md#重新打包与迁移)复制。若要沿用项目内的正式文件，在新机首次启动前，把仓库 `.local/storage.json` 的 `version` 设为 `1`，`directory` 设为已复制的项目目录绝对路径。已有正式工作区时先分别保留两份文件。
+程序将登记位置和当前工作区路径保存在本机 `.local/storage.json`。原有 `projects/<项目>/` 布局继续可读。直接打开离线页面时，先在程序根目录运行 `node scripts/project-models.cjs` 刷新本机索引，再打开浏览器的本地设计或导入已有项目文件。正式写盘及磁盘历史请使用本地服务。
 
 应用源码、公有模型与项目资产的盘点口径见 [源码与模型的分享边界](../docs/PROJECT-ASSET-BOUNDARIES.md)。
