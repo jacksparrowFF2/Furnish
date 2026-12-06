@@ -34,6 +34,46 @@ async function ready(page){
  await page.waitForFunction(()=>!repositoryBooting);
  await page.locator('#repository-loading').waitFor({state:'hidden'});
 }
+async function toolbar(page,job,mode){
+ const layout=await page.evaluate(()=>{
+  const bounds=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+  const color=selector=>getComputedStyle(document.querySelector(selector)).backgroundColor;
+  return {
+   frame:bounds('.workspace-toolbar'),project:bounds('.project-bar'),edit:bounds('#designBar'),stage:bounds('#stage'),
+   projectColor:color('.project-bar'),editColor:color('#designBar'),
+   radii:['.workspace-toolbar','#stage','aside.lib','aside.right','.canvas-rail','#electrical-list-dock'].map(selector=>getComputedStyle(document.querySelector(selector)).borderRadius),
+  };
+ });
+ for(const row of [layout.project,layout.edit]){
+  assert.equal(row.left,layout.frame.left);
+  assert.equal(row.right,layout.frame.right);
+ }
+ assert.equal(layout.project.bottom,layout.edit.top);
+ assert.ok(layout.edit.bottom<layout.stage.top);
+ assert.notEqual(layout.projectColor,layout.editColor);
+ assert.deepEqual(layout.radii,Array(6).fill('8px'));
+ await page.locator('#project-identity').click();
+ await page.locator('#gallery').waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('#showMenu>summary').click();
+ await page.locator('#observationLayers').click();
+ await page.locator('#layer-sidebar:not([hidden])').waitFor();
+ assert.equal(await page.locator('#layer-sidebar').evaluate(el=>getComputedStyle(el).borderRadius),'8px');
+ assert.ok(await page.locator('#stage').evaluate(el=>el.getBoundingClientRect().height>0));
+ await page.locator('#layer-sidebar-close').click();
+ const electrical=page.locator('[data-plan-mode="electrical"]');
+ await electrical.click();
+ assert.equal(await electrical.getAttribute('aria-pressed'),'true');
+ const panel=page.locator('#tgPanel');
+ const wasPanelOpen=await panel.getAttribute('aria-expanded')==='true';
+ if(!wasPanelOpen)await panel.click();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-electrical-toolbar.png')});
+ await page.locator('#electrical-list').click();
+ await page.locator('#electrical-list-dock').waitFor();
+ await page.locator('#electrical-list-close').click();
+ await page.locator('[data-plan-mode="furniture"]').click();
+ if(!wasPanelOpen)await panel.click();
+}
 async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
@@ -44,6 +84,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.ok(await page.locator('#fileMenu').isHidden());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-workflow-header.png')});
  const untouched=await page.evaluate(()=>FurnishRepositoryCore.text(store));
+ await toolbar(page,job,mode);
  await stage(page,'source');
  assert.equal(await page.evaluate(()=>FurnishRepositoryCore.text(store)),untouched,'navigation writes no design state');
  await action(page,'source-library');

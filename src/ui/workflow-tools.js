@@ -222,7 +222,7 @@ function initialize(){
  toolPop.addEventListener('click',e=>{if(e.target.closest('button'))toolMenu.open=false;});
  const escapeTools=e=>{if(e.key==='Escape'){e.stopPropagation();toolMenu.open=false;toolMenu.firstElementChild.focus();}};toolMenu.addEventListener('keydown',escapeTools);toolPop.addEventListener('keydown',escapeTools);
  document.addEventListener('pointerdown',e=>{if(toolMenu.open&&!toolMenu.contains(e.target)&&!toolPop.contains(e.target))toolMenu.open=false;});
- const pref=document.createElement('details');pref.id='moreMenu';pref.className='menu workspace-preferences';pref.innerHTML=`<summary class="btn">${t('更多','More')}</summary><div class="menu-pop"></div>`;$('#saveMenu').before(pref);pref.lastElementChild.append($('#langSel'),$('#themeQuick'),$('#fullscreen'),$('#more-actions'));$('#more-actions').hidden=false;$('#resetBtn').remove();
+ const pref=document.createElement('details');pref.id='moreMenu';pref.className='menu workspace-preferences';pref.innerHTML=`<summary class="btn">${t('更多','More')}</summary><div class="menu-pop"></div>`;$('#saveMenu').after(pref);pref.lastElementChild.append($('#langSel'),$('#themeQuick'),$('#fullscreen'),$('#more-actions'));$('#more-actions').hidden=false;$('#resetBtn').remove();
  localized(pref.firstElementChild,'更多','More');
  const light=document.createElement('div');light.className='scene-light only3d';light.setAttribute('role','group');light.setAttribute('aria-label',t('场景照明','Scene lighting'));$('#stage').append(light);
  const lightMenu=document.createElement('details');lightMenu.id='scene-light-menu';

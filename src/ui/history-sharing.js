@@ -35,7 +35,7 @@ function renderDesignBar(){
   const select=host.querySelector('#design-select');if(select)select.value=active?.id||'';
   if(host.dataset.renderKey===key)return;host.dataset.renderKey=key;
   const count=tr(`总方案数 ${rows.length}`,`Total designs ${rows.length}`);
-  host.innerHTML=`<span>${count}</span><select id="design-select" aria-label="${tr('切换方案','Switch design')}" ${repositoryBooting?'disabled':''}>${!active?`<option value="">${tr('当前布置','Current layout')}</option>`:''}${rows.map((d,index)=>`<option value="${esc(d.id)}" ${d.id===active?.id?'selected':''}>${designNumber(index)} | ${esc(d.name)}</option>`).join('')}</select>`;
+  host.innerHTML=`<select id="design-select" aria-label="${tr('切换方案','Switch design')}" aria-description="${count}" title="${count}" ${repositoryBooting?'disabled':''}>${!active?`<option value="">${tr('当前布置','Current layout')}</option>`:''}${rows.map((d,index)=>`<option value="${esc(d.id)}" ${d.id===active?.id?'selected':''}>${designNumber(index)} | ${esc(d.name)}</option>`).join('')}</select>`;
   $('#design-select').onchange=e=>{const id=e.target.value;try{if(id)switchDesign(id);}finally{renderDesignBar();}};
   document.querySelectorAll('[data-design-command]').forEach(b=>b.disabled=repositoryBooting);
 }

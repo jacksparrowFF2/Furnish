@@ -321,11 +321,15 @@ function catalogPlanSVG(it,f){
 
 function updateHeader(){
   const tot = ROOMS.filter(r => r.counted !== false).reduce((a,r) => a + area(r.poly), 0);
-  $('#subtitle').textContent = tr(`套内使用面积约 ${fmt(tot)} m² · 尺寸单位 mm${PLAN.note ? ' · ' + PLAN.note : ''}`,
+  const identity = $('#project-identity'), name = identity.querySelector('b');
+  name.dataset.zh = PLAN.name; name.dataset.en = PLAN.en || PLAN.name;
+  name.textContent = tr(name.dataset.zh, name.dataset.en);
+  identity.setAttribute('aria-label', tr(`户型库 · ${name.textContent}`, `Floor plans · ${name.textContent}`));
+  const stage = state.architecture?.phase === 'survey' ? tr('原始结构录入 · 未锁定', 'Survey · unlocked') :
+    state.architecture ? tr('装修设计 · 结构已锁定', 'Design · structure locked') : tr('示例布局', 'Example layout');
+  const areaText = tr(`套内使用面积约 ${fmt(tot)} m² · 尺寸单位 mm${PLAN.note ? ' · ' + PLAN.note : ''}`,
     `Net floor area ≈ ${fmt(tot)} m² · Units: mm${PLAN.noteEn ? ' · ' + PLAN.noteEn : ''}`);
-  const stage=state.architecture?.phase==='survey'?'原始结构录入 · 未锁定':state.architecture?'装修设计 · 结构已锁定':'示例布局';
-  const brand = document.querySelector('.brand b'), bz = `${nm(PLAN.name)} · ${stage}`, be = `${PLAN.en||PLAN.name} · ${state.architecture?.phase==='survey'?'Survey (unlocked)':'Design'}`;
-  brand.dataset.zh = bz; brand.dataset.en = be; brand.textContent = brand.title = tr(bz, be);
+  identity.title = `${name.textContent} · ${stage} · ${areaText}`;
   $('#undo').disabled = !undoStack.length; $('#redo').disabled = !redoStack.length;
   const n = selIds().length;
   $('#selInfo').innerHTML = n ? `<b>${tr(`已选 ${n} 件`, `${n} selected`)}</b>` : '';

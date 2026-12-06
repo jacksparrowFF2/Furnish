@@ -254,9 +254,7 @@
  function bindPlacement(f){$('#resizeAnchor').onchange=e=>mutate(()=>getF(f.id).resizeAnchor=e.target.value);$('#fit-check').onclick=()=>{FurnishWorkspace.open('space');$('#space-run').click();};for(const id of ['fH','fX','fY','fR']){const field=$('#'+id);if(field)field.disabled=!!furnitureLocked(f);}document.querySelectorAll('#panel [data-wall-gap]').forEach(input=>{input.onfocus=()=>placementGuide(getF(f.id),input.dataset.wallGap);input.onblur=clearPlacementGuide;input.onchange=()=>{try{if(!input.value.trim())throw Error('请输入距墙尺寸');const next=D.placeAtGap(P.effectivePlan(PLAN,state),getF(f.id),input.dataset.wallGap,Number(input.value));mutate(()=>Object.assign(getF(f.id),{cx:next.cx,cy:next.cy}));}catch(e){$('#placement-error').textContent=e.message;}};});}
  function options(room,setting){const use=D.inferUse(room,setting);return Object.entries(D.uses).filter(([id])=>room.counted===false?id==='bay':id!=='bay').map(([id,n])=>`<option value="${id}" ${id===use?'selected':''}>${tr(...n)}</option>`).join('');}
  const deliveryTools=$('#fileMenu'),deliveryToolsHome=$('#delivery-tools-home');
- const flow=document.createElement('section');
- flow.id='project-flow';
- $('#designBar').append(flow);
+ const flow=$('#project-flow');
  let flowPlan='',flowCase,flowStore,activeStage='',expanded=false;
  function showStage(stage){
   renderProjectFlow();
@@ -427,8 +425,8 @@
   const unassigned=ROOMS.filter(r=>r.counted!==false&&D.inferUse(r,state.rooms[r.id])==='unassigned').length;
   const stages=[
    ['source',tr('项目资料','Project files'),arch?.draft.source==='dxf'?tr('DXF 户型','DXF plan'):tr('已有户型','Plan available')],
-   ['survey',tr('现状复核','Survey review'),surveyCount?tr(`${surveyCount} 项待复核`,`${surveyCount} to review`):tr('梁、门窗与房间','Beams, openings and rooms')],
-   ['changes',tr('拆改方案','Structure changes'),structureChanges?tr(`${structureChanges} 项结构变化`,`${structureChanges} structure changes`):arch?.baseline?tr('原始结构已锁定','Original structure locked'):arch?tr('原始基线未确认','Original baseline unconfirmed'):tr('内置原始户型','Built-in original plan')],
+   ['survey',tr('现状复核','Survey review'),surveyCount?tr(`${surveyCount} 项待复核`,`${surveyCount} to review`):tr('梁、门窗与房间','Beams, openings and rooms'),surveyCount||''],
+   ['changes',tr('拆改方案','Structure changes'),structureChanges?tr(`${structureChanges} 项结构变化`,`${structureChanges} structure changes`):arch?.baseline?tr('原始结构已锁定','Original structure locked'):arch?tr('原始基线未确认','Original baseline unconfirmed'):tr('内置原始户型','Built-in original plan'),arch&&!arch.baseline?'!':''],
    ['design',tr('设计与校核','Design & review'),tr(`${state.furniture.length} 件家具`,`${state.furniture.length} items`)],
    ['delivery',tr('出图交付','Deliver drawings'),tr('图册与方案成果','Drawings and reports')]
   ];
@@ -440,7 +438,7 @@
    delivery:[['delivery-check',tr('交付前核对','Delivery review')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
   if(window.FurnishRepository?.openProject)actions.source.splice(2,0,['source-directory',tr('打开项目目录','Open project directory')]);
-  const html=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="project-stage-actions" aria-expanded="${id===currentStage&&expanded}" ${repositoryBooting?'disabled':''}><strong>${label}</strong><small>${status}</small></button>`).join('')}</nav><div id="project-stage-actions" ${expanded?'':'hidden'}>${expanded?actions[currentStage].map(([id,label,disabled])=>`<button type="button" class="btn" data-project-action="${id}" ${disabled?'disabled':''}>${label}</button>`).join(''):''}</div>`;
+  const html=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="project-stage-actions" aria-expanded="${id===currentStage&&expanded}" title="${status}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${status}</small></button>`).join('')}</nav><div id="project-stage-actions" ${expanded?'':'hidden'}>${expanded?actions[currentStage].map(([id,label,disabled])=>`<button type="button" class="btn" data-project-action="${id}" ${disabled?'disabled':''}>${label}</button>`).join(''):''}</div>`;
   if(flow.renderedHTML===html)return;
   const focus=document.activeElement,stageKey=flow.contains(focus)&&focus.dataset.projectStage,actionKey=flow.contains(focus)&&focus.dataset.projectAction;
   if(currentStage!=='delivery'||!expanded)deliveryTools.open=false;
