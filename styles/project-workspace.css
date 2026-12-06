@@ -2,10 +2,18 @@
 .project-grid>*{min-width:0;overflow-wrap:anywhere}
 .project-grid label{display:flex;flex-direction:column;gap:5px}
 .project-grid input,.project-grid select{width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
-.workflow-guide>section{padding:12px;border:1px solid var(--line);border-radius:var(--r-md)}
-.workflow-guide h4{margin:0;font-size:13px}
-.workflow-guide p{margin:6px 0 0;color:var(--muted)}
-.workflow-guide .actions{margin-top:8px}
+#workspaceMenu[open]>summary{background:var(--accent-soft);color:var(--accent-ink)}
+#workspaceMenu[open]>summary .i{transform:rotate(180deg)}
+#workspace-pop{min-width:0;padding:0;overflow:auto;overscroll-behavior:contain}
+.workspace-context{padding:14px 16px 12px;border-bottom:1px solid var(--line);background:var(--soft);overflow-wrap:anywhere}
+.workspace-context strong{font-size:14px}
+.workspace-context p{margin:4px 0 0;color:var(--muted);font-size:12px}
+.workspace-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px 8px 8px}
+.workspace-groups section{min-width:0;padding:9px 7px 5px}
+.workspace-groups section:nth-child(n+3){border-top:1px solid var(--line)}
+.workspace-groups h2{margin:0 0 4px;padding-inline:8px;font-size:11px;color:var(--muted)}
+.workspace-groups .btn{width:100%;min-height:32px;padding:6px 8px;border-color:transparent;background:transparent;box-shadow:none;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.workspace-groups .btn:is(:hover,:focus-visible){background:var(--hover);color:var(--accent-ink)}
 .project-nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .project-nav .on{background:var(--action-bg);color:var(--on-action)}
 .project-table{width:100%;border-collapse:collapse}

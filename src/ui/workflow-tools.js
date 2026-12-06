@@ -209,7 +209,6 @@ function initialize(){
  const rail=document.createElement('div');rail.className='canvas-rail';rail.setAttribute('aria-label',t('画布工具','Canvas tools'));rail.setAttribute('role','toolbar');$('#stage').append(rail);rail.append($('#tools'),$('#modes3d'),$('#vIso').parentElement);
  const extra=document.createElement('div');extra.className='grp rail-more';rail.append(extra);extra.append($('#tracePlan'));$('#tracePlan').textContent=t('户型','Plan');$('#tracePlan').title=t('导入或编辑墙体、门窗与功能区','Import or edit walls, openings and zones');
  const planButton=$('#tracePlan');planButton.classList.remove('outline');delete planButton.dataset.en;delete planButton.dataset.zh;planButton.innerHTML=ico('plan');planButton.append(localized(document.createElement('span'),'户型','Plan'));
- localized($('#projectWorkspace'),'工作台','Workspace');
  const finishes=document.createElement('div');finishes.className='grp rail-finishes';rail.append(finishes);
  const toolMenu=document.createElement('details');toolMenu.className='rail-tool-menu';toolMenu.innerHTML=`<summary class="btn" aria-controls="canvas-tool-pop" aria-expanded="false">${ico('grid')}<span>${t('工具','Tools')}</span></summary><div id="canvas-tool-pop" class="rail-tool-pop" role="group" aria-label="${t('其他画布工具','Additional canvas tools')}" hidden></div>`;
  const toolPop=toolMenu.lastElementChild;
@@ -247,9 +246,10 @@ function initialize(){
   if(button.dataset.designCommand==='create')FurnishDesignUI.editDesign('create',undefined,true);
   else FurnishDesignUI.designs();
  });
- const menus=[pref,$('#saveMenu'),$('#fileMenu'),designMenu];
+ const workspaceMenu=$('#workspaceMenu');
+ const menus=[pref,$('#saveMenu'),$('#fileMenu'),designMenu,workspaceMenu];
  const positionedMenus=[...menus,$('#showMenu')];
- function positionMenus(){for(const menu of positionedMenus){if(!menu.open)continue;const anchor=menu.firstElementChild.getBoundingClientRect(),pop=menu.querySelector('.menu-pop'),width=Math.min(menu===designMenu?188:menu===pref?280:menu.id==='showMenu'?360:380,innerWidth-24),top=anchor.bottom+8;Object.assign(pop.style,{position:'fixed',width:width+'px',left:Math.max(12,Math.min(anchor.right-width,innerWidth-width-12))+'px',right:'auto',top:top+'px',maxHeight:Math.max(100,innerHeight-top-12)+'px'});}}
+ function positionMenus(){for(const menu of positionedMenus){if(!menu.open)continue;const anchor=menu.firstElementChild.getBoundingClientRect(),pop=menu.querySelector('.menu-pop'),width=Math.min(menu===workspaceMenu?416:menu===designMenu?188:menu===pref?280:menu.id==='showMenu'?360:380,innerWidth-24),top=anchor.bottom+8;Object.assign(pop.style,{position:'fixed',width:width+'px',left:Math.max(12,Math.min(anchor.right-width,innerWidth-width-12))+'px',right:'auto',top:top+'px',maxHeight:Math.max(100,innerHeight-top-12)+'px'});}}
  $('#showMenu').addEventListener('toggle',positionMenus);
  for(const menu of menus){
   menu.addEventListener('toggle',()=>{if(menu.open)for(const other of menus)if(other!==menu)other.open=false;positionMenus();});

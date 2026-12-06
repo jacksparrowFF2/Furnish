@@ -253,35 +253,51 @@
  }
  function bindPlacement(f){$('#resizeAnchor').onchange=e=>mutate(()=>getF(f.id).resizeAnchor=e.target.value);$('#fit-check').onclick=()=>{FurnishWorkspace.open('space');$('#space-run').click();};for(const id of ['fH','fX','fY','fR']){const field=$('#'+id);if(field)field.disabled=!!furnitureLocked(f);}document.querySelectorAll('#panel [data-wall-gap]').forEach(input=>{input.onfocus=()=>placementGuide(getF(f.id),input.dataset.wallGap);input.onblur=clearPlacementGuide;input.onchange=()=>{try{if(!input.value.trim())throw Error('请输入距墙尺寸');const next=D.placeAtGap(P.effectivePlan(PLAN,state),getF(f.id),input.dataset.wallGap,Number(input.value));mutate(()=>Object.assign(getF(f.id),{cx:next.cx,cy:next.cy}));}catch(e){$('#placement-error').textContent=e.message;}};});}
  function options(room,setting){const use=D.inferUse(room,setting);return Object.entries(D.uses).filter(([id])=>room.counted===false?id==='bay':id!=='bay').map(([id,n])=>`<option value="${id}" ${id===use?'selected':''}>${tr(...n)}</option>`).join('');}
- function workflow(){
-  const normal=ROOMS.filter(r=>r.counted!==false),classified=normal.filter(r=>D.inferUse(r,state.rooms[r.id])!=='unassigned').length,designs=store.designs.filter(d=>d.planId===PLAN.id&&d.editable===true);
-  const needsRoomUses=classified<normal.length;
-  openDialog({title:tr('装修设计工作台','Design workflow'),wide:true,body:`<div class="project-grid workflow-guide">
-   <section><h4>1 · ${tr('确认户型','Verify plan')}</h4><p>${normal.length} ${tr('个房间','rooms')} · ${P.quantities(PLAN).net.toFixed(2)} m²</p><div class="actions">
-    <button class="btn" data-flow="settings">${tr('层高设置','Ceiling height')}</button>
-    <button class="btn" data-flow="edit">${tr('编辑墙体／门窗','Edit walls / openings')}</button>
-   </div></section>
-   <section><h4>2 · ${tr('房间用途','Room uses')}</h4><p>${classified} / ${normal.length} ${tr('已分类','classified')}</p><div class="actions">
-    <button class="btn${needsRoomUses?' primary':''}" data-flow="rooms">${needsRoomUses?tr('设置房间用途','Set room uses'):tr('编辑房间用途','Edit room uses')}</button>
-   </div></section>
-   <section><h4>3 · ${tr('家具与材料','Furniture & materials')}</h4><p>${state.furniture.length} ${tr('件家具','items')}</p><div class="actions">
-    <button class="btn" data-flow="furniture">${tr('返回画布布置','Arrange on canvas')}</button>
-    <button class="btn" data-flow="purchases">${tr('采购清单','Purchase list')}</button>
-    <button class="btn" data-purchase-ledger>${tr('采购订单与到货','Orders and receipts')}</button>
-    <button class="btn" data-flow="space">${tr('空间核对','Space checks')}</button>
-   </div></section>
-   <section><h4>4 · ${tr('比较方案','Compare designs')}</h4><p>${designs.length} ${tr('份已保存方案','saved designs')}</p><div class="actions">
-    <button class="btn" data-flow="compare">${tr('保存／比较方案','Save / compare')}</button>
-    <button class="btn" data-flow="budget">${tr('工程预算','Renovation costs')}</button>
-   </div></section>
-   <section><h4>5 · ${tr('交付与分享','Deliver & share')}</h4><p>${tr('平面、效果图、清单和预算合为一份成果。','Plan, views, item list and costs in one document.')}</p><div class="actions">
-    <button class="btn" data-readiness-open>${tr('交付前核对','Delivery review')}</button>
-    <button class="btn" data-flow="presentation">${tr('方案讲解与视角','Presentation and views')}</button>
-    <button class="btn${needsRoomUses?'':' primary'}" data-flow="delivery">${tr('导出方案成果','Export design report')}</button>
-    <button class="btn" data-flow="backup">${tr('备份／加载项目','Back up / load')}</button>
-   </div></section>
-  </div>`,actions:[{label:tr('关闭','Close')}],onOpen:()=>document.querySelectorAll('[data-flow]').forEach(b=>b.onclick=()=>{const tab=b.dataset.flow;closeDialog();if(tab==='presentation')FurnishPresentationUI.open();else if(tab==='rooms')roomUses();else if(tab==='delivery')delivery();else if(tab==='edit')FurnishEditor.open();else if(tab==='furniture'){ui.sel=null;renderAll();toast(tr('点击房间设置材料；选中家具可输入精准距墙尺寸。','Select rooms for flooring, or furniture for wall clearance.'));}else FurnishWorkspace.open(tab);})});
+ const workspaceMenu=$('#workspaceMenu'),workspaceTrigger=$('#projectWorkspace'),workspacePop=$('#workspace-pop');
+ function workflow(){workspaceMenu.open=true;}
+ function renderWorkflow(){
+  const rooms=ROOMS.filter(r=>r.counted!==false);
+  const unassigned=rooms.filter(r=>D.inferUse(r,state.rooms[r.id])==='unassigned').length;
+  const groups=[
+   [tr('户型与布置','Plan & layout'),[
+    ['edit',tr('编辑墙体／门窗','Edit walls / openings')],
+    ['rooms',unassigned?tr(`房间用途（${unassigned} 间待设置）`,`Room uses (${unassigned} unassigned)`):tr('编辑房间用途','Edit room uses')],
+    ['settings',tr('层高设置','Ceiling height')]
+   ]],
+   [tr('方案与核对','Design & review'),[
+    ['compare',tr('保存／比较方案','Save / compare')],
+    ['space',tr('空间核对','Space checks')],
+    ['readiness',tr('交付前核对','Delivery review')]
+   ]],
+   [tr('预算与采购','Budget & purchasing'),[
+    ['budget',tr('工程预算','Renovation costs')],
+    ['purchases',tr('采购清单','Purchase list')],
+    ['orders',tr('采购订单与到货','Orders and receipts')]
+   ]],
+   [tr('讲解与交付','Presentation & delivery'),[
+    ['presentation',tr('方案讲解与视角','Presentation and views')],
+    ['delivery',tr('导出方案成果','Export design report')],
+    ['backup',tr('备份／加载项目','Back up / load')]
+   ]]
+  ];
+  const size=P.quantities(PLAN).net.toFixed(2);
+  workspacePop.innerHTML=`<div class="workspace-context"><strong>${esc(PLAN.name)}</strong><p>${tr(`${rooms.length} 个房间`,`${rooms.length} rooms`)} · ${size} m² · ${tr(`${state.furniture.length} 件家具`,`${state.furniture.length} items`)}</p></div>
+   <div class="workspace-groups">${groups.map(([title,items])=>`<section><h2>${title}</h2>${items.map(([id,label])=>`<button type="button" class="btn" data-flow="${id}">${label}</button>`).join('')}</section>`).join('')}</div>`;
  }
+ workspaceMenu.addEventListener('toggle',()=>{if(workspaceMenu.open)renderWorkflow();});
+ workspacePop.addEventListener('click',e=>{
+  const action=e.target.closest('[data-flow]')?.dataset.flow;
+  if(!action)return;
+  workspaceMenu.open=false;
+  workspaceTrigger.focus({preventScroll:true});
+  const open={
+   edit:()=>FurnishEditor.open(),rooms:roomUses,space:()=>FurnishWorkflowTools.openSpace(),
+   readiness:()=>FurnishReadiness.open(),orders:()=>FurnishPurchasingUI.open(),
+   presentation:()=>FurnishPresentationUI.open(),delivery
+  }[action];
+  if(open)open();
+  else FurnishWorkspace.open(action);
+ });
  function roomUses(){openDialog({title:tr('房间用途与名称','Room uses & names'),wide:true,body:`<p>${tr('用途与名称独立保存；应用配色与地面材料时按用途匹配。厨房、卫生间、阳台和飘窗台保留各自材料。','Room use is saved separately from the name and guides the colours-and-flooring action. Wet rooms, balconies and bay platforms retain their materials.')}</p><div class="room-use-list">${ROOMS.map(r=>`<div class="project-grid" style="margin:12px 0"><label>${tr('名称','Name')}<input data-room-name="${r.id}" maxlength="80" value="${esc(state.rooms[r.id].name)}"></label><label>${tr('用途','Use')}<select data-room-use="${r.id}" ${r.counted===false?'disabled':''}>${options(r,state.rooms[r.id])}</select></label><span>${area(r.poly).toFixed(2)} m²${r.counted===false?' · 不计入套内面积':''}</span></div>`).join('')}</div>`,actions:[{label:tr('取消','Cancel')},{label:tr('保存房间设置','Save room settings'),cls:'primary',fn:()=>{const values=ROOMS.map(r=>({id:r.id,name:$(`[data-room-name="${r.id}"]`).value.trim()||state.rooms[r.id].name,use:$(`[data-room-use="${r.id}"]`).value}));mutate(()=>values.forEach(v=>Object.assign(state.rooms[v.id],{name:v.name,use:v.use})));return true;}}]});}
  function floorplanSVG(options={}){return new XMLSerializer().serializeToString(preparePlanSVG({...options,light:true,visibleLayers:false,id:'report-plan'}).svg);}
  function reportHTML(title,note,include3D,drawingOptions,reportOptions={}){
@@ -301,7 +317,6 @@
  }
  function delivery(){const ready=!!window.View3D?.image();openDialog({title:tr('导出方案成果','Export design report'),wide:true,body:`<p>${tr('导出可离线打开的 HTML，包含平面布置、房间材料、家具清单、完整预算及可编辑项目。打开后可打印为 PDF。','Export an offline HTML report with plan, materials, items, costs and an editable project; print it to PDF.')}</p><p><button class="btn" data-readiness-open>打开交付前核对清单</button> <button class="btn" id="delivery-presentation">编辑方案讲解</button></p><label>阅读对象<select id="delivery-audience"><option value="both">完整交付（用户与装修公司）</option><option value="owner">用户讲解版</option><option value="contractor">装修公司交底版</option></select></label><p class="project-note">讲解页按阅读对象筛选；清单、预算和核对记录保留为交付依据。已过期的讲解图片不会作为当前方案导出。</p><div class="project-grid"><label>${tr('成果名称','Report title')}<input id="delivery-title" maxlength="100" value="${esc(PLAN.name+' · 装修方案')}"></label><label>${tr('方案说明','Design notes')}<textarea id="delivery-note" maxlength="1000" rows="4">${esc(state.designNote||'')}</textarea></label></div><div class="chiprow" style="margin:14px 0"><label class="btn"><input type="checkbox" id="delivery-dims" checked> ${tr('包含图纸尺寸链','Include dimension chains')}</label><label class="btn"><input type="checkbox" id="delivery-measures" checked> ${tr('包含已保存测量线','Include saved measurements')}</label><label class="btn"><input type="checkbox" id="delivery-notes" checked> ${tr('包含文字标注','Include notes')}</label></div><p><label><input type="checkbox" id="delivery-3d" ${ready?'checked':'disabled'}> ${tr('附上当前三维视角','Include current 3D view')}</label></p>${ready?'':`<p class="project-note">${tr('先切换到 3D 并调整视角，再打开此窗口即可附上效果图。','Visit 3D and choose a view before exporting to include an image.')}</p>`}<p id="delivery-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出成果 HTML','Export HTML'),cls:'primary',fn:()=>{try{const title=$('#delivery-title').value.trim()||PLAN.name;const html=reportHTML(title,$('#delivery-note').value,$('#delivery-3d').checked,{dimensions:$('#delivery-dims').checked,measurements:$('#delivery-measures').checked,notes:$('#delivery-notes').checked},{audience:$('#delivery-audience').value});download(title.replace(/[\\/:*?"<>|]/g,'_')+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));return true;}catch(e){$('#delivery-error').textContent=e.message;return false;}}}],onOpen:()=>{$('#delivery-presentation').onclick=()=>FurnishPresentationUI.open();}});}
  window.FurnishDesignUI={renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),workflow,roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
- $('#projectWorkspace').onclick=workflow;
  const recoveryButton=document.createElement('button');recoveryButton.className='btn';recoveryButton.id='recoveryPoints';recoveryButton.textContent=tr('版本历史','Version history');$('#file-recovery-actions').append(recoveryButton);recoveryButton.onclick=()=>{recovery();$('#fileMenu').open=false;};renderHist();
  const originalOpen=FurnishWorkspace.open;FurnishWorkspace.open=tab=>{originalOpen(tab);if(tab==='compare'){$('#project-content').insertAdjacentHTML('afterbegin',`<p><button class="btn" id="cmp-manage">${tr('管理方案与历史','Manage designs and history')}</button></p>`);$('#cmp-manage').onclick=designs;}};
  $('#vSelection').onclick=()=>window.View3D?.focusSelection();

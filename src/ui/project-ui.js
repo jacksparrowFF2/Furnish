@@ -19,7 +19,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  'use strict';
  const P=FurnishProject,clone=v=>JSON.parse(JSON.stringify(v)),t=(zh,en)=>tr(zh,en);
 
- const button=document.createElement('button');button.className='btn outline';button.id='projectWorkspace';button.textContent=t('项目工作台','Project workspace');$('#tracePlan').after(button);button.onclick=()=>open('structure');
+ const workspaceMenu=document.createElement('details');
+ workspaceMenu.className='menu';workspaceMenu.id='workspaceMenu';
+ workspaceMenu.innerHTML=`<summary class="btn" id="projectWorkspace" aria-controls="workspace-pop"><span data-zh="工作台" data-en="Workspace">${t('工作台','Workspace')}</span><svg class="i" aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></summary><div id="workspace-pop" class="menu-pop"></div>`;
+ $('#tracePlan').after(workspaceMenu);
  function currentArchitecture(){return state.architecture?P.architecture(state.architecture):null;}
  let openingPreview=null,spaceRevision=0;
  function clearOpeningPreview(redraw=true){if(!openingPreview)return;openingPreview=null;if(redraw){renderWalls();renderRooms();renderOpenings();renderSel();}}
