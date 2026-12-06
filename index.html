@@ -831,7 +831,7 @@ const VIEWPORT_RESOLUTION_SETTLE_MS=180;
 try{gtaoEnabled=localStorage.getItem('furnish-viewport-gtao-v1')==='1';}catch{}
 try{bloomEnabled=localStorage.getItem('furnish-viewport-bloom-v1')==='1';}catch{}
 try{smaaEnabled=localStorage.getItem('furnish-viewport-smaa-v1')==='1';}catch{}
-const viewportEffectScope=()=>!!globalThis.FurnishModelAssets?.lightingFor(PLAN.id)?.viewportEffects&&['smooth','raster-daylight'].includes(globalThis.FurnishProgressiveView?.mode());
+const viewportEffectScope=()=>['smooth','raster-daylight'].includes(globalThis.FurnishProgressiveView?.mode());
 const viewportDaylight=()=>!bloomNight&&wantsIndoorDaylight()&&indoorDaylight?.active();
 function viewportEffects(){return viewportAO??=FurnishViewportGTAO.create(THREE,renderer,{onSmaaChange:()=>invalidate()});}
 function withLinearViewport(render){
@@ -1774,7 +1774,7 @@ function queueCeilingWash(){
     if(!active||anim||fly||viewportPointer||opt.sunPreview||!opt.lamps)return;
     if(!ceilingWashJob){
       ceilingDisplay.restore();
-      ceilingWashJob=FurnishCeilingModel.washSteps(THREE,archUp,{reflectPaint:!!globalThis.FurnishModelAssets?.lightingFor(PLAN.id)?.reflectPaint});
+      ceilingWashJob=FurnishCeilingModel.washSteps(THREE,archUp,{reflectPaint:true});
       try{ceilingWashJob.next();}finally{applyObservationLayers();}
     }
     const start=performance.now();let step;

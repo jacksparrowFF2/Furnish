@@ -28,7 +28,6 @@ function html(source) {
   source = replace(source, /interiorDaylight=FurnishInteriorDaylight\.create\([^\n]+\);/, 'interiorDaylight=undefined;');
   source = source.replace(/interiorDaylight\.(setDisplayHDR|prepareGlass)\(/g, 'interiorDaylight?.$1(');
   source = replace(source, /FurnishInteriorDaylight\.linkedFloorWindows\(finishPlan,roomId\)/, '[]');
-  source = replace(source, /const viewportEffectScope=[^\n]+;/, 'const viewportEffectScope=()=>false;');
   source = replace(source, /^  FurnishBathHeaterModel\.installRaster\(THREE\);\r?\n/m, '');
   source = replace(source, /FurnishKitchenCountertopApplianceModel\.asset\(f\)\?\.id/, 'undefined');
   source = replace(source, /^  if\(typeof FurnishSinkModel!=='undefined'&&FurnishSinkModel\.supported\(f\)\)\{[^\n]+\r?\n/m, '');

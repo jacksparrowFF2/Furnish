@@ -29,7 +29,7 @@
 
 ## 打开外部项目
 
-通过「导入／导出 → 打开项目目录」登记已有外部项目，选择后直接打开原正式工作区。项目的 `project.json` 登记 `planId`，可用 `modelManifest` 指向 `assets/runtime/manifest.json`。HTTP 根据当前户型绑定清单，构造器首次使用时才读模型。用 `node scripts/project-models.cjs` 生成直接打开所用的本机索引，登记或更新模型后重新生成。未安装项目时，继续使用公有家具库及通用模型。1601 的开口、房间、灯具及表面效果配置由项目的 `assets/lighting.json` 提供。
+通过「导入／导出 → 打开项目目录」登记已有外部项目，选择后直接打开原正式工作区。项目的 `project.json` 登记 `planId`，可用 `modelManifest` 指向 `assets/runtime/manifest.json`。HTTP 根据当前户型绑定清单，构造器首次使用时才读模型。用 `node scripts/project-models.cjs` 生成直接打开所用的本机索引，登记或更新模型后重新生成。未安装项目时，继续使用公有家具库及通用模型。1601 的开口、房间、灯具及表面效果配置由项目的 `assets/lighting.json` 提供。灯具光晕及实时日光可在普通户型使用。
 
 本地服务从静态路由排除整库、备份、恢复副本及整套资料档案。项目静态路径只提供清单登记的运行文件和属性面板使用的参考图。工作区和 case 历史使用原保存和恢复接口。个人桌面便携包如需随带项目资产，通过 `--portable --with-project 1601` 明确选择。正式工作区仍按配置读取。
 

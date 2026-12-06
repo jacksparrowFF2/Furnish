@@ -86,14 +86,18 @@ function readLighting(directory,relative){
  const id=value=>typeof value==='string'&&/^[-\w:.]{1,120}$/.test(value);
  const ids=value=>Array.isArray(value)&&value.length<=64&&value.every(id);
  const {daylight,bloom}=data;
- if(data.format!==1||typeof data.viewportEffects!=='boolean'||typeof data.reflectPaint!=='boolean'||
-  !ids(data.satinFloor)||!/^#[\da-f]{6}$/i.test(data.paint)||
-  !daylight||![daylight.livingRooms,daylight.finishRooms,daylight.bedrooms,daylight.bays,daylight.throwPillowIds].every(ids)||
+ if(data.format!==1||data.satinFloor!==undefined&&!ids(data.satinFloor)||
+  data.paint!==undefined&&(typeof data.paint!=='string'||!/^#[\da-f]{6}$/i.test(data.paint))||
+  daylight!==undefined&&(!daylight||![daylight.livingRooms,daylight.finishRooms,daylight.bedrooms,daylight.bays,daylight.throwPillowIds].every(ids)||
   daylight.livingRooms.length!==3||daylight.throwPillowIds.length!==2||
   ![daylight.entryRoom,daylight.kitchenRoom,daylight.sideboardId,daylight.counterApplianceId,daylight.coffeeTableId,daylight.coffeeTrayId].every(id)||
   !Number.isFinite(daylight.entryFalloff)||daylight.entryFalloff<=0||daylight.entryFalloff>10000||
-  !Array.isArray(daylight.apertures)||daylight.apertures.length>7||daylight.apertures.some(row=>!Array.isArray(row)||row.length!==3||!id(row[0])||!id(row[1])||!ids(row[2]))||
-  !bloom||!id(bloom.ceiling)||!id(bloom.sideboard)||!ids(bloom.fixtures))throw Error('无效的项目光照配置');
+  !Array.isArray(daylight.apertures)||daylight.apertures.length>7||daylight.apertures.some(row=>!Array.isArray(row)||row.length!==3||!id(row[0])||!id(row[1])||!ids(row[2])))||
+  bloom!==undefined&&(!bloom||bloom.ceiling!==undefined&&!id(bloom.ceiling)||bloom.sideboard!==undefined&&!id(bloom.sideboard)||
+   bloom.fixtures!==undefined&&!ids(bloom.fixtures)))throw Error('无效的项目光照配置');
+ // Version 1 files can still contain the old per-project capability switches.
+ delete data.viewportEffects;
+ delete data.reflectPaint;
  return {file,data};
 }
 

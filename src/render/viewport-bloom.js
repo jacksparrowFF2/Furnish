@@ -1,26 +1,31 @@
-/* Selected project fixture surfaces for viewport bloom. */
+/* Real lighting surfaces for viewport bloom, with optional project selection. */
 (function(root){
 'use strict';
 
 const activeProfile=()=>root.FurnishModelAssets?.lightingFor()?.bloom;
 
 function sourceWeight(mesh,profile=activeProfile()){
- if(!profile||!mesh.isMesh||!mesh.material?.emissive)return 0;
+ if(!mesh.isMesh||!mesh.material?.emissive)return 0;
  const part=mesh.userData.ceiling;
- if(part?.id===profile.ceiling&&['light','diffuser'].includes(part.part))return 1;
- const data=mesh.material.userData;
- if(!data.ceilingPanelEmitter&&!data.downlightEmitter&&mesh.userData.cabinetSection!=='led')return 0;
+ const ceilingEmitter=part&&['light','diffuser'].includes(part.part);
+ const data=mesh.material.userData,fixture=data.ceilingPanelEmitter||data.downlightEmitter,strip=mesh.userData.cabinetSection==='led';
+ if(!profile){
+  if(ceilingEmitter||strip)return 1;
+  return (fixture||data.pathLightEmitter||data.floorLampEmitter||mesh.userData.vanityMirrorEmitter) ? .8 : 0;
+ }
+ if(ceilingEmitter&&part.id===profile.ceiling)return 1;
+ if(!fixture&&!strip)return 0;
  for(let node=mesh;node;node=node.parent){
   const id=node.userData.fid;
   if(!id)continue;
-  if(id===profile.sideboard&&mesh.userData.cabinetSection==='led')return 1;
-  return profile.fixtures.includes(id)&&(data.ceilingPanelEmitter||data.downlightEmitter)?.8:0;
+  if(id===profile.sideboard&&strip)return 1;
+  return profile.fixtures?.includes(id)&&fixture ? .8 : 0;
  }
  return 0;
 }
 function washSource(mesh,profile=activeProfile()){
- if(!profile)return null;
  const wash=root.FurnishCeilingModel?.washMask(mesh);
+ if(!profile)return wash??null;
  return wash?.ceilingIds.size===1&&wash.ceilingIds.has(profile.ceiling)?wash:null;
 }
 
@@ -88,9 +93,10 @@ function create(T,renderer,make){
   if(sourceRevision===revision)return;
   for(const {proxy} of emitters)proxy.material.dispose();
   mask.clear();emitters=[];
+  const profile=activeProfile()??null;
   main.traverse(source=>{
-   const wash=washSource(source);
-   const weight=sourceWeight(source);
+   const wash=washSource(source,profile);
+   const weight=sourceWeight(source,profile);
    if(!weight&&!wash)return;
    const material=new T.ShaderMaterial({
     vertexShader:seedVertex,fragmentShader:seedFragment,
@@ -102,7 +108,7 @@ function create(T,renderer,make){
    const proxy=new T.Mesh(source.geometry,material);
    proxy.matrixAutoUpdate=false;
    mask.add(proxy);
-   emitters.push({source,proxy,weight,wash});
+   emitters.push({source,proxy,weight,wash,usesGenericSelection:!profile});
   });
   sourceRevision=revision;
  }
@@ -124,9 +130,10 @@ function create(T,renderer,make){
  function draw(main,camera,revision,beauty,checkTarget,fullscreen){
   bind(main,revision);
   let active=false;
-  for(const {source,proxy,weight,wash} of emitters){
+  for(const {source,proxy,weight,wash,usesGenericSelection} of emitters){
    const {material}=source;
-   proxy.visible=material.visible&&(!!wash||material.emissiveIntensity>0)&&camera.layers.test(source.layers);
+   const emitting=wash?(!usesGenericSelection||wash.active()):material.emissiveIntensity>0;
+   proxy.visible=material.visible&&emitting&&camera.layers.test(source.layers);
    for(let node=source;proxy.visible&&node;node=node.parent)proxy.visible=node.visible;
    if(!proxy.visible)continue;
    proxy.matrix.copy(source.matrixWorld);
