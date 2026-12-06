@@ -93,11 +93,11 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   applyDraft(FurnishDraft.editBeam(current.draft,id,value(bottomId),value(topId)));
  }
  let beamReviewPending=false;
- async function reviewBeam(beamId){
-  if(beamReviewPending)return;
+ async function reviewBeam(beamId,{onClose}={}){
+  if(beamReviewPending)return false;
   const beams=currentArchitecture()?.draft.beams||[];
-  if(!beams.length){toast(t('当前户型没有梁投影。可在 DXF 户型编辑器中补导入梁图层。','There are no beam footprints. Add the beam layer in the DXF editor.'));return;}
-  if(window.FurnishMaterialUI?.dirty()){toast(t('请先应用或取消材质预览。','Apply or cancel the material preview first.'));return;}
+  if(!beams.length){toast(t('当前户型没有梁投影。可在 DXF 户型编辑器中补导入梁图层。','There are no beam footprints. Add the beam layer in the DXF editor.'));return false;}
+  if(window.FurnishMaterialUI?.dirty()){toast(t('请先应用或取消材质预览。','Apply or cancel the material preview first.'));return false;}
   const origin={store,work:state,planId:PLAN.id,caseId:FurnishDesign.activeDesign(store,PLAN.id)?.id};
   const sameWork=()=>store===origin.store&&state===origin.work&&PLAN.id===origin.planId&&FurnishDesign.activeDesign(store,PLAN.id)?.id===origin.caseId;
   let scene;
@@ -105,18 +105,17 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    beamReviewPending=true;
    try{scene=await window.View3D.captureInspectionView();}
    finally{beamReviewPending=false;}
-   if(!sameWork()||!is3D()||!$('#dlg').hidden)return;
-   if(!scene){toast(t('请先暂停漫游或等待机位稳定，再核对梁高。','Pause walking or wait for the camera to settle before reviewing beam heights.'));return;}
+   if(!sameWork()||!is3D()||!$('#dlg').hidden)return false;
+   if(!scene){toast(t('请先暂停漫游或等待机位稳定，再核对梁高。','Pause walking or wait for the camera to settle before reviewing beam heights.'));return false;}
   }
   const unknown=beam=>{const v=FurnishDraft.beamVertical(beam,P.ceilingHeight(state));return !v||v.assumed;};
   let id=beamId??(beams.find(unknown)||beams[0]).id,expected,level;
-  if(!beams.some(b=>b.id===id))return toast(t('房梁已不存在。','This beam is no longer available.'));
+  if(!beams.some(b=>b.id===id)){toast(t('房梁已不存在。','This beam is no longer available.'));return false;}
   function show(message=''){
    const plan=planFor(state),beam=currentArchitecture().draft.beams.find(b=>b.id===id);
    const projection=plan.beams?.find(b=>b.id===id),vertical=FurnishDraft.beamVertical(beam,P.ceilingHeight(state));
    expected=JSON.stringify(beam);level=P.ceilingHeight(state);
-   const marker=projection?`<polygon class="beam-review-marker" points="${projection.poly.map(p=>p.join(',')).join(' ')}"/>`:'';
-   $('#beam-review-preview').innerHTML=planThumb(plan).replace('</svg>',marker+'</svg>');
+   $('#beam-review-preview').innerHTML=planThumb(plan,projection?.poly);
    $('#beam-review-fields').innerHTML=beamFields(beam,'beam-review-bottom','beam-review-top');
    $('#beam-review-status').textContent=message||(unknown(beam)?t('梁高待实测','Height needs measurement'):t('已录入梁高','Height recorded'));
    $('#beam-review-error').textContent='';
@@ -127,10 +126,11 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    <div id="beam-review-preview" role="img" aria-label="${t('平面图中高亮的房梁投影','Selected beam footprint highlighted on the plan')}"></div>
    <p class="project-note">${t('标高以完成地面为基准。两项同时留空可记为待实测。','Heights are measured from the finished floor. Leave both fields blank if unknown.')}</p>
    <div id="beam-review-fields"></div><p id="beam-review-status" role="status"></p><p id="beam-review-error" class="project-error" role="alert"></p>`,
-   actions:[{label:scene?t('返回原机位','Return to original view'):t('关闭','Close')},{label:t('应用梁高','Apply beam height'),cls:'primary',fn:()=>{
+   actions:[{label:onClose?t('返回清单','Back to checklist'):scene?t('返回原机位','Return to original view'):t('关闭','Close')},{label:t('应用梁高','Apply beam height'),cls:'primary',fn:()=>{
     try{
      if(!sameWork()||level!==P.ceilingHeight(state)||JSON.stringify(currentArchitecture()?.draft.beams?.find(b=>b.id===id))!==expected)throw Error(t('方案或梁数据已变化，请关闭后重新核对。','The design or beam changed. Reopen the review.'));
      applyBeamHeight(id,'beam-review-bottom','beam-review-top');
+     if(onClose)return true;
      show(t('梁高已应用，可撤销。','Beam height applied. Undo is available.'));
     }catch(e){$('#beam-review-error').textContent=e.message;}
     return false;
@@ -142,8 +142,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      id=e.target.value;show();
     };
    },
-   onClose:()=>{if(scene&&sameWork()&&is3D())View3D.restoreInspectionView(scene);}
+   onClose:()=>{if(scene&&sameWork()&&is3D())View3D.restoreInspectionView(scene);onClose?.();}
   });
+  return true;
  }
  function settings(){
   content(`<h3>${t('当前方案层高','Current design ceiling height')}</h3><div class="project-grid">${field('project-ceiling-height',t('层高 mm','Ceiling height mm'),P.ceilingHeight(state),'number','min="1000" max="10000" step="10"')}</div><p>${t('从地面到天花板的净高度；用于三维墙体／天花板、热水器顶部预留和墙面预算。随项目和命名方案保存，可撤销。未设置的旧项目默认 2800 mm。卫生间、厨房等有吊顶的房间，可点击平面图中的房间，在属性面板单独设置净高；留空沿用此值。','Clear height from floor to ceiling, used by 3D walls/ceilings, heater top clearance and wall estimates. Saved with projects and designs; undoable. Older projects default to 2800 mm. Select a room on the plan to set its clear height in Properties; leave empty to inherit this value.')}</p><button class="btn primary" id="project-ceiling-save">${t('应用层高','Apply ceiling height')}</button>`);

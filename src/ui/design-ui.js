@@ -263,6 +263,52 @@
   activeStage=stage;expanded=true;
   renderProjectFlow();
  }
+ function openSurveyReview(resume){
+  const source={store,work:state,planId:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
+  const isCurrent=()=>store===source.store&&state===source.work&&PLAN.id===source.planId&&D.activeDesign(store,PLAN.id)?.id===source.caseId;
+  const items=P.surveyReview(PLAN,state);
+  const groups=[['beam',tr('梁高','Beam heights')],['opening',tr('门窗','Doors and windows')],['room',tr('房间用途','Room uses')]];
+  function detail(item){
+   if(item.kind==='beam')return tr('补录梁底与梁顶离地标高。','Record the underside and top heights above the floor.');
+   if(item.kind==='room')return tr('选择该房间的用途。','Assign a use to this room.');
+   if(item.locked)return tr('原始结构已锁定。可定位查看，修正请走原始结构复核。','The original structure is locked. Locate for inspection, or use the original structure review to make corrections.');
+   return item.reason==='window-height'?tr('图纸缺少实测标高，核对窗台与窗顶。','The drawing lacks heights. Verify the sill and head.'):tr('图纸推导的门洞，核对位置、宽度与开启方向。','Inferred doorway. Verify position, width and swing.');
+  }
+  openDialog({title:tr('现状复核清单','Survey checklist'),wide:true,
+   body:`<div id="survey-review-list">${items.length?groups.map(([kind,title])=>{
+    const group=items.filter(item=>item.kind===kind);
+    if(!group.length)return '';
+    return `<section class="survey-review-group"><h3>${title} <small>${group.length}</small></h3><ul>${group.map(item=>`<li><button type="button" class="btn survey-review-item" data-survey-item="${items.indexOf(item)}" data-kind="${item.kind}" data-object-id="${esc(item.id)}"><strong>${esc(nm(item.name))}</strong><small>${detail(item)}</small></button></li>`).join('')}</ul></section>`;
+   }).join(''):`<p class="project-note">${tr('当前没有待确认的梁高、门窗或房间用途。','No beam heights, openings or room uses are awaiting review.')}</p>`}</div>`,
+   actions:[{label:tr('关闭','Close')}],
+   onOpen:()=>$('#survey-review-list').addEventListener('click',async e=>{
+    const row=e.target.closest('[data-survey-item]');
+    if(!row)return;
+    const index=Number(row.dataset.surveyItem),item=items[index];
+    if(!isCurrent()){closeDialog();return;}
+    const report={kind:item.kind,id:item.id,index,scroll:$('#dlgBody').scrollTop};
+    let view;
+    const back=()=>{
+     if(!isCurrent()||!$('#dlg').hidden)return;
+     if(view&&is3D())View3D.restoreInspectionView(view);
+     openSurveyReview(report);
+    };
+    closeDialog();
+    if(item.kind==='beam'){if(!await FurnishWorkspace.reviewBeam(item.id,{onClose:back}))back();}
+    else if(item.kind==='opening'){
+     if(is3D())view=await View3D.captureInspectionView();
+     if(!isCurrent()||!$('#dlg').hidden)return;
+     if(!FurnishEditor.open(false,{reviewOpening:item.id,onClose:back}))back();
+    }
+    else if(!roomUses({roomId:item.id,onClose:back}))back();
+   })
+  });
+  if(resume){
+   const rows=[...$('#survey-review-list').querySelectorAll('[data-survey-item]')];
+   $('#dlgBody').scrollTop=resume.scroll;
+   (rows.find(row=>row.dataset.kind===resume.kind&&row.dataset.objectId===resume.id)||rows[Math.min(resume.index,rows.length-1)]||$('#dlgActions button')).focus();
+  }
+ }
  function renderProjectFlow(){
   const planId=PLAN.id,caseId=D.activeDesign(store,planId)?.id,arch=state.architecture;
   if(flowPlan!==planId||flowCase!==caseId||flowStore!==store){
@@ -271,21 +317,19 @@
    expanded=false;
   }
   const currentStage=activeStage||(arch?.phase==='survey'&&!state.furniture.length?'survey':'design');
-  const beams=arch?.draft.beams||[],unmeasured=beams.filter(b=>{
-   const v=FurnishDraft.beamVertical(b,P.ceilingHeight(state));return !v||v.assumed;
-  }).length;
-  const openingReview=(arch?.draft.openings||[]).filter(o=>o.review).length;
+  const beams=arch?.draft.beams||[],survey=P.surveyReview(PLAN,state);
+  const surveyCount=survey.length,unmeasured=survey.filter(item=>item.kind==='beam').length;
   const unassigned=ROOMS.filter(r=>r.counted!==false&&D.inferUse(r,state.rooms[r.id])==='unassigned').length;
   const stages=[
    ['source',tr('项目资料','Project files'),arch?.draft.source==='dxf'?tr('DXF 户型','DXF plan'):tr('已有户型','Plan available')],
-   ['survey',tr('现状复核','Survey review'),unmeasured||openingReview?tr(`${unmeasured+openingReview} 项待复核`,`${unmeasured+openingReview} to review`):tr('梁、门窗与房间','Beams, openings and rooms')],
+   ['survey',tr('现状复核','Survey review'),surveyCount?tr(`${surveyCount} 项待复核`,`${surveyCount} to review`):tr('梁、门窗与房间','Beams, openings and rooms')],
    ['changes',tr('拆改方案','Structure changes'),arch?.baseline&&arch.phase==='design'?tr('原始结构已锁定','Original structure locked'):tr('原始基线未确认','Original baseline unconfirmed')],
    ['design',tr('设计与校核','Design & review'),tr(`${state.furniture.length} 件家具`,`${state.furniture.length} items`)],
    ['delivery',tr('出图交付','Deliver drawings'),tr('图册与方案成果','Drawings and reports')]
   ];
   const actions={
    source:[['source-new',tr('新建 · 导入 DXF／图片','New · Import DXF / image')],['source-import',tr('导入可编辑项目','Import editable project')]],
-   survey:[['survey-edit',tr('核对墙体、门窗','Review walls and openings')],['survey-beam',unmeasured?tr(`核对梁高 · ${unmeasured} 根待实测`,`Review beam heights · ${unmeasured} pending`):tr('核对梁高','Review beam heights'),!beams.length],['survey-rooms',unassigned?tr(`房间用途 · ${unassigned} 间待设置`,`Room uses · ${unassigned} unassigned`):tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
+   survey:[['survey-list',tr('打开复核清单','Open review checklist')],['survey-edit',tr('核对墙体、门窗','Review walls and openings')],['survey-beam',unmeasured?tr(`核对梁高 · ${unmeasured} 根待实测`,`Review beam heights · ${unmeasured} pending`):tr('核对梁高','Review beam heights'),!beams.length],['survey-rooms',unassigned?tr(`房间用途 · ${unassigned} 间待设置`,`Room uses · ${unassigned} unassigned`):tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
    changes:[['changes-edit',arch?.phase==='design'?tr('编辑拆改','Edit structure changes'):tr('确认原始结构','Confirm original structure')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
    design:[['design-canvas',tr('继续画布设计','Continue design')],['design-space',tr('空间核对','Space checks')],['survey-beam',tr('核对梁高','Review beam heights'),!beams.length]],
    delivery:[['delivery-check',tr('交付前核对','Delivery review')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-report',tr('方案成果','Design report')]]
@@ -308,7 +352,7 @@
    'source-new':()=>FurnishEditor.open(true,{onSaved:()=>showStage('survey')}),
    'source-import':()=>FurnishWorkspace.importProject(),
    'source-directory':()=>FurnishRepository.openProject(),
-   'survey-edit':edit,'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':roomUses,'survey-height':()=>FurnishWorkspace.open('settings'),
+   'survey-list':()=>openSurveyReview(),'survey-edit':edit,'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),
    'changes-edit':edit,'changes-compare':()=>FurnishWorkspace.open('structure'),
    'design-canvas':()=>{expanded=false;renderProjectFlow();},
    'design-space':()=>FurnishWorkflowTools.openSpace(),
@@ -359,7 +403,24 @@
   if(open)open();
   else FurnishWorkspace.open(action);
  });
- function roomUses(){openDialog({title:tr('房间用途与名称','Room uses & names'),wide:true,body:`<p>${tr('用途与名称独立保存；应用配色与地面材料时按用途匹配。厨房、卫生间、阳台和飘窗台保留各自材料。','Room use is saved separately from the name and guides the colours-and-flooring action. Wet rooms, balconies and bay platforms retain their materials.')}</p><div class="room-use-list">${ROOMS.map(r=>`<div class="project-grid" style="margin:12px 0"><label>${tr('名称','Name')}<input data-room-name="${r.id}" maxlength="80" value="${esc(state.rooms[r.id].name)}"></label><label>${tr('用途','Use')}<select data-room-use="${r.id}" ${r.counted===false?'disabled':''}>${options(r,state.rooms[r.id])}</select></label><span>${area(r.poly).toFixed(2)} m²${r.counted===false?' · 不计入套内面积':''}</span></div>`).join('')}</div>`,actions:[{label:tr('取消','Cancel')},{label:tr('保存房间设置','Save room settings'),cls:'primary',fn:()=>{const values=ROOMS.map(r=>({id:r.id,name:$(`[data-room-name="${r.id}"]`).value.trim()||state.rooms[r.id].name,use:$(`[data-room-use="${r.id}"]`).value}));mutate(()=>values.forEach(v=>Object.assign(state.rooms[v.id],{name:v.name,use:v.use})));return true;}}]});}
+ function roomUses({roomId,onClose}={}){
+  const rooms=roomId===undefined?ROOMS:ROOMS.filter(room=>room.id===roomId&&room.counted!==false);
+  if(roomId!==undefined&&!rooms.length)return false;
+  const sourceWork=state;
+  const room=roomId===undefined?null:rooms[0];
+  const preview=room?`<div class="survey-location-preview" role="img" aria-label="${tr('平面图中高亮的房间','Selected room highlighted on the plan')}">${planThumb(PLAN,room.poly)}</div>`:'';
+  const note=room?'':`<p>${tr('用途与名称独立保存；应用配色与地面材料时按用途匹配。厨房、卫生间、阳台和飘窗台保留各自材料。','Room use is saved separately from the name and guides the colours-and-flooring action. Wet rooms, balconies and bay platforms retain their materials.')}</p>`;
+  openDialog({title:tr('房间用途与名称','Room uses & names'),wide:!room,body:`${preview}${note}<div class="room-use-list">${rooms.map((r,index)=>`<div class="project-grid" style="margin:12px 0"><label>${tr('名称','Name')}<input data-room-name="${esc(r.id)}" id="survey-room-name-${index}" maxlength="80" value="${esc(state.rooms[r.id].name)}"></label><label>${tr('用途','Use')}<select data-room-use="${esc(r.id)}" id="survey-room-use-${index}" ${r.counted===false?'disabled':''}>${options(r,state.rooms[r.id])}</select></label><span>${area(r.poly).toFixed(2)} m²${r.counted===false?' · 不计入套内面积':''}</span></div>`).join('')}</div><p id="survey-room-error" class="project-error" role="alert"></p>`,
+   actions:[{label:onClose?tr('返回清单','Back to checklist'):tr('取消','Cancel')},{label:tr('保存房间设置','Save room settings'),cls:'primary',fn:()=>{
+    if(state!==sourceWork){$('#survey-room-error').textContent=tr('方案已变化，请重新打开房间设置。','The design changed. Reopen the room settings.');return false;}
+    const values=rooms.map((r,index)=>({id:r.id,name:$('#survey-room-name-'+index).value.trim()||state.rooms[r.id].name,use:$('#survey-room-use-'+index).value}));
+    if(room&&values[0].use==='unassigned'){$('#survey-room-error').textContent=tr('请选择房间用途。','Choose a room use.');return false;}
+    try{mutate(()=>values.forEach(v=>Object.assign(state.rooms[v.id],{name:v.name,use:v.use})));return true;}
+    catch(e){$('#survey-room-error').textContent=e.message;return false;}
+   }}],onClose});
+  if(room)$('#survey-room-use-0').focus();
+  return true;
+ }
  function floorplanSVG(options={}){return new XMLSerializer().serializeToString(preparePlanSVG({...options,light:true,visibleLayers:false,id:'report-plan'}).svg);}
  function reportHTML(title,note,include3D,drawingOptions,reportOptions={}){
   const plan=P.effectivePlan(PLAN,state),stats=FurnishWorkspace.summary(state),q=P.quantities(plan,state.architecture),payload=P.pack({planId:PLAN.id,name:PLAN.name,current:clone(state),designs:clone(store.designs.filter(d=>d.planId===PLAN.id)),catalog:clone(store.custom||[])});P.previewPlan(P.unpack(payload),PLANS);

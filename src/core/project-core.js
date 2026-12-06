@@ -232,12 +232,30 @@
   const groups={ceiling:['吊顶空间','核对真实截面、平顶板厚、发光位置和家具实体；安装与开启运动仍需结合现场核对。'],'dishwasher-opening':['洗碗机开启包络','核对完全开启所需的前伸空间和高度；当前开合状态不缩小保守包络，真实折叠连杆轨迹需人工复核。'],'dishwasher-side':['洗碗机出气预留','出气口侧面距墙／柜至少 200 mm；整侧机身保守检查，旋转镜像后随产品变化。'],'dishwasher-overhead':['洗碗机上方安装','核对台面至吊柜底 650 mm；机顶空间不足 50 mm 时，机门须比吊柜前沿向外错开大于 80 mm。'],'dishwasher-support':['台面承托与凸出','核对实际同高台面、孔洞及缺口；闭合机身需有承托，开门可能凸出台面。'],'dishwasher-spec':['洗碗机规格待核对','尺寸已缩放，原图安装标注不随模型缩放；按真实产品规格复核。'],model:['模型待修复','先修复模型数据，再核对实体与开启范围。'],outside:['房间边界','定位后核对折角与凹口，调整占地或家具尺寸。'],wall:['墙体占用','核对墙面净距；移动或缩小家具，不能移动锁定结构。'],overlap:['实体重叠','结合实际高度、嵌合位和安装方式核对；必要时调整位置或尺寸。'],door:['开门范围','核对门扇方向及完整开启范围，调整家具或合法的门扇设置。'],swingwall:['开门范围','核对门铰位置、开启方向和墙体；不要以删除结构消除提示。'],swings:['开门范围','核对两扇门同时打开的情况。'],beam:['竖向实体','核对家具底顶和梁底顶；未知高度需补录后复验。'],pipe:['管道实体','核对管径、板件切孔和实际安装；切孔不代表运动范围已通过。'],passage:['候选间隙','该结果是水平／竖向扫描的局部间隙，不是连续通行路径；结合实际动线核对。'],front:['操作预留','核对正面朝向、打开或操作所需空间。'],cabinetdoor:['柜门开启','核对生产门板扫掠与实际安装高度。'],cabinetdrawer:['抽屉开启','核对生产抽屉完全拉出范围。'],drawerfront:['操作预留','核对抽屉拉出后的地面操作空间。']};
   const [category,action]=groups[issue.kind]||['空间核对','结合实际安装与使用方式核对。'];return {category,action,status:issue.pending?'信息不足，待确认':issue.ignored?'已核对':'待处理'};
  }
+ function surveyReview(plan,work){
+  const draft=work.architecture?.draft,height=ceilingHeight(work),items=[];
+  for(const b of draft?.beams||[]){
+   const vertical=core().beamVertical(b,height);
+   if(!vertical||vertical.assumed)items.push({kind:'beam',id:b.id,name:b.name||b.id});
+  }
+  for(const o of draft?.openings||[])if(o.review){
+   const wall=draft.walls.find(w=>w.id===o.wall);
+   items.push({kind:'opening',id:o.id,name:o.name||o.id,reason:o.review,locked:work.architecture.phase==='design'&&wall?.kind!=='n'});
+  }
+  for(const r of plan.rooms)if(r.counted!==false&&design().inferUse(r,work.rooms?.[r.id])==='unassigned'){
+   items.push({kind:'room',id:r.id,name:work.rooms?.[r.id]?.name||r.name});
+  }
+  return items;
+ }
  function readiness(plan,work){
   const items=[];
   if(work.architecture?.phase==='survey')items.push({kind:'structure',name:'原始结构',message:'尚未确认原始墙体与门窗',action:'structure'});
-  for(const b of work.architecture?.draft.beams||[])if(!core().beamVertical(b,ceilingHeight(work))||core().beamVertical(b,ceilingHeight(work)).assumed)items.push({kind:'structure',id:b.id,name:'DXF 房梁',message:'已保留房梁投影，不参与房间分割；梁高待核对，三维按顶部贴房顶和默认梁厚示意；请在编辑户型确认',action:'structure'});
-  for(const o of work.architecture?.draft.openings||[])if(o.review)items.push({kind:'structure',id:o.id,name:o.kind==='window'?'DXF 窗洞':'DXF 门洞',message:o.review==='window-height'?'二维图纸未提供高度，请核对窗台高与窗顶高并确认修改':'门洞由轮廓断口推导，请核对位置、宽度及开启方向并确认修改',action:'structure'});
-  for(const r of plan.rooms)if(r.counted!==false&&design().inferUse(r,work.rooms?.[r.id])==='unassigned')items.push({kind:'room',id:r.id,name:work.rooms?.[r.id]?.name||r.name,message:'房间用途未分类',action:'room'});
+  for(const item of surveyReview(plan,work)){
+   const {kind,id,name,reason}=item;
+   if(kind==='beam')items.push({kind:'structure',id,name:'DXF 房梁',message:'已保留房梁投影，不参与房间分割；梁高待核对，三维按顶部贴房顶和默认梁厚示意；请在编辑户型确认',action:'structure'});
+   else if(kind==='opening')items.push({kind:'structure',id,name:reason==='window-height'?'DXF 窗洞':'DXF 门洞',message:reason==='window-height'?'二维图纸未提供高度，请核对窗台高与窗顶高并确认修改':'门洞由轮廓断口推导，请核对位置、宽度及开启方向并确认修改',action:'structure'});
+   else items.push({kind:'room',id,name,message:'房间用途未分类',action:'room'});
+  }
   for(const f of work.furniture){
    const missing=[];if(f.h===undefined)missing.push('高度');if(!f.brand?.trim())missing.push('品牌');if(!f.model?.trim())missing.push('型号');
    if(missing.length)items.push({kind:'spec',id:f.id,name:f.name,message:'待补充：'+missing.join('、'),action:'product'});
@@ -735,7 +753,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,readiness,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,readiness,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

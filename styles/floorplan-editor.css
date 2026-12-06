@@ -79,3 +79,4 @@
 .trace-region-areas [data-live-area]{display:flex;justify-content:space-between;gap:12px;padding:7px 0}
 #area-path-status{padding:12px;background:var(--hover);border-radius:10px;line-height:1.7}#area-path-complete,#area-path-cancel{width:100%}
 #area-vertex-hint{display:block;padding:12px;line-height:1.8;background:var(--hover);border-radius:10px}
+.trace-opening-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish){display:none!important}

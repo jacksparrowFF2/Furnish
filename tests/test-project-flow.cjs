@@ -34,7 +34,7 @@ async function ready(page){
  await page.waitForFunction(()=>!repositoryBooting);
  await page.locator('#repository-loading').waitFor({state:'hidden'});
 }
-async function walk(page,job,mode,copy,download){
+async function walk(page,job,mode,copy,surveyCopy,download){
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
@@ -130,13 +130,129 @@ async function walk(page,job,mode,copy,download){
  assert.equal((await persisted()).bottom,1850);
  assert.deepEqual(errors,[]);
  console.log('PASS '+mode+' legacy project → 3D beam review → same pose and selection → undo, redo and reload');
+ await walkSurvey(page,job,mode,surveyCopy);
+}
+function surveyFixture(job){
+ const source=JSON.parse(fs.readFileSync(legacy,'utf8'));
+ const work=source.payload.current;
+ work.rooms.room1.use='unassigned';
+ work.architecture.draft.openings.push(
+  {id:'review-window',name:'待测窗',wall:'wall1',kind:'window',t:.55,length:1200,side:1,entry:false,sill:900,head:2400,review:'window-height'},
+  {id:'review-door',name:'待确认门',wall:'wall0',kind:'door',t:.5,length:900,side:1,entry:true,review:'door-gap'}
+ );
+ const project=require('../src/core/project-core.js');
+ const copy={...project.pack(source.payload),version:source.version};
+ assert.equal(project.unpack(copy).current.architecture.draft.openings.length,2);
+ const file=path.join(job.dir,'legacy-survey-copy.furnish.json');
+ fs.writeFileSync(file,JSON.stringify(copy));
+ work.architecture.phase='design';
+ work.architecture.baseline=structuredClone(work.architecture.draft);
+ const locked=path.join(job.dir,'legacy-locked-survey-copy.furnish.json');
+ fs.writeFileSync(locked,JSON.stringify({...project.pack(source.payload),version:source.version}));
+ return {file,locked};
+}
+async function walkSurvey(page,job,mode,{file,locked}){
+ const item=(kind,id)=>page.locator(`[data-survey-item][data-kind="${kind}"][data-object-id="${id}"]`);
+ const list=async()=>{
+  await stage(page,'survey');await action(page,'survey-list');
+  await page.locator('#survey-review-list').waitFor({state:'visible'});
+ };
+ const returned=async()=>page.locator('#survey-review-list').waitFor({state:'visible'});
+ const close=()=>page.locator('#dlgClose').click();
+ const load=async file=>{
+  await stage(page,'source');
+  const chooser=page.waitForEvent('filechooser');
+  await action(page,'source-import');
+  await (await chooser).setFiles(file);
+  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
+  await page.locator('#dlg').waitFor({state:'hidden'});
+ };
+ await load(file);
+ const version=await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom));
+ const before=await page.evaluate(()=>snap());
+ await list();
+ assert.equal(await page.locator('[data-survey-item]').count(),6);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-survey-checklist.png')});
+ await item('beam','beam-door').click();
+ assert.equal(await page.locator('#beam-review-id').inputValue(),'beam-door');
+ assert.equal(await page.locator('#beam-review-preview .survey-plan-highlight').count(),1);
+ await page.locator('#beam-review-bottom').fill('1800');
+ await page.getByRole('button',{name:'应用梁高',exact:true}).click();
+ assert.match(await page.locator('#beam-review-error').innerText(),/同时录入/);
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();
+ await returned();
+ assert.equal(await page.evaluate(()=>snap()),before);
+ assert.ok(await item('beam','beam-door').evaluate(el=>el===document.activeElement));
+ await item('beam','beam-door').click();
+ await page.locator('#beam-review-bottom').fill('1850');
+ await page.locator('#beam-review-top').fill('2200');
+ await page.getByRole('button',{name:'应用梁高',exact:true}).click();
+ await returned();
+ assert.equal(await item('beam','beam-door').count(),0);
+
+ await item('opening','review-window').click();
+ assert.equal(await page.locator('.trace-opening-review [data-o="review-window"][stroke="#ef5a24"]').count(),1);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-survey-opening.png')});
+ await page.locator('#op-sill').fill('947');
+ await page.locator('#op-cancel').click();
+ await returned();
+ assert.equal(await item('opening','review-window').count(),1);
+ assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].sill),900);
+ await item('opening','review-window').click();
+ await page.locator('#op-sill').fill('947');
+ await page.locator('#op-apply').click();
+ await returned();
+ assert.equal(await item('opening','review-window').count(),0);
+ assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].sill),947);
+
+ await item('opening','review-door').click();
+ await page.locator('#op-side').selectOption('-1');
+ await page.locator('#op-apply').click();
+ await returned();
+ assert.equal(await item('opening','review-door').count(),0);
+ assert.equal(await page.evaluate(()=>state.architecture.draft.openings[1].side),-1);
+
+ await item('room','room1').click();
+ assert.equal(await page.locator('.survey-location-preview .survey-plan-highlight').count(),1);
+ assert.equal(await page.locator('[data-room-use]').count(),1);
+ await page.locator('[data-room-use="room1"]').selectOption('living');
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();
+ await returned();
+ assert.equal(await item('room','room1').count(),1);
+ await item('room','room1').click();
+ await page.locator('[data-room-use="room1"]').selectOption('living');
+ await page.getByRole('button',{name:'保存房间设置',exact:true}).click();
+ await returned();
+ assert.equal(await item('room','room1').count(),0);
+ await close();
+ await page.locator('#undo').click();await list();
+ assert.equal(await item('room','room1').count(),1);
+ await close();
+ await page.locator('#redo').click();
+ assert.equal(await page.evaluate(()=>saveNow()),true);
+ await page.reload();await ready(page);await list();
+ assert.deepEqual(await page.locator('[data-survey-item]').evaluateAll(rows=>rows.map(row=>row.dataset.objectId)),['beam-drawer','beam-lift']);
+ assert.equal(await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom)),version);
+ await close();
+ await load(locked);
+ await list();
+ assert.match(await item('opening','review-window').innerText(),/已锁定/);
+ await item('opening','review-window').click();
+ assert.ok(await page.locator('#op-sill').isDisabled());
+ assert.ok(await page.locator('#op-apply').isDisabled());
+ assert.equal(await page.locator('.trace-opening-review [data-o="review-window"][stroke="#ef5a24"]').count(),1);
+ await page.keyboard.press('Escape');
+ await returned();
+ assert.equal(await item('opening','review-window').count(),1);
+ await close();
+ console.log('PASS '+mode+' survey checklist → exact beam, opening and room → apply, cancel, undo, redo and reload');
 }
 async function main(){
  const job=createRun({parent:path.join(root,'verification.noindex/project-flow'),prefix:'verification-'});
  let desktop,browser,passed=false;
  try{
   const workspace=job.workspace('workspace',root,{privateProjects:false,files:['index.html','manifest.webmanifest']});
-  const copy=job.copy(legacy,'legacy-input.furnish.json',{disposable:false});
+  const copy=job.copy(legacy,'legacy-input.furnish.json',{disposable:false}),surveyCopy=surveyFixture(job);
   const port=await freePort();
   const env={...process.env,FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
@@ -144,7 +260,7 @@ async function main(){
   const page=await desktop.firstWindow();
   await page.waitForURL(`http://127.0.0.1:${port}/`);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,960));
-  await walk(page,job,'desktop',copy,async(file,click)=>{
+  await walk(page,job,'desktop',copy,surveyCopy,async(file,click)=>{
    await desktop.evaluate(({BrowserWindow},destination)=>{
     globalThis.testDownload=new Promise(resolve=>BrowserWindow.getAllWindows()[0].webContents.session.once('will-download',(_event,item)=>{
      item.setSavePath(destination);item.once('done',(_event,status)=>resolve(status));
@@ -157,7 +273,7 @@ async function main(){
   browser=await chromium.launch({headless:true,channel:'chrome'});
   const offline=await browser.newPage({viewport:{width:1440,height:960},offline:true});
   await offline.goto(pathToFileURL(path.join(workspace,'index.html')).href);
-  await walk(offline,job,'file',copy,async(file,click)=>{
+  await walk(offline,job,'file',copy,surveyCopy,async(file,click)=>{
    const pending=offline.waitForEvent('download');
    await click();await (await pending).saveAs(file);
   });

@@ -893,7 +893,7 @@ function setPlan(id){
   }
   toast(tr(`已切换到「${nm(p.name)}」`, `Switched to "${nm(p.name)}"`));
 }
-function planThumb(p){
+function planThumb(p,highlight){
   let xs = [], ys = [];
   p.walls.forEach(w => { xs.push(w[0], w[2]); ys.push(w[1], w[3]); });
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 140;
@@ -902,7 +902,7 @@ function planThumb(p){
   const walls = p.walls.map(w =>
     `<rect x="${w[0]}" y="${w[1]}" width="${w[2]-w[0]}" height="${w[3]-w[1]}" fill="${w[4]==='b' ? '#2b2824' : w[4]==='e' ? '#57514a' : '#9b9285'}" stroke="#eee" stroke-width="15" stroke-dasharray="${w[4]==='b'?'30 20':w[4]==='e'?'100 30':''}"/>`).join('');
   const finishes=(p.wallFinish?.solids||[]).filter(s=>s.bottom===0).map(({rect:r})=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="#d5c2a2"/>`).join('');
-  return `<svg viewBox="${x0-pad} ${y0-pad} ${x1-x0+2*pad} ${y1-y0+2*pad}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${rooms}${walls}${finishes}</svg>`;
+  return `<svg viewBox="${x0-pad} ${y0-pad} ${x1-x0+2*pad} ${y1-y0+2*pad}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${rooms}${walls}${finishes}${highlight?`<polygon class="survey-plan-highlight" points="${highlight.map(point=>point.join(',')).join(' ')}"/>`:''}</svg>`;
 }
 function buildPlanList(){
   const c = $('#planCnt'); if (c) c.textContent = PLANS.length;
