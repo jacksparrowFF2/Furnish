@@ -39,7 +39,7 @@ node scripts/storage-report.cjs
 
 ## 全新克隆后的预览
 
-运行 `node scripts/generate-previews.cjs`，从维护源码重建当前 19 个独立预览页面。命令无需 npm 安装或网络，执行后按照控制台／模型文档中的本地 output 路径打开。单个模型仍可运行对应的 `scripts/preview-*.cjs`；方太两款设备共用 `scripts/create-fotile-previews.cjs`。
+运行 `node scripts/generate-previews.cjs`，从维护源码重建独立预览。命令可离线运行，执行后按照控制台或模型文档中的本地 `output/` 路径打开。单个模型可运行对应的 `scripts/preview-*.cjs`，方太两款设备共用 `scripts/create-fotile-previews.cjs`。使用私有模型的预览要求登记对应项目，生成目录下的 `model-assets/` 随预览保留，正式源码分享包仍按白名单生成。
 
 玄关柜二会先生成其依赖的洞洞板柜预览，不要求克隆中已经存在兄弟 HTML。餐边柜及扁桶热水器分别由 `scripts/preview-sideboard.cjs`、`scripts/preview-waterheater-flat.cjs` 重建。浏览器验证脚本如需预览页面，先运行生成命令。
 

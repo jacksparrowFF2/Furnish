@@ -19,7 +19,7 @@ description: "在 Furnish 户型装修工具中新增或修改家具、家电及
 
 ## 执行流程
 
-1. 确认目标 Furnish 仓库，遵守其中的 AGENTS.md，并查看当前未提交修改。默认可在 `C:/Users/SPH/Documents/GitHub/Furnish` 寻找；路径不存在或用户指定其他仓库时使用实际目标。下文项目路径均相对该仓库，不相对 skill 目录。
+1. 确认实际 Furnish checkout，遵守其中的 AGENTS.md，并查看当前未提交修改。用桌面「打开项目目录」的登记或 `scripts/project-models.cjs` 的 `locations()` 核实资料归属。私有 Blender 源、GLB、参考和运行资产归属实际项目目录，逻辑 `projects/<slug>/...` 通过 `projectPath()` 解析。使用 Windows 或 macOS 上已登记的实际路径。
 2. 阅读 [建模与集成规则](references/modeling-rules.md)，检查当前实现位置与同类模型；文件位置是导航线索，实际代码优先。涉及柜体时再读项目 `docs/CABINET-DESIGN.md`。制作类似壁挂设备或需要具体示例时读 [扁桶热水器示例](references/waterheater-flat.md)。
 3. 简要说明采用的尺寸、正面与安装基准、外观精度、交互范围及未确认事项。资料足够时直接实施，不额外要求批准例行方案。
 4. 复用已有材质、几何与状态机制，按需要同步家具库、2D、3D、属性及存储。先保证整体尺寸、主要轮廓和安装朝向，再做可识别细节。

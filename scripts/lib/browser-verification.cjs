@@ -66,8 +66,7 @@ function loadPlaywright(){
  try{return require(process.env.FURNISH_PLAYWRIGHT||'playwright');}
  catch(e){throw Error('Browser verification requires Playwright. Run npm ci, then npx playwright install chromium. Optional FURNISH_PLAYWRIGHT must point to an installed module. '+e.message);}
 }
-// Fresh profiles only. HTTP checks use a static server, so no request can save
-// into projects/workspace.furnish.json. Await startup arbitration before UI work.
+// Fresh profiles only. Await startup arbitration before UI work.
 function instrument(browser){
  const newContext=browser.newContext.bind(browser);
  browser.newContext=async options=>{
@@ -80,9 +79,12 @@ function instrument(browser){
 }
 function isolatedRoot(){if(!process.env.FURNISH_VERIFY_ROOT||path.resolve(process.env.FURNISH_VERIFY_ROOT)===projectRoot)throw Error('Use scripts/verify-browser.cjs to prepare an isolated browser workspace.');return path.resolve(process.env.FURNISH_VERIFY_ROOT);}
 async function launch(){isolatedRoot();return instrument(await loadPlaywright().chromium.launch(configuration().launchOptions));}
-async function staticServer(root,requestedURL){
+async function staticServer(root,requestedURL,{localWorkspace=false}={}){
  const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.wasm':'application/wasm','.pdf':'application/pdf'};
- const server=http.createServer((req,res)=>{
+ const repository=localWorkspace?require('../repository-server.cjs').create(root):null;
+ if(repository&&(fs.realpathSync(root)===fs.realpathSync(projectRoot)||repository.info({inspect:false}).directory!==path.join(fs.realpathSync(root),'projects')))throw Error('Verification saves require the local project copy in an isolated workspace');
+ const server=http.createServer(async(req,res)=>{
+  if(repository&&await repository.handle(req,res))return;
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
   if(req.url==='/api/furnish/project-models'){
    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(require('../project-models.cjs').browser(root)));return;

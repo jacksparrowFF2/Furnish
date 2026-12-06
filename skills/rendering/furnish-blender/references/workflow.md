@@ -7,14 +7,16 @@
 | 生产／精修任务 | `src/ui/blender-render.js`、`scripts/blender-server.cjs`、`scripts/blender-render.py` |
 | 精修工程登记／合并 | `scripts/blender-project.cjs`、`scripts/blender-refined.py` |
 | 同步与材质保留 | `src/io/blender-export.js`、`src/ui/blender-sync.js`、`scripts/blender-sync-server.cjs`、`scripts/blender-sync-addon.py` |
-| 原1601客厅材质／布光 | `projects/1601/scripts/render-1601-living.cjs`、`projects/1601/scripts/blender-1601-living.py` |
-| 1601区域机位 | `projects/1601/scripts/blender-1601-regions.py` |
+| 原1601客厅材质／布光 | 1601 项目下的 `scripts/render-1601-living.cjs`、`scripts/blender-1601-living.py` |
+| 1601区域机位 | 1601 项目下的 `scripts/blender-1601-regions.py` |
 | 任务／GPU／服务回归 | `tests/test-blender-render.cjs`、`tests/test-blender-device.cjs`、`tests/test-server-startup.cjs` |
 | 真实精修界面验收 | `node scripts/verify/verify-blender-refined.cjs`，使用隔离副本，需先登记1601精修工程 |
 
 ## 1601已有资产
 
-当前仓库位置示例为 `C:/Users/SPH/Documents/GitHub/Furnish`，资产位于 `D:/1601装修`。检查文件是否仍存在，不因旧记录覆盖用户后来编辑。
+用实际 Furnish checkout 的 `scripts/project-models.cjs` 查询 `locations()`，找到 1601 的登记目录和户型 ID。场景精修工程是另一项本机登记，用 `scripts/blender-project.cjs` 的 `read(root)` 核实文件存在且户型匹配。Windows 和 macOS 移机后按实际路径重新登记精修工程。
+
+以下是历史工程名称，可在实际项目及历史归档中查找。
 
 - `Blender材质库/1601客厅程序材质.blend`：40项程序资产。添加到 Blender「偏好设置 → 文件路径 → 资产库」后使用资产浏览器；也可从 `.blend/Material` 追加。地砖使用1601起铺基准，移用需调整。
 - `渲染/1601持续同步演示-20261021/1601-持续同步试用.blend`：活动同步工程。窗帘打开和电视转向保留Blender姿态，不反向写回Furnish。
@@ -30,4 +32,4 @@ Furnish持久尺寸为mm，导出为m。Blender坐标为 `(X,Y,Z)=((x-OX)/1000,(
 
 ## MCP与skill
 
-已接入社区项目 `https://github.com/ahujasid/mcp-for-blender`（旧名 blender-mcp），不是Blender官方集成。MCP让agent检查／操作活动场景；skill记录操作判断和流程；Furnish本地API提供产品功能，三者用途不同。本流程不依赖第三方MCP；具体安装、当前1601副本、工具调用及重连边界见 [MCP 接入与实测](mcp.md)。不要把Furnish同步插件称作MCP。
+Furnish × Blender 插件可检查和操作 Blender 场景，后台生产渲染仍使用 Furnish 本地 API。按实际已加载工具选择工作流。旧社区 BlenderMCP 的连接设置和历史证据见 [MCP 接入与实测](mcp.md)。

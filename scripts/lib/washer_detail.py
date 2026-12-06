@@ -3,6 +3,10 @@ No photograph is pasted over the opening; labels are local vector approximations
 """
 import bpy
 import math
+import os
+import sys
+from functools import lru_cache
+from pathlib import Path
 from mathutils import Vector
 
 def mesh_object(vertices,faces):
@@ -16,7 +20,7 @@ def lathe(profile,segments=96,clean_poles=False):
     obj=mesh_object(vertices,faces)
     if clean_poles:
         # A ring of coincident axis vertices produces degenerate quads and
-        # 45-degree shading normals at an otherwise nearly flat optical pole.
+        # invalid corner normals at the pole.
         # Weld only exact duplicates, retaining the complete declared surface.
         import bmesh
         bm=bmesh.new();bm.from_mesh(obj.data)
@@ -24,7 +28,7 @@ def lathe(profile,segments=96,clean_poles=False):
         bmesh.ops.dissolve_degenerate(bm,edges=list(bm.edges),dist=1e-9)
         bmesh.ops.delete(bm,geom=[e for e in bm.edges if not e.link_faces],context='EDGES')
         bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
-        assert all(len(e.link_faces)==2 for e in bm.edges), 'Optical shell must be closed and manifold'
+        assert all(len(e.link_faces)==2 for e in bm.edges), 'Lathed shell must be closed and manifold'
         bm.to_mesh(obj.data);bm.free();obj.data.update()
     bpy.context.view_layer.objects.active=obj;obj.select_set(True);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
     for polygon in obj.data.polygons:polygon.use_smooth=True
@@ -56,10 +60,26 @@ def path(points,width=.0006,closed=False):
     spline.use_cyclic_u=closed;obj=bpy.data.objects.new('washer-line',curve);bpy.context.collection.objects.link(obj)
     bpy.ops.object.select_all(action='DESELECT');obj.select_set(True);bpy.context.view_layer.objects.active=obj;bpy.ops.object.convert(target='MESH');return bpy.context.object
 
+@lru_cache(maxsize=None)
+def lettering_font(chinese):
+    if sys.platform == 'win32':
+        fonts = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts'
+        candidates = [fonts / ('msyh.ttc' if chinese else 'arial.ttf')]
+    else:
+        fonts = Path('/System/Library/Fonts')
+        candidates = ([fonts / 'STHeiti Medium.ttc', fonts / 'Supplemental/Arial Unicode.ttf']
+                      if chinese else [fonts / 'Supplemental/Arial.ttf'])
+    for file in candidates:
+        if file.is_file():
+            return bpy.data.fonts.load(str(file), check_existing=True)
+    if chinese:
+        raise RuntimeError('TG10K60W lettering requires Microsoft YaHei on Windows or a macOS Chinese system font')
+    return None  # Blender's built-in Latin font.
+
 def graphics(part):
     shape=part['shape'];objects=[]
-    latin=bpy.data.fonts.load('C:/Windows/Fonts/arial.ttf',check_existing=True)
-    chinese=bpy.data.fonts.load('C:/Windows/Fonts/msyh.ttc',check_existing=True)
+    latin=lettering_font(False)
+    chinese=lettering_font(True)
     if shape=='brand':
         objects.append(text('LittleSwan',.024,0,.015,latin))
         # Bird silhouette traced approximately from the supplied small logo.
@@ -116,9 +136,9 @@ def build(part):
         return normalize(lathe([(0,-5),(40,-4.9),(90,-3.8),(140,-.5),(180,5),(188,6),
                                 (188,4.2),(180,3.2),(140,-2.3),(90,-5.6),(40,-6.7),(0,-6.8)],clean_poles=True),part['size'])
     if shape=='door-profile':return lathe([(255,-14),(255,-10),(253,-5),(246,-2),(235,-1),(222,0),(207,4),(195,11),(190,14),(190,-14)])
-    if shape=='knob-profile':return lathe([(0,6),(12,7),(30,6),(34,4),(36,1),(36,-5),(34,-7),(0,-7)])
+    if shape=='knob-profile':return lathe([(0,6),(12,7),(30,6),(34,4),(36,1),(36,-5),(34,-7),(0,-7)],clean_poles=True)
     if shape=='annulus':return lathe([(a/2,-c/2),(a/2,c/2),(part['inner'],c/2),(part['inner'],-c/2)])
-    if shape=='drum-bowl':return lathe([(182.5,-90),(182.5,90),(179,90),(179,-79),(158,-86),(0,-86),(0,-90)])
+    if shape=='drum-bowl':return lathe([(182.5,-90),(182.5,90),(179,90),(179,-79),(158,-86),(0,-86),(0,-90)],clean_poles=True)
     if shape=='drum-pressing':
         vertices=[(0,0,0)];segments=96;rings=12
         for j in range(1,rings+1):

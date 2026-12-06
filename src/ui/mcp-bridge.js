@@ -46,7 +46,7 @@
   }
   else if(format==='scene_glb'){if(!is3D())throw Error('请先使用set_camera切换到3D，再导出生产GLB');await View3D.automationReady();const scene=await View3D.blenderScene({includeCeilings:args.includeCeilings===true,expandInstances:true});const bytes=new Uint8Array(scene.buffer);let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));content=btoa(text);encoding='base64';mimeType='model/gltf-binary';}
   else {if(is3D())throw Error('请先使用set_camera切回2D，再导出平面图');const prepared=preparePlanSVG({light:true,visibleLayers:false});let svg=prepared.svg;if(format==='plan_svg'){content=new XMLSerializer().serializeToString(svg);mimeType='image/svg+xml';}else{const size=FurnishDrawing.rasterSize(prepared.bounds);svg.setAttribute('width',size.width);svg.setAttribute('height',size.height);const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('平面图栅格化失败'));image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));});const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;canvas.getContext('2d').drawImage(image,0,0);content=canvas.toDataURL('image/png').split(',')[1];mimeType='image/png';encoding='base64';}}
-  if(start!==revisionSource())throw Error('导出期间方案发生变化，请重新读取后重试');return {exported:true,revision:await revision(start),artifact:{format,mimeType,encoding,content}};
+  if(start!==revisionSource())throw Error('导出期间方案发生变化，请重新读取后重试');return {exported:true,revision:await revision(start),artifact:{format,mimeType,encoding,content,planId:args.planId}};
  }
  function applyCeilings(args){
   let next=clone(state);const regions=args.regions||[],removed=args.removeIds||[];

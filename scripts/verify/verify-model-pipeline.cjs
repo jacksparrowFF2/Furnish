@@ -2,6 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto');
 const project=path.resolve(__dirname,'../..'),B=require('../blender-server.cjs'),registry=require('../lib/model-profiles.cjs'),Artifacts=require('../lib/test-artifacts.cjs');
+const models=require('../project-models.cjs'),workspaces=require('../workspace-files.cjs');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'),digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function options(args){
  const plain=args.filter(a=>!a.startsWith('--resume=')),profile=plain[0],device=plain[1]||'auto',known=registry.profiles().map(p=>p.id);
@@ -17,13 +18,41 @@ async function blenderCheck(blender,script,args,result,cwd,log){
  while(!fs.existsSync(result)){if(failure)throw failure;if(Date.now()>deadline)throw Error('Missing Blender result; see '+log);await new Promise(r=>setTimeout(r,250));}
  await child;if(failure)throw failure;const data=JSON.parse(fs.readFileSync(result));if(!data.passed)throw Error('Blender check failed: '+result);return data;
 }
-function fingerprint(){const h=crypto.createHash('sha256');function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const f=path.join(dir,e.name);if(e.isDirectory())walk(f);else if(e.name!=='model-profiles.cjs'){h.update(path.relative(project,f));h.update(fs.readFileSync(f));}}}for(const dir of ['scripts','src','styles','tests','projects/1601/assets/runtime'])walk(path.join(project,dir));h.update(fs.readFileSync(path.join(project,'index.html')));return h.digest('hex');}
+function fingerprint(){
+ const h=crypto.createHash('sha256');
+ function walk(file,relative){
+  const stat=fs.lstatSync(file);
+  if(stat.isDirectory()){
+   for(const name of fs.readdirSync(file).sort())walk(path.join(file,name),relative+'/'+name);
+  }else if(stat.isFile()&&relative!=='scripts/lib/model-profiles.cjs'){
+   h.update(relative);h.update(hash(file));
+  }
+ }
+ for(const entry of ['scripts','src','styles','tests','index.html'])walk(path.join(project,entry),entry);
+ return h.digest('hex');
+}
+function snapshotInputs(profiles){
+ const inputs=new Map();
+ for(const p of models.registered(project)){
+  const base='projects/'+p.name+'/';
+  for(const entry of ['project.json',...(p.manifest?['assets/runtime/manifest.json']:[]),...(p.lighting?['assets/lighting.json']:[])])
+   inputs.set(base+entry,path.join(p.directory,entry));
+  for(const asset of p.assets)inputs.set(asset.path,models.localPath(p,asset.path));
+ }
+ for(const {asset} of profiles)if(asset){
+  for(const file of [asset.runtime,asset.glb,asset.blend])inputs.set(file,models.projectPath(project,file));
+  for(const name of asset.variantFiles||[]){
+   const file=path.posix.join(path.posix.dirname(asset.glb),name);
+   inputs.set(file,models.projectPath(project,file));
+  }
+ }
+ const {file}=workspaces.create(project).info({inspect:false});
+ if(fs.existsSync(file))inputs.set('formal-workspace',file);
+ return Object.fromEntries([...inputs].sort(([a],[b])=>a.localeCompare(b)).map(([name,file])=>[name,hash(file)]));
+}
 function copyWorkspace(root,job,{resume=false}={}){
- const name=path.relative(job.dir,root),directories=['scripts','src','styles','assets','vendor','templates','tests','projects/1601/assets/runtime','projects/1601/assets/models'];
- if(!resume)return job.workspace(name,project,{directories:[...directories,'docs']});
- // A failed run may have had its owned runtime pruned. Its project and
- // documentation evidence stay in the original workspace.
- for(const entry of ['index.html',...directories])if(!fs.existsSync(path.join(root,entry))&&fs.existsSync(path.join(project,entry)))job.copy(path.join(project,entry),path.join(name,entry));
+ const name=path.relative(job.dir,root),directories=['scripts','src','styles','assets','vendor','templates','tests','docs'];
+ return job.workspace(name,project,{directories,missingOnly:resume});
 }
 async function runProfile(profile,ctx){
  const {root,batch,blender,device}=ctx,run=fs.mkdtempSync(path.join(batch,profile.id+'-')),report={passed:false,profile:profile.id,route:profile.route,fixture:profile.fixture,alternateKind:profile.alternateKind,blender,started:new Date().toISOString(),run,stages:[]};
@@ -50,13 +79,14 @@ async function runProfile(profile,ctx){
 async function main(args=process.argv.slice(2)){
  const opt=options(args),all=registry.profiles();if(opt.profile==='--list'){console.log(JSON.stringify(all.map(p=>({id:p.id,type:p.type,name:p.fixture.name,route:p.route,tests:p.tests})),null,2));return;}
  const selected=opt.profile==='all'?all:all.filter(p=>opt.profile.split(',').includes(p.id)),blender=B.findBlender();if(!blender)throw Error('Blender not found');
- const parent=path.join(project,'verification.noindex/model-pipeline');fs.mkdirSync(parent,{recursive:true});const sourceFingerprint=fingerprint();let batch,summary,root,job,passed=false,blenderIdentity=null;try{if(fs.statSync(blender).size>4096)blenderIdentity=hash(blender);}catch{/* Store aliases may not expose the actual binary; such runs cannot resume. */}
+ const parent=path.join(project,'verification.noindex/model-pipeline');fs.mkdirSync(parent,{recursive:true});const sourceFingerprint=fingerprint(),sourceHashes=snapshotInputs(all);let batch,summary,root,job,passed=false,blenderIdentity=null;try{if(fs.statSync(blender).size>4096)blenderIdentity=hash(blender);}catch{/* Store aliases may not expose the actual binary; such runs cannot resume. */}
  try{
- if(opt.resume){batch=path.resolve(opt.resume);if(!batch.startsWith(parent+path.sep))throw Error('Resume requires a batch inside this checkout verification.noindex/model-pipeline');summary=JSON.parse(fs.readFileSync(path.join(batch,'batch.json')));if(summary.sourceFingerprint!==sourceFingerprint||summary.device!==opt.device||!blenderIdentity||summary.blenderIdentity!==blenderIdentity||summary.blender!==blender)throw Error('Verification/app source, Blender binary or device changed; start a new batch');if(summary.workspacePruned)throw Error('Completed workspace was cleaned; start a new batch, or retain workspaces before running.');if(!Object.entries(summary.sourceHashes).every(([file,digest])=>hash(path.join(project,file))===digest))throw Error('Verification input changed; start a new batch');job=Artifacts.openRun(batch,{existing:true});root=path.join(batch,'workspace');copyWorkspace(root,job,{resume:true});fs.copyFileSync(path.join(project,'scripts/lib/model-profiles.cjs'),path.join(root,'scripts/lib/model-profiles.cjs'));}
- else{job=Artifacts.createRun({parent,prefix:(opt.profile==='all'?'all':'selection')+'-'});batch=job.dir;root=path.join(batch,'workspace');summary={format:2,passed:false,device:opt.device,blender,blenderIdentity,sourceFingerprint,revision:cp.execFileSync('git',['rev-parse','HEAD'],{cwd:project,encoding:'utf8',windowsHide:true}).trim(),started:new Date().toISOString(),results:[],testCache:{},sourceHashes:{}};for(const p of all.filter(p=>p.asset))for(const file of [p.asset.runtime,p.asset.glb,p.asset.blend])summary.sourceHashes[file]=hash(path.join(project,file));summary.sourceHashes['projects/workspace.furnish.json']=hash(path.join(project,'projects/workspace.furnish.json'));copyWorkspace(root,job);}
+ if(opt.resume){batch=path.resolve(opt.resume);if(!batch.startsWith(parent+path.sep))throw Error('Resume requires a batch inside this checkout verification.noindex/model-pipeline');summary=JSON.parse(fs.readFileSync(path.join(batch,'batch.json')));if(summary.sourceFingerprint!==sourceFingerprint||summary.device!==opt.device||!blenderIdentity||summary.blenderIdentity!==blenderIdentity||summary.blender!==blender)throw Error('Verification/app source, Blender binary or device changed; start a new batch');if(summary.workspacePruned)throw Error('Completed workspace was cleaned; start a new batch, or retain workspaces before running.');if(digest(summary.sourceHashes)!==digest(sourceHashes))throw Error('Verification input changed; start a new batch');job=Artifacts.openRun(batch,{existing:true});root=path.join(batch,'workspace');copyWorkspace(root,job,{resume:true});fs.copyFileSync(path.join(project,'scripts/lib/model-profiles.cjs'),path.join(root,'scripts/lib/model-profiles.cjs'));}
+ else{job=Artifacts.createRun({parent,prefix:(opt.profile==='all'?'all':'selection')+'-'});batch=job.dir;root=path.join(batch,'workspace');summary={format:2,passed:false,device:opt.device,blender,blenderIdentity,sourceFingerprint,revision:cp.execFileSync('git',['rev-parse','HEAD'],{cwd:project,encoding:'utf8',windowsHide:true}).trim(),started:new Date().toISOString(),results:[],testCache:{},sourceHashes};copyWorkspace(root,job);}
  const save=()=>fs.writeFileSync(path.join(batch,'batch.json'),JSON.stringify(summary,null,2));save();console.log('Batch: '+batch);
  const ctx={root,batch,blender,device:opt.device,sourceFingerprint,testCache:summary.testCache};
- for(const profile of selected){const fixtureHash=digest(profile),old=summary.results.find(p=>p.id===profile.id);if(old?.passed&&old.fixtureHash===fixtureHash){console.log('RETAIN passed '+profile.id);continue;}const report=await runProfile(profile,ctx),row={id:profile.id,type:profile.type,route:profile.route,fixtureHash,passed:report.passed,run:report.run,failedStage:report.failedStage,error:report.error};summary.results=summary.results.filter(p=>p.id!==profile.id);summary.results.push(row);summary.expected=selected.map(p=>p.id);summary.sourceUnchanged=Object.entries(summary.sourceHashes).every(([f,h])=>hash(path.join(project,f))===h);save();}
+ for(const profile of selected){const fixtureHash=digest(profile),old=summary.results.find(p=>p.id===profile.id);if(old?.passed&&old.fixtureHash===fixtureHash){console.log('RETAIN passed '+profile.id);continue;}const report=await runProfile(profile,ctx),row={id:profile.id,type:profile.type,route:profile.route,fixtureHash,passed:report.passed,run:report.run,failedStage:report.failedStage,error:report.error};summary.results=summary.results.filter(p=>p.id!==profile.id);summary.results.push(row);summary.expected=selected.map(p=>p.id);save();}
+ summary.sourceUnchanged=digest(snapshotInputs(all))===digest(sourceHashes);
  summary.expected=selected.map(p=>p.id);summary.passed=selected.every(p=>summary.results.some(r=>r.id===p.id&&r.passed&&r.fixtureHash===digest(p)))&&summary.sourceUnchanged;summary.finished=new Date().toISOString();save();console.log('Report: '+path.join(batch,'batch.json'));
  if(!summary.passed)throw Error('Some model pipelines failed; inspect batch.json and stage logs');passed=true;return summary;
  }catch(e){if(job)fs.writeFileSync(path.join(job.dir,'failure.json'),JSON.stringify({error:e.message,stack:e.stack},null,2));throw e;}finally{if(job){const cleanup=job.finish(passed);if(passed&&cleanup.cleaned){summary.workspacePruned=true;fs.writeFileSync(path.join(batch,'batch.json'),JSON.stringify(summary,null,2));}}}

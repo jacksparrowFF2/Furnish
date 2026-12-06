@@ -12,18 +12,19 @@
 
 ## 清单与命令
 
-`scripts/lib/model-profiles.cjs` 是**验证清单**，不接管应用的产品规则。以首次拆分的目录 `a03d325` 的52种通用类型为原有基线，纳入后新增目录类型，以及后来明确重做的通用洗衣机、三种大屏电视、穿衣镜、单双开窗帘与柜体模板。当前为92个型号／结构配置：14组Blender资产、78组参数化配置，包含新加入的Y00Y06045／Y00Y06058转角书柜、叠放方凳，以及左右完整洗衣区、L／U形厨房。型号数量不等于产品type数量，多个模板可共用同一类型。
+`scripts/lib/model-profiles.cjs` 维护验证清单。清单以首次拆分时的 52 种通用类型为基线，增加后续型号、参数化改造和结构配置。通过 `--list` 核对当前可运行的配置。多个型号和模板可以共用同一产品类型。
 
-```powershell
-# 沿用项目 Playwright 配置，可使用已安装的 Edge。
-$env:FURNISH_BROWSER_CHANNEL = 'msedge'
+```sh
 node scripts/verify/verify-model-pipeline.cjs --list
+node scripts/verify/verify-model-pipeline.cjs washer-tg10k60w cpu
 node scripts/verify/verify-model-pipeline.cjs all gpu
 node scripts/verify/verify-model-pipeline.cjs y52y09 gpu
 node scripts/verify/verify-model-pipeline.cjs fridge,corner-bookcase,table_folding_1100 gpu
 ```
 
-设备可选`auto`／`gpu`／`cpu`，报告区分请求与实际设备。显式`FURNISH_BLENDER`优先，其次Scoop `apps/blender/current/blender.exe`，商店入口为备选，不固定版本目录。不自动更换Blender版本重试。
+Windows 和 macOS 共用这些命令。先在 Furnish 中登记含模型的项目目录，验收会跟随本机登记找到运行资产和 Blender 源文件。Playwright 可使用本机 Chromium，也可用 `FURNISH_BROWSER_CHANNEL` 指定已安装的浏览器。显式 `FURNISH_BLENDER` 优先，Windows 可发现 Scoop 和商店安装，macOS 可发现系统或用户 Applications 目录中的 Blender。设备支持 `auto`、`gpu` 和 `cpu`，以报告记录的实际设备为准。
+
+旧独立预览可运行对应的 `scripts/preview-*.cjs` 或 `node scripts/generate-previews.cjs` 重新生成。含私有资产的预览会把所需运行脚本复制到 `output/<预览>/model-assets/`，离线直接打开与隔离 HTTP 验收读取同一份相对资源。正式服务继续按应用资源白名单提供文件。
 
 运行目录为`verification.noindex/model-pipeline/all-<随机后缀>/`或`selection-<随机后缀>/`。批次只有一个私有工作副本；各配置拥有独立运行目录、阶段日志、报告和导出产物。失败配置不标为通过，继续检查其余配置，批次最终返回失败。此前失败或中断的目录保留阶段结果和原方案。已清理的运行副本在核对原输入后重建。
 
@@ -41,7 +42,7 @@ node scripts/verify/verify-model-pipeline.cjs all gpu --resume=verification.noin
 | Blender资产 | 新目录后台作者预检／建模 → 保存BLEND／GLB → 独立进程严格发布 → 私有副本标准路径装配 → 生产导出／Blender回读 → 三机位正式API渲染／下载工程重开 | 无 |
 | 既有参数化模型 | 原生产构造与结构专项 → 数值实体／尺寸／状态检查 → 双入口正式生产GLB → Blender逐部件回读 → 三机位正式API渲染／下载工程重开 | 作者与离线发布记为`not-applicable`，不伪装成完成Blender重建 |
 
-源仓库的14组正式JS／GLB／BLEND及真实方案在批次前后校验SHA256，验证器只在私有副本发布新资产。首个合法资产的创建和新产品注册仍按原建模流程完成；这里是已注册模型的整链路复验，不是任意模型导入器。
+批次前后通过实际登记位置校验运行清单、正式 JS／GLB／BLEND 和当前正式工作区的 SHA256。浏览器在虚构户型中使用隔离模型库，重新发布、存档与渲染都在验证副本中完成。新产品仍走原建模和登记流程。
 
 ## 按结构适配
 

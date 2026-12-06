@@ -1,6 +1,8 @@
 # BlenderMCP 接入与精修交接
 
-## 本机已安装的组件（2026-10-21）
+新会话先检查是否已加载 Furnish × Blender 的 `blender_session`、`blender_inspect` 和 `furnish_model`。使用插件技能核实实际 Blender 实例、checkout 和工程。下面的社区 BlenderMCP 步骤适用于仍使用旧连接的环境。
+
+## Windows 历史组件记录（2026-10-21）
 
 - 上游：<https://github.com/ahujasid/mcp-for-blender>，PyPI `mcp-for-blender==2.2.2`，插件1.8／协议14。通过现有 uv 安装到隔离工具环境，不使用全局 conda Python。
 - Codex 用户配置：`~/.codex/config.toml` 的 `mcp_servers.blender`，stdio命令 `C:/Users/SPH/.local/bin/mcp-for-blender.exe`。新增前备份为 `config.toml.before-blender-mcp-20261021.bak`；不要覆盖其他 MCP 配置。
@@ -19,9 +21,9 @@
 
 长时间渲染使用 Furnish 后台队列；MCP2.2.2的插件socket等待约180秒，超时不证明渲染已停止，不立即重复提交。
 
-## 当前1601验证副本
+## 1601 历史验证副本
 
-`D:/1601装修/渲染/1601-BlenderMCP验证-20261021/1601-MCP精修验证.blend`，户型ID `custom_mv37igji`。原固定机位工程保留，原持续同步窗口的未保存编辑没有被覆盖。当前Furnish本机精修登记已指向此副本，后续以实际配置为准。
+历史文件为 `渲染/1601-BlenderMCP验证-20261021/1601-MCP精修验证.blend`，户型 ID 为 `custom_mv37igji`。当时保留了原固定机位工程和持续同步窗口的未保存编辑。执行前从当前工作目录读取本机精修登记，核对文件、户型及当前 Blender 实例。
 
 初次MCP验证读取4355网格、8灯、9相机；沙发织物粗糙度0.82→0.86、Sheen0.25→0.30，摄影补光20→24W，固定客厅机位、Nishita世界、AgX和曝光-0.6保留。比较修改前后全部网格顶点／面数量及世界矩阵未变（该次不是逐顶点坐标哈希验收）。OptiX RTX4070TiSUPER，1280×960／64采样，图片 `01-MCP客厅验证.png`。
 
@@ -31,13 +33,11 @@
 
 ## 当前会话工具未刷新时的协议验证
 
-优先使用已发现的MCP工具。只有尚未刷新或诊断连接时，使用本skill的 `scripts/mcp-client.py`，它调用上游stdio服务器，不直接绕过MCP向socket发脚本。运行环境需含官方mcp SDK；本机uv工具环境的 `Scripts/python.exe` 已包含。每次调用启动一个临时客户端并在结束关闭，不再并行启动多个诊断客户端。
+优先使用已发现的 MCP 工具。诊断旧连接时，可在含官方 MCP SDK 的 Python 环境运行本技能的 `scripts/mcp-client.py`。它通过上游 stdio 服务器调用，每次运行启动一个临时客户端并自动关闭。脚本在 Windows 和 macOS 查询 PATH 及本机 `.local/bin`，也可用 `--server` 指定现有的实际程序。
 
-```powershell
-# 根据 uv tool dir 得到实际工具目录；下面是本机路径示例
-$mcpPython = 'C:/Users/SPH/AppData/Roaming/uv/tools/mcp-for-blender/Scripts/python.exe'
-& $mcpPython <skill目录>/scripts/mcp-client.py --list --output <输出目录>/tools.json
-& $mcpPython <skill目录>/scripts/mcp-client.py --tool get_scene_info --arguments <参数.json> --output <结果.json>
+```sh
+python "<技能目录>/scripts/mcp-client.py" --list --output "<输出目录>/tools.json"
+python "<技能目录>/scripts/mcp-client.py" --tool get_scene_info --arguments "<参数.json>" --output "<结果.json>"
 ```
 
 参数JSON为工具原始参数，例如 `{"fields":["settings"],"limit":5}`；脚本执行用 `{"code":"import bpy\nprint(bpy.data.filepath)"}`。图片块另存PNG，结果JSON保留图片路径，避免在日志中输出base64。脚本拒绝或执行失败返回非零；普通文本查询仍需核对返回内容与目标身份。

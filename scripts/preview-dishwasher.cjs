@@ -1,8 +1,9 @@
+const {writeModelPreview}=require('./lib/preview-files.cjs');
 /* Reproducible standalone viewer of the production model, using the offline import map. */
 const fs=require('node:fs'),path=require('node:path'),root=path.resolve(process.env.FURNISH_VERIFY_ROOT||path.join(__dirname,'..')),dir=path.join(root,'output/dishwasher');
 fs.mkdirSync(dir,{recursive:true});
 const map=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/<script type="importmap">[\s\S]*?<\/script>/)[0];
-fs.writeFileSync(path.join(dir,'preview.html'),`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>米家台面洗碗机 · 模型预览</title>
+writeModelPreview(root,path.join(dir,'preview.html'),`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>米家台面洗碗机 · 模型预览</title>
 <style>*{box-sizing:border-box}body{margin:0;color:#293332;background:#e9e8e3;font:15px system-ui}header{position:absolute;z-index:2;top:26px;left:32px;right:24px;pointer-events:none}header>*{pointer-events:auto}small{letter-spacing:3px;color:#6b7875}h1{font-size:27px;margin:10px 0}p{color:#66716d;line-height:1.7;margin:8px 0}button{border:1px solid #bac2ba;border-radius:7px;background:#f6f6f1;color:#34483f;padding:10px 17px;margin:7px 6px 0 0;cursor:pointer}button:hover{background:#dce4da}canvas{display:block;width:100vw;height:100vh}footer{position:absolute;bottom:20px;left:32px;right:24px;font-size:12px;color:#68736e;pointer-events:none;line-height:1.6}#door{background:#344f44;color:white;border-color:#344f44}@media(max-width:600px){header{left:18px;top:18px}h1{font-size:22px}button{padding:8px 11px}footer{left:18px;bottom:14px}}</style>
 <header><small>FURNISH / PRODUCT STUDY</small><h1>米家台面洗碗机 · 5套</h1><p>550 × 350 × 598 mm · <span id="pose">闭合机身</span><br>拖动旋转 · 滚轮缩放</p><nav><button id="door">展开折叠门</button><button id="angle">斜视</button><button id="front">正面</button><button id="side">侧面</button><button id="top">俯视</button></nav></header>
 <footer>依据用户产品与尺寸图制作；60个具名导入部件；内腔、餐具和双水平轴端态为布局近似。<br>展开总深 600 mm；不模拟真实连杆轨迹。安装预留另见模型说明。</footer>

@@ -17,6 +17,7 @@
 | `assets/runtime/` | 运行模型和清单 |
 | `assets/lighting.json` | 可选的项目光照配置 |
 | `archives/`、`deliverables/` | 历史归档和可分发成果 |
+| `deliverables/mcp/` | 通过 Furnish MCP 导出的项目、图纸、报价与场景等成果 |
 
 程序将登记位置和当前工作区路径保存在本机 `.local/storage.json`。原有 `projects/<项目>/` 布局继续可读。直接打开离线页面时，先在程序根目录运行 `node scripts/project-models.cjs` 刷新本机索引，再打开浏览器的本地设计或导入已有项目文件。正式写盘及磁盘历史请使用本地服务。
 

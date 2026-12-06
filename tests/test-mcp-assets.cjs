@@ -44,6 +44,20 @@ try{
  for(const price of [0,null])C.validate('configure_product_info',{planId:'p',revision:'r',requestId:'i',updates:[{ids:['f'],values:{price}}]});
  for(const price of [-1,'0',{},false,1e8])assert.throws(()=>C.validate('configure_product_info',{planId:'p',revision:'r',requestId:'i',updates:[{ids:['f'],values:{price}}]}));
  const artifact={format:'plan_svg',mimeType:'image/svg+xml',encoding:'utf8',content:'<svg xmlns="http://www.w3.org/2000/svg"/>'};const saved=E.writeArtifact(root,'../../no-path',artifact);assert(saved.file.startsWith(path.join(root,'.local/mcp-exports/')));assert.deepEqual(E.writeArtifact(root,'../../no-path',artifact),saved);assert.equal(fs.readFileSync(saved.file,'utf8'),artifact.content);
+ const external=path.join(job.dir,'外部项目 #1'),other=path.join(job.dir,'外部项目 #2'),unavailable=path.join(job.dir,'unavailable');
+ for(const [directory,planId] of [[external,'export-plan'],[other,'other-plan']]){
+  job.discard(directory);fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory,'project.json'),JSON.stringify({format:1,planId}));
+ }
+ fs.writeFileSync(path.join(root,'.local/storage.json'),JSON.stringify({version:1,directory:other,projects:{'export-plan':external,'other-plan':other,'missing-plan':unavailable}}));
+ const scoped={...artifact,planId:'export-plan'},projectExport=E.writeArtifact(root,'same-request',scoped);
+ assert.equal(path.dirname(projectExport.file),path.join(fs.realpathSync(external),'deliverables','mcp'));
+ assert.deepEqual(E.writeArtifact(root,'same-request',scoped),projectExport);
+ assert.equal(path.dirname(E.writeArtifact(root,'same-request',{...artifact,planId:'other-plan'}).file),path.join(fs.realpathSync(other),'deliverables','mcp'));
+ assert.equal(path.dirname(E.writeArtifact(root,'same-request',{...artifact,planId:'public-plan'}).file),path.join(fs.realpathSync(root),'.local','mcp-exports'));
+ assert.throws(()=>E.writeArtifact(root,'missing', {...artifact,planId:'missing-plan'}),/当前不可用/);
+ const fileAtDirectory=path.join(external,'deliverables','mcp');fs.rmSync(fileAtDirectory,{recursive:true});fs.writeFileSync(fileAtDirectory,'blocked');
+ assert.throws(()=>E.writeArtifact(root,'blocked',scoped),/real directory/);
  assert.throws(()=>E.writeArtifact(root,'x',{...artifact,format:'../../outside'}));assert.throws(()=>E.writeArtifact(root,'x',{...artifact,mimeType:'text/plain'}));assert.throws(()=>E.writeArtifact(root,'x',{...artifact,encoding:'base64',content:'INVALID'}));
  fs.writeFileSync(saved.file,'changed');assert.throws(()=>E.writeArtifact(root,'../../no-path',artifact));
  const large=Buffer.alloc(33*1024*1024,7),big=E.writeArtifact(root,'large-production-glb',{format:'scene_glb',mimeType:'model/gltf-binary',encoding:'base64',content:large.toString('base64')});assert.equal(big.bytes,large.length);assert(fs.readFileSync(big.file).equals(large),'production GLBs can exceed the 30 MB project JSON cap without overflowing a regular-expression stack');

@@ -18,11 +18,11 @@
 
 已有模型档案使用：
 
-1. `get_product_dossier({productId})` 读取 `projects/1601/assets/models/<productId>/asset.json` 和 `dossierRevision`；缺少档案时拒绝，不创建空目录。
+1. `get_product_dossier({productId})` 读取 1601 模型档案中的 `assets/models/<productId>/asset.json` 与 `dossierRevision`。工具通过本机项目登记解析目录，兼容旧仓库内位置。缺少档案时拒绝读取。
 2. `archive_product_reference({productId,dossierRevision,requestId,sourceUrl,capturedOn,note,capture?,imageBase64?,imageType?})` 记录已采集资料。原图可选 PNG/JPEG/WebP，二进制最多 2 MB。联网读取和新建档案沿 [商品采集入口](MODEL-ASSET-STORAGE.md#商品采集与自动归档)。
 3. 带 `capture` 的记录写入 `asset.json` 的 `productCaptures`，必须带来源和日期。原图和无 `capture` 的普通证据 JSON 按 SHA256 写入 `references/product-page/`，来源沿现有 `sourceLinks` 维护。原始完整链接照录，证据标记 `recorded-not-independently-verified`。
 
-此两项工具在 Node stdio 入口处理，独立于正式方案和界面撤销。只读指定产品清单，写入固定产品目录；拒绝路径穿越、符号链接目录及非图片编码。清单采用版本核对、同产品写锁和临时文件替换；重复requestId持久回执在 `.local/mcp-reference-receipts`。版本冲突不会覆盖清单，已写入的内容寻址文件可能保留待核对。与不遵循同一锁的外部写入工具并用时仍须协调。已有CLI参考图导入入口保留。
+此两项工具在 Node stdio 入口处理，独立于正式方案和界面撤销。只读指定产品清单，写入固定产品目录；拒绝路径穿越、符号链接目录及非图片编码。清单采用版本核对、同产品写锁和临时文件替换。外置项目的重复请求回执保存在项目的 `archives/mcp-reference-receipts/`，旧仓库内布局使用 `.local/mcp-reference-receipts/`。版本冲突不会覆盖清单，已写入的内容寻址文件可能保留待核对。与不遵循同一锁的外部写入工具并用时仍须协调。已有CLI参考图导入入口保留。
 
 ## 采购与材料
 
@@ -49,12 +49,15 @@
 | project | 原pack/unpack/previewPlan；包含本户型当前布置、方案／历史与家具库 |
 | quote_csv | 界面共用quoteRows，包含家具、地面、涂料和工程费用及价格依据 |
 | plan_svg / plan_png | 原preparePlanSVG清理编辑叠层、尺寸与标注；PNG沿原rasterSize限制 |
+| plan_dxf | 生产平面 DXF |
 | report_html | 原FurnishDesignUI.reportHTML；离线成果、有效已采集讲解图片与可编辑项目，不自动采集新三维图 |
+| handoff_html | 施工交底，可用 `roomIds`、`cabinetIds` 限定立面、剖面及柜体范围 |
+| contractor_dxf / contractor_html | 能力版本 6 的十张专业交底图册，支持 DXF 和可打印 HTML |
 | scene_glb | 原View3D.blenderScene生产场景；可includeCeilings，无Cycles调用 |
 
-二维图导出前须在2D；GLB前先用set_camera切到3D并等待生产端态。导出前后核对revision；出现变化拒绝。桌面主进程只在固定 `.local/mcp-exports/` 写入，名称由请求ID／内容哈希和格式生成；返回文件路径、字节数、SHA256，不向工具回执塞大块base64。相同内容重试不覆盖不同文件，调用者不能选择任意写入路径。项目／文本成果最多30 MB，生产GLB独立上限256 MiB，避免把项目JSON限制误套到全屋几何；二进制编码采用线性规范化校验，避免大文件正则栈溢出。
+二维图导出前使用 2D，GLB 导出前用 `set_camera` 切到 3D 并等待生产端态。导出前后核对 revision，变化时拒绝。桌面主进程按导出的户型 ID 选择已登记项目的 `deliverables/mcp/`，未登记户型使用工作目录的 `.local/mcp-exports/`。已登记目录暂时不可用时报告错误。目录中的名称由请求 ID、内容哈希和格式生成，调用者只能读取回执中的绝对路径、字节数和 SHA256。相同请求重试沿同一路径复用已有内容。项目及文本成果上限为 30 MB，生产 GLB 为 256 MiB。
 
-这是新增的桌面壳处理，现有.app须更新并重启；旧壳不会因刷新网页而获得文件写入处理器。普通take_screenshot继续使用原生MCP图片，不受影响。导出文件不是正式方案保存，回执不宣称persisted。
+已有 `export_artifact` 的桌面包可用同一壳加载新版源码。更新后重启桌面以重新加载本机写入模块，再连接 MCP。仍缺少该工具的旧壳需要升级桌面包。`take_screenshot` 通过 MCP 图片回执返回。正式方案保存继续使用独立保存回执。
 
 ## 建筑与方案管理
 

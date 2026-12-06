@@ -34,7 +34,7 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
   const dest=inside(dir,path.resolve(dir,target));if(disposable)discard(target);
   fs.cpSync(source,dest,{recursive:true,mode:fs.constants.COPYFILE_FICLONE});return dest;
  }
- function workspace(name,source,{directories=['src','styles','assets','vendor','templates','scripts'],files=['index.html'],privateProjects=true}={}){
+ function workspace(name,source,{directories=['src','styles','assets','vendor','templates','scripts'],files=['index.html'],privateProjects=true,missingOnly=false}={}){
   const target=inside(dir,path.join(dir,name));fs.mkdirSync(target,{recursive:true});
   const models=require('../project-models.cjs');
   const entries=new Set([...directories,...files]);
@@ -48,14 +48,16 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
   }
   for(const entry of entries){
    const file=models.projectPath(source,entry);
+   if(missingOnly&&fs.existsSync(path.join(target,entry)))continue;
    if(fs.existsSync(file)){copy(file,path.join(name,entry),{disposable:entry!=='docs'});if(entry==='docs')generated(path.join(target,entry));}
   }
   const fixture=path.join(source,'tests/fixtures/fictional-workspace.furnish.json');
   const workspace=fs.existsSync(fixture)?fixture:path.join(source,'projects/workspace.furnish.json');
-  if(fs.existsSync(workspace))copy(workspace,path.join(name,'projects/workspace.furnish.json'),{disposable:false});
+  if(fs.existsSync(workspace)&&(!missingOnly||!fs.existsSync(path.join(target,'projects/workspace.furnish.json'))))copy(workspace,path.join(name,'projects/workspace.furnish.json'),{disposable:false});
   if(privateProjects){
    const offline=models.offline(target);
    if(offline)discard(offline);
+   for(const project of models.registered(target))if(project.lighting)discard(path.join(project.directory,'assets','lighting.offline.js'));
   }
   return target;
  }

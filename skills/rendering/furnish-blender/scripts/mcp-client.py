@@ -10,6 +10,7 @@ from datetime import timedelta
 import json
 import os
 from pathlib import Path
+import shutil
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -47,7 +48,10 @@ async def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--server', default=str(Path.home()/'.local/bin/mcp-for-blender.exe'))
+    command = 'mcp-for-blender.exe' if os.name == 'nt' else 'mcp-for-blender'
+    local_command = Path.home() / '.local' / 'bin' / command
+    parser.add_argument('--server', default=shutil.which(command) or
+                        (str(local_command) if local_command.is_file() else command))
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=9876)
     group = parser.add_mutually_exclusive_group(required=True)

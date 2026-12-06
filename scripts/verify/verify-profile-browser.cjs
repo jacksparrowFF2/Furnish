@@ -2,23 +2,27 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),V=require('../lib/browser-verification.cjs'),F=require('../lib/model-browser-fixture.cjs');
 async function main(root,run,id){
- root=path.resolve(root);run=path.resolve(run);const profile=require(path.join(root,'scripts/lib/model-profiles.cjs')).profiles().find(p=>p.id===id);assert(profile,'Unknown model profile');
- fs.mkdirSync(run,{recursive:true});const server=await V.staticServer(root);process.env.FURNISH_VERIFY_ROOT=root;process.env.FURNISH_VERIFY_URL=server.baseURL;let browser;const modes=[],exports=[];
+ root=path.resolve(root);run=path.resolve(run);const source=require(path.join(root,'scripts/lib/model-profiles.cjs')).profiles().find(p=>p.id===id);assert(source,'Unknown model profile');
+ const planId=F.projectPlanId(root,source),profile=F.studioFixture(source,planId);
+ fs.mkdirSync(run,{recursive:true});const server=await V.staticServer(root,undefined,{localWorkspace:!!planId});process.env.FURNISH_VERIFY_ROOT=root;process.env.FURNISH_VERIFY_URL=server.baseURL;let browser;const modes=[],exports=[];
  try{
   browser=await V.launch();
   for(const mode of ['http','file']){
    const context=await browser.newContext({viewport:{width:1200,height:1000},offline:mode==='file'}),page=await context.newPage(),errors=[],external=[];
    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(server.baseURL).origin)external.push(r.url());});
    await page.goto((mode==='file'?V.configuration().fileBase:server.baseURL)+'index.html');
+   await F.prepareProjectPlan(page,planId);
    await page.evaluate(f=>mutate(()=>{state.furniture=f;}),[profile.fixture,...(profile.companions||[])]);
    const before=await page.evaluate(()=>JSON.stringify(state.furniture));
    const resized=await page.evaluate(policy=>{
     mutate(()=>{const f=state.furniture[0];state.furniture[0]=FurnishDesign.resizeFurniture(f,{w:f.w*1.12,d:f.d*1.08,h:FurnishProducts.height(f)?FurnishProducts.height(f)*(policy==='coupled-screen'?1.12:1.08):undefined});});return JSON.stringify(state.furniture);
    },profile.resizePolicy);
    assert.notEqual(resized,before,id+' core resize had no effect');await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>JSON.stringify(state.furniture)),before);await page.evaluate(()=>redo());assert.equal(await page.evaluate(()=>JSON.stringify(state.furniture)),resized);
-   await V.configuration().waitForCache(page);await page.reload();assert.equal(await page.evaluate(()=>JSON.stringify(state.furniture)),resized,id+' resize changed during refresh');
+   await V.configuration().waitForCache(page);
+   if(mode==='http'&&planId)await page.evaluate(()=>FurnishRepository.flush());
+   await page.reload();assert.equal(await page.evaluate(()=>JSON.stringify(state.furniture)),resized,id+' resize changed during refresh');
    const resizedScene=await page.evaluate(()=>state.furniture);
-   await F.install(page,profile);
+   await F.install(page,profile,planId);
    const companions=profile.companions||[],states=[['nominal',[profile.fixture,...companions]],...(profile.alternateKind!=='back'?[['alternate',[profile.alternate,...companions]]]:[]),...(mode==='http'?[['resized',resizedScene]]:[])];
    for(const [state,scene]of states){
     const fixture=scene[0];await page.evaluate(f=>mutate(()=>{state.furniture=f;}),scene);assert.equal(await page.evaluate(()=>furnitureRenderErrors.size),0);
