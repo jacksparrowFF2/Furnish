@@ -92,16 +92,18 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  }
  let beamReviewPending=false;
  async function reviewBeam(beamId,{onClose}={}){
-  if(beamReviewPending)return false;
+  const app=$('.app');
+  if(beamReviewPending||app.classList.contains('canvas-inspector'))return false;
   const beams=currentArchitecture()?.draft.beams||[];
-  if(!beams.length){toast(t('当前户型没有梁投影。可在 DXF 户型编辑器中补导入梁图层。','There are no beam footprints. Add the beam layer in the DXF editor.'));return false;}
+  if(!beams.length){toast(t('当前户型没有梁投影。可在户型编辑中补导入梁图层。','There are no beam footprints. Add the beam layer in the floor plan editor.'));return false;}
   if(window.FurnishMaterialUI?.dirty()){toast(t('请先应用或取消材质预览。','Apply or cancel the material preview first.'));return false;}
-  const origin={store,work:state,planId:PLAN.id,caseId:FurnishDesign.activeDesign(store,PLAN.id)?.id};
+  const origin={store,work:state,planId:PLAN.id,caseId:FurnishDesign.activeDesign(store,PLAN.id)?.id,
+   selection:clone(ui.sel),sceneMove:ui.sceneMove,scope:ui.panelScope,viewport:{...view},focus:document.activeElement};
   const sameWork=()=>store===origin.store&&state===origin.work&&PLAN.id===origin.planId&&FurnishDesign.activeDesign(store,PLAN.id)?.id===origin.caseId;
   let scene;
   if(is3D()){
    beamReviewPending=true;
-   try{scene=await window.View3D.captureInspectionView();}
+   try{scene=await View3D.captureInspectionView();}
    finally{beamReviewPending=false;}
    if(!sameWork()||!is3D()||!$('#dlg').hidden)return false;
    if(!scene){toast(t('请先暂停漫游或等待机位稳定，再核对梁高。','Pause walking or wait for the camera to settle before reviewing beam heights.'));return false;}
@@ -109,39 +111,75 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const unknown=beam=>{const v=FurnishDraft.beamVertical(beam,P.ceilingHeight(state));return !v||v.assumed;};
   let id=beamId??(beams.find(unknown)||beams[0]).id,expected,level;
   if(!beams.some(b=>b.id===id)){toast(t('房梁已不存在。','This beam is no longer available.'));return false;}
-  function show(message=''){
+  const content=document.createElement('section');
+  content.className='beam-inspector';content.setAttribute('aria-labelledby','beam-inspector-title');
+  content.innerHTML=`<h3 id="beam-inspector-title">${t('房梁高度核对','Review beam heights')}</h3>
+   <label>${t('定位房梁','Locate beam')} <select id="beam-review-id">${beams.map(b=>`<option value="${esc(b.id)}">${esc(b.name||b.id)} · ${esc(b.id)}</option>`).join('')}</select></label>
+   <div id="beam-review-preview" role="img" aria-label="${t('平面图中高亮的房梁投影','Selected beam footprint highlighted on the plan')}"></div>
+   <p class="muted">${t('标高以完成地面为基准。两项同时留空可记为待实测。','Heights are measured from the finished floor. Leave both fields blank if unknown.')}</p>
+   <form id="beam-review-form"><div id="beam-review-fields"></div><p id="beam-review-status" role="status"></p><p id="beam-review-error" class="project-error" role="alert"></p>
+   <div class="actions"><button class="btn primary" type="submit">${t('应用梁高','Apply beam height')}</button><button class="btn" type="button" id="beam-review-cancel">${t('取消','Cancel')}</button></div></form>`;
+  const unmount=FurnishEditor.mountInspector(content);
+  if(!unmount)return false;
+  app.classList.add('beam-reviewing');
+  const inactive=[$('.project-bar'),$('#designBar'),$('aside.lib'),$('.app > footer')].filter(el=>!el.inert);
+  inactive.forEach(el=>el.inert=true);
+  ui.sceneMove=false;
+  const selector=$('#beam-review-id');selector.value=id;
+  let marker=null;
+  function show(){
    const plan=planFor(state),beam=currentArchitecture().draft.beams.find(b=>b.id===id);
    const projection=plan.beams?.find(b=>b.id===id),vertical=FurnishDraft.beamVertical(beam,P.ceilingHeight(state));
    expected=JSON.stringify(beam);level=P.ceilingHeight(state);
    $('#beam-review-preview').innerHTML=planThumb(plan,projection?.poly);
    $('#beam-review-fields').innerHTML=beamFields(beam,'beam-review-bottom','beam-review-top');
-   $('#beam-review-status').textContent=message||(unknown(beam)?t('梁高待实测','Height needs measurement'):t('已录入梁高','Height recorded'));
+   $('#beam-review-status').textContent=unknown(beam)?t('梁高待实测','Height needs measurement'):beam.ceilingThickness!==undefined?t('标高按贴顶梁厚换算','Heights derived from the ceiling and beam thickness'):t('已录入梁高','Height recorded');
    $('#beam-review-error').textContent='';
-   if(scene&&projection)View3D.highlightIssue({beamId:id,pending:unknown(beam)},[{poly:projection.poly,ranges:vertical?[[vertical.bottom,vertical.top]]:[]}]);
+   marker?.remove();marker=null;
+   if(scene&&projection)View3D.highlightIssue({beamId:id,pending:unknown(beam)},[{poly:projection.poly,ranges:vertical?[[vertical.bottom,vertical.top]]:[]}],{review:true});
+   else if(projection){
+    const ns='http://www.w3.org/2000/svg';
+    marker=document.createElementNS(ns,'g');marker.setAttribute('id','beam-review-location');
+    marker.setAttribute('transform',`rotate(${drawingRotation()})`);
+    marker.innerHTML=`<polygon points="${projection.poly.map(p=>p.join(',')).join(' ')}" fill="rgba(223,79,20,.18)" stroke="#ce4e18" stroke-width="3" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    $('#plan').append(marker);zoomToBox(bbox(projection.poly),750);
+   }
   }
-  openDialog({title:t('房梁高度核对','Review beam height'),body:`
-   <label>${t('定位房梁','Locate beam')} <select id="beam-review-id">${beams.map(b=>`<option value="${esc(b.id)}" ${b.id===id?'selected':''}>${esc(b.name||b.id)} · ${esc(b.id)}</option>`).join('')}</select></label>
-   <div id="beam-review-preview" role="img" aria-label="${t('平面图中高亮的房梁投影','Selected beam footprint highlighted on the plan')}"></div>
-   <p class="project-note">${t('标高以完成地面为基准。两项同时留空可记为待实测。','Heights are measured from the finished floor. Leave both fields blank if unknown.')}</p>
-   <div id="beam-review-fields"></div><p id="beam-review-status" role="status"></p><p id="beam-review-error" class="project-error" role="alert"></p>`,
-   actions:[{label:onClose?t('返回清单','Back to checklist'):scene?t('返回原机位','Return to original view'):t('关闭','Close')},{label:t('应用梁高','Apply beam height'),cls:'primary',fn:()=>{
-    try{
-     if(!sameWork()||level!==P.ceilingHeight(state)||JSON.stringify(currentArchitecture()?.draft.beams?.find(b=>b.id===id))!==expected)throw Error(t('方案或梁数据已变化，请关闭后重新核对。','The design or beam changed. Reopen the review.'));
-     applyBeamHeight(id,'beam-review-bottom','beam-review-top');
-     if(onClose)return true;
-     show(t('梁高已应用，可撤销。','Beam height applied. Undo is available.'));
-    }catch(e){$('#beam-review-error').textContent=e.message;}
-    return false;
-   }}],
-   onOpen:()=>{
-    show();
-    $('#beam-review-id').onchange=e=>{
-     if(!sameWork()){ $('#beam-review-error').textContent=t('方案已切换，请重新打开。','The design changed. Reopen the review.');return;}
-     id=e.target.value;show();
-    };
-   },
-   onClose:()=>{if(scene&&sameWork()&&is3D())View3D.restoreInspectionView(scene);onClose?.();}
-  });
+  function key(e){
+   if(!$('#dlg').hidden||e.key==='Tab')return;
+   e.stopImmediatePropagation();
+   if(e.key==='Escape'){e.preventDefault();close();}
+  }
+  function close(){
+   document.removeEventListener('keydown',key,true);
+   marker?.remove();unmount();app.classList.remove('beam-reviewing');
+   inactive.forEach(el=>el.inert=false);syncPaneBtns();
+   if(sameWork()){
+    if(JSON.stringify(ui.sel)!==JSON.stringify(origin.selection))select(origin.selection);
+    ui.sceneMove=origin.sceneMove;ui.panelScope=origin.scope;renderPanel({sceneFirst:is3D()});
+    if(scene&&is3D())View3D.restoreInspectionView(scene);
+    else if(!is3D()){Object.assign(view,origin.viewport);applyView();}
+   }
+
+   const focus=origin.focus instanceof HTMLElement&&origin.focus.getClientRects().length?origin.focus:$('.project-stages [aria-current="step"]');
+   focus?.focus({preventScroll:true});
+   onClose?.();
+  }
+  selector.onchange=()=>{
+   if(!sameWork()){ $('#beam-review-error').textContent=t('方案已改变，请关闭后重新核对。','The design changed. Reopen the review.');return;}
+   id=selector.value;show();
+  };
+  $('#beam-review-form').onsubmit=e=>{
+   e.preventDefault();
+   try{
+    if(!sameWork()||level!==P.ceilingHeight(state)||JSON.stringify(currentArchitecture()?.draft.beams?.find(b=>b.id===id))!==expected)throw Error(t('方案或梁数据已变化，请关闭后重新核对。','The design or beam changed. Reopen the review.'));
+    applyBeamHeight(id,'beam-review-bottom','beam-review-top');
+   }catch(error){$('#beam-review-error').textContent=error.message;return;}
+   close();toast(t('梁高已应用，可撤销。','Beam height applied. Undo is available.'));
+  };
+  $('#beam-review-cancel').onclick=close;
+  document.addEventListener('keydown',key,true);
+  show();$('#beam-review-bottom').focus({preventScroll:true});
   return true;
  }
  function settings(){

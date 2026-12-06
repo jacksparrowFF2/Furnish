@@ -291,7 +291,11 @@
    if(!isCurrent()||!$('#dlg').hidden)return;
    if(!FurnishEditor.open(false,{reviewOpening:item.id,onClose:back}))back();
   }
-  else if(!roomUses({roomId:item.id,onClose:back}))back();
+  else if(state.architecture){
+   if(is3D())scene=await View3D.captureInspectionView();
+   if(!isCurrent()||!$('#dlg').hidden)return;
+   if(!FurnishEditor.open(false,{focusRoom:item.id,onClose:back}))back();
+  }else if(!roomUses({roomId:item.id,onClose:back}))back();
  }
  function openSurveyReview(resume){
   const source={store,work:state,planId:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
@@ -412,7 +416,11 @@
      return;
     }
     if(item.kind==='beam'&&state.architecture){if(!await FurnishWorkspace.reviewBeam(item.id,{onClose:back}))back();return;}
-    if(item.kind==='room'){if(!roomUses({roomId:item.id,onClose:back}))back();return;}
+    if(item.kind==='room'){
+     if(state.architecture)reviewSurveyItem(item,back);
+     else if(!roomUses({roomId:item.id,onClose:back}))back();
+     return;
+    }
     if(item.kind==='wall'||item.draftId){
      const viewport={...view},scene=is3D()?await View3D.captureInspectionView():null;
      if(!isCurrent()||!$('#dlg').hidden)return;
@@ -507,7 +515,7 @@
   const actions={
    source:[['source-new',tr('新建 · 导入 DXF／图片','New · Import DXF / image')],['source-import',tr('导入项目／旧方案','Import project / legacy layout')],['source-library',tr('户型库','Floor plans')],['source-files',tr('项目备份与附件','Project backup and attachments')]],
    survey:[['survey-list',tr('打开复核清单','Open review checklist')],['survey-beam',tr('核对梁高','Review beam heights'),!survey.beams],['survey-rooms',tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
-   changes:[['changes-edit',structure.status==='locked'?tr('编辑拆改','Edit structure changes'):tr('确认原始结构','Confirm original structure')],['changes-impact',tr('复核拆改影响','Review renovation impact')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
+   changes:[['changes-edit',structure.status==='locked'?tr('编辑拆改','Edit structure changes'):tr('编辑户型','Edit floor plan')],['changes-impact',tr('复核拆改影响','Review renovation impact')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
    design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')]],
    delivery:[['delivery-check',tr('交付前核对','Delivery review')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
@@ -540,7 +548,7 @@
   if(e.key!=='Escape'||!expanded||e.defaultPrevented||!$('#dlg').hidden)return;
   e.preventDefault();e.stopPropagation();collapseStage(true);
  });
- document.addEventListener('pointerdown',e=>{if($('#dlg').hidden&&!e.target.closest('.trace-overlay')&&!flow.contains(e.target))collapseStage();});
+ document.addEventListener('pointerdown',e=>{if($('#dlg').hidden&&!e.target.closest('.trace-navigation,.trace-work,.trace-sidebar,.beam-inspector')&&!flow.contains(e.target))collapseStage();});
  flow.addEventListener('click',e=>{
   const stage=e.target.closest('[data-project-stage]')?.dataset.projectStage;
   if(stage){expanded=stage!==activeStage||!expanded;activeStage=stage;renderProjectFlow();return;}
@@ -553,7 +561,7 @@
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':openPlans,'source-files':()=>FurnishWorkspace.open('backup'),
    'source-directory':()=>FurnishRepository.openProject(),
-   'survey-list':()=>openSurveyReview(),'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),
+   'survey-list':()=>openSurveyReview(),'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>state.architecture?FurnishEditor.open():roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),
    'changes-edit':edit,'changes-compare':()=>FurnishWorkspace.open('structure'),
    'changes-impact':()=>openImpactReview(),
    'design-space':()=>FurnishWorkflowTools.openSpace(),

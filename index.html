@@ -733,7 +733,7 @@ window.View3D = {
   image:() => impl?.image()||null, focusSelection:options => impl?.focusSelection(options),
   materialCatalog:() => impl?.materialCatalog()??[], locateMaterial:target => impl?.locateMaterial(target),
   furnitureScreenPoint:f => impl?.furnitureScreenPoint(f)??null,
-  highlightIssue:(item,volumes) => impl?.highlightIssue(item,volumes),
+  highlightIssue:(item,volumes,options) => impl?.highlightIssue(item,volumes,options),
   refreshSwitchLights:() => impl?.refreshSwitchLights(),
   tileRoomAt:(x,y) => impl?.tileRoomAt(x,y)??null, refreshTileInspection:()=>impl?.refreshTileInspection(), refreshFloorStepLabels:()=>impl?.refreshFloorStepLabels(), refreshObservationLayers:()=>impl?.refreshObservationLayers(),
   ceilingPreview:(host,data,options) => load().then(() => impl.ceilingPreview(host,data,options)),
@@ -768,7 +768,7 @@ function computeCenter(){
   OY = Math.round((Math.min(...ys) + Math.max(...ys)) / 2 / 50) * 50;
 }
 computeCenter();
-let horizontalFov = demo ? 60 : FurnishNavigation.cameraFov(),projectionPixelRatio=0;
+let horizontalFov = demo ? 60 : FurnishNavigation.cameraFov(),projectionPixelRatio=0,restoredInspectionSize=null;
 function updateProjection(){
   projectionPixelRatio=devicePixelRatio;
   camera.aspect = SW()/Math.max(1,SH());
@@ -1213,7 +1213,7 @@ function init(){
       if (tap){ const h = pick(e); if(h?.teaBarDoor&&h.dist<3.5&&toggleTeaBarDoor(h.fid,h.teaBarDoor))return;if(h?.fid&&h.dist<3.5&&cycleFoldingTable(h.fid))return;if(h?.cabinetPart&&h.dist<3.5)window.FurnishCabinetBuilderUI.toggleScene(h.fid,h.cabinetPart); else if (h?.door && h.dist < 3.5 && (!h.fid||!furnitureLocked(getF(h.fid)))) toggleSlidingDoor(h); }   // 漫游时点门／窗帘开关
       return;
     }
-    if (anim || opt.mode !== 'orbit' || spaceDown || !tap) return;
+    if (anim || opt.mode !== 'orbit' || spaceDown || !tap || stage.closest('.beam-reviewing')) return;
     const h = pick(e);
     if(h?.teaBarDoor&&!e.shiftKey&&toggleTeaBarDoor(h.fid,h.teaBarDoor))return;
     if(h?.fid&&!e.shiftKey&&cycleFoldingTable(h.fid))return;
@@ -1227,12 +1227,16 @@ function init(){
   });
   cv.addEventListener('dragover',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();e.dataTransfer.dropEffect='copy';}});
   cv.addEventListener('drop',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();FurnishMaterialUI.drop(e,pickMaterial(e));}});
-  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim)return;const hit=pick(e);if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
+  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim||stage.closest('.beam-reviewing'))return;const hit=pick(e);if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
   new ResizeObserver(() => {
     if(graphicsParked)return;
-    renderer.setSize(SW(), SH()); labelRenderer.setSize(SW(), SH());
-    refreshCameraProjection(!demo&&!!FurnishNavigation.cameraCalibration()?.orbitEnabled);
-    if(observationTarget&&active&&!anim)frameObservation();invalidate();
+    const width=SW(),height=SH();
+    const preservePose=stage.closest('.beam-reviewing')||restoredInspectionSize?.width===width&&restoredInspectionSize?.height===height;
+    restoredInspectionSize=null;
+    renderer.setSize(width,height);labelRenderer.setSize(width,height);
+    refreshCameraProjection(!preservePose&&!demo&&!!FurnishNavigation.cameraCalibration()?.orbitEnabled);
+    if(!preservePose&&observationTarget&&active&&!anim)frameObservation();
+    invalidate();
   }).observe(stage);
   bindUI();
 }
@@ -2927,7 +2931,7 @@ function updateSel(){
    key=JSON.stringify([selection,replacing,!!ui.sceneMove,peers,materialMode,materialTarget]);
   if (key === selKey) return;
   selKey = key;
-  if(sceneIssue&&sceneIssue.selection!==selection)clearSceneIssue();
+  if(sceneIssue&&!sceneIssue.review&&sceneIssue.selection!==selection)clearSceneIssue();
   if(replacing||materialMode)clearAnnotations(elevationG);else buildSelectionElevation(ids);
   if (selHelper){ selHelper.children.forEach(h => {h.geometry.dispose();h.material.dispose();}); scene.remove(selHelper); selHelper = null; }
   if(materialMode){
@@ -3028,12 +3032,12 @@ function buildSelectionElevation(ids){
 }
 
 function clearSceneIssue(){clearTimeout(issueTimer);sceneIssue=null;clearAnnotations(issueG);invalidate();}
-function highlightIssue(item,volumes){
- if(!active||getF(item.id)&&!FurnishObservationLayers.visible(getF(item.id)))return;clearSceneIssue();sceneIssue={selection:JSON.stringify(ui.sel)};const color=item.pending?0xb38118:0xe45e2b;
+function highlightIssue(item,volumes,{review=false}={}){
+ if(!active||getF(item.id)&&!FurnishObservationLayers.visible(getF(item.id)))return;clearSceneIssue();sceneIssue={selection:JSON.stringify(ui.sel),review};const color=item.pending?0xb38118:0xe45e2b;
  const points=[];for(const row of volumes){const ranges=row.ranges?.length?row.ranges:[[18,18]];for(const [bottom,top] of ranges){for(let i=0;i<row.poly.length;i++){const a=row.poly[i],b=row.poly[(i+1)%row.poly.length],V=(p,h)=>new THREE.Vector3(wx(p[0]),M(h),wz(p[1]));points.push(V(a,bottom),V(b,bottom));if(top!==bottom){points.push(V(a,top),V(b,top));if(i%Math.ceil(row.poly.length/6)===0)points.push(V(a,bottom),V(a,top));}}}}
  annotationLine(issueG,points,color);const f=getF(item.id),at=item.at||(f?[f.cx,f.cy]:volumes[0]?.poly[0]);
- if(at)annotationLabel(issueG,tr(item.pending?'待确认 · 高亮范围示意':'空间问题 · 高亮范围示意',item.pending?'Needs review · highlighted area':'Spatial issue · highlighted area'),wx(at[0]),.12,wz(at[1]),'scene-issue-label'+(item.pending?' pending':''));
- issueTimer=setTimeout(clearSceneIssue,8000);invalidate();
+ if(at)annotationLabel(issueG,review?tr('房梁高度核对','Beam height review'):tr(item.pending?'待确认 · 高亮范围示意':'空间问题 · 高亮范围示意',item.pending?'Needs review · highlighted area':'Spatial issue · highlighted area'),wx(at[0]),.12,wz(at[1]),'scene-issue-label'+(item.pending?' pending':''));
+ if(!review)issueTimer=setTimeout(clearSceneIssue,8000);invalidate();
 }
 
 /* ======================= 漫游 ======================= */
@@ -3567,7 +3571,7 @@ async function automationCamera(options){
  const point=p=>({x:p.x*1000+OX,y:p.z*1000+OY,z:p.y*1000}),target=opt.mode==='orbit'?orbit.target:camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()));
  return {mode:opt.mode,position:point(camera.position),target:point(target),horizontalFov:2*Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)*180/Math.PI,verticalFov:camera.fov,aspect:camera.aspect,unit:'mm',coordinateSystem:'x/y 为户型模型坐标，z 为绝对离地高度',cut:opt.cut,focusIds:observationTarget?[...observationTarget]:[],temporaryFocusClipping:!!observationTarget&&observationCutaway};
 }
-// A review dialog keeps the main scene active. Replanning after a review can
+// The review sidebar keeps the main scene active. Replanning after a review can
 // clear temporary cutaways, so keep the pose and its observation separately.
 async function captureInspectionView(){
  const end=performance.now()+3000;
@@ -3583,9 +3587,12 @@ function restoreInspectionView(view){
   observationTarget=view.focusIds;
   observationSelection=JSON.stringify(ui.sel);
   observationCutaway=view.cutaway;
+  // The scene has rebuilt for the applied edit. Keep the restored pose on its new geometry.
+  observationRevision=sigFurn;
   $('#vRestoreWalls').hidden=false;
  }else if(observationTarget)clearObservation();
  fly=null;
+ restoredInspectionSize={width:SW(),height:SH()};
  setPose(view.pose);
  camera.quaternion.copy(view.rotation);
  camera.updateMatrixWorld();
