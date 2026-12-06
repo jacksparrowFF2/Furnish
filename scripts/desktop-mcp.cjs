@@ -24,6 +24,12 @@ async function start({root,dispatch}){
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  try{fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(file,JSON.stringify({version:1,root:fs.realpathSync(root),pid:process.pid,port:server.address().port,token}),{mode:0o600});}
  catch(e){server.close();throw e;}
- return {close:async()=>{closing=true;try{if(JSON.parse(fs.readFileSync(file,'utf8')).token===token)fs.unlinkSync(file);}catch{}server.closeIdleConnections();await new Promise(resolve=>server.close(resolve));}};
+ return {close:async()=>{
+  closing=true;
+  try{if(JSON.parse(fs.readFileSync(file,'utf8')).token===token)fs.unlinkSync(file);}catch{}
+  // At will-quit the workspace windows are gone. A command waiting on a
+  // renderer or an incomplete client request can no longer hold the app open.
+  await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+ }};
 }
 module.exports={start};

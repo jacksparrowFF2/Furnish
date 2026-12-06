@@ -3,6 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),http=require('node:http');
 const {parseArgs}=require('node:util');
 const {once}=require('node:events');
+const {createConnection}=require('node:net');
 const {_electron}=require('playwright');
 const {createRun}=require('../scripts/lib/test-artifacts.cjs');
 const {runtimeFiles}=require('../scripts/package-desktop.cjs');
@@ -21,12 +22,20 @@ async function main(){
  const job=createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'unload-'});
  const profile=job.discard('profile'),report={checks:[],dialogs:[]};
  let desktop,passed=false,held;
+ const stalled=[];
+ async function holdRequest(port,route,headers){
+  const socket=createConnection({host:'127.0.0.1',port});stalled.push(socket);
+  await once(socket,'connect');
+  const closed=once(socket,'close');socket.resume();
+  await new Promise((resolve,reject)=>socket.write(`${route} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n${headers}\r\n{`,error=>error?reject(error):resolve()));
+  return {closed};
+ }
  try{
-  const workspace=job.workspace('workspace',root,{directories:['src','styles','vendor','assets'],files:['index.html']});
+  const workspace=job.workspace('workspace',root,{directories:['src','styles','vendor','assets','projects/1601/assets/runtime'],files:['index.html']});
   const disk=job.copy(source,'workspace/projects/workspace.furnish.json',{disposable:false});
   for(const file of runtimeFiles)job.copy(path.join(root,'scripts',file),'workspace/scripts/'+file);
   const port=await freePort(),url='http://127.0.0.1:'+port;
-  const env={...process.env,FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:profile,FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};
+  const env={...process.env,FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:profile,FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:values['save-only']?'1':'0'};
   delete env.ELECTRON_RUN_AS_NODE;
   desktop=await _electron.launch({executablePath:executable||require('electron'),args:executable?[]:[path.join(root,'desktop/main.cjs')],env});
   const ready=async page=>page.waitForFunction(()=>!!window.FurnishRepository&&!repositoryBooting,null,{timeout:90000});
@@ -131,12 +140,23 @@ async function main(){
    assert.equal(await liveColor(page,edited),'#427a86');await setColor(page,'#596097');
   }
   report.dialogs=await dialogs();assert.equal(report.dialogs.length,4);
-  const [[exitCode]]=await Promise.all([once(desktop.process(),'exit',{signal:AbortSignal.timeout(30000)}),windowAction('quit')]);
+  const runtimeFile=path.join(workspace,'.local/desktop-mcp/runtime.json');
+  const mcp=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
+  const bridgeRequest=await holdRequest(mcp.port,'POST /command',`Authorization: Bearer ${mcp.token}\r\n`);
+  const backendRequest=await holdRequest(port,'POST /api/furnish/recoveries','X-Furnish-Request: workspace-v1\r\n');
+  const quitStarted=Date.now();
+  const [[exitCode]]=await Promise.all([once(desktop.process(),'exit',{signal:AbortSignal.timeout(8000)}),windowAction('quit')]);
   assert.equal(exitCode,0);desktop=null;
+  report.quitMs=Date.now()-quitStarted;
+  await Promise.all([bridgeRequest.closed,backendRequest.closed]);
+  assert.equal(fs.existsSync(runtimeFile),false);
+  await assert.rejects(fetch(url+'/api/furnish/server'));
   assert.equal(diskColor(edited),process.platform==='darwin'?'#596097':'#427a86');
   report.checks.push('Native close/quit wait for remaining changes before unloading');
+  report.checks.push('Open MCP and owned backend requests release their sockets and do not hold Electron open');
   passed=true;
  }finally{
+  for(const socket of stalled)socket.destroy();
   held?.resolve();
   if(desktop){
    if(passed)await desktop.close();

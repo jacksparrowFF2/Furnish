@@ -23,13 +23,17 @@ async function connect({root,executable,port=8765,timeoutMs=20000}){
   const current=await runtime.request(url+'api/furnish/server');
   if(current?.app==='furnish'&&current.root===root&&current.owner===owner){
    await runtime.request(url+'api/furnish/server/shutdown',{method:'POST',token:current.token});
-   const end=Date.now()+5000;while(Date.now()<end&&await runtime.request(url+'api/furnish/server'))await new Promise(r=>setTimeout(r,60));
+   const end=Date.now()+5000;
+   while(Date.now()<end&&(await runtime.request(url+'api/furnish/server'))?.owner===owner)await new Promise(r=>setTimeout(r,60));
   }
-  if(child.exitCode===null){
-  const timer=setTimeout(()=>child.kill(),5000);timer.unref();
-  if(child.connected)child.send({type:'furnish-shutdown'},()=>{});else child.kill();
-  await closed;clearTimeout(timer);
- }};
+  if(!failure&&child.exitCode===null&&child.signalCode===null){
+   // The child handles SIGTERM itself, so use it for a graceful fallback
+   // and reserve the final deadline for this exact spawned process.
+   if(child.connected)child.send({type:'furnish-shutdown'},()=>{});else child.kill();
+   const timer=setTimeout(()=>child.kill('SIGKILL'),5000);timer.unref();
+   try{await closed;}finally{clearTimeout(timer);}
+  }
+ };
  try{
   const end=Date.now()+timeoutMs;
   while(Date.now()<end){

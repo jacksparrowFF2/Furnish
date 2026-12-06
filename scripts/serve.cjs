@@ -21,7 +21,9 @@ function control(req,res){
   if(route==='/api/furnish/server/ensure'){req.resume();reply(200,updates.ensure());}
   else if(route==='/api/furnish/server/restart'||route==='/api/furnish/server/shutdown'){
    if(route.endsWith('/restart')&&blender.busy){reply(409,{error:'渲染任务进行中，后台更新等待任务结束',code:'BACKEND_UPDATE_BUSY'});return true;}
-   reply(200,{restarting:true});server.close(()=>process.exit(0));
+   reply(200,{restarting:true});
+   if(route.endsWith('/shutdown')&&instance.owner)shutdownOwnedServer();
+   else server.close(()=>process.exit(0));
   }else reply(403,{error:'Invalid control request'});
  }else reply(403,{error:'Invalid control request'});
  return true;
@@ -46,9 +48,18 @@ const server=http.createServer(async(req,res)=>{if(control(req,res)||updateBefor
   if(req.method==='HEAD'){stream.destroy();res.end();}else stream.pipe(res);
  }));});
 server.on('close',()=>blender.close());
+let shutdownTimer;
+function shutdownOwnedServer(){
+ if(shutdownTimer)return;
+ // Allow accepted responses to finish, then release stalled sockets. Only
+ // desktop-owned shutdown uses this deadline; backend handoff still drains.
+ shutdownTimer=setTimeout(()=>server.closeAllConnections(),1000);
+ shutdownTimer.unref();
+ server.close(()=>{clearTimeout(shutdownTimer);process.exit(0);});
+}
 // A desktop can close during the brief handoff gap. The stopped owner marker
 // prevents a late replacement from outliving that desktop, even without IPC.
-const ownerTimer=instance.owner?setInterval(()=>{if(runtime.ownerStopped(instance.root,instance.owner))server.close(()=>process.exit(0));},500):null;
+const ownerTimer=instance.owner?setInterval(()=>{if(runtime.ownerStopped(instance.root,instance.owner))shutdownOwnedServer();},500):null;
 ownerTimer?.unref();server.on('close',()=>clearInterval(ownerTimer));
 const url=`http://127.0.0.1:${port}/`;
 function openPage(){
@@ -99,11 +110,11 @@ server.on('listening',async()=>{
 });
 function listen(){if(runtime.ownerStopped(instance.root,instance.owner)){process.exit(0);return;}server.listen(port,'127.0.0.1');}
 listen();
-process.on('SIGINT',()=>server.close(()=>process.exit(0)));
-process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
+const shutdown=instance.owner?shutdownOwnedServer:()=>server.close(()=>process.exit(0));
+process.on('SIGINT',shutdown);
+process.on('SIGTERM',shutdown);
 // Only a real IPC parent (the desktop host) can request this graceful shutdown.
 if(process.send){
- const shutdown=()=>server.close(()=>process.exit(0));
  process.on('message',message=>{if(message?.type==='furnish-shutdown')shutdown();});
  process.on('disconnect',shutdown);
 }

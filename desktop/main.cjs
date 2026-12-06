@@ -205,7 +205,12 @@ if(root){
   app.on('will-quit',event=>{if(backend&&!quitting){
    event.preventDefault();quitting=true;
    // Keep the instance lock until the owned backend stops; queue a quick reopen.
-   Promise.resolve(mcpStarting).then(mcp=>mcp?.close()).catch(e=>console.error(e.stack||e)).then(()=>backend.close()).catch(e=>console.error(e.stack||e)).finally(()=>{
+   diagnostics.record('quit-cleanup-start');
+   Promise.resolve(mcpStarting).then(mcp=>mcp?.close()).catch(e=>console.error(e.stack||e)).then(()=>{
+    diagnostics.record('quit-mcp-closed');
+    return backend.close();
+   }).catch(e=>console.error(e.stack||e)).finally(()=>{
+    diagnostics.record('quit-cleanup-end');
     if(reopenRequested)app.relaunch();
     app.quit();
    });
