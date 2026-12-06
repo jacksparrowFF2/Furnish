@@ -155,8 +155,9 @@ async function browser(){
     const set=await page.evaluate(()=>FurnishContractorExport.current());
     assert.deepEqual(set.sheets.slice(0,10).map(s=>s.name),names);
     for(const [button,extension] of [['下载 CAD 图册','dxf'],['下载打印图册','html']]){
-     await page.locator('#fileMenu > summary').click();
-     await page.locator('#file-contractor').click();
+     const stage=page.locator('[data-project-stage="delivery"]');
+     if(await stage.getAttribute('aria-expanded')!=='true')await stage.click();
+     await page.locator('[data-project-action="delivery-draw"]').click();
      const action=page.getByRole('button',{name:button,exact:true});
      const target=path.join(run,mode+'.'+extension);
      if(desktop){

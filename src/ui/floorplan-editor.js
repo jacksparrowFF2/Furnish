@@ -7,12 +7,8 @@
 
   const button=document.createElement('button');
   button.id='tracePlan'; button.className='btn outline'; button.dataset.en='Edit floor plan'; button.textContent='编辑户型';
-  $('#planBtn').after(button);
+  $('header .brand').before(button);
   button.onclick=()=>openEditor();
-  const menuButton=document.createElement('button');
-  menuButton.id='editTracedPlan';menuButton.className='btn';menuButton.dataset.en='Edit traced plan / New plan';menuButton.textContent='编辑自定义户型 / 新建';
-  $('#importJson').after(menuButton);menuButton.onclick=()=>{ $('#fileMenu').open=false;openEditor(); };
-
   window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options)};
   function openEditor(forceNew=false,{onSaved,onClose,reviewOpening}={}) {
     if(document.querySelector('.trace-overlay')) return false;

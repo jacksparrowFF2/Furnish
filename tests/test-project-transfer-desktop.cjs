@@ -24,13 +24,21 @@ const {_electron}=require('playwright'),root=path.resolve(__dirname,'..'),A=requ
   function onDownload(_event,item){item.setSavePath(file);item.once('done',(_event,state)=>{clearTimeout(timeout);resolve(state);});}
   session.once('will-download',onDownload);
  });},exported);
- await page.locator('#fileMenu>summary').click();await page.waitForFunction(n=>document.querySelector('#file-project-scope').textContent.includes(n+' 个设计方案'),counts.designs);await page.waitForTimeout(250);
- await page.screenshot({path:path.join(run,'desktop-menu.png')});await page.locator('#file-backup').click();assert.equal(await app.evaluate(()=>globalThis.transferDownload),'completed');
- await page.locator('#fileMenu>summary').click();const chooser=page.waitForEvent('filechooser');await page.locator('#file-import').click();await (await chooser).setFiles(exported);
+ await page.locator('[data-project-stage="source"]').click();await page.locator('[data-project-action="source-files"]').click();await page.waitForFunction(n=>document.querySelector('#file-project-scope').textContent.includes(n+' 个设计方案'),counts.designs);await page.waitForTimeout(250);
+ await page.screenshot({path:path.join(run,'desktop-menu.png')});await page.locator('#pr-export').click();assert.equal(await app.evaluate(()=>globalThis.transferDownload),'completed');
+ await page.locator('#dlgClose').click();const chooser=page.waitForEvent('filechooser');await page.locator('[data-project-action="source-import"]').click();await (await chooser).setFiles(exported);
  await page.locator('#project-import-preview').waitFor();assert((await page.locator('#project-import-preview').innerText()).includes(counts.designs+' 份设计方案 · '+counts.history+' 份历史记录'));
  await page.locator('#import-design-list>summary').click();await page.screenshot({path:path.join(run,'desktop-import-preview.png')});await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  assert.equal(await page.locator('#design-select option').count(),counts.designs+1);await page.evaluate(()=>FurnishRepository.flush());await page.reload();await page.locator('#repository-loading').waitFor({state:'hidden'});assert.equal(await page.locator('#design-select option').count(),counts.designs+1);
- await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows()[0];if(win.isMaximized())win.unmaximize();win.setContentSize(390,844);});await page.waitForFunction(()=>innerWidth===390);await page.locator('#fileMenu>summary').click();await page.waitForTimeout(150);const box=await page.locator('#fileMenu>.menu-pop').boundingBox();assert(box.x>=0&&box.x+box.width<=391&&box.y+box.height<=845);await page.screenshot({path:path.join(run,'desktop-narrow.png')});
- assert.equal(hash(),before);fs.writeFileSync(path.join(run,'result.json'),JSON.stringify({counts,sourceUnchanged:true,checks:['native export','matching design and history counts in import preview','import into independent plan','save and refresh','390px menu']},null,2));passed=true;console.log('PASS isolated packaged desktop transfer: '+run);
+ if(process.argv.includes('--narrow')){
+  await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows()[0];if(win.isMaximized())win.unmaximize();win.setContentSize(390,844);});
+  await page.waitForFunction(()=>innerWidth===390);
+  await page.locator('[data-project-stage="delivery"]').click();
+  await page.locator('#fileMenu>summary').click();
+  const box=await page.locator('#fileMenu>.menu-pop').boundingBox();
+  assert(box.x>=0&&box.x+box.width<=391&&box.y+box.height<=845);
+  await page.screenshot({path:path.join(run,'desktop-narrow.png')});
+ }
+ assert.equal(hash(),before);fs.writeFileSync(path.join(run,'result.json'),JSON.stringify({counts,sourceUnchanged:true,checks:['native export','matching design and history counts in import preview','import into independent plan','save and refresh']},null,2));passed=true;console.log('PASS isolated packaged desktop transfer: '+run);
  }finally{if(app)await app.close();assert.equal(hash(),before);job.finish(passed);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

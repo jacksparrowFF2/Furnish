@@ -24,8 +24,12 @@ async function main(){
    assert.equal(await p.locator('[data-plan-mode="ceiling"]').getAttribute('aria-pressed'),'true');
    await p.reload();await ready();assert.equal(await p.evaluate(()=>ui.planMode),'ceiling','refresh remembers mode');
    // Load a small known plan through the real import UI, retaining real-plan screenshots above.
-   await p.getByRole('button',{name:'工作台',exact:true}).click();await p.getByRole('button',{name:'备份／加载项目',exact:true}).click();
-   await p.locator('#pr-file').setInputFiles(path.join(V.projectRoot,'tests/fixtures/ceilings.furnish.json'));await p.locator('#pr-restore-confirm').click();await p.locator('#dlg').waitFor({state:'hidden'});
+   await p.locator('[data-project-stage="source"]').click();
+   const chooser=p.waitForEvent('filechooser');
+   await p.locator('[data-project-action="source-import"]').click();
+   await (await chooser).setFiles(path.join(V.projectRoot,'tests/fixtures/ceilings.furnish.json'));
+   await p.getByRole('button',{name:'导入并打开',exact:true}).click();
+   await p.locator('#dlg').waitFor({state:'hidden'});
    await p.evaluate(()=>{
     const C=FurnishCeiling,r={id:'display_area',name:'显示验收吊顶',polygon:[[500,500],[3500,500],[3500,2200],[500,2200]],style:'ring',height:2400,thickness:12,center:true,sections:[C.componentPreset('gypsum','low')]};
     const next=C.setRegion(state,r);mutate(()=>{state.ceilings=next.ceilings;state.furniture=[{id:'display_bed',type:'bed',name:'参考床',color:'#c9d6df',w:1800,d:2000,cx:1600,cy:1300,rot:0},{id:'display_light',type:'downlight_philips_dl269',name:'筒灯',w:85,d:85,cx:1800,cy:1200,rot:0,mountHeight:2400}];});closeDrawers();fitView();

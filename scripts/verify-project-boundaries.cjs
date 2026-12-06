@@ -77,8 +77,8 @@ async function main(){
   page.on('console',message=>{if(message.type()==='error'&&message.text().includes('Error:'))errors.push(message.text());});
   await boot(page,origin);
   const initial=await fetch(origin+'/api/furnish/workspace').then(r=>r.json());
-  await page.locator('#fileMenu>summary').click();
-  await page.locator('#open-project-directory').click();
+  await page.locator('[data-project-stage="source"]').click();
+  await page.locator('[data-project-action="source-directory"]').click();
   await page.locator('#project-directory').fill(external);
   await page.getByRole('button',{name:'登记并打开',exact:true}).click();
   await page.waitForFunction(plan=>!repositoryBooting&&(PLAN.id===plan||document.querySelector('#project-open-status')?.textContent),plan,{timeout:60000});

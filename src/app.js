@@ -628,9 +628,9 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
   onOpen?.();
   const step=$('#dlgBody .cab-tabs [aria-selected="true"]');
   if(step){step.focus({preventScroll:true});$('#dlgBody').scrollTop=0;}
-  else ($('#dlgBody input:not([type=checkbox])') || A.querySelector('.primary') || $('#dlgClose')).focus();
+  else ([...$('#dlgBody').querySelectorAll('input:not([type=checkbox]):enabled')].find(input=>input.getClientRects().length) || A.querySelector('.primary') || $('#dlgClose')).focus();
 }
-function closeDialog(){ if(dialogBeforeClose?.()===false)return;dialogDragCleanup?.();dialogDragCleanup=null;dialogBeforeClose=null;const after=dialogAfterClose;dialogAfterClose=null;window.FurnishWorkflowTools?.disposeDialog(); $('#dlg').hidden = true; $('#dlgBody').innerHTML = '';const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('#projectWorkspace');dialogReturnFocus=null;target?.focus({preventScroll:true});if(after)setTimeout(after,0); }
+function closeDialog(){ if(dialogBeforeClose?.()===false)return;dialogDragCleanup?.();dialogDragCleanup=null;dialogBeforeClose=null;const after=dialogAfterClose;dialogAfterClose=null;window.FurnishWorkflowTools?.disposeDialog(); $('#dlg').hidden = true; $('#dlgBody').innerHTML = '';const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('[data-project-stage][aria-current="step"]');dialogReturnFocus=null;target?.focus({preventScroll:true});if(after)setTimeout(after,0); }
 $('#dlgClose').onclick = closeDialog;
 $('#dlg').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDialog();return;}if(e.key!=='Tab'||$('#dlg').classList.contains('floating'))return;const nodes=[...$('#dlg').querySelectorAll('button,a[href],input,select,textarea,[tabindex]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}e.stopPropagation();});
 $('#dlg').addEventListener('pointerdown', e => { if (e.target.id === 'dlg') closeDialog(); });
@@ -905,7 +905,6 @@ function planThumb(p,highlight){
   return `<svg viewBox="${x0-pad} ${y0-pad} ${x1-x0+2*pad} ${y1-y0+2*pad}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${rooms}${walls}${finishes}${highlight?`<polygon class="survey-plan-highlight" points="${highlight.map(point=>point.join(',')).join(' ')}"/>`:''}</svg>`;
 }
 function buildPlanList(){
-  const c = $('#planCnt'); if (c) c.textContent = PLANS.length;
   renderGallery();
 }
 // 户型库：按居室筛选的卡片画廊（户型多了以后下拉菜单不好找）
@@ -914,7 +913,7 @@ const bedsOf = p => p.customDraft?p.rooms.filter(r=>FurnishDesign.inferUse(r,(p.
 const bathsOf = p => p.customDraft?p.rooms.filter(r=>FurnishDesign.inferUse(r,(p.id===PLAN.id?state:store.work[p.id])?.rooms?.[r.id])==='bathroom').length:CN_NUM[(p.name.match(/([一两二三])卫/)||[])[1]]??1;
 const netOf = p => p.rooms.filter(r => r.counted !== false).reduce((a, r) => a + area(r.poly), 0);
 let galleryF = 'all';
-function openPlans(){ openDialog({title:tr('户型库', 'Floor Plans'), wide:true, body:'<div class="actions" style="margin:0 0 14px"><button class="btn primary" id="gallery-new">导入 DXF／图片 · 新建户型</button><button class="btn" id="gallery-import">导入项目（含全部方案）</button></div><p>导出文件可发送给其他用户；在此加载后继续编辑。自定义户型可删除，内置示例保留。</p><div id="gallery"></div>', onOpen:()=>{renderGallery();$('#gallery-new').onclick=()=>{closeDialog();window.FurnishEditor.open(true);};$('#gallery-import').onclick=()=>window.FurnishWorkspace.importProject();}}); }
+function openPlans(){ openDialog({title:tr('户型库', 'Floor Plans'),wide:true,body:'<div id="gallery"></div>',onOpen:renderGallery}); }
 function renderGallery(){
   const el = $('#gallery'); if (!el) return;
   const F = [['all', '全部', 'All'], ['1', '开间 · 一居', 'Studio · 1BR'], ['2', '两居', '2BR'], ['3', '三居', '3BR'], ['4', '四居及以上', '4BR+']];
@@ -948,7 +947,6 @@ function deleteLibraryPlan(id){
  if(PLAN.id===id)setPlan(PLANS.find(p=>p.id!==id).id);
  PLANS.splice(PLANS.findIndex(p=>p.id===id),1);store.customPlans=store.customPlans.filter(p=>p.id!==id);delete store.work[id];if(store.activeDesigns)delete store.activeDesigns[id];store.designs=store.designs.filter(d=>d.planId!==id);hist=hist.filter(h=>h.planId!==id);persistHistory();save();buildPlanList();renderDesigns();renderHist();
 }
-$('#planBtn').onclick = () => openPlans();
 
 /* ======================= 主题 ======================= */
 const THEME_KEY = 'huxing-theme';
@@ -1179,7 +1177,6 @@ drawer(null);                                  // 恢复上次的面板收起状
 $('#exportPng').onclick = exportPNG;
 $('#exportJson').onclick = () => download(tr('户型装修方案', 'floor-plan-design') + '-' + PLAN.id + '.json',
   new Blob([JSON.stringify({plan:PLAN.id, name:PLAN.name, ...state}, null, 2)], {type:'application/json'}));
-$('#importJson').onclick = () => FurnishWorkspace.importProject();
 $('#fileIn').onchange = e => {
   const file = e.target.files[0]; if (!file) return;
   file.text().then(txt => {

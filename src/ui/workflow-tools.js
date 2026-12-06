@@ -237,7 +237,6 @@ function initialize(){
  document.addEventListener('pointerdown',e=>{if(lightMenu.open&&!lightMenu.contains(e.target))lightMenu.open=false;});
  $('#sunSettings').onclick=()=>{lightMenu.open=false;lightSummary.focus();openSunSettings();};
  const badge=document.createElement('button');badge.id='space-status';badge.className='btn space-status';badge.onclick=openSpace;$('#stage').append(badge);syncBadge();
- $('#tgSpace').onclick=openSpace;
  const designMenu=$('#design-actions-menu');
  $('#designBar').addEventListener('click',e=>{
   const button=e.target.closest('[data-design-command]');
@@ -246,32 +245,23 @@ function initialize(){
   if(button.dataset.designCommand==='create')FurnishDesignUI.editDesign('create',undefined,true);
   else FurnishDesignUI.designs();
  });
- const workspaceMenu=$('#workspaceMenu');
- const menus=[pref,$('#saveMenu'),$('#fileMenu'),designMenu,workspaceMenu];
- const positionedMenus=[...menus,$('#showMenu')];
- function positionMenus(){for(const menu of positionedMenus){if(!menu.open)continue;const anchor=menu.firstElementChild.getBoundingClientRect(),pop=menu.querySelector('.menu-pop'),width=Math.min(menu===workspaceMenu?416:menu===designMenu?188:menu===pref?280:menu.id==='showMenu'?360:380,innerWidth-24),top=anchor.bottom+8;Object.assign(pop.style,{position:'fixed',width:width+'px',left:Math.max(12,Math.min(anchor.right-width,innerWidth-width-12))+'px',right:'auto',top:top+'px',maxHeight:Math.max(100,innerHeight-top-12)+'px'});}}
- $('#showMenu').addEventListener('toggle',positionMenus);
+ const menus=[pref,$('#saveMenu'),$('#fileMenu'),designMenu,$('#showMenu')];
+ function positionMenus(){for(const menu of menus){if(!menu.open)continue;const anchor=menu.firstElementChild.getBoundingClientRect(),pop=menu.querySelector('.menu-pop'),width=Math.min(menu===designMenu?188:menu===pref?280:menu.id==='showMenu'?360:380,innerWidth-24),top=anchor.bottom+8;Object.assign(pop.style,{position:'fixed',width:width+'px',left:Math.max(12,Math.min(anchor.right-width,innerWidth-width-12))+'px',right:'auto',top:top+'px',maxHeight:Math.max(100,innerHeight-top-12)+'px'});}}
  for(const menu of menus){
   menu.addEventListener('toggle',()=>{if(menu.open)for(const other of menus)if(other!==menu)other.open=false;positionMenus();});
   menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();menu.open=false;menu.firstElementChild.focus();}});
-  menu.addEventListener('click',e=>{const button=e.target.closest('button');if(button&&!button.closest('#langSel')&&!['themeQuick','fullscreen'].includes(button.id))menu.open=false;});
+  menu.addEventListener('click',e=>{const button=e.target.closest('button');if(menu.id!=='showMenu'&&button&&!button.closest('#langSel')&&!['themeQuick','fullscreen'].includes(button.id))menu.open=false;});
  }
  addEventListener('resize',positionMenus);
  const buttons=[
-  ['file-backup','导出完整项目','Export full project',()=>FurnishWorkspace.exportPlan(PLAN.id)],
-  ['file-import','导入项目…','Import project…',()=>FurnishWorkspace.importProject()],
-  ['file-deliver','导出方案成果','Export design report',()=>FurnishDesignUI.delivery()],
   ...(location.protocol==='file:'?[]:[['file-demo','导出交互式演示','Export interactive demo',exportInteractiveDemo]]),
-  ['file-dxf','导出 DXF 布局图','Export DXF layout',exportDXF],
-  ['file-contractor','导出施工交底图册','Export contractor drawings',FurnishContractorExport.open]
+  ['file-dxf','导出 DXF 布局图','Export DXF layout',exportDXF]
  ];
  for(const [id,zh,en,fn] of buttons){
   const button=localized(document.createElement('button'),zh,en);button.className='btn';button.id=id;
-  $(id==='file-backup'||id==='file-import'?'#file-backup-actions':'#file-delivery-actions').append(button);
+  $('#file-delivery-actions').append(button);
   button.onclick=()=>{$('#fileMenu').open=false;fn();};
  }
- localized($('#fileMenu summary span'),'导入／导出','Import / export');
- $('#fileMenu').addEventListener('toggle',()=>{if(!$('#fileMenu').open)return;const designs=store.designs.filter(d=>d.planId===PLAN.id);$('#file-project-scope').textContent=t(`导出「${PLAN.name}」的当前布置、${designs.filter(d=>d.editable===true).length} 个设计方案、${designs.filter(d=>d.editable!==true).length} 条历史记录及家具库。新电脑在此选择“导入项目”。其他户型需分别导出。`,`Export “${PLAN.name}”: current layout, ${designs.filter(d=>d.editable===true).length} designs, ${designs.filter(d=>d.editable!==true).length} history entries and furniture library. On the new computer, choose Import project here. Export other floor plans separately.`);});
  for(const [selector,zh,en,kind] of [['aside.lib','家具与房间','Furniture and rooms','lib'],['aside.right','属性与方案','Properties and design','panel']]){const heading=document.createElement('div');heading.className='sidebar-heading';heading.append(localized(document.createElement('b'),zh,en));const close=document.createElement('button');close.className='btn';close.innerHTML=ico('x');close.setAttribute('aria-label',t(zh==='家具与房间'?'关闭家具库':'关闭属性面板',kind==='lib'?'Close library':'Close properties'));close.onclick=()=>drawer(kind,false);heading.append(close);$(selector).prepend(heading);}
  document.addEventListener('click',e=>{const target=e.target.closest('button');if(!target)return;if(target.matches('[data-review-filter]')){ui.spaceFilter=target.dataset.reviewFilter;openSpace();}if(target.matches('[data-price-details]'))priceDetails();if(target.matches('[data-material-specs]'))materialSpecs();if(target.matches('[data-space-filter]')){ui.spaceFilter=target.dataset.spaceFilter;renderPanel();$(`[data-space-filter="${ui.spaceFilter}"]`)?.focus({preventScroll:true});}if(target.matches('[data-space-full]'))openFullSpace();if(target.matches('[data-space-beam-edit]'))FurnishWorkspace.reviewBeam(target.dataset.spaceBeamEdit);if(target.matches('[data-space-locate]'))FurnishWorkspace.locateIssue(issues[+target.dataset.spaceLocate]);if(target.matches('[data-space-accept]')){const {ignored,...issue}=issues[+target.dataset.spaceAccept],key=P.checkFingerprint(issue,effective(),state.furniture,state.spaceThreshold||800);mutate(()=>state.spaceIgnored=ignored?(state.spaceIgnored||[]).filter(v=>v!==key):[...(state.spaceIgnored||[]).slice(-99),key]);renderPanel();}if(target.matches('[data-space-propose]'))propose(target.dataset.spacePropose);});
  const distanceAction=e=>{const target=e.target.closest('[data-wall-net]');if(!target||e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();netDistance(target.dataset.wallTarget,target.dataset.wallNet);};svg.addEventListener('pointerdown',distanceAction,true);svg.addEventListener('keydown',distanceAction,true);

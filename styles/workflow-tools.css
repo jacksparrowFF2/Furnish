@@ -14,10 +14,8 @@
 #file-save-status{font-size:12px;line-height:1.7;color:var(--muted);margin:7px 0 0;overflow-wrap:anywhere}
 .file-actions{display:grid;gap:5px;margin-bottom:14px}
 :is(#fileMenu,#saveMenu) .file-content .btn{width:100%;min-width:0;min-height:42px;padding:10px 12px;font-size:13px;white-space:normal;overflow-wrap:anywhere}
-#fileMenu #file-backup{background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--line)}
 .file-export-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .file-content .menu-cap{padding:6px 2px 9px;letter-spacing:.04em;font-size:11px}
-.file-note{font-size:12px;line-height:1.7;color:var(--muted);margin:8px 2px 16px}
 .file-fold{border-top:1px solid var(--line);padding:5px 0}
 :is(#fileMenu,#moreMenu) .file-fold>summary{display:flex;align-items:center;justify-content:space-between;padding:10px 3px;font-size:13px;font-weight:600;cursor:pointer;background:transparent;border:0;color:var(--muted);list-style:none}
 .file-fold>summary::after{content:'＋';font-size:15px;font-weight:400}
@@ -66,7 +64,7 @@
 @media(max-width:1100px){.brand{display:none}header{gap:5px;padding:5px 0}.canvas-rail .btn{min-width:42px}.scene-light{max-width:calc(100% - 80px);right:8px;flex-wrap:wrap}.scene-light input{width:75px}main.drawer-panel .canvas-rail,main.drawer-panel .space-status{visibility:hidden}.workspace-preferences>.menu-pop{position:fixed;right:10px;top:70px;max-height:65vh;overflow:auto}.hud{bottom:14px}}
 @media(max-width:600px){
  header .btn,header summary.btn{padding:6px 8px;font-size:12px}
- header .spacer,#planBtn span,#viewSeg .btn span,#showMenu summary span,#fileMenu summary span{display:none}
+ header .spacer,#viewSeg .btn span,#showMenu summary span{display:none}
  #paneBtns .btn{padding:5px;min-width:27px}
  #projectWorkspace{padding-inline:6px}
  #viewSeg.grp{--seg-w:40px}

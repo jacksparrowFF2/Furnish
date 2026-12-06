@@ -19,24 +19,30 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   assert(await page.locator('header #saveMenu #saved').isVisible());assert((await page.locator('#saved').innerText()).length>0);
   await page.locator('#saveMenu>summary').click();assert(await page.locator('#file-save-status').isVisible());
   await page.locator('#storage-settings').click();assert.equal(await page.locator('#saveMenu').getAttribute('open'),null);
-  if(protocol==='http'){assert(await page.locator('#storage-retry').isVisible());await page.locator('#dlgClose').click();
+  if(protocol==='http'){await page.locator('#storage-retry').waitFor({state:'visible'});await page.locator('#dlgClose').click();
    // Save failure and retry remain truthful after moving the indicator into the header.
    await page.evaluate(()=>{window.testClient=repositoryClient;repositoryClient={status:{mode:'error',message:'验收：磁盘不可写'},schedule(){},async retry(){window.testRetried=true;}};syncSaved();});
    assert(await page.locator('#saved').evaluate(el=>el.classList.contains('err')));
    await page.locator('#saveMenu>summary').click();assert((await page.locator('#file-save-status').innerText()).includes('磁盘不可写'));
-   await page.locator('#storage-settings').click();await page.locator('#storage-retry').click();assert(await page.evaluate(()=>window.testRetried));await page.locator('#dlgClose').click();
+   await page.locator('#storage-settings').click();await page.locator('#storage-retry').click();await page.waitForFunction(()=>window.testRetried);await page.locator('#dlgClose').click();
    await page.evaluate(()=>{repositoryClient=window.testClient;delete window.testClient;syncSaved();});
   }else{assert.equal(await page.locator('#storage-directory').count(),0);assert.equal(requests,0);}
-  await page.locator('#fileMenu>summary').click();assert.equal((await page.locator('#fileMenu>summary').innerText()).trim(),'导入／导出');
-  assert.equal(await page.locator('#fileMenu #importJson').count(),0);
-  for(const id of ['file-backup','file-import','file-deliver','file-dxf','purchaseList','exportPng','exportCsv','printPlan'])assert(await page.locator('#'+id).isVisible(),id);
+  const stage=async id=>{
+   const button=page.locator(`[data-project-stage="${id}"]`);
+   if(await button.getAttribute('aria-expanded')!=='true')await button.click();
+  };
+  const action=id=>page.locator(`[data-project-action="${id}"]`).click();
+  await stage('delivery');
+  await page.locator('#fileMenu>summary').click();assert.equal((await page.locator('#fileMenu>summary').innerText()).trim(),'其他导出');
+  assert.equal(await page.locator('#fileMenu #importJson,#fileMenu #purchaseList').count(),0);
+  for(const id of ['file-dxf','exportPng','exportCsv','printPlan'])assert(await page.locator('#'+id).isVisible(),id);
   const download=page.waitForEvent('download');await page.locator('#exportCsv').click();await download;assert.equal(await page.locator('#fileMenu').getAttribute('open'),null);
   // Move a real full-project download through the visible import entry, including named designs.
   await page.evaluate(()=>{store.designs=store.designs.filter(d=>d.planId!==PLAN.id);for(const [id,name,editable] of [['transfer-a','迁移方案 A',true],['transfer-b','迁移方案 B',true],['transfer-history','迁移前历史',false]])store.designs.push({id,name,planId:PLAN.id,editable,ts:Date.now(),work:JSON.parse(snap())});renderDesigns();});
-  await page.locator('#fileMenu>summary').click();await page.waitForFunction(()=>document.querySelector('#file-project-scope').textContent.includes('2 个设计方案'));
-  const projectDownload=page.waitForEvent('download');await page.locator('#file-backup').click();const projectFile=await projectDownload;
+  await stage('source');await action('source-files');assert.match(await page.locator('#file-project-scope').innerText(),/2 个设计方案/);
+  const projectDownload=page.waitForEvent('download');await page.locator('#pr-export').click();const projectFile=await projectDownload;await page.locator('#dlgClose').click();
   const projectPath=await projectFile.path(),packed=JSON.parse(fs.readFileSync(projectPath,'utf8'));assert.equal(packed.format,'furnish-project');assert.equal(packed.payload.designs.length,3);
-  const choose=async file=>{await page.locator('#fileMenu>summary').click();const chooser=page.waitForEvent('filechooser');await page.locator('#file-import').click();await (await chooser).setFiles(file);};
+  const choose=async file=>{await stage('source');const chooser=page.waitForEvent('filechooser');await action('source-import');await (await chooser).setFiles(file);};
   await page.evaluate(()=>{store.designs=[];delete store.activeDesigns?.[PLAN.id];renderDesigns();});await choose(projectPath);
   assert((await page.locator('#project-import-preview').innerText()).includes('2 份设计方案 · 1 份历史记录'));
   await page.locator('#import-design-list>summary').click();assert((await page.locator('#import-design-list').innerText()).includes('迁移方案 B'));
@@ -49,7 +55,7 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   // Legacy layout files remain accepted and explicitly disclose that no named designs are included.
   await choose({name:'old-layout.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...packed.payload.current,plan:packed.payload.planId}))});
   await page.locator('#project-import-preview').waitFor();assert((await page.locator('#project-import-preview').innerText()).includes('仅包含当前布置'));await page.locator('#dlgClose').click();
-  await page.locator('#moreMenu>summary').click();assert(await page.locator('#moreMenu #recoveryPoints').isVisible());assert(await page.locator('#moreMenu #importJson').isVisible());
+  await page.locator('#moreMenu>summary').click();assert(await page.locator('#moreMenu #recoveryPoints').isVisible());assert.equal(await page.locator('#moreMenu #importJson').count(),0);
   assert.equal(await page.locator('#moreMenu #repository-recovery').count(),protocol==='http'?1:0);
   await page.locator('#recoveryPoints').click();assert(await page.locator('#recovery-create').isVisible());await page.locator('#dlgClose').click();
   await page.locator('#moreMenu>summary').click();await page.locator('.file-maintenance>summary').click();await page.locator('#resetMenu').click();assert(await page.locator('#dlg').isVisible());await page.locator('#dlgClose').click();
@@ -57,9 +63,12 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   const note=await page.evaluate(()=>state.designNote);await page.locator('#moreMenu>summary').click();await page.locator('#recoveryPoints').click();await page.locator('[data-recovery-preview]').click();
   await page.locator('#dlgActions').getByRole('button',{name:'恢复当前布置',exact:true}).click();assert.equal(await page.evaluate(()=>state.designNote),'snapshot restored');await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.designNote),note);
   await page.locator('#bar-manage-designs').click();await page.locator('#design-manager-tab-history').click();assert(await page.locator('#design-history').isVisible());await page.locator('#dlgClose').click();
-  for(const viewport of [{width:1440,height:1000},{width:932,height:900},{width:390,height:844}]){
+  const viewports=[{width:1440,height:1000}];
+  if(process.argv.includes('--narrow'))viewports.push({width:932,height:900},{width:390,height:844});
+  for(const viewport of viewports){
    await page.setViewportSize(viewport);await page.waitForTimeout(150);
    for(const id of ['saveMenu','fileMenu','moreMenu']){
+    if(id==='fileMenu')await stage('delivery');
     await page.locator('#'+id+'>summary').click();await page.waitForTimeout(50);
     const box=await page.locator('#'+id+'>.menu-pop').boundingBox();assert(box.x>=0&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1,JSON.stringify({id,box}));
     assert.equal(await page.locator('#saveMenu[open],#fileMenu[open],#moreMenu[open]').count(),1);
@@ -67,7 +76,7 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
     await page.keyboard.press('Escape');assert.equal(await page.locator('#'+id).getAttribute('open'),null);assert(await page.locator('#'+id+'>summary').evaluate(el=>el===document.activeElement));
    }
   }
-  await page.reload();await page.locator('#repository-loading').waitFor({state:'hidden'});assert(await page.locator('#saved').isVisible());await page.locator('#design-actions-menu>summary').click();assert(await page.locator('#design-actions-menu [data-design-command="manage"]').isVisible());
-  if(protocol==='file')assert.equal(requests,0);assert.deepEqual(errors,[]);await context.close();console.log('PASS '+protocol+': split save/export/more, save failure/retry, downloads, recovery/undo, reset, keyboard and responsive bounds');
+  await page.reload();await page.locator('#repository-loading').waitFor({state:'hidden'});assert(await page.locator('#saved').isVisible());if(process.argv.includes('--narrow')){await page.locator('#design-actions-menu>summary').click();assert(await page.locator('#design-actions-menu [data-design-command="manage"]').isVisible());}else assert(await page.locator('#bar-manage-designs').isVisible());
+  if(protocol==='file')assert.equal(requests,0);assert.deepEqual(errors,[]);await context.close();console.log('PASS '+protocol+': stage export and project transfer, separate save and preferences, save failure/retry, downloads, recovery/undo, reset, keyboard and menu bounds');
  }}finally{await browser.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

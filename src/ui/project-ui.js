@@ -19,10 +19,6 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  'use strict';
  const P=FurnishProject,clone=v=>JSON.parse(JSON.stringify(v)),t=(zh,en)=>tr(zh,en);
 
- const workspaceMenu=document.createElement('details');
- workspaceMenu.className='menu';workspaceMenu.id='workspaceMenu';
- workspaceMenu.innerHTML=`<summary class="btn" id="projectWorkspace" aria-controls="workspace-pop"><span data-zh="工作台" data-en="Workspace">${t('工作台','Workspace')}</span><svg class="i" aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></summary><div id="workspace-pop" class="menu-pop"></div>`;
- $('#tracePlan').after(workspaceMenu);
  function currentArchitecture(){return state.architecture?P.architecture(state.architecture):null;}
  let openingPreview=null,spaceRevision=0;
  function clearOpeningPreview(redraw=true){if(!openingPreview)return;openingPreview=null;if(redraw){renderWalls();renderRooms();renderOpenings();renderSel();}}
@@ -77,7 +73,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  function summary(work){const b=P.estimate(planFor(work),work,MATS,priceOf);return {...b,rooms:b.counted.length,paint:b.paintArea,extra:b.renovation};}
  const nav=[['settings','层高设置','Ceiling height'],['structure','原始结构／拆改','Structure / changes'],['compare','方案比较','Compare'],['backup','项目备份','Backup'],['space','空间核对','Space checks'],['budget','装修工程预算','Renovation costs'],['products','品牌家具／模型','Products / models']];
  function open(tab='structure'){
-  $('#fileMenu').open=false;openDialog({title:t('项目工作台','Project workspace'),wide:true,body:`<nav class="project-nav">${nav.map(([id,zh,en])=>`<button class="btn ${id===tab?'on':''}" data-project-tab="${id}">${t(zh,en)}</button>`).join('')}</nav><div id="project-content"></div><p id="project-error" class="project-error" role="alert"></p>`,actions:[{label:t('关闭','Close')}],onOpen:()=>{document.querySelectorAll('[data-project-tab]').forEach(b=>b.onclick=()=>open(b.dataset.projectTab));try{({settings,structure,compare,backup,space,budget:costs,products})[tab]();}catch(e){error(e);}}});
+  const [,zh,en]=nav.find(([id])=>id===tab);
+  openDialog({title:t(zh,en),wide:true,body:'<div id="project-content"></div><p id="project-error" class="project-error" role="alert"></p>',actions:[{label:t('关闭','Close')}],onOpen:()=>{try{({settings,structure,compare,backup,space,budget:costs,products})[tab]();}catch(e){error(e);}}});
  }
  const content=html=>$('#project-content').innerHTML=html,error=e=>$('#project-error').textContent=e.message;
  const field=(id,name,value,type='text',more='')=>`<label>${name}<input id="${id}" type="${type}" value="${esc(value??'')}" ${more}></label>`;
@@ -166,9 +163,11 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
       drawings.forEach(s=>{s.style.touchAction='none';s.setAttribute('aria-hidden','false');s.setAttribute('aria-label','方案对比：触摸板双指同步平移、捏合同步缩放；鼠标滚轮缩放，拖动平移，双击复位');s.onwheel=e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){view=FurnishNavigation.panBox(view,s,action.x,action.y);sync();return;}const factor=1/action.factor;if(view[2]*factor<100||view[2]*factor>200000)return;view=[view[0]+view[2]*(1-factor)/2,view[1]+view[3]*(1-factor)/2,view[2]*factor,view[3]*factor];sync();};let drag=null;s.onpointerdown=e=>{drag=[e.clientX,e.clientY,...view];s.setPointerCapture(e.pointerId);};s.onpointermove=e=>{if(!drag)return;const r=s.getBoundingClientRect(),scale=Math.max(view[2]/r.width,view[3]/r.height);view=[drag[2]-(e.clientX-drag[0])*scale,drag[3]-(e.clientY-drag[1])*scale,drag[4],drag[5]];sync();};s.onpointerup=s.onpointercancel=()=>drag=null;s.ondblclick=()=>{view=[left,top,right-left,bottom-top];sync();};});
       $('#cmp-result').insertAdjacentHTML('afterbegin','<p class="project-note">触摸板双指平移／捏合缩放 · 鼠标滚轮缩放 · 拖动平移 · 双击复位。承重：黑色／点线；外墙：灰色／长虚线；非承重：棕色／实线；拆除：红色虚线；新增／移动：绿色轮廓。</p>');};$('#cmp-a').onchange=$('#cmp-b').onchange=show;show();$('#cmp-save').onclick=()=>{const name=$('#cmp-name').value.trim();if(designs.length>=100)return error(Error('每个户型最多 100 份命名方案'));if(!name||name.length>80)return error(Error(t('名称须为 1–80 个字符','Name must be 1–80 characters')));try{const note=$('#cmp-note').value.trim().slice(0,500);FurnishDesignUI.createDesign(name,note);open('compare');}catch(e){error(e);}};
  }
- function backup(){content(`<p>${t('项目文件包含当前户型、原始结构、所有命名方案、工程费用、品牌家具库和附加源文件。版本号与完整性校验用于发现损坏；旧版方案 JSON 也可迁移导入。','Back up geometry, original structure, named designs, costs, product catalog and attached source files. Versioning and integrity checks detect damage; legacy plan JSON is accepted.')}</p><button class="btn primary" id="pr-export">${t('导出完整项目','Export full project')}</button><button class="btn" id="pr-import">${t('导入完整项目／旧方案','Import project / legacy plan')}</button><input id="pr-file" type="file" accept=".json,.furnish" hidden><h4>${t('附加原始图纸／报价文件','Attach source drawings / quotes')}</h4><p class="project-note">${t('每个附件上限 2 MB，最多 5 个。附件保存在本机并随项目导出；图片底图已包含在户型数据中。','Up to five attachments, 2 MB each. Stored locally and exported; image references are already embedded.')}</p><button class="btn" id="pr-attach">${t('添加源文件附件','Attach source file')}</button><input id="pr-asset" type="file" hidden><div id="pr-assets"></div>`);
+ function backup(){
+  const designs=store.designs.filter(d=>d.planId===PLAN.id),named=designs.filter(d=>d.editable===true).length;
+  content(`<p id="file-project-scope">${t(`导出「${esc(PLAN.name)}」的当前布置、${named} 个设计方案、${designs.length-named} 条历史记录、家具库及附件。`,`Export the current layout of “${esc(PLAN.name)}”, ${named} designs, ${designs.length-named} history entries, furniture library and attachments.`)}</p><button class="btn primary" id="pr-export">${t('导出完整项目','Export full project')}</button><h4>${t('附加原始图纸／报价文件','Attach source drawings / quotes')}</h4><p class="project-note">${t('每个附件上限 2 MB，最多 5 个。附件保存在本机并随项目导出。','Up to five attachments, 2 MB each. Attachments are stored locally and included in the project export.')}</p><button class="btn" id="pr-attach">${t('添加源文件附件','Attach source file')}</button><input id="pr-asset" type="file" hidden><div id="pr-assets"></div>`);
   const list=()=>{$('#pr-assets').innerHTML=(state.assets||[]).map((a,i)=>`<p>${esc(a.name)} <button class="btn" data-asset-download="${i}">${t('下载','Download')}</button><button class="btn" data-asset-delete="${i}">${t('移除','Remove')}</button></p>`).join('');document.querySelectorAll('[data-asset-download]').forEach(b=>b.onclick=()=>{const a=state.assets[+b.dataset.assetDownload],bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));download(a.name,new Blob([bytes],{type:'application/octet-stream'}));});document.querySelectorAll('[data-asset-delete]').forEach(b=>b.onclick=()=>{mutate(()=>state.assets.splice(+b.dataset.assetDelete,1));list();});};list();
-  $('#pr-export').onclick=()=>{const payload={planId:PLAN.id,name:PLAN.name,current:clone(state),designs:clone(store.designs.filter(d=>d.planId===PLAN.id)),catalog:clone(store.custom||[])};try{const packed=P.pack(payload);P.previewPlan(P.unpack(packed),PLANS);const blob=new Blob([JSON.stringify(packed,null,2)],{type:'application/json'});if(blob.size>30e6)throw Error('项目文件超过 30 MB，请精简方案、模型或附件后导出');download(PLAN.id+'.furnish.json',blob);}catch(e){error(e);}};$('#pr-import').onclick=()=>$('#pr-file').click();$('#pr-file').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>30e6)throw Error('项目文件上限 30 MB');const payload=P.unpack(JSON.parse(await file.text()));content(`<h4>恢复预览</h4>${projectPreview(payload)}<p>当前工作方案将被替换；命名方案和家具库合并。原始基线不一致时创建新户型。</p><button class="btn primary" id="pr-restore-confirm">确认恢复此项目</button>`);$('#pr-restore-confirm').onclick=()=>{try{restore(payload);closeDialog();toast(t('完整项目已导入，当前方案可撤销。','Project imported; current work can be undone.'));}catch(err){error(err);}};}catch(err){error(err);}finally{e.target.value='';}};
+  $('#pr-export').onclick=()=>exportPlan(PLAN.id);
   $('#pr-attach').onclick=()=>$('#pr-asset').click();$('#pr-asset').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>2e6||(state.assets||[]).length>=5)throw Error('附件最多 5 个，每个上限 2 MB');const bytes=new Uint8Array(await file.arrayBuffer());let data='';for(let i=0;i<bytes.length;i+=0x8000)data+=String.fromCharCode(...bytes.subarray(i,i+0x8000));mutate(()=>{(state.assets||=[]).push({name:file.name.slice(0,150),data:btoa(data)});});list();}catch(err){error(err);}finally{e.target.value='';}};
  }
  function projectPreview(payload){
@@ -334,7 +333,26 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  }
  function importProject(){
   const input=document.createElement('input');input.type='file';input.accept='.json,.furnish';input.hidden=true;input.id='gallery-project-file';document.body.append(input);
-  input.oncancel=()=>input.remove();input.onchange=async()=>{try{const file=input.files[0];if(!file)return;if(file.size>30e6)throw Error('文件上限30 MB');let payload=P.unpack(JSON.parse(await file.text()));payload=independentProject(payload);const preview=projectPreview(payload);openDialog({title:'导入项目 · 核对方案数量',wide:true,body:`${preview}<p>${payload.current.architecture?'将作为独立自定义户型加入户型库，已有同名户型保留。':'这是内置户型方案，将恢复该户型的布置与门窗设置。'}</p><p id="gallery-import-error" class="project-error"></p>`,actions:[{label:'取消'},{label:'导入并打开',cls:'primary',fn:()=>{try{restore(payload);return true;}catch(e){$('#gallery-import-error').textContent=e.message;return false;}}}]});}catch(e){openDialog({title:'未能导入项目',body:`<p class="project-error">${esc(e.message)}</p>`,actions:[{label:'关闭'},{label:'重新选择文件',cls:'primary',fn:()=>{setTimeout(importProject,0);}}]});}finally{input.remove();}};input.click();
+  input.oncancel=()=>input.remove();
+  input.onchange=async()=>{
+   try{
+    const file=input.files[0];
+    if(!file)return;
+    if(file.size>30e6)throw Error('文件上限30 MB');
+    const original=P.unpack(JSON.parse(await file.text())),payload=independentProject(original);
+    const saved=store.work[original.planId];
+    const canReplace=payload!==original&&saved&&(!saved.architecture?.baseline||JSON.stringify(saved.architecture.baseline)===JSON.stringify(original.current.architecture.baseline));
+    const text=payload.current.architecture?'将作为独立自定义户型加入户型库。':'这是内置户型方案，将恢复该户型的布置与门窗设置。';
+    const replacement=canReplace?`<label><input id="import-restore-existing" type="checkbox"> 恢复到现有户型「${esc(PLANS.find(p=>p.id===original.planId).name)}」</label><p class="project-note">勾选后替换该户型的当前布置，命名方案和家具库将合并。</p>`:'';
+    openDialog({title:'导入项目 · 核对方案数量',wide:true,body:`${projectPreview(payload)}<p id="import-restore-note">${text}</p>${replacement}<p id="gallery-import-error" class="project-error"></p>`,actions:[{label:'取消'},{label:'导入并打开',cls:'primary',fn:()=>{
+     try{restore($('#import-restore-existing')?.checked?original:payload);return true;}
+     catch(e){$('#gallery-import-error').textContent=e.message;return false;}
+    }}]});
+    if(canReplace)$('#import-restore-existing').onchange=e=>{$('#import-restore-note').hidden=e.target.checked;};
+   }catch(e){openDialog({title:'未能导入项目',body:`<p class="project-error">${esc(e.message)}</p>`,actions:[{label:'关闭'},{label:'重新选择文件',cls:'primary',fn:()=>{setTimeout(importProject,0);}}]});}
+   finally{input.remove();}
+  };
+  input.click();
  }
  function locateIssue(item){closeDialog();if(item.doorIndex!==undefined){select({kind:'door',id:item.doorIndex});zoomToBox(DOORS[item.doorIndex].rect,500);}else if(item.kind==='passage'){select({kind:'room',id:item.id});zoomToBox(bbox(ROOMS.find(r=>r.id===item.id).poly),300);}else focusItem(item.id);highlightIssue(item);if($('#stage').classList.contains('is3d')){View3D.focusSelection();closeDrawers();}toast(item.message);}
  window.FurnishWorkspace={applyDraft,reviewBeam,openingPreviewPlan:()=>openingPreview?.planId===PLAN.id?openingPreview.plan:null,clearOpeningPreview,copyBuiltin,openingGeometry,locateIssue,open,demolish,afterRender,summary,restore,restoreIndependent:(payload,options)=>restore(independentProject(payload,options)),wallPanel,bayPanel,windowPanel,exportPlan,importProject};afterRender();

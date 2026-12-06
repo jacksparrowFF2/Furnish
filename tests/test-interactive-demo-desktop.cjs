@@ -13,13 +13,13 @@ async function main(){
  let app,releaseSave,passed=false;
  try{
   const dir=job.discard('workspace');
-  for(const name of ['index.html','manifest.webmanifest','LICENSE','assets','src','styles','templates','vendor','projects/1601/assets'])job.copy(path.join(root,name),path.join('workspace',name));
+  for(const name of ['index.html','manifest.webmanifest','LICENSE','assets','src','styles','templates','vendor'])job.copy(path.join(root,name),path.join('workspace',name));
   for(const name of runtimeFiles)job.copy(path.join(root,'scripts',name),path.join('workspace/scripts',name));
   const project=P.unpack(require('./fixtures/cabinet-opening-3d-project.json'));
   const planId=project.planId,work=project.current,name='当前演示方案',history='另一套布置的说明';
   const designs=[{id:'active',planId,name,editable:true,ts:1,work},{id:'history',planId,name:history,editable:true,ts:2,work}];
   const workspace=path.join(dir,'projects/workspace.furnish.json');
-  fs.mkdirSync(path.dirname(workspace));
+  fs.mkdirSync(path.dirname(workspace),{recursive:true});
   fs.writeFileSync(workspace,C.text({v:123,planId,work:{[planId]:work},customPlans:[work.architecture.draft],custom:[],designs,activeDesigns:{[planId]:'active'}}));
   const original=sha(workspace),saveGate=new Promise(resolve=>{releaseSave=resolve;});
   const server=http.createServer();
@@ -46,6 +46,7 @@ async function main(){
    mutate(()=>{f.color=color;});
    return {id:f.id,color,count:state.furniture.length,undo:undoStack.length,work:snap()};
   });
+  await page.locator('[data-project-stage="delivery"]').click();
   const menu=page.locator('#fileMenu>summary');
   const button=page.getByRole('button',{name:'导出交互式演示',exact:true});
   await page.route('**/api/furnish/interactive-demo',route=>route.fulfill({
