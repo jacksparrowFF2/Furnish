@@ -25,7 +25,7 @@
 
 ## 复现和范围
 
-- `FURNISH_RASTER_ROUND=ceiling-area FURNISH_RASTER_RUNS=before,after` 下执行 `scripts/verify/verify-living-furniture-raster.cjs <正式工作区文件> 5551a05a`。通过 `FURNISH_RASTER_ROOMS` 使用[厨房与主卧原机位](../1601-kitchen-soft-light-20261122/rooms.json)，并补入[全屋机位](../1601-wall-ceiling-return-20261122/rooms.json)中的客厅、次卧和卫生间。原生图和逐帧数据在本机 `output/desktop-verification.noindex/room-raster-mEj4oc.noindex/`。
+- `FURNISH_RASTER_ROUND=ceiling-area FURNISH_RASTER_RUNS=before,after` 下执行 `scripts/verify/verify-living-furniture-raster.cjs <正式工作区文件> 5551a05a`。通过 `FURNISH_RASTER_ROOMS` 使用[厨房与主卧原机位](../../../projects/1601/archives/validation/1601-kitchen-soft-light-20261122/rooms.json)，并补入[全屋机位](../../../projects/1601/archives/validation/1601-wall-ceiling-return-20261122/rooms.json)中的客厅、次卧和卫生间。原生图和逐帧数据在本机 `output/desktop-verification.noindex/room-raster-mEj4oc.noindex/`。
 - 断网 Chrome 用 `file://` 跑实际 WebGL 着色。转动矩形灯 90° 时两个采样方向的亮度互换。全灯面与四个分区无投影时的 RGBA 平均绝对差为 0.125（8 位）。放置遮挡块后中心采样亮度 49.0 → 0.0，关灯为 0.0。
 - 增量 Node 验证涵盖五种米家吸顶灯、通用吸顶灯、SE2 照明和厨房平板灯、筒灯负例、灯光开关和图层、旋转／镜像、面积和总出光守恒、阴影预算、旧数据回读、生产实体和 GLB 隔离、回光与后期通路。全量、窄屏、独立高清光追验收未执行。
 - 正式项目文件 SHA-256 一致。隔离进程已关闭，按归属清理可再生成源码和缓存，保留原生图、报告及副本持久存储。
