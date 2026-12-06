@@ -13,8 +13,8 @@
   menuButton.id='editTracedPlan';menuButton.className='btn';menuButton.dataset.en='Edit traced plan / New plan';menuButton.textContent='编辑自定义户型 / 新建';
   $('#importJson').after(menuButton);menuButton.onclick=()=>{ $('#fileMenu').open=false;openEditor(); };
 
-  window.FurnishEditor={open:forceNew=>openEditor(!!forceNew)};
-  function openEditor(forceNew=false) {
+  window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options)};
+  function openEditor(forceNew=false,{onSaved}={}) {
     if(document.querySelector('.trace-overlay')) return;
     if(!forceNew&&!state.architecture&&!window.FurnishWorkspace.copyBuiltin())return;
     const originalArch=!forceNew&&state.architecture?FurnishProject.architecture(state.architecture):null;
@@ -684,7 +684,7 @@
         store.customPlans=store.customPlans||[];store.customPlans.push(copy(draft));PLANS.push(plan);
         store.work[plan.id]=freshWork(plan);store.work[plan.id].architecture=architecture;setPlan(plan.id);
       }
-      buildPlanList();close();toast(text(`已生成 ${plan.rooms.filter(r=>r.counted!==false).length} 个房间，可以开始摆家具。`,`Built ${plan.rooms.filter(r=>r.counted!==false).length} rooms. Ready to furnish.`));
+      buildPlanList();close();onSaved?.({phase});toast(text(`已生成 ${plan.rooms.filter(r=>r.counted!==false).length} 个房间，可以开始摆家具。`,`Built ${plan.rooms.filter(r=>r.counted!==false).length} rooms. Ready to furnish.`));
     };
     render();q(original?'#trace-canvas':'#trace-dxf').focus();
   }

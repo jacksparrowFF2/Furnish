@@ -26,6 +26,7 @@ function editableDesignRows(){
 }
 function designNumber(index){return String(index+1).padStart(2,'0');}
 function renderDesignBar(){
+  window.FurnishDesignUI?.renderProjectFlow();
   const host=$('#design-picker');
   const active=FurnishDesign.activeDesign(store,PLAN.id),rows=editableDesignRows();
   // Preserve the native select while its popup closes (notably on macOS).

@@ -204,7 +204,7 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .app>.design-bar{grid-row:2}
 .app>#view-workspace,.app>aside.lib,.app>aside.right{grid-row:3}
 .app>footer{grid-row:4}
-.design-bar{grid-column:1/-1;min-width:0;margin-bottom:8px;display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-overlay);color:var(--s-ink);box-shadow:var(--shadow-md)}
+.design-bar{grid-column:1/-1;min-width:0;margin-bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-overlay);color:var(--s-ink);box-shadow:var(--shadow-md)}
 .design-bar .btn{flex:none;white-space:nowrap;min-height:34px;color:var(--s-ink)}
 .design-picker{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 500px;font-size:12px}
 .design-picker>span{flex:none;color:var(--s-muted)}
@@ -214,6 +214,15 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .plan-display{margin-left:auto;display:flex;flex:none;gap:2px;padding:2px;border:1px solid var(--s-line);border-radius:10px;background:var(--s-panel);animation:none}
 .plan-display .btn{min-height:30px;padding:4px 14px;border-radius:7px}
 .plan-display .btn[aria-pressed="true"],.design-bar #electrical-list[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:650}
+#project-flow{position:relative;flex:1 0 100%;min-width:0;padding-top:5px;border-top:1px solid var(--s-line)}
+.project-stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.project-stages .btn{display:grid;gap:1px;min-width:0;min-height:42px;justify-items:start;padding:5px 10px;background:transparent;border-color:transparent;text-align:left;overflow:hidden}
+.project-stages .btn:hover{background:var(--s-hover)}
+.project-stages .btn[aria-current="step"]{background:var(--s-accent-soft);border-color:var(--s-line);color:var(--s-accent-ink)}
+.project-stages strong,.project-stages small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.project-stages small{color:var(--s-muted);font-size:11px}
+#project-stage-actions:not([hidden]){position:absolute;top:calc(100% + 8px);left:0;z-index:10;display:flex;flex-wrap:wrap;gap:5px;max-width:100%;padding:6px;border:1px solid var(--s-line);border-radius:9px;background:var(--s-panel);box-shadow:var(--shadow-md)}
+#project-stage-actions .btn{min-height:30px;padding:4px 10px;font-size:12px}
 #plan-display-note{margin:8px 0 0;color:var(--muted);font-size:11px}
 #placement-status{animation:none}
 #placement-status:not(:empty){position:absolute;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:6px 10px;border:1px solid var(--s-line);border-radius:8px;background:var(--s-overlay);color:var(--s-ink);font-size:12px;pointer-events:none;z-index:5}

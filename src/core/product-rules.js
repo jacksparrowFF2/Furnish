@@ -1236,7 +1236,10 @@ function nativeVertical(f){
  if(['stove','ksink'].includes(f.type)&&f.counterElevation!==undefined)return {bottom:f.counterElevation,top:f.counterElevation+(f.type==='ksink'?320:40),source:'model'};
  const def=definition(f);if(def?.teaTable&&!f.obj)return {bottom:0,top:height(f)*def.teaTable.accessoryTop/def.teaTable.cabinetHeight,source:'model'};if(def?.envelope){const [bottom,top]=def.envelope(f);return {bottom,top:def.foldingChairProfile?top:f.h===undefined?top:bottom+f.h,source:f.h===undefined?'model':'recorded'};}
  if(!def?.anchor)return null;if(def.anchor==='mixer'){const {bottom,top}=showerInstallation(f);return {bottom,top,source:'model'};}
- const bottom=value(f,'mountHeight');return {bottom,top:bottom+height(f),source:f.h===undefined||f.type==='tripleslidingwindow'?'model':'recorded'};
+ // The native envelope supplies the legacy offset itself. Read the original
+ // anchor here so a missing mountHeight cannot re-enter legacyBottom().
+ const bottom=f.mountHeight??def.defaults?.mountHeight??0;
+ return {bottom,top:bottom+height(f),source:f.h===undefined||f.type==='tripleslidingwindow'?'model':'recorded'};
 }
 // A motor retrofit keeps the existing made-to-measure cloth and mounting datum.
 function coveringRetrofit(previous,candidate){

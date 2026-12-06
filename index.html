@@ -751,6 +751,8 @@ window.View3D = {
   progressiveScene:() => load().then(() => impl.progressiveScene()),
   indoorDaylightStatus:() => impl?.indoorDaylightStatus(),
   automationCamera:options => impl?.automationCamera(options),
+  captureInspectionView:() => impl?.captureInspectionView(),
+  restoreInspectionView:view => impl?.restoreInspectionView(view),
   resetPreviewObservation:() => impl?.resetPreviewObservation(),
   automationReady:() => impl?.automationReady(),
 };
@@ -3566,6 +3568,31 @@ async function automationCamera(options){
  const point=p=>({x:p.x*1000+OX,y:p.z*1000+OY,z:p.y*1000}),target=opt.mode==='orbit'?orbit.target:camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()));
  return {mode:opt.mode,position:point(camera.position),target:point(target),horizontalFov:2*Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)*180/Math.PI,verticalFov:camera.fov,aspect:camera.aspect,unit:'mm',coordinateSystem:'x/y 为户型模型坐标，z 为绝对离地高度',cut:opt.cut,focusIds:observationTarget?[...observationTarget]:[],temporaryFocusClipping:!!observationTarget&&observationCutaway};
 }
+// A review dialog keeps the main scene active. Replanning after a review can
+// clear temporary cutaways, so keep the pose and its observation separately.
+async function captureInspectionView(){
+ const end=performance.now()+3000;
+ while(active&&(anim||fly)&&performance.now()<end)await new Promise(resolve=>setTimeout(resolve,30));
+ if(!active||anim||fly||walkCtl.isLocked||touchWalk)return null;
+ return {mode:opt.mode,pose:curPose(),rotation:camera.quaternion.clone(),
+  focusIds:observationTarget?.slice(),cutaway:observationCutaway};
+}
+function restoreInspectionView(view){
+ if(!active||!view||opt.mode!==view.mode)return false;
+ clearSceneIssue();
+ if(view.focusIds?.every(id=>getF(id))){
+  observationTarget=view.focusIds;
+  observationSelection=JSON.stringify(ui.sel);
+  observationCutaway=view.cutaway;
+  $('#vRestoreWalls').hidden=false;
+ }
+ fly=null;
+ setPose(view.pose);
+ camera.quaternion.copy(view.rotation);
+ camera.updateMatrixWorld();
+ invalidate(true);
+ return true;
+}
 function viewportCaptureCanvas(){
  if(!viewportPointer)viewportRestoreAt=0;
  syncViewportPixelRatio();
@@ -3628,7 +3655,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {automationCamera,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>
