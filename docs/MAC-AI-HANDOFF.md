@@ -79,7 +79,7 @@ node scripts/configure-storage.cjs --status
 
 ## 6. 证据和边界
 
-[macOS准备](validation/macos-preparation-20261113/README.md)归档Windows的8项回归与12组桌面流程，Mac组装用夹具，PlistBuddy／codesign只记录命令。后续[渐进观察](validation/progressive-view-20261114/README.md)和[项目迁移](validation/project-transfer-20261114/README.md)有Windows／HTTP／file增量结果，不能扩大为Mac验证。
+[macOS准备](validation/macos-preparation-20261113/README.md)归档Windows的8项回归与12组桌面流程，Mac组装用夹具，PlistBuddy／codesign只记录命令。后续[渐进观察](../projects/1601/archives/validation/progressive-view-20261114/README.md)和[项目迁移](validation/project-transfer-20261114/README.md)有Windows／HTTP／file增量结果，不能扩大为Mac验证。
 
 截至所查仓库文档，Mac签名、Finder／Dock、菜单、Retina／触控板、Apple WebGPU、Blender GUI／Metal及长期压力无实机通过记录。若已有现场证据，先核实补记；待验不等于失败，Windows OptiX或夹具不是Metal实测。DSH virtual-gui未提供macOS provider，普通Blender GUI／后台任务是另外的能力。
 

@@ -4,4 +4,4 @@
 
 Blender 源采用圆角长方轮廓、平底、略收的头窝和侧面浅波形缝线。缝线随外壳曲面成形。布面沿生产床品材质以固定物理比例映射。蓝色色值、曲率和缝线深度为根据商品图的估算。 [参考图与独立资产](../projects/1601/assets/models/pillow-atour-pro4/README.md)
 
-家具库按一只枕头入库，底部离地默认 0 mm，可独立编辑。1601 主卧的 Y83B33 验收副本摆放两只，分别使用原枕头的平面位置及床垫顶面高度 458 mm。 [组合与验收](validation/pillow-atour-pro4-20261124/README.md)
+家具库按一只枕头入库，底部离地默认 0 mm，可独立编辑。1601 主卧的 Y83B33 验收副本摆放两只，分别使用原枕头的平面位置及床垫顶面高度 458 mm。 [组合与验收](../projects/1601/archives/validation/pillow-atour-pro4-20261124/README.md)

@@ -1,6 +1,6 @@
 # JCD10TA：Blender上翻面板试点
 
-2026-10-31（材质v2）：当前源／GLB位于 projects/1601/assets/models/hood/v2，离线资产2。黑玻璃采用不透明介电反射，机壳涂层、裸金属罩及滤网分区；27件及水平轴、尺寸和独立拟合保持。细微程序纹理只在保存的精修模板，见[三款验证](validation/appliance-materials-stage2-20261031/README.md)。
+2026-10-31（材质v2）：当前源／GLB位于 projects/1601/assets/models/hood/v2，离线资产2。黑玻璃采用不透明介电反射，机壳涂层、裸金属罩及滤网分区；27件及水平轴、尺寸和独立拟合保持。细微程序纹理只在保存的精修模板，见[三款验证](../projects/1601/archives/validation/appliance-materials-stage2-20261031/README.md)。
 
 2026-10-29。现有 `rangehood_fotile_jcd10ta` 保留900×350×520mm闭合尺寸、底部离地默认1315mm和独立主机／装饰罩尺寸。型号、图片和安装资料见[方太资料](FOTILE-APPLIANCES.md)。本次未修改真实装修方案。
 

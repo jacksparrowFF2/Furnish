@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto');
 const {pathToFileURL}=require('node:url'),{_electron,chromium}=require('playwright');
 const root=path.resolve(__dirname,'../..'),run=path.join(root,'verification.noindex/window-lining-verification'),isolated=path.join(run,'workspace'),{runtimeFiles}=require('../package-desktop.cjs');
-const source=path.resolve(process.argv[2]||path.join(root,'projects/workspace.furnish.json')),hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const source=path.resolve(process.argv[2]||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json')),hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
  console.log('START');
  const before=hash(source);fs.mkdirSync(isolated,{recursive:true});

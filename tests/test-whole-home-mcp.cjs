@@ -4,7 +4,7 @@ const {pathToFileURL}=require('node:url'),{_electron,chromium}=require('playwrig
 const A=require('../scripts/lib/test-artifacts.cjs'),{callDesktop}=require('../scripts/furnish-mcp.cjs'),{runtimeFiles}=require('../scripts/package-desktop.cjs'),
  P=require('../src/core/project-core.js'),root=path.resolve(__dirname,'..');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const source=path.join(root,'projects/workspace.furnish.json'),sourceHash=hash(source);
+const source=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),sourceHash=hash(source);
 async function port(){
  const server=http.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const value=server.address().port;await new Promise(resolve=>server.close(resolve));return value;
@@ -17,7 +17,7 @@ async function main(){
   for(const name of runtimeFiles)job.copy(path.join(root,'scripts',name),path.join('workspace.noindex/scripts',name));
   const staged=path.join(work,'.local/mcp-imports');fs.mkdirSync(staged,{recursive:true});
   const fileName='验收户型.dxf',surveyFileName='复尺证据.json';
-  fs.copyFileSync(path.join(root,'tests/fixtures/browser/1601-source.dxf'),path.join(staged,fileName));
+  fs.copyFileSync(path.join(root,'projects/1601/archives/browser-fixtures/1601-source.dxf'),path.join(staged,fileName));
   const {readStagedSource}=require('../scripts/mcp-artifacts.cjs');
   const link=path.join(staged,'link.dxf');fs.symlinkSync(fileName,link);
   try{assert.throws(()=>readStagedSource(work,'link.dxf',20e6),/常规文件/);}finally{fs.unlinkSync(link);}

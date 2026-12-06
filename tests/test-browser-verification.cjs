@@ -25,7 +25,7 @@ const V=require('../scripts/lib/browser-verification.cjs'),R=require('../scripts
    else{const resolve=createRequire(path.join(V.projectRoot,'scripts',file));for(const [,target]of source.matchAll(/require\('([^']+)'\)/g))assert.doesNotThrow(()=>resolve.resolve(target),file+' cannot resolve '+target);}
   }
   const previousBinary=process.env.FURNISH_BROWSER_PATH;try{process.env.FURNISH_BROWSER_PATH=path.join(temp,'absent-browser.exe');await assert.rejects(R.main(['portable-smoke']),/Browser executable missing/);}finally{if(previousBinary===undefined)delete process.env.FURNISH_BROWSER_PATH;else process.env.FURNISH_BROWSER_PATH=previousBinary;}
-  const fixtures=path.join(V.projectRoot,'tests/fixtures/browser');assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(fixtures,'1601-source.dxf'))).digest('hex'),JSON.parse(fs.readFileSync(path.join(fixtures,'shared-boundaries-validation.json'))).sha256);
+  const fixtures=path.join(V.projectRoot,'projects/1601/archives/browser-fixtures');assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(fixtures,'1601-source.dxf'))).digest('hex'),JSON.parse(fs.readFileSync(path.join(fixtures,'shared-boundaries-validation.json'))).sha256);
   const P=require('../src/core/project-core.js');for(const name of fs.readdirSync(fixtures).filter(n=>n.endsWith('.furnish.json')))P.unpack(JSON.parse(fs.readFileSync(path.join(fixtures,name))));
   fs.mkdirSync(root,{recursive:true});fs.copyFileSync(path.join(V.projectRoot,'index.html'),path.join(root,'index.html'));
   for(const name of ['manifold','manifold-kitchen','downlight','telescopic']){

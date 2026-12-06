@@ -33,7 +33,7 @@ v8将靠背圆肩与厚度圆角分开建形；座垫保持530×530起形、380�
 
 实际WebGL发现的枕面X形分块通过直边加密和连续二次鼓度修复，未用材质遮盖；源／发布／生产仍共用17件，约32924三角面。S05118环扶手按中心路径映射顺纹，普通腿／横档沿原机制，其它椅型不改；木纹是程序近似，源GLB仅基础PBR，应用生产导出的GLB含本地生成木纹图。未还原逐针针脚或扫描皮纹。
 
-本型号`solidModel.geometryVersion:2`同时进入生产3D缓存、实体规则缓存及空间确认上下文，旧几何确认定向失效；其它产品及价格／配色保持。没有新增用户字段或强改旧实例尺寸。按[视觉复核记录](validation/chair-s05118-visual-20261031/README.md)分别给出尺寸、视觉及生产传递结论，不将执行者复核表述为用户确认。
+本型号`solidModel.geometryVersion:2`同时进入生产3D缓存、实体规则缓存及空间确认上下文，旧几何确认定向失效；其它产品及价格／配色保持。没有新增用户字段或强改旧实例尺寸。按[视觉复核记录](../projects/1601/archives/validation/chair-s05118-visual-20261031/README.md)分别给出尺寸、视觉及生产传递结论，不将执行者复核表述为用户确认。
 
 ## 验证入口
 
@@ -45,5 +45,5 @@ node scripts/verify/verify-model-pipeline.cjs chair-s05118 gpu
 node scripts/verify/verify-chair-s05118-desktop.cjs <正式文件路径>
 ```
 
-最终结果、三机位与边界见 [验收记录](validation/chair-s05118-20261031/README.md)。
-本次精修另见[分阶段视觉与生产验收](validation/chair-s05118-visual-20261031/README.md)，历史记录不改写为本次版本。
+最终结果、三机位与边界见 [验收记录](../projects/1601/archives/validation/chair-s05118-20261031/README.md)。
+本次精修另见[分阶段视觉与生产验收](../projects/1601/archives/validation/chair-s05118-visual-20261031/README.md)，历史记录不改写为本次版本。

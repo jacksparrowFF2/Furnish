@@ -84,6 +84,9 @@ async function staticServer(root,requestedURL){
  const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.wasm':'application/wasm','.pdf':'application/pdf'};
  const server=http.createServer((req,res)=>{
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
+  if(req.url==='/api/furnish/project-models'){
+   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(require('../project-models.cjs').browser(root)));return;
+  }
   let file;try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+path.sep)||path.relative(root,file).split(path.sep).some(p=>p.startsWith('.'))){res.writeHead(403).end();return;}}catch{res.writeHead(400).end();return;}
   fs.readFile(file,(e,data)=>{if(e){res.writeHead(404,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Static verification server: no repository API'}));return;}res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'}).end(req.method==='HEAD'?undefined:data);});
  });

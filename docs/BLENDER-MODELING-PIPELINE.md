@@ -4,9 +4,9 @@
 
 参考图新建／重做及外观精修另执行[参考图视觉复核](BLENDER-VISUAL-REVIEW.md)，使用[记录模板](templates/MODEL-VISUAL-REVIEW.md)保存原图解读、匹配相机、轮廓／结构／材质阶段与逐轮局部差异。本页自动三机位不等于照片匹配；自动通过不自动生成视觉通过结论，正式生产外观仍须对照参考复核。
 
-2026-10-31（材质第二阶段）：verify-material-benchmark支持三款受控同光材质A/B；verify-washer-optical-normals用真实旧源负例检查光学轴心，verify-appliance-refinement逐款回读11份下载工程。功能批次与摄影验收分别记录指纹；不同增量阶段不冒充最终提交全量复跑，见[证据](validation/appliance-materials-stage2-20261031/README.md)。
+2026-10-31（材质第二阶段）：verify-material-benchmark支持三款受控同光材质A/B；verify-washer-optical-normals用真实旧源负例检查光学轴心，verify-appliance-refinement逐款回读11份下载工程。功能批次与摄影验收分别记录指纹；不同增量阶段不冒充最终提交全量复跑，见[证据](../projects/1601/archives/validation/appliance-materials-stage2-20261031/README.md)。
 
-2026-10-31：材质精修增加同光同机位A/B、实际区域、正式refined API下载工程回读，几何与视觉验收分开。工具 verify-appliance-look／render-appliance-look／verify-appliance-refinement 面向TG基准，不扩大所有profile支持范围；见[证据](validation/appliance-materials-20261031/README.md)。
+2026-10-31：材质精修增加同光同机位A/B、实际区域、正式refined API下载工程回读，几何与视觉验收分开。工具 verify-appliance-look／render-appliance-look／verify-appliance-refinement 面向TG基准，不扩大所有profile支持范围；见[证据](../projects/1601/archives/validation/appliance-materials-20261031/README.md)。
 
 2026-10-31。在TG10K60W试点基础上覆盖后引入的家具、家电、安装设备、窗饰／隔断和定制柜体配置。默认路线保持：固定产品使用Blender资产，既有参数化模型保留其构造；本工具不把柜体或早期已交付的参数化产品强制改为静态网格。
 
@@ -83,12 +83,12 @@ node scripts/verify/verify-model-pipeline.cjs all gpu --resume=verification.noin
 
 ## 0.58米转角柜增量（2026-10-31）
 
-新增corner-bookcase-580独立Blender配置，保留450款。当前清单91项，本轮只复验两款转角柜，均通过完整GPU整链路；其余89项未在本轮重跑。详见[增量验收](validation/corner-bookcase-y00y06058-20261031/README.md)，此前90项批次保留原记录。
+新增corner-bookcase-580独立Blender配置，保留450款。当前清单91项，本轮只复验两款转角柜，均通过完整GPU整链路；其余89项未在本轮重跑。详见[增量验收](../projects/1601/archives/validation/corner-bookcase-y00y06058-20261031/README.md)，此前90项批次保留原记录。
 
 ## Y107H03沙发床增量（2026-10-31）
 
-新增sofa-bed静态Blender配置，当前清单92项。只复验该款的49件收起模型及相关目录／SVG／产品规则，完成作者负例、独立发布、生产空间／双入口导出回读、GPU三机位与工程重开；另在同一打包EXE的隔离副本验证目录、保存刷新及三维。未执行其余91项重跑或展开机构验证，见[专项记录](validation/sofa-bed-y107h03-20261031/README.md)。
+新增sofa-bed静态Blender配置，当前清单92项。只复验该款的49件收起模型及相关目录／SVG／产品规则，完成作者负例、独立发布、生产空间／双入口导出回读、GPU三机位与工程重开；另在同一打包EXE的隔离副本验证目录、保存刷新及三维。未执行其余91项重跑或展开机构验证，见[专项记录](../projects/1601/archives/validation/sofa-bed-y107h03-20261031/README.md)。
 
 ## Y107H03展开增量（2026-10-31）
 
-sofa-bed配置升级为79件／6个运动父节点，operate取sofaBedOpen展开端态；只运行该配置的作者与9个负例、独立发布、空间与v40往返、两入口逐部件导出回读、GPU三机位与下载工程重开。总清单仍92项，其余91项未重跑。另运行真实切换控件／端态导出比对、窄屏取景与实际EXE隔离保存，见[展开记录](validation/sofa-bed-motion-20261031/README.md)。
+sofa-bed配置升级为79件／6个运动父节点，operate取sofaBedOpen展开端态；只运行该配置的作者与9个负例、独立发布、空间与v40往返、两入口逐部件导出回读、GPU三机位与下载工程重开。总清单仍92项，其余91项未重跑。另运行真实切换控件／端态导出比对、窄屏取景与实际EXE隔离保存，见[展开记录](../projects/1601/archives/validation/sofa-bed-motion-20261031/README.md)。

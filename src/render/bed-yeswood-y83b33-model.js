@@ -6,7 +6,7 @@ const supported=f=>(products().family(f,'yeswood-storage-bed')||products().famil
 function build(T,f){
  const P=products();
  const {bedAsset='bed-yeswood-y83b33',assetGlobal='FurnishY83B33BlenderAsset'}=P.definition(f);
- const asset=root[assetGlobal]||(typeof require==='function'?require('../../projects/1601/assets/runtime/'+bedAsset+'-blender-asset.js'):null);
+ const asset=root[assetGlobal]||(typeof require==='function'?require('../io/model-assets.js').local(bedAsset+'-blender-asset.js'):null);
  const model=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const bed=model.build(T,asset,{...f,h:P.height(f)},P.value(f,'mountHeight'));
  const surfaces=root.FurnishCabinetModel||require('./cabinet-model.js');

@@ -49,11 +49,11 @@ Scoop实际Blender5.2.3 LTS制作103件具名网格和6个运动父节点，保�
 
 依据用户补发的[五张批注与裸架参考](../projects/1601/assets/models/sofa-bed/references/annotations/1.png)：固定底垫裁出前栏、圆柱与侧板避让，消除前栏白色突出条；靠垫后缘从后木框外移至顶横木内侧（参考模型2 mm间隙）；两侧增加固定／中级／前级三层中空导轨，展开搭接约119／150 mm；中级脚轮随中架移至支撑位置，立撑接至铺板下方；两只腰枕与滚边共同保留12°倾角，展开时下移100 mm、底边落在300 mm床面。新增24件导轨壁面，总103件，保留6个运动父节点。间隙、搭接、倾角与五金截面为建模值。
 
-资产、数值实体、3D缓存及本型号空间确认统一升级至细节版本3，无新持久字段、项目版本或其它型号确认变化。详见[本轮增量验收](validation/sofa-bed-details-20261031/README.md)。
+资产、数值实体、3D缓存及本型号空间确认统一升级至细节版本3，无新持久字段、项目版本或其它型号确认变化。详见[本轮增量验收](../projects/1601/archives/validation/sofa-bed-details-20261031/README.md)。
 
 ## 验证和复验
 
-已执行的完整记录见[增量验收](validation/sofa-bed-motion-20261031/README.md)。
+已执行的完整记录见[增量验收](../projects/1601/archives/validation/sofa-bed-motion-20261031/README.md)。
 
 ```powershell
 node scripts/blender-asset.cjs author-sofa-bed output/sofa-bed-new-source
@@ -68,4 +68,4 @@ node scripts/verify/verify-sofa-bed-desktop.cjs 'D:/1601装修/Furnish项目/wor
 
 桌面验收读取正式文件的副本，用同一打包EXE和独立目录／端口／缓存，不改变真实方案。正式窗口需刷新才能读取新增目录；独立预览在 `output/sofa-bed/preview.html`，其构造器与正式应用相同。
 
-首版静态模型的历史验收保留在[49件收起记录](validation/sofa-bed-y107h03-20261031/README.md)，不将其旧结论作为当前103件展开模型的验收。
+首版静态模型的历史验收保留在[49件收起记录](../projects/1601/archives/validation/sofa-bed-y107h03-20261031/README.md)，不将其旧结论作为当前103件展开模型的验收。

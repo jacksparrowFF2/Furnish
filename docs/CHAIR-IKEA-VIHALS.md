@@ -55,7 +55,7 @@ $env:FURNISH_BROWSER_CHANNEL='msedge'
 node scripts/verify/verify-model-pipeline.cjs chair-vihals gpu
 ```
 
-v2两种实际生产端态、角色／轴心负例、尺寸／空间及v47恢复、HTTP／断网file、生产GLB逐部件回读、OptiX三机位和下载工程重开通过。同一正式EXE的独立副本实际操作折叠／配色／承托控件、锁定、撤销重做、保存刷新及三维；原正式文件在自动化测试中哈希不变。产品规则、工作区恢复、缓存、版本服务兼容、柜内实际板件及旧艺术玻璃v46作增量回归。未跑项目全量、其它型号GPU、真实机构连续运动／完整扫掠或承重验证。[本次证据与局部对照](validation/chair-vihals-folding-20261104/README.md)；[v1历史验收](validation/chair-vihals-20261104/README.md)。
+v2两种实际生产端态、角色／轴心负例、尺寸／空间及v47恢复、HTTP／断网file、生产GLB逐部件回读、OptiX三机位和下载工程重开通过。同一正式EXE的独立副本实际操作折叠／配色／承托控件、锁定、撤销重做、保存刷新及三维；原正式文件在自动化测试中哈希不变。产品规则、工作区恢复、缓存、版本服务兼容、柜内实际板件及旧艺术玻璃v46作增量回归。未跑项目全量、其它型号GPU、真实机构连续运动／完整扫掠或承重验证。[本次证据与局部对照](../projects/1601/archives/validation/chair-vihals-folding-20261104/README.md)；[v1历史验收](../projects/1601/archives/validation/chair-vihals-20261104/README.md)。
 
 ## 阵列负间距（2026-11-07）
 

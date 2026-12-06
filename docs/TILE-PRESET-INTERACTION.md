@@ -1,6 +1,6 @@
 # 铺贴预设：正式使用与参数范围（2026-10-19）
 
-已接入实际 Furnish。原先的[独立交互示意](validation/tile-presets-20261019/demo.html)保留作方案记录；实际编辑从主页面「铺砖 → 预设」进入。
+已接入实际 Furnish。原先的[独立交互示意](../projects/1601/archives/validation/tile-presets-20261019/demo.html)保留作方案记录；实际编辑从主页面「铺砖 → 预设」进入。
 
 ## 保存和应用
 
@@ -67,4 +67,4 @@
 
 可选`tilePresets.version=1`存储无关联的参数库；含关联时为`version=2`，`bindings`保存预设／分项编号、房间及稳定墙侧绑定、应用参数组，使用外层版本14与v14缓存；旧版本仍可读，不在恢复时自动改写实际排版。`tileGrout.walls`用墙面绑定存储单墙颜色。预设库或单墙美缝使用外层版本12；含实际分带或分带预设（含明确取消分带选项）使用外层版本13，仍接受旧版本。房间级颜色继续可用版本11。规则在`src/core/tile-preset-core.js`与`tile-grout-core.js`，正式编辑沿`mutate()`，不新建保存或历史通道。
 
-同墙分带专项见[验收记录](validation/wall-tile-bands-20261019.json)。正式预设集成专项验收及算法边界见[正式预设验收](validation/tile-presets-integrated-20261019.json)。
+同墙分带专项见[验收记录](../projects/1601/archives/validation/wall-tile-bands-20261019.json)。正式预设集成专项验收及算法边界见[正式预设验收](../projects/1601/archives/validation/tile-presets-integrated-20261019.json)。

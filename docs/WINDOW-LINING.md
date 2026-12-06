@@ -31,4 +31,4 @@
 
 ## 验证
 
-见[本次验收](validation/window-lining-20261031/README.md)。自动回归：`node tests/test-window-lining.cjs`。整链路清单增加两种参数化类型，木套备选状态为三面；不为验收改走固定资产路线。
+见[本次验收](../projects/1601/archives/validation/window-lining-20261031/README.md)。自动回归：`node tests/test-window-lining.cjs`。整链路清单增加两种参数化类型，木套备选状态为三面；不为验收改走固定资产路线。

@@ -1,10 +1,10 @@
 # Blender 导出与一键渲染
 
-2026-11-14：独立[灯光高清预览](LIGHTING-PREVIEW.md)已接入，原Cycles入口保留。新基础GLB使用统一光度／辐射量约定、请求开启状态和环境／曝光元数据，剔除重复面灯近似与虚拟反射补光，基础任务显式SPEC导入；精修工程仍沿已保存的世界、布光、曝光和材质。基础Cycles保留AgX，高清预览为ACES，不能把两张图当作同显示变换A/B。实际OptiX出图／工程回读及增量范围见[验收](validation/lighting-preview-20261114/README.md)。
+2026-11-14：独立[灯光高清预览](LIGHTING-PREVIEW.md)已接入，原Cycles入口保留。新基础GLB使用统一光度／辐射量约定、请求开启状态和环境／曝光元数据，剔除重复面灯近似与虚拟反射补光，基础任务显式SPEC导入；精修工程仍沿已保存的世界、布光、曝光和材质。基础Cycles保留AgX，高清预览为ACES，不能把两张图当作同显示变换A/B。实际OptiX出图／工程回读及增量范围见[验收](../projects/1601/archives/validation/lighting-preview-20261114/README.md)。
 
 2026-11-05：本机当前精修工作工程归入仓库`.local/blender-projects/1601/`，通过既有登记入口切换绑定；D盘旧工程作为历史设计存档保留，不再作为当前工作入口。本机导航`.local/workspace-index.html`关联工程、材质库和辅助工具；正式方案保存位置仍在D盘。下文各日期中的旧绑定是当时记录，当前以`.local/blender-project.json`为准。见[归位验证](validation/local-workspace-relocation-20261105/README.md)。
 
-2026-10-21 后续全量回归已通过273组Node套件、12套内置方案、31个生产预览与全部163个规范浏览器场景。实际OptiX验证基础渲染、精修工程活动／Furnish机位及持续同步；本轮修复剪切变换导入误差、侧栏顶面选项重开丢失、二维透明三维层截获点击和损坏柜体启动恢复。数据与精修源工程未改写，详见 [完整记录与边界](validation/full-regression-blender-20261021/summary.json)。下文早期增量验收记录保留其原检查范围。
+2026-10-21 后续全量回归已通过273组Node套件、12套内置方案、31个生产预览与全部163个规范浏览器场景。实际OptiX验证基础渲染、精修工程活动／Furnish机位及持续同步；本轮修复剪切变换导入误差、侧栏顶面选项重开丢失、二维透明三维层截获点击和损坏柜体启动恢复。数据与精修源工程未改写，详见 [完整记录与边界](../projects/1601/archives/validation/full-regression-blender-20261021/summary.json)。下文早期增量验收记录保留其原检查范围。
 
 导出对非等比父级缩放叠加部件旋转形成的剪切使用独立几何烘焙，保留镜像TRS，避免Blender分解矩阵时损失约毫米级形状；普通导出中带剪切的实例会自动展开，其余实例仍可保留。此过程只处理导出副本，不修改生产网格、家具尺寸或方案字段。
 
@@ -36,7 +36,7 @@ node scripts/blender-project.cjs 'D:\1601装修\渲染\1601固定区域效果图
 
 `scripts/blender-refined.py` 调用生产同步合并，保留原网格对象的兼容材质、灯光和世界；自由机位通过同次GLB导入的相机及坐标锚点传入，不推算网页屏幕坐标。Worker进度包含精修来源、机位、材质绑定保留数量、灯光数量、曝光及采样，任务API的 `renderInfo` 返回同样记录。原基础来源保留旧管线。
 
-真实1601工程已验证工程机位与Furnish改变后的机位，两条路径均保留4355个已有网格材质绑定、8盏灯光、Nishita世界、AgX和-0.6曝光；模板及源工作区未改写。见 [精修验收](validation/blender-refined-20261021/summary.json)。未执行全量回归或未保存活动工程的自动抓取。
+真实1601工程已验证工程机位与Furnish改变后的机位，两条路径均保留4355个已有网格材质绑定、8盏灯光、Nishita世界、AgX和-0.6曝光；模板及源工作区未改写。见 [精修验收](../projects/1601/archives/validation/blender-refined-20261021/summary.json)。未执行全量回归或未保存活动工程的自动抓取。
 
 ## 基础导出与任务
 
@@ -109,4 +109,4 @@ node scripts/verify/verify-blender-live.cjs
 
 同步按稳定部件身份保留 Blender 原对象，但更新后的 furnishObjectId 导出路径可能变化。精修 worker 在同一次合并前后以对象身份和完整材质绑定比较，避免路径重排被误报为材质丢失。existingManagedMeshes 是合并前数量，matchedManagedMeshes 是仍存在的原对象数，removedManagedMeshes 单列已删除对象；existingMaterialBindingsPreserved 只计仍存在且完整绑定不变的原对象。验证不能把正常删除当成材质损失，也不能因文案或路径相同就认为材质保留。对象指针仅用于当前 Blender 进程内的统计，不作为持久身份。
 
-实际当前方案的原机位与自由视角、保存副本再次渲染及失败回滚结果见 [2026-10-27 验收](validation/regression-history.md#2026-10-27-主线及方案回归)。原精修工程保留，本机登记切换到通过验证的独立副本；登记与大工程不进入 Git。
+实际当前方案的原机位与自由视角、保存副本再次渲染及失败回滚结果见 [2026-10-27 验收](../projects/1601/archives/validation/regression-history.md#2026-10-27-主线及方案回归)。原精修工程保留，本机登记切换到通过验证的独立副本；登记与大工程不进入 Git。

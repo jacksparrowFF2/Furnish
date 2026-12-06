@@ -22,9 +22,13 @@ const {materials:MATS,library:LIB,typePrices:TYPE_PRICE} = FurnishCatalogData;
 // 自定义家具保存在本机（store.custom），在家具库中显示为「我的家具」分类；条目多带 [6]=高度 mm、[7]=自定义 id
 const CUSTOM_CAT = '我的家具';
 const browseLIB = FurnishCatalogData.browseLibrary();
-const libAll = () => store.custom?.length
-  ? [...browseLIB, {cat:CUSTOM_CAT, items:store.custom.map(c => [c.cabinet?.version===2?'cabinet':c.shape === 'round' ? 'customround' : 'custom', c.name, c.w, c.d, c.color, c.price, c.h, c.id])}]
-  : browseLIB;
+const publicLIB = FurnishCatalogData.browseLibrary(globalThis.FurnishPublicCatalog);
+function libAll(){
+  const library=window.FurnishModelAssets?.hasProject()?browseLIB:publicLIB;
+  return store.custom?.length
+    ? [...library,{cat:CUSTOM_CAT,items:store.custom.map(c=>[c.cabinet?.version===2?'cabinet':c.shape==='round'?'customround':'custom',c.name,c.w,c.d,c.color,c.price,c.h,c.id])}]
+    : library;
+}
 const typeColor = t => { for (const c of LIB) for (const i of c.items) if (i[0]===t) return i[4]; return '#d9d2c5'; };
 const libItem = f => { if(['custom','customround'].includes(f.type)){const c=FurnishDesign.catalogSource(f,store.custom||[]);return c?[c.shape==='round'?'customround':'custom',c.name,c.w,c.d,c.color,c.price,c.h,c.id]:null;} return FurnishCatalogData.findItem(f.type,f.name); };
 // 手动单价优先，其次为归档的对应规格，其余沿用原参考价。
@@ -881,6 +885,12 @@ function setPlan(id){
   save();
   buildDefs(); buildLib(); renderOpenings(); renderDims(); fitView(); renderAll(); buildPlanList(); renderDesigns();
   window.View3D?.replan();
+  if(location.protocol==='file:'&&p.customDraft&&window.FurnishModelAssets){
+    Promise.resolve(window.FurnishModelAssets.discover(p.id)).then(()=>window.FurnishModelAssets.ready()).then(()=>{
+      if(PLAN.id!==p.id)return;
+      furnitureRenderErrors.clear();renderAll({replan:true});
+    }).catch(error=>toast(error.message));
+  }
   toast(tr(`已切换到「${nm(p.name)}」`, `Switched to "${nm(p.name)}"`));
 }
 function planThumb(p){
@@ -1058,6 +1068,8 @@ async function setView(m){
       const showLoading=()=>{indicator.hidden=false;};
       const slow=setTimeout(showLoading,150);
       try{
+        await window.FurnishModelAssets?.discover(PLAN.id);
+        await window.FurnishModelAssets?.ready();
         await window.View3D.load();
         viewMode=m;
         if(ui.tool!=='select')setTool('select');

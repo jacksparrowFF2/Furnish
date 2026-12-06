@@ -1,3 +1,5 @@
+2026-12-06（项目模型按户型加载）。项目清单登记既有模型全局名和相对运行路径；HTTP 在户型切换时绑定并按需读网格，直接打开通过本机索引加载所选户型。仓库测试默认使用虚构工作区，正式工作区及历史保存格式沿用。见 [应用、公有模型与项目资产](PROJECT-ASSET-BOUNDARIES.md)。
+
 2026-12-06（方案序号与名称）。界面列表按顺序派生序号，正式文件沿用方案名称和稳定 case ID。登记项目以保存名称建立 case 目录，改名时移动整目录并保留历史文件。旧编号名称通过正式保存锁迁移。见 [按 case 保存版本](REPOSITORY-SAVES.md#按-case-保存版本)。
 
 2026-12-06（技能目录）。方案操作、家具与设备建模、Blender 场景与渲染的技能源文件集中维护。Blender 插件安装目录保留随包技能。见 [Furnish 技能目录](../skills/README.md)。
@@ -10,7 +12,7 @@
 
 2026-12-01（装修公司交底图册）。十张主图与定位附表从同一有效方案派生，CAD 模型空间按真实毫米横排，矢量 HTML 用于 A3 打印。给排水接口沿文字标注保存，复用电气点位、控制关系和吊顶核心，不增加并行保存路径。详见 [图册契约](CONTRACTOR-DRAWINGS.md)。
 
-2026-12-01（三维默认实时日光）。没有有效本机偏好时，三维默认使用主 WebGL 2 画布的实时日光。日景全高场景使用原照度 Worker，断网直接打开使用本地求解。已有本机选项及不可用时的流畅光照仍可使用。见 [入口和回归](validation/indoor-daylight-20261129/README.md#实时日光默认入口与家具拖动)。
+2026-12-01（三维默认实时日光）。没有有效本机偏好时，三维默认使用主 WebGL 2 画布的实时日光。日景全高场景使用原照度 Worker，断网直接打开使用本地求解。已有本机选项及不可用时的流畅光照仍可使用。见 [入口和回归](../projects/1601/archives/validation/indoor-daylight-20261129/README.md#实时日光默认入口与家具拖动)。
 
 2026-11-28（本机文件布局）。`output/` 存桌面包、独立预览和设计交付。`verification.noindex/` 存测试工作区和验证证据，由公共验证模块管理。`projects/`、`.local/` 和正式桌面入口继续沿现有存储与加载路径。见 [目录与长期资料](OUTPUT-ARTIFACTS.md)。
 
@@ -18,17 +20,17 @@
 
 2026-11-17（插座布置视图）：electrical-core在原mutate／commit及撤销入口保护家具布局，仅允许面板编辑和柜体开合；electrical-planning在原平面增加编号、完成地面高度与实际板面定位。面板沿原家具记录与项目保存，无新持久字段／版本；详见[ELECTRICAL-PLANNING.md](ELECTRICAL-PLANNING.md)。
 
-2026-11-17（导出只读复用与预览CPU释放）：blender-export公有snapshot保持独立深复制，encode复用同步读取的属性并按完整字节共享重复几何；生产部件身份／矩阵不合并。lighting-preview保持Worker输入所有权，在原收敛图与GPU退出后释放孤立iframe的CPU缓冲，无主场景或持久格式变化。见[契约与同场景验证](validation/scene-memory-20261117/README.md)。
+2026-11-17（导出只读复用与预览CPU释放）：blender-export公有snapshot保持独立深复制，encode复用同步读取的属性并按完整字节共享重复几何；生产部件身份／矩阵不合并。lighting-preview保持Worker输入所有权，在原收敛图与GPU退出后释放孤立iframe的CPU缓冲，无主场景或持久格式变化。见[契约与同场景验证](../projects/1601/archives/validation/scene-memory-20261117/README.md)。
 
 2026-11-17（方案讲解与交付）：presentation-core提供可选讲解文档、来源／内容指纹与过期判定；presentation-ui复用原mutate、生产画布及相机，design-ui同源生成分阅读对象的多图成果。项目／工作区／缓存94兼容旧缺失，人工确认与原空间核对独立；MCP增加读取及原子配置讲解，共35项工具。见[讲解契约](PRESENTATION.md)。
 
-2026-11-17（收敛工作集释放）：progressive-view沿原生产快照和主View3D碰撞／拾取，原精度收敛画布无损转到轻量二维画布后显式销毁WebGPU工作集；短时导航仍复用，空闲释放后相机／投影／场景变化重建，原生画质预算、模型和持久链不变。见[生命周期与实测](validation/progressive-memory-20261117/README.md)。
+2026-11-17（收敛工作集释放）：progressive-view沿原生产快照和主View3D碰撞／拾取，原精度收敛画布无损转到轻量二维画布后显式销毁WebGPU工作集；短时导航仍复用，空闲释放后相机／投影／场景变化重建，原生画质预算、模型和持久链不变。见[生命周期与实测](../projects/1601/archives/validation/progressive-memory-20261117/README.md)。
 
 2026-11-17（L形柜门）：组件柜foldDoor沿原构造器派生刚性双轴门片；二维、三维、实体与完整分段扫掠共用cabinet-builder核心。原mutate/撤销/保存及v92项目、仓库、缓存保持单通道；同宿主板件及抽屉交互加入适用核对，不改变旧门组。见[CABINET-FOLD-DOOR.md](CABINET-FOLD-DOOR.md)。
 
 2026-11-17（MCP工作流补齐）：mcp-core声明33项固定工具；renderer沿原商品／采购、组件柜、空间、建筑、方案与导出核心完成操作。stdio将产品档案操作限定到既有assets/models目录，桌面主进程将成果限定到.local/mcp-exports；不接受任意路径或脚本。复用原mutate／flush／revision／requestId与项目格式，新增诊断分别比较传输层／页面清单。见[MCP契约](MCP-CAPABILITIES.md)。
 
-2026-11-14（默认渐进观察）：progressive-view-core集中相机稳定键／视口与性能分级，progressive-view UI沿公有生产快照把独立r187光追叠加到主画布；相机更新复用BVH，场景变更重建，交互辅助与性能回退仍由r160负责。高清下载与Cycles沿原入口；仅本机画质偏好，无新项目字段／保存通道。见[契约](LIGHTING-PREVIEW.md)及[验收](validation/progressive-view-20261114/README.md)。
+2026-11-14（默认渐进观察）：progressive-view-core集中相机稳定键／视口与性能分级，progressive-view UI沿公有生产快照把独立r187光追叠加到主画布；相机更新复用BVH，场景变更重建，交互辅助与性能回退仍由r160负责。高清下载与Cycles沿原入口；仅本机画质偏好，无新项目字段／保存通道。见[契约](LIGHTING-PREVIEW.md)及[验收](../projects/1601/archives/validation/progressive-view-20261114/README.md)。
 
 2026-11-14（项目迁移入口）：workflow-tools在同一菜单提供完整项目导入／导出与动态范围说明，project-ui沿原pack/unpack和restore增加名称预览与文件类型说明；原单布置JSON保留高级入口，无新保存通道／格式。见[桌面迁移](DESKTOP.md#重新打包与迁移)及[增量验收](validation/project-transfer-20261114/README.md)。
 
@@ -38,9 +40,9 @@
 
 2026-11-14（米家桌面学习灯）：MJTD07YL采用Blender静态源／独立发布资产，desk-lamp生产构造同时供显示、实体与两块向下面光源；沿统一光学单位和GLB快照。deskLampVisible仅为原书桌装饰台灯提供可选开关，旧缺失保留、显式参数最低v90，共享恢复、缓存与核对链路，无新保存通道。见[型号契约](DESK-LAMP-MIJIA-PRO.md)。
 
-2026-11-14（灯光高清预览）：lighting-core统一运行时单位／曝光、主照明预算与生产发光面；View3D公有快照沿原GLB，独立iframe使用离线r187/WebGPU，r160只负责快速编辑。短修订＋相机签名取消过期预览，关闭释放GPU；无新项目字段／保存通道或构建工具。基础Cycles使用新元数据与SPEC，精修参数保持；详见[契约](LIGHTING-PREVIEW.md)与[增量验收](validation/lighting-preview-20261114/README.md)。
+2026-11-14（灯光高清预览）：lighting-core统一运行时单位／曝光、主照明预算与生产发光面；View3D公有快照沿原GLB，独立iframe使用离线r187/WebGPU，r160只负责快速编辑。短修订＋相机签名取消过期预览，关闭释放GPU；无新项目字段／保存通道或构建工具。基础Cycles使用新元数据与SPEC，精修参数保持；详见[契约](LIGHTING-PREVIEW.md)与[增量验收](../projects/1601/archives/validation/lighting-preview-20261114/README.md)。
 
-2026-11-14（客厅光照对照／完整吊顶导出）：独立试验目录使用同一生产GLB与相机对照WebGPU路径追踪和Cycles，尚未接入生产渲染器。导出缺省建筑scope补用ceiling.id，修复两片铝扣板稳定部件同名冲突，区域内重复仍拒绝；无新持久字段。实际结果、光照单位／曝光边界及增量验收见[对照](validation/living-lighting-comparison-20261114/README.md)。
+2026-11-14（客厅光照对照／完整吊顶导出）：独立试验目录使用同一生产GLB与相机对照WebGPU路径追踪和Cycles，尚未接入生产渲染器。导出缺省建筑scope补用ceiling.id，修复两片铝扣板稳定部件同名冲突，区域内重复仍拒绝；无新持久字段。实际结果、光照单位／曝光边界及增量验收见[对照](../projects/1601/archives/validation/living-lighting-comparison-20261114/README.md)。
 
 2026-11-13（macOS准备）：desktop/policy共用.app外工作目录，main增加Mac菜单编辑路由与关窗重开；原mutate、后台归属和持久链不变。package-desktop复用离线复制，新增原生Mach-O架构门禁、Helper标识及本机签名校验；.command保持LF／可执行位，Blender与CLI补Mac路径。doctor-macos只读预检，原隔离verify-desktop记录环境／内存与3D首开耗时；无新前端脚本或构建工具。Mac实机待验，见[迁移](MACOS.md)与[准备验收](validation/macos-preparation-20261113/README.md)。
 
@@ -56,7 +58,7 @@
 
 2026-11-11（86面板）：product-rules集中panelVariants与mountHeight，panel-bull-g12-model选择37款Blender离线网格；静态构造供正式场景和实体，款式进入缓存／空间签名及采购分组。v84沿原mutate／项目／仓库／缓存；只新增两段经典资产／模型脚本，不引入状态或构建机制。见[型号契约](PANEL-BULL-G12.md)。
 
-2026-11-11（旧编辑器入口清理）：删除已停用的模板柜工作区及柜体／厨房编辑器转发API，生产调用直接进入`FurnishCabinetBuilderUI`；仍用于原生厨房／洗衣区的背板和外观表单移至`src/ui/cabinet-form-controls.js`。删除旧浏览器命令别名及88份旧浏览器脚本、3份旧手工编辑器脚本和1份冗余命令包装，现行160专项保留。恢复与生产构造兼容保留；损坏柜体的元数据识别和空间签名不再阻断其它家具修复，不自动补造或删除损坏记录。见[全量检查](validation/regression-history.md#2026-11-11-全量检查与缺陷修复)。
+2026-11-11（旧编辑器入口清理）：删除已停用的模板柜工作区及柜体／厨房编辑器转发API，生产调用直接进入`FurnishCabinetBuilderUI`；仍用于原生厨房／洗衣区的背板和外观表单移至`src/ui/cabinet-form-controls.js`。删除旧浏览器命令别名及88份旧浏览器脚本、3份旧手工编辑器脚本和1份冗余命令包装，现行160专项保留。恢复与生产构造兼容保留；损坏柜体的元数据识别和空间签名不再阻断其它家具修复，不自动补造或删除损坏记录。见[全量检查](../projects/1601/archives/validation/regression-history.md#2026-11-11-全量检查与缺陷修复)。
 
 2026-11-11（原柜箱独立尺寸）：cabinet-assembly-core统一提交原组件柜尺寸与安装位置；kitchen-core、生产模型／实体与二维直接消费显式独立结构，连续台面保留自身基准。独立板件与台面／附属柜相交进入编辑器和全案核对；新语义v83贯穿原项目／仓库／恢复缓存，无新加载脚本或保存通道。旧缺失保持原规则，见[验收](validation/cabinet-native-independence-20261111/README.md)。
 
@@ -82,7 +84,7 @@
 
 2026-11-08（组件柜扩展）：柜箱重接复用按依赖分配稳定身份；v2新增顶封板、上下分段门及挂衣杆，共用生产门构造/扫掠/板件实体。显式升级仅在输入边界一次转换，不保存旧配置；MCP cabinetUpgrade沿原批量预演/mutate/保存。新组件最低v73，基本v2仍v72。见[搭建契约](CABINET-BUILDER.md#重接复用三类组件与试点升级2026-11-08)。
 
-2026-11-08（霜山提手默认）：按用户确认改为放平静态资产，catalog／product-rules新建高180mm；本型号geometryVersion2覆盖几何缓存与确认，无新字段／格式。旧保存高度不改写。见[局部复验](validation/toolbox-shimoyama-folded-20261108/README.md)。
+2026-11-08（霜山提手默认）：按用户确认改为放平静态资产，catalog／product-rules新建高180mm；本型号geometryVersion2覆盖几何缓存与确认，无新字段／格式。旧保存高度不改写。见[局部复验](../projects/1601/archives/validation/toolbox-shimoyama-folded-20261108/README.md)。
 
 2026-11-08（组件柜搭建）：新增cabinet-builder-core与cabinet-builder经典脚本，v2组件树以稳定ID／连接／相对安装位置持久，核心派生mm板件调用共用生产构造；正视拖放、三维、数字实体、场景门抽和GLB同源。库沿store.custom／原mutate保存，含新树最低v72，保留toolbox v71及其余格式。见[乐高式搭建](CABINET-BUILDER.md)。
 
@@ -132,7 +134,7 @@
 
 2026-11-07：storageSupply族与四款静态Blender离线资产共用storage-supply-model→static-asset，新增经典脚本供正式显示／数值实体；仅含本族数据采用v56，沿原mutate／MCP保存。三等宽柜副本与尺寸依据见[囤货柜](STORAGE-CABINET-2400.md)。
 
-2026-11-06：windows-integrity Node／PowerShell只读标签查询共用于启动与打包，检查实际EXE的SACL强制完整性而不读写审计策略；源码和MCP拒绝Low运行时，打包明确提示不可启动产物。两脚本进入runtimeFiles，无网页或持久数据变化，见[根因验证](validation/desktop-integrity-20261106/README.md)。
+2026-11-06：windows-integrity Node／PowerShell只读标签查询共用于启动与打包，检查实际EXE的SACL强制完整性而不读写审计策略；源码和MCP拒绝Low运行时，打包明确提示不可启动产物。两脚本进入runtimeFiles，无网页或持久数据变化，见[根因验证](../projects/1601/archives/validation/desktop-integrity-20261106/README.md)。
 
 2026-11-06：launch-desktop供源码cmd和MCP启动共用本机运行时位置，优先显式／环境／.local覆盖后再查标准目录；随runtimeFiles打包。仅桌面Node脚本，无网页加载、装修数据或保存语义变更。见[启动恢复](DESKTOP.md#2026-11-06启动目录故障恢复)。
 
@@ -148,7 +150,7 @@
 
 2026-11-06（宠物用品）：两款独立类型复用pet-supply-model→static-asset-model，Blender源／离线脚本供显示、实体与导出共用；新增经典脚本并实测HTTP／断网file。含新类型采用v53，MCP配置增加受限库替换动作，沿原replaceFurniture与mutate／flush，不存动作键。见[模型及调研](PET-SUPPLIES.md)。
 
-2026-11-06（底部开放区）：product-rules集中entry底部中层板默认，cabinet-core读取可选entry.shoeShelf，生产模型按稳定身份取消一块板；UI沿草稿／mutate，CabinetMotion、缓存及空间确认读取原完整配置。含字段采用v52项目／工作区／缓存，无新加载脚本；见[验收](validation/pet-station-20261106/README.md)。
+2026-11-06（底部开放区）：product-rules集中entry底部中层板默认，cabinet-core读取可选entry.shoeShelf，生产模型按稳定身份取消一块板；UI沿草稿／mutate，CabinetMotion、缓存及空间确认读取原完整配置。含字段采用v52项目／工作区／缓存，无新加载脚本；见[验收](../projects/1601/archives/validation/pet-station-20261106/README.md)。
 
 2026-11-05（柜体调整方向）：design-core统一resizeAnchorPosition与local-left/right；snapping.resize扩展有符号移动侧，canvas/selection沿原生产尺寸和拖动链路。柜体草稿尺寸/模块编辑复用端点换算，旧世界基准不迁移；新枚举项目/工作区/缓存v51，无新经典模块或保存通道。见[验证与边界](validation/cabinet-resize-direction-20261105/README.md)。
 
@@ -164,11 +166,11 @@
 
 2026-11-05（通天柱猫爬架）：product-rules声明独立身份、2100–2750mm高度范围及顶部拟合规则；cat-tower-model沿static-asset消费60件离线Blender网格，h仅改变杆和顶撑，显示／实体／GLB同源。新增资产与经典模型脚本，无新持久字段、格式或保存通道；保留旧cat_tree，见[型号契约](CAT-TOWER-JD-10141711472484.md)。
 
-2026-11-05（循环扇拆杆／离地）：product-rules.circulatorLayout集中档位及尺寸链；circulator-model对29件Blender资产仅变换两段立柱与上部平移，复用h和mountHeight。属性沿mutate，原h／离地及geometryVersion2覆盖三维／实体／确认；本型号新保存v48并读取旧项目和缓存，无新专用字段或加载脚本。见[拆杆验收](validation/fan-x231-height-20261104/README.md)。
+2026-11-05（循环扇拆杆／离地）：product-rules.circulatorLayout集中档位及尺寸链；circulator-model对29件Blender资产仅变换两段立柱与上部平移，复用h和mountHeight。属性沿mutate，原h／离地及geometryVersion2覆盖三维／实体／确认；本型号新保存v48并读取旧项目和缓存，无新专用字段或加载脚本。见[拆杆验收](../projects/1601/archives/validation/fan-x231-height-20261104/README.md)。
 
 2026-11-04（FA18-X231循环扇）：product-rules注册1100mm静态落地产品，circulator-model复用static-asset读取28件Blender离线网格，显示／实体／导出同源；新增资产和经典模型脚本，无新字段／格式／保存通道。见[FAN-AIRMATE-FA18-X231](FAN-AIRMATE-FA18-X231.md)。
 
-2026-11-04（净距标注）：drawing-core.clearanceFrame统一单件产品轴与多选图纸轴，canvas-interactions测距／数字定位共用旋转；plan-renderer与property-panel共用方向及生产参照名称。snapping只在派生结果补充enclosingStructure，沿原包含查询区分内板件和外部结构，未改实际距离／碰撞／项目字段。加载与保存通道保持，见[验收与底层评估](validation/clearance-labels-20261104/README.md)。
+2026-11-04（净距标注）：drawing-core.clearanceFrame统一单件产品轴与多选图纸轴，canvas-interactions测距／数字定位共用旋转；plan-renderer与property-panel共用方向及生产参照名称。snapping只在派生结果补充enclosingStructure，沿原包含查询区分内板件和外部结构，未改实际距离／碰撞／项目字段。加载与保存通道保持，见[验收与底层评估](../projects/1601/archives/validation/clearance-labels-20261104/README.md)。
 
 2026-11-04（折叠椅端态与配色）：folding-chair-core统一三组刚性端态与实际顶点包络；product-rules声明foldingChairFolded／既有mountHeight和geometryVersion2。生产、二维、实体、缓存／空间确认同源；主体配色沿color，销钉不染色。显式配置采用项目／工作区／恢复缓存v47，旧缺失展开且不补写。新增一个经典核心脚本，无独立保存通道；见[端态与收纳](CHAIR-IKEA-VIHALS.md)。
 
@@ -176,11 +178,11 @@
 
 2026-11-03（艺术玻璃）：product-rules统一九款花纹、尺寸和离地；art-glass-model生产参数化闭合板及单面内嵌法线供主场景／GLB／数值实体共用。新经典脚本支持HTTP及离线file，artGlassPattern参与3D缓存而不影响空间确认；含新类型采用v46并保留历史工作区读取。见[玻璃隔断](ART-GLASS.md)。
 
-2026-11-03（侧收口）：product-rules集中侧枚举与50mm初值／范围，cabinet-core派生外侧正面薄板、配色及占地；cabinet-model供预览、数字板件与GLB共用，SVG和厨房父组合显示同源投影。可选cabinet.sideClosures使用v45项目／工作区／恢复缓存，旧缺失不开启；完整配置覆盖实体与三维缓存／空间确认，颜色仍排除。原草稿、mutate、保存与经典脚本加载保持，见[收口验收](validation/cabinet-side-closure-20261103/README.md)。
+2026-11-03（侧收口）：product-rules集中侧枚举与50mm初值／范围，cabinet-core派生外侧正面薄板、配色及占地；cabinet-model供预览、数字板件与GLB共用，SVG和厨房父组合显示同源投影。可选cabinet.sideClosures使用v45项目／工作区／恢复缓存，旧缺失不开启；完整配置覆盖实体与三维缓存／空间确认，颜色仍排除。原草稿、mutate、保存与经典脚本加载保持，见[收口验收](../projects/1601/archives/validation/cabinet-side-closure-20261103/README.md)。
 
-2026-11-02（工作区层级）：workflow-tools沿drawer／panes提供任务快捷切换与紧凑工具菜单，observation-layers沿原mutate提供分组展开及按可用画布宽度浮动；菜单中的铺砖／吊顶入口与工具选中态同步调整调用方。核对概览与画布入口共用review计数，预算只移动原有DOM到折叠容器，不另建保存通道。history-sharing的方案选择器仍调用switchDesign；catalog-compact仅使用huxing-panes本机偏好。无新加载脚本或项目字段，见[工作区验收](validation/workspace-ui-20261102/README.md)。
+2026-11-02（工作区层级）：workflow-tools沿drawer／panes提供任务快捷切换与紧凑工具菜单，observation-layers沿原mutate提供分组展开及按可用画布宽度浮动；菜单中的铺砖／吊顶入口与工具选中态同步调整调用方。核对概览与画布入口共用review计数，预算只移动原有DOM到折叠容器，不另建保存通道。history-sharing的方案选择器仍调用switchDesign；catalog-compact仅使用huxing-panes本机偏好。无新加载脚本或项目字段，见[工作区验收](../projects/1601/archives/validation/workspace-ui-20261102/README.md)。
 
-2026-11-01（阶梯花架）：product-rules.gardenLayout集中派生及校验五项独立结构输入，balcony-garden-model生成上下错位的板条与真实立柱。实体／三维缓存及核对上下文只为阶梯款追加结构值；属性沿mutate、MCP沿产品能力配置，采用v44项目／工作区／恢复缓存，无新脚本加载。原花架和其它型号的核对上下文保持，见[阶梯款](validation/stepped-rack-20261101/README.md)。
+2026-11-01（阶梯花架）：product-rules.gardenLayout集中派生及校验五项独立结构输入，balcony-garden-model生成上下错位的板条与真实立柱。实体／三维缓存及核对上下文只为阶梯款追加结构值；属性沿mutate、MCP沿产品能力配置，采用v44项目／工作区／恢复缓存，无新脚本加载。原花架和其它型号的核对上下文保持，见[阶梯款](../projects/1601/archives/validation/stepped-rack-20261101/README.md)。
 
 2026-11-01（拖动缓存）：FurnitureSolids在局部几何读取／重建前命中世界实体LRU，避免形状工作集超过32项时反复构造静止家具；键、容量、生产几何和空间语义不变。主三维的盆栽增量位姿沿产品安装能力恢复mountHeight。无新字段或加载资源，见[性能验收](validation/balcony-drag-performance-20261101/README.md)。
 
@@ -194,33 +196,33 @@ product-rules集中washerDoorSide能力／默认left；washer-motion-core统一�
 
 2026-10-31（MCP设计与视觉）：mcp-core扩展家具库／新增／产品配置与相机／截图固定命令。UI与MCP共用createCatalogFurniture，配置沿产品能力、完整工作区预演及原mutate／flush；主场景公开受限相机与端态等待接口，桌面capturePage输出原生PNG，stdio返回image块。无新项目字段／加载脚本／保存通道，桌面壳需更新，见[MCP契约](MCP.md)。
 
-2026-10-31（飘窗窗上墙体）：bay-window-core.upperWalls按凹入式飘窗实际轮廓、窗顶和邻室房顶派生实体；bay-window-model用于正式三维／GLB，wall-finish-core.spatial以同源有限高度墙体供实体、开启与量距复用。新增一个经典本地脚本，无新持久字段／格式变化；适用确认纳入派生上下文，见[验收](validation/bay-upper-walls-20261031/README.md)。
+2026-10-31（飘窗窗上墙体）：bay-window-core.upperWalls按凹入式飘窗实际轮廓、窗顶和邻室房顶派生实体；bay-window-model用于正式三维／GLB，wall-finish-core.spatial以同源有限高度墙体供实体、开启与量距复用。新增一个经典本地脚本，无新持久字段／格式变化；适用确认纳入派生上下文，见[验收](../projects/1601/archives/validation/bay-upper-walls-20261031/README.md)。
 
-2026-10-31（S05118视觉精修）：保留17件身份，v8软包圆肩／连续鼓度／贴面滚边与环扶手过渡由Blender作者源发布；armchair-model仅对S05118环扶手按路径生成木纹UV。型号solidModel.geometryVersion进入已有实体规则缓存、3D实例缓存和空间确认上下文，定向失效旧几何确认，无新持久字段／加载脚本；见[分阶段视觉与生产复核](validation/chair-s05118-visual-20261031/README.md)。
+2026-10-31（S05118视觉精修）：保留17件身份，v8软包圆肩／连续鼓度／贴面滚边与环扶手过渡由Blender作者源发布；armchair-model仅对S05118环扶手按路径生成木纹UV。型号solidModel.geometryVersion进入已有实体规则缓存、3D实例缓存和空间确认上下文，定向失效旧几何确认，无新持久字段／加载脚本；见[分阶段视觉与生产复核](../projects/1601/archives/validation/chair-s05118-visual-20261031/README.md)。
 
 2026-10-31（飘窗板材）：product-rules.windowLining统一石英石板与三／四面木套的尺寸链、安装和板件；window-lining-model参数化生产构造供主场景／GLB／FurnitureSolids记录器复用，沿CabinetMotion进入实际空洞与净距。属性仍走mutate；两专用字段参与缓存及定向空间确认，含新类型采用v42项目／工作区／缓存。新增一个经典脚本，见[窗台板与包套](WINDOW-LINING.md)。
 
-2026-10-31（全量回归基座）：tests/helpers/production-source按函数名提取当前生产区段并拒绝缺失，旧场景fixture不再绑定空参数签名；layer-context补真实沙发床／单人椅生产模块，归档测试沿产品legacyPaths核对迁移后原图。仅测试维护，无生产加载／模型／保存变更；415套件及浏览器／桌面结果见[全量验收](validation/regression-history.md#2026-10-31-全量检查与测试入口修复)。
+2026-10-31（全量回归基座）：tests/helpers/production-source按函数名提取当前生产区段并拒绝缺失，旧场景fixture不再绑定空参数签名；layer-context补真实沙发床／单人椅生产模块，归档测试沿产品legacyPaths核对迁移后原图。仅测试维护，无生产加载／模型／保存变更；415套件及浏览器／桌面结果见[全量验收](../projects/1601/archives/validation/regression-history.md#2026-10-31-全量检查与测试入口修复)。
 
 2026-10-31（产品资料目录）：参考原图统一到assets/models/<id>/references，asset.json维护来源类别／哈希／历史路径／缺失记录，生成每产品README及可离线搜索总览。model-asset-index校验39份档案并关联15组生产模型及参数化目录；import-model-reference本机导入去重且同名不覆盖。旧资料文档链接更新，历史验收记录保留，模型与运行文件路径／哈希不变；见[资料结构](MODEL-ASSET-STORAGE.md#产品目录输入到输出)。
 
 2026-10-31（资产索引）：model-asset-index沿product-rules／model-profiles生成assets/models的相对路径README／JSON，来源哈希识别当前GLB，保留其它版本／材质工程并列出参数化及目录条目；不参与应用加载。index-model-assets更新／核对，organize-model-assets仅导出可选本机副本，全屋绑定留在.local。见[存放说明](MODEL-ASSET-STORAGE.md)。
 
-2026-10-31（电视图片）：product-rules注册可选tvImage与图片范围；property-panel本机解码缩小后沿mutate保存内嵌JPEG。model-primitives独立CanvasTexture供原生产电视屏幕使用，图片签名驱动重建，clearGroup沿材质dispose释放纹理；不变几何与空间确认。含图片项目／工作区v41、旧缓存兼容，无新增加载脚本；见[验收](validation/tv-custom-image-20261031/README.md)。
+2026-10-31（电视图片）：product-rules注册可选tvImage与图片范围；property-panel本机解码缩小后沿mutate保存内嵌JPEG。model-primitives独立CanvasTexture供原生产电视屏幕使用，图片签名驱动重建，clearGroup沿材质dispose释放纹理；不变几何与空间确认。含图片项目／工作区v41、旧缓存兼容，无新增加载脚本；见[验收](../projects/1601/archives/validation/tv-custom-image-20261031/README.md)。
 
 2026-10-31（S05118书椅）：产品规则注册独立chair_yeswood_s05118与840mm高度，armchair-model按s05118配置读取17件Blender离线资产，二维保留环扶手轮廓。仅新增一个经典资产脚本，既有生产实体／测距／碰撞、mutate和恢复链路复用，无新字段／版本；见[型号契约](CHAIR-YESWOOD-S05118.md)。
 
 2026-10-31（物体方向）：drawing-core.furnitureDirections沿产品局部轴派生选中家具四向标注，plan-renderer在gSel编辑覆盖层绘制并反转图纸文字角度。directions开关复用huxing-ui本机偏好，旧偏好缺失默认开启；无项目字段、空间规则、撤销或加载机制变化。见[验收](validation/furniture-directions-20261031/README.md)。
 
-2026-10-31（家电材质扩展）：受限物理常量覆盖TG透射玻璃、冰箱涂层与烟机不透明黑玻璃；后两构造器共用createMaterial。TG清理光学轴心退化几何并升几何版本4，空间确认改读实际版本，缓存沿已有版本键失效；无新持久字段。三款作者／发布、双入口导出、空间、GPU与精修下载回读见[第二阶段](validation/appliance-materials-stage2-20261031/README.md)。
+2026-10-31（家电材质扩展）：受限物理常量覆盖TG透射玻璃、冰箱涂层与烟机不透明黑玻璃；后两构造器共用createMaterial。TG清理光学轴心退化几何并升几何版本4，空间确认改读实际版本，缓存沿已有版本键失效；无新持久字段。三款作者／发布、双入口导出、空间、GPU与精修下载回读见[第二阶段](../projects/1601/archives/validation/appliance-materials-stage2-20261031/README.md)。
 
-2026-10-31（家电材质）：model-primitives.createMaterial统一标准／物理材质选择，全局缓存与洗衣机共用；仅TG白名单常量扩展经asset_pbr→离线模块→生产GLB→Blender。程序微表面保留在独立精修模板，未烘焙至GLB；TG玻璃薄壳引入仅本型号几何版本3，无新字段。见[第一阶段验收](validation/appliance-materials-20261031/README.md)。
+2026-10-31（家电材质）：model-primitives.createMaterial统一标准／物理材质选择，全局缓存与洗衣机共用；仅TG白名单常量扩展经asset_pbr→离线模块→生产GLB→Blender。程序微表面保留在独立精修模板，未烘焙至GLB；TG玻璃薄壳引入仅本型号几何版本3，无新字段。见[第一阶段验收](../projects/1601/archives/validation/appliance-materials-20261031/README.md)。
 
 2026-10-31（后台自动接替）：server-runtime跟踪后台依赖和延迟加载的core/data/render生产源，检查ctime／mtime／大小与文件集后按内容计算代码指纹；backend-update预检经典／ES模块语法并通过固定本机启动器在同根目录同端口接替。预检代际变化拒绝接替旧服务，渲染busy时延后，新程序继承桌面owner以正确退出。repository-workspace启动／写入前检查并先保全缓存，repository-storage在更新等待后合并最新pending，不刷新state或撤销栈；旧页面写请求仍有503及原重试兜底。读取修订按已记录格式生成storedText，避免新格式推导把未改文件误判成外部修改。见[自动更新契约](REPOSITORY-SAVES.md#2026-10-31后台自动更新与工作区版本)。
 
 2026-10-31（保存版本诊断）：repository-storage恢复候选改读共用repository-core.workspaceVersions，移除第二份硬编码版本表；core区分未知工作区版本与结构错误，服务以422及WORKSPACE_VERSION_UNSUPPORTED返回支持版本，GET工作区附支持清单，UI保留错误元数据。旧后台失败后仍由原pending／retry续写最新快照，不重建状态或绕过版本校验。见[保存契约](REPOSITORY-SAVES.md)。
 
-2026-10-31（家具库面板）：workflow-tools在原网格的--lib-w上增加可捕获指针／键盘的分隔条，panes.libraryWidth沿huxing-panes记忆；按窗口与图层／属性开关限制宽度，窄屏仍用抽屉。catalog-collections改为原四来源的select，catalog-ui沿原libUI切换，分类／用途／尺寸统一折叠并显示有效条件；无项目字段、撤销通道或加载变化。见[验收](validation/library-ui-20261031/README.md)。
+2026-10-31（家具库面板）：workflow-tools在原网格的--lib-w上增加可捕获指针／键盘的分隔条，panes.libraryWidth沿huxing-panes记忆；按窗口与图层／属性开关限制宽度，窄屏仍用抽屉。catalog-collections改为原四来源的select，catalog-ui沿原libUI切换，分类／用途／尺寸统一折叠并显示有效条件；无项目字段、撤销通道或加载变化。见[验收](../projects/1601/archives/validation/library-ui-20261031/README.md)。
 
 2026-10-31（沙发床端态）：sofa-bed-core派生6个运动父节点和占地，103件Blender生产模型（细节资产v3）在拟合后作刚性端态变换；sofaBedOpen沿mutate、v40项目／工作区／缓存恢复，定向确认与实体缓存同步。新增一个经典核心脚本，HTTP／file及实际EXE隔离验证，见[契约](SOFA-BED-YESWOOD-Y107H03.md)。
 
@@ -248,7 +250,7 @@ product-rules集中washerDoorSide能力／默认left；washer-motion-core统一�
 
 2026-10-30（方案切换）：顶部独立方案栏只列 `designs[].editable === true` 的设计方案，缺失标记的旧命名记录保留为历史。可选 `activeDesigns[planId]` 记录当前方案；原 `save()` 将当前 work 深复制到选中方案，沿原缓存／正式文件保存。切换先校验、保存当前方案并保留恢复点，清空当前撤销栈后恢复目标，原始结构仍受保护；首次创建／切换为原当前布置保留独立方案。项目导入保留 editable 标记并解除当前绑定，工作区恢复保留绑定并校验引用。无新增脚本或存储通道，见[方案契约](DESIGN-SWITCHING.md)。
 
-2026-10-30（保存回执）：repository-storage对结果不确定的写入核对尝试内容／原基准，仅精确一致时确认已落盘，暂时故障有限退避重试，真实冲突继续阻止；后续编辑保留原错误。workspace-files按文件路径及完全相同原文复用校验结果、对外复制，不凭mtime／大小跳过校验，备份不重复恢复已校验原文。原保存链、格式及file分支保持，见[回执验收](validation/save-acknowledgement-20261030/README.md)。
+2026-10-30（保存回执）：repository-storage对结果不确定的写入核对尝试内容／原基准，仅精确一致时确认已落盘，暂时故障有限退避重试，真实冲突继续阻止；后续编辑保留原错误。workspace-files按文件路径及完全相同原文复用校验结果、对外复制，不凭mtime／大小跳过校验，备份不重复恢复已校验原文。原保存链、格式及file分支保持，见[回执验收](../projects/1601/archives/validation/save-acknowledgement-20261030/README.md)。
 
 2026-10-30（本地正式存档）：workspace-files统一本机目录配置、正式文件原子写入、先备份后替换、历史保留与损坏原文恢复；repository-server沿原同源API提供位置／历史／恢复接口。repository-storage仍消费内容修订并拒绝并行覆盖，UI沿原保存链增加位置设置、下载及整工作区恢复；显式恢复重设缓存清洁基准，防止旧缓存续写覆盖所选版本。本机数据外置至D盘，未选位置保留projects兼容；file://不访问文件接口，版本校验共用核心目录。无新加载脚本、项目字段或撤销通道，见[本地保存契约](REPOSITORY-SAVES.md)。
 
@@ -331,7 +333,7 @@ product-rules集中washerDoorSide能力／默认left；washer-motion-core统一�
 
 2026-10-27（吊顶统一与吸附状态）：独立区域为唯一编辑入口，ceiling-editor只编辑区域部件草稿；移除旧独立构件／平顶表单、固定立面裁切重算及ceiling-core自动升级分支，旧固定字段拒绝。低／宽预设和洗顶材质显式化，当前工作区补齐稳定部件身份且生产items不变。ceiling-design从具名参考和当前边实时派生吸附／贴合提示，不新增存储或保存通道。见[当前吊顶](CEILINGS.md#当前模型与吸附状态2026-10-27取代旧独立构件及升级流程)。
 
-2026-10-27（全量回归）：精修渲染在同一合并事务内按实际保留对象统计材质绑定，不按可变化的导出路径计数；分别返回原有、匹配、删除对象数。同步匹配与材质保护规则不变。旧独立吊顶新建 UI 的 CLI 名称显式映射到当前部件／升级／照明流程，历史脚本保留；连续灯带和端板用已升级的独立灯槽验收。见 [本轮全量记录](validation/regression-history.md#2026-10-27-主线及方案回归)。
+2026-10-27（全量回归）：精修渲染在同一合并事务内按实际保留对象统计材质绑定，不按可变化的导出路径计数；分别返回原有、匹配、删除对象数。同步匹配与材质保护规则不变。旧独立吊顶新建 UI 的 CLI 名称显式映射到当前部件／升级／照明流程，历史脚本保留；连续灯带和端板用已升级的独立灯槽验收。见 [本轮全量记录](../projects/1601/archives/validation/regression-history.md#2026-10-27-主线及方案回归)。
 
 2026-10-27（可选 Windows 桌面壳）：`desktop/main.cjs` 用沙箱 Electron 窗口加载原本地 HTTP 页面，`backend.cjs` 启动／复用正式 serve、同源保存与 Blender 接口。自启服务通过进程 IPC 关闭，借用的原服务保留；网页加载顺序、持久格式、mutate 和直接 file:// 路径不变。`package-desktop.cjs` 仅复制运行时与原资源，本机包链接源码工作目录，便携包无个人数据且以程序目录保存。详见 [桌面版](DESKTOP.md)。
 
@@ -351,7 +353,7 @@ product-rules集中washerDoorSide能力／默认left；washer-motion-core统一�
 
 2026-10-26（铝扣板吊顶）：ceiling-core复用独立区域及flat构件，aluminumLayout集中裁切300×600排板和周边收边；生产ceiling-model与设计二维共用，面板和缝底使用独立实体及稳定行列身份。可选aluminum参数和新样式使用v21项目／工作区／独立缓存，旧数据不补写，原mutate／恢复链路保持。空间核对保守使用原平板包络，外观参数不清除确认；完整吊顶仍进入三维缓存。见 [铝扣板](CEILINGS.md#300600-mm-铝扣板2026-10-26)。
 
-2026-10-25（最新主线全量复验）：筒灯生产网格使用固定 furnishStablePart，与 v3 同步协议一致，安装资料缺失由产品能力统一进入待核对。开启碰撞仍逐板判断，结果按家具 ID 汇总名称，独立扫掠按位置区分，避免重复板件刷屏或同文案门扇合并；没有新增持久字段。所有预览生成器遵守 FURNISH_VERIFY_ROOT，遗留生产预览模板在模型前加载共享身份模块。验收工具在私有副本中复制当前方案，数值编辑等待浮动窗口忙碌状态结束；真实 Blender 记录阶段、延长大场景验收等待。见 [全量记录](validation/regression-history.md#2026-10-25-主线及方案快照)。
+2026-10-25（最新主线全量复验）：筒灯生产网格使用固定 furnishStablePart，与 v3 同步协议一致，安装资料缺失由产品能力统一进入待核对。开启碰撞仍逐板判断，结果按家具 ID 汇总名称，独立扫掠按位置区分，避免重复板件刷屏或同文案门扇合并；没有新增持久字段。所有预览生成器遵守 FURNISH_VERIFY_ROOT，遗留生产预览模板在模型前加载共享身份模块。验收工具在私有副本中复制当前方案，数值编辑等待浮动窗口忙碌状态结束；真实 Blender 记录阶段、延长大场景验收等待。见 [全量记录](../projects/1601/archives/validation/regression-history.md#2026-10-25-主线及方案快照)。
 
 2026-10-25（平顶共面与仰视）：生产`ceiling-model`为flat单独分配有负polygonOffset的饰面材质，梁底共面时由平顶饰面赢得深度测试；不改顶点、板底板厚或模型身份。主场景OrbitControls最大极角从0.495π放宽至0.995π，允许观察目标下方，漫游控制与俯视预设保持。`ceiling-design`从有效方案画梁投影，复用beamVertical标注，ResizeObserver仅更新参考图示尺寸并随会话销毁。无新持久字段、加载脚本或空间规则。见 [共面与仰视](CEILINGS.md#平顶共面闪纹与环绕仰视2026-10-25)。
 
@@ -377,13 +379,13 @@ product-rules集中washerDoorSide能力／默认left；washer-motion-core统一�
 
 2026-10-25：墙层planSolids提供离地设备缺口的二维投影，实际三维层与面积保持；分水器图例使用俯视示意。数字定位按成员复用房间边界、以完整扫掠包围盒排除远处障碍，房间凸片包含证明保留精确并集回退；高度边界16份LRU按实际输入失效。openDialog的可选floating供三类数字编辑器使用，拖动／窗口外操作与成功关闭沿原mutate链路，无新项目字段或加载路径，见[验收](HEATING-MANIFOLD.md#2d-显示距离应用性能与浮动编辑2026-10-25)。
 
-2026-10-25：拖动的吸附读取和新位姿绘制分别使用独立只读 canvas scope，不跨家具写入复用；原始 DXF 字符串直接比较，仍参与值失效，避免每帧反复 JSON 转义。project-core 缓存户型拓扑后复制再应用覆盖；floor-finish-core 保留四份派生（含毛坯/完成面），返回副本。世界板件、实际高度截面及旋转边线按生产记录复用；净距用完整投影下界和射线背向判定排除无法改善当前精确结果的候选，保留工作台墙面优先搜索。柜体缓存键读取生产构造器实际使用的共侧板、侧开口、连接饰面和完整台面设备/孔环输入；热用实体使用有界 LRU。排序仍逐对检查当前重叠，仅缓存高度/包围盒，承托链由产品核心 floorHost 共用；标签只改实际变化的 DOM。无新项目字段或加载路径，见 [连续拖动验收](validation/drag-performance-20261025/README.md)。
+2026-10-25：拖动的吸附读取和新位姿绘制分别使用独立只读 canvas scope，不跨家具写入复用；原始 DXF 字符串直接比较，仍参与值失效，避免每帧反复 JSON 转义。project-core 缓存户型拓扑后复制再应用覆盖；floor-finish-core 保留四份派生（含毛坯/完成面），返回副本。世界板件、实际高度截面及旋转边线按生产记录复用；净距用完整投影下界和射线背向判定排除无法改善当前精确结果的候选，保留工作台墙面优先搜索。柜体缓存键读取生产构造器实际使用的共侧板、侧开口、连接饰面和完整台面设备/孔环输入；热用实体使用有界 LRU。排序仍逐对检查当前重叠，仅缓存高度/包围盒，承托链由产品核心 floorHost 共用；标签只改实际变化的 DOM。无新项目字段或加载路径，见 [连续拖动验收](../projects/1601/archives/validation/drag-performance-20261025/README.md)。
 
 2026-10-25：`src/core/part-identity.js` 在所有模型之前加载，共用同步生成作用域、具名条目、逻辑槽位及实例记录。生产构造点保留 v2 标签作为升级别名；v3 身份由调用范围与条目名称组成，不以运行时创建顺序或实例存储下标排序。厨房角板／收口、墙面裁剪条派生部件名称，不新增持久字段。独立预览与数值实体记录器同步接入，见 [生成器身份契约](BLENDER-SYNC.md#2026-10-25生成器内部身份-v3)。
 
 2026-10-24：生产模型在固定构造点记录 furnishPartSource 与仅用于组内排序的创建标记，Blender 导出生成实例作用域内的 v2 部件身份；几何与节点路径不再作为已覆盖部件的身份。明确部件优先使用 furnishStablePart，重复生成族携带数量约束。传输 protocol 2 防止旧插件误接新版身份。无项目字段、保存或加载依赖变化，见 [同步契约](BLENDER-SYNC.md)。
 
-2026-10-24：2D 成功模型校验按完整家具值复用；furniture-solids 的生产网格世界变换使用有界缓存。canvasEffectivePlan 覆盖家具、安装基准与填缝输入，平移/缩放同次绘制共用派生计划；吸附、绘制顺序和碰撞读取同一接口，设备临时位置仍独立派生。四向净距缓存覆盖完整 PLAN/work、临时墙窗、所选成员、可见家具开关及图纸旋转，单件与成员数组统一；平移/缩放不改变毫米结果。核心测距先按生产板件完整投影保守排除双轴均无交叠的候选，再走原高度裁剪与精确截面。无新持久字段或加载路径，详见 [1601 性能验收](validation/performance-2d-20261024/README.md)。
+2026-10-24：2D 成功模型校验按完整家具值复用；furniture-solids 的生产网格世界变换使用有界缓存。canvasEffectivePlan 覆盖家具、安装基准与填缝输入，平移/缩放同次绘制共用派生计划；吸附、绘制顺序和碰撞读取同一接口，设备临时位置仍独立派生。四向净距缓存覆盖完整 PLAN/work、临时墙窗、所选成员、可见家具开关及图纸旋转，单件与成员数组统一；平移/缩放不改变毫米结果。核心测距先按生产板件完整投影保守排除双轴均无交叠的候选，再走原高度裁剪与精确截面。无新持久字段或加载路径，详见 [1601 性能验收](../projects/1601/archives/validation/performance-2d-20261024/README.md)。
 
 2026-10-24：墙层派生实体补充墙侧方向，measurementWallRelevant供四向测距读取真实高度与分水器毛坯零点；数值定位按候选位置重算饰层缺口及边界，允许厨房派生避让变化、保留名义配置保护。wallDatum只为测量元数据，沿原mutate与坐标保存；见[零点复核](HEATING-MANIFOLD.md#四向净距的毛坯墙零点复核2026-10-24)。
 
@@ -415,7 +417,7 @@ product-rules集中washerDoorSide能力／默认left；washer-motion-core统一�
 
 2026-10-22：基础家具生产构造器抽到 `basic-furniture-model.js`；`model-solid-recorder.js` 为生产构造器提供同步数值适配，`furniture-solids.js` 共用读取 24 类实体，不新增持久结构或兼容分支。开门／折叠／随机种子进入缓存，空间确认标识升级 v2。Blender 导出补充部件角色身份，接收器先规划匹配再可回滚地应用，提交后清理旧对象。见 [实体覆盖](FURNITURE-SOLIDS.md)、[同步契约](BLENDER-SYNC.md) 和 [验收](validation/p1-solids-sync-20261022/summary.json)。
 
-2026-10-21 全量回归：家具输入升级对原本结构损坏的记录保留完整原值，继续升级正常同伴，由既有修复界面处理；项目导入／保存仍严格校验，不补造损坏结构。Blender快照将非等比缩放与旋转产生的残余剪切烘焙到独立网格，输出可准确分解的镜像TRS；带剪切的实例自动展开，源模型不变。二维模式显式关闭透明三维层的鼠标命中。见 [本轮验收](validation/full-regression-blender-20261021/summary.json)。
+2026-10-21 全量回归：家具输入升级对原本结构损坏的记录保留完整原值，继续升级正常同伴，由既有修复界面处理；项目导入／保存仍严格校验，不补造损坏结构。Blender快照将非等比缩放与旋转产生的残余剪切烘焙到独立网格，输出可准确分解的镜像TRS；带剪切的实例自动展开，源模型不变。二维模式显式关闭透明三维层的鼠标命中。见 [本轮验收](../projects/1601/archives/validation/full-regression-blender-20261021/summary.json)。
 
 2026-10-21：`blender-project.cjs`仅通过本机CLI登记精修工程；原任务API增加基础／精修来源及有限机位选项，提交复制工程快照。`blender-refined.py`从快照加载精修参数并调用同步合并，`apply_snapshot(...,capture_camera=True)`可保留本次GLB相机供自由视角渲染，默认同步行为不变。进度返回`renderInfo`，无新增项目字段。`skills/furnish-blender`记录可复用操作契约。详见 [精修工程绑定](BLENDER-RENDER.md#精修工程绑定)。
 
@@ -621,7 +623,7 @@ Furnish 使用浏览器原生脚本，无需构建。直接打开 `index.html` �
 
 `src/render/sliding-opening-model.js` 的 `FurnishSlidingOpeningModel.create(THREE, {primitives, products})` 返回家具 `build(f)` 与建筑洞口 `buildOpening(w,d,h,count,color,options)`。家具输入 mm，原建筑接口仍用 m；返回原移动门扇／轨道和共享动画元数据。家具窗台仍在内部子组计入，整体姿态由调用者应用。主页面保留 `buildSlidingDoor()` 薄适配函数，原开合、拾取和漫游阻挡继续使用相同对象。
 
-冰箱、热水器、洗烘和三联动四类预览直接加载生产模块；现有全部 19 个预览生成时只从入口读取离线 import map，不再按家具源码标记截取模型。其他已有专用模型维持原接口，剩余通用家具分派仍在入口中。原导入映射、普通脚本加载顺序和 `file://` 离线策略保持，无构建步骤。验收记录见 [首批](validation/model-entry-batch1-20261016.json)与[第二批](validation/model-entry-batch2-20261016.json)。
+冰箱、热水器、洗烘和三联动四类预览直接加载生产模块；现有全部 19 个预览生成时只从入口读取离线 import map，不再按家具源码标记截取模型。其他已有专用模型维持原接口，剩余通用家具分派仍在入口中。原导入映射、普通脚本加载顺序和 `file://` 离线策略保持，无构建步骤。验收记录见 [首批](../projects/1601/archives/validation/model-entry-batch1-20261016.json)与[第二批](../projects/1601/archives/validation/model-entry-batch2-20261016.json)。
 
 ## 数据与规则
 
@@ -772,7 +774,7 @@ FurnitureSolids保留完整顶点／索引及原缓存键，只在不可变记�
 
 ## 2026-11-17：源码指纹与静态流
 
-server-runtime.watch跨轮只保留依赖路径、stat签名和摘要，原始字节仅供本次哈希；无require字节的文件不做依赖扫描解码，仍参与原SHA协议和更新预检。serve静态资源采用有背压读流，打开／stat后发送原MIME与no-store头，关闭／错误释放流；API、存档、owner和前端加载入口不变。整组RSS／physical footprint的区别及范围见[验收](validation/runtime-memory-20261117/README.md)。
+server-runtime.watch跨轮只保留依赖路径、stat签名和摘要，原始字节仅供本次哈希；无require字节的文件不做依赖扫描解码，仍参与原SHA协议和更新预检。serve静态资源采用有背压读流，打开／stat后发送原MIME与no-store头，关闭／错误释放流；API、存档、owner和前端加载入口不变。整组RSS／physical footprint的区别及范围见[验收](../projects/1601/archives/validation/runtime-memory-20261117/README.md)。
 
 ### 参数化90°转角柜
 

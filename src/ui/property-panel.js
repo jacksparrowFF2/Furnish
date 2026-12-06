@@ -387,7 +387,8 @@ function curtainDriveControls(f,lk){
  if(!drive)return '';
  const electric=drive.mode==='electric',selected=P.curtainMotor(f),style=P.value(f,'curtainStyle');
  const side=P.curtainMotorSide(f),offer=selected&&FurnishProject.curtainMotorOffer(selected);
- const references=selected?.references;
+ const paths=selected?.references;
+ const dimensions=paths&&globalThis.FurnishModelAssets?.reference?.(paths.dimensions),diagram=paths&&globalThis.FurnishModelAssets?.reference?.(paths.diagram);
  return `<div class="form"><label>${tr('操控方式','Control mode')}<select id="curtain-drive" ${lk}>
   <option value="manual" ${!electric?'selected':''}>${tr('手动','Manual')}</option>
   <option value="electric" ${electric?'selected':''}>${tr('电动','Electric')}</option>
@@ -401,9 +402,9 @@ function curtainDriveControls(f,lk){
   <option value="right" ${side==='right'?'selected':''}>${tr('右装','Right end')}</option>
  </select><small class="muted">${tr('站在室内面向窗帘时的左右','Left and right as seen from inside the room')}</small></label>${drive.motor==='other'?`<label class="full">${tr('品牌及型号','Brand and model')}<input id="curtain-motor-label" maxlength="120" value="${esc(drive.label??'')}" ${lk}></label>`:''}
  ${selected?`<p class="property-hint" style="grid-column:1/-1">${tr('已建模电机','Modeled motor')} · ${[selected.size[0],selected.size[2],selected.size[1]].join(' × ')} mm · ${tr('安装净空待现场核对','Verify installation clearance on site')}.<br> ${offer?`${tr('硬件参考价','Hardware reference price')} ${'¥'+(offer.priceFen/100).toFixed(2)} · ${tr('归档商品说明','Archived listing notes')} · ${esc(offer.detail)} · <a href="${esc(offer.sourceUrl)}" target="_blank" rel="noopener noreferrer">${tr('归档商品页','Archived listing')}</a>`:''}</p>
- ${references?`<details style="grid-column:1/-1"><summary>${tr('型号尺寸图与安装示意','Model dimensions and installation illustration')}</summary>
-  <img loading="lazy" src="${esc(references.dimensions)}" alt="${esc(selected.model)} · ${tr('电机尺寸图','Motor dimensions')}" style="display:block;max-width:100%;height:auto">
-  <img loading="lazy" src="${esc(references.diagram)}" alt="${esc(selected.model)} · ${tr('安装示意','Installation illustration')}" style="display:block;max-width:100%;height:auto">
+ ${dimensions&&diagram?`<details style="grid-column:1/-1"><summary>${tr('型号尺寸图与安装示意','Model dimensions and installation illustration')}</summary>
+  <img loading="lazy" src="${esc(dimensions)}" alt="${esc(selected.model)} · ${tr('电机尺寸图','Motor dimensions')}" style="display:block;max-width:100%;height:auto">
+  <img loading="lazy" src="${esc(diagram)}" alt="${esc(selected.model)} · ${tr('安装示意','Installation illustration')}" style="display:block;max-width:100%;height:auto">
  </details>`:''}`:
  `<p class="property-hint" style="grid-column:1/-1">${tr('待确认 · 需核对该型号的安装图、尺寸和净空。可先选安装侧。','Pending · Check installation diagrams, dimensions and clearance for this model. You can choose a planned side now.')}</p>`}`:''}</div>`;
 }

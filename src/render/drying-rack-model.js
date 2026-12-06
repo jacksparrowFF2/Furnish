@@ -6,12 +6,12 @@ function build(T,f){
  const rule=products.definition(f);
  const loader=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  if(rule.dryingCrank){
-  const crank=root.FurnishHotataY024CrankAsset||require('../../projects/1601/assets/runtime/crank-hotata-y024-2m-blender-asset.js');
+  const crank=root.FurnishHotataY024CrankAsset||require('../io/model-assets.js').local('crank-hotata-y024-2m-blender-asset.js');
   return loader.build(T,crank,{...f,h:products.height(f)},products.value(f,'mountHeight'));
  }
  const {asset:assetName}=rule.dryingRack;
  const asset=root[assetName]||(assetName==='FurnishHotataY024TwoMetreAsset'?
-  require('../../projects/1601/assets/runtime/drying-rack-hotata-y024-2m-blender-asset.js'):require('../../projects/1601/assets/runtime/drying-rack-hotata-y024-blender-asset.js'));
+  require('../io/model-assets.js').local('drying-rack-hotata-y024-2m-blender-asset.js'):require('../io/model-assets.js').local('drying-rack-hotata-y024-blender-asset.js'));
  const {bottom,drop}=products.dryingRackLayout(f);
  const group=loader.build(T,asset,{...f,h:asset.sizeMm[1]},bottom);
  for(const part of group.children){

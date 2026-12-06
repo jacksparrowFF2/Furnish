@@ -12,7 +12,7 @@
 
 ## 实现与兼容
 
-独立[Blender源工程](../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.blend)与[GLB](../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.glb)，来源SHA256留在[资料记录](validation/corner-bookcase-y00y06058-20261031/source.json)。正式离线资产为 `projects/1601/assets/runtime/corner-bookcase-580-blender-asset.js`，ID `corner-bookcase-y00y06058@1`；14具名网格沿 `corner-bookcase-580-v1:` 身份接入。
+独立[Blender源工程](../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.blend)与[GLB](../projects/1601/assets/models/corner-bookcase-580/v1/corner-bookcase-580-v1.glb)，来源SHA256留在[资料记录](../projects/1601/archives/validation/corner-bookcase-y00y06058-20261031/source.json)。正式离线资产为 `projects/1601/assets/runtime/corner-bookcase-580-blender-asset.js`，ID `corner-bookcase-y00y06058@1`；14具名网格沿 `corner-bookcase-580-v1:` 身份接入。
 
 复用corner-bookcase-core／model，按产品规则选各自标称尺寸、独立源资产及逐板拟合。改外包宽深高保留已定义20mm板厚／30mm底座和五层；宽深变更时臂宽按本模型比例变化，非标规格是布局草模。柜内空间共21片，L板以两片保守矩形包络表达，保留缺角；其余板件读取实际生产网格。沿CabinetMotion.solidParts／Geometry.bodyParts／Snapping.directional和cabinetInterior，不新增型号碰撞豁免。
 
@@ -26,6 +26,6 @@
 
 Chrome实际点击新增580款、改尺寸／撤销重做／刷新、生产GLB、390px预览与断网file通过；缺件和同外包填实缺角的GLB拒绝发布且保留原文件。正面、斜视、背面及窄屏已目视对照：形体相符，木纹与隐藏结构仍是近似。
 
-[验收与三机位](validation/corner-bookcase-y00y06058-20261031/README.md)。未运行全量check.cjs、其它89配置、实机触屏、实木纹理扫描或承重／加工／安装验证。
+[验收与三机位](../projects/1601/archives/validation/corner-bookcase-y00y06058-20261031/README.md)。未运行全量check.cjs、其它89配置、实机触屏、实木纹理扫描或承重／加工／安装验证。
 
 复验：`node tests/test-corner-bookcase-580.cjs`；`node scripts/verify/verify-model-pipeline.cjs corner-bookcase,corner-bookcase-580 gpu`。快速预览／专项设置 `FURNISH_CORNER_PROFILE=580` 后运行 `node scripts/preview-corner-bookcase.cjs` 或 `node scripts/verify/verify-corner-bookcase.cjs`、`node scripts/verify/verify-corner-bookcase-blender.cjs`。新建源工程使用 `author-corner-bookcase-580 <new-directory>`，发布使用`publish-corner-bookcase-580 <model.glb>`，不得覆盖上一有效源。

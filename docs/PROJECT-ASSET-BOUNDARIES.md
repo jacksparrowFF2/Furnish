@@ -4,14 +4,14 @@
 
 | 内容 | 当前路径 | 归属和混放情况 |
 | --- | --- | --- |
-| 应用源码 | `index.html`、`src/core/`、`src/io/`、`src/ui/`、`src/render/`、`styles/`、`vendor/`、`desktop/`、通用 `scripts/` | 承担应用逻辑和通用构造。部分型号构造、选择逻辑和资产路径仍直接接在应用入口或模块中 |
+| 应用源码 | `index.html`、`src/core/`、`src/io/`、`src/ui/`、`src/render/`、`styles/`、`vendor/`、`desktop/`、通用 `scripts/` | 承担编辑和构造逻辑。私有运行模型通过安装的项目清单登记 |
 | 原版自带模型 | [公有模型白名单](../assets/models/public-models.json) 的 `builtInTypes`，构造在 `src/render/` 等应用入口 | 原版家具库随 Furnish 提供的 52 种通用模型为公有。参数化柜体的构造器通用，某个 case 保存的柜体尺寸、板件和宿主关系属于项目 |
 | 应用运行数据 | `src/data/`、`assets/materials/` | 内置户型、通用家具目录、语言与材质资源 |
 | 公有静态模型文件 | [assets/models/public-models.json](../assets/models/public-models.json) 的 `files` | 按相对文件路径登记，当前为空。当前所有 Blender 建模成果均属私有项目 |
 | 项目型号档案 | `projects/1601/assets/models/<型号>/`、[索引](../projects/1601/assets/models/index.json) | 保存作者工程、交换文件、参考图、采购来源，同时索引运行网格和验证 |
 | 1601 正式户型和 case | 本机配置的 `workspace.furnish.json` 以及同目录的备份、恢复和手工导出 | 原始户型、各 case、项目内嵌模型和某些内置户型编辑槽同存于工作区。定位 case 使用记录 ID，使用名称查找时可能遇到重命名 |
-| 1601 运行模型 | `projects/1601/assets/runtime/`、正式工作区家具 OBJ | 运行目录包含 84 份预生成网格和归档参考价。浏览器和 Node 从项目路径加载，家具记录继续引用原模型类型或内嵌 OBJ |
-| 1601 素材与成果 | `docs/validation/`、`verification.noindex/`、`output/`、`.local/`、附件与 Git 历史 | 房间截图、导出、备份、渲染工程及原始参考资料散存在此。核对内容后按项目保管 |
+| 1601 运行模型 | `projects/1601/assets/runtime/`、正式工作区家具 OBJ | 运行目录和归档参考价通过本机项目清单登记，家具记录沿用原模型类型或内嵌 OBJ |
+| 1601 素材与归档 | `projects/1601/archives/`、应用生成的本机交付与验证目录 | 归档清单记录从仓库迁出的资料。历史提交仍可能含原数据 |
 
 ## 分享边界
 
@@ -29,4 +29,8 @@
 
 ## 结构改进
 
-项目目录使用现有保存与导出格式。桌面便携包按需复制项目模型目录，项目工作区与历史备份沿独立的存档路径管理。浏览器和预览保持同一网格格式，历史验证材料里的路径记录对应当时的版本，旧的生成预览可以重新生成。运行 `node scripts/storage-report.cjs` 查看应用、公有白名单、项目资源和正式存档的位置。
+本地项目的 `project.json` 登记 `planId`，可用 `modelManifest` 指向 `assets/runtime/manifest.json`。HTTP 根据当前户型绑定清单，构造器首次使用时才读模型。用 `node scripts/project-models.cjs` 生成直接打开所用的本机索引，登记或更新模型后重新生成。未安装项目时，继续使用公有家具库及通用模型。
+
+本地服务从静态路由排除整库、备份、恢复副本及整套资料档案。项目静态路径只提供清单登记的运行文件和属性面板使用的参考图。工作区和 case 历史使用原保存和恢复接口。个人桌面便携包如需随带项目资产，通过 `--portable --with-project 1601` 明确选择。正式工作区仍按配置读取。
+
+旧仓库根工作区逐字节归档到 `projects/1601/archives/legacy-root-workspace.furnish.json`。通用回归默认使用 `tests/fixtures/fictional-workspace.furnish.json`。确实需要原图和真实几何的验收使用本机归档，保留原有输入。运行 `node scripts/storage-report.cjs` 查看应用、公有白名单、项目资源和正式存档的位置。

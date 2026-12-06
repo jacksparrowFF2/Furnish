@@ -3,7 +3,7 @@
 'use strict';
 function build(T,f,{material}={}){
  const P=root.FurnishProducts||require('../core/product-rules.js');
- const asset=root.FurnishBullGB50KAsset||require('../../projects/1601/assets/runtime/track-socket-bull-gb50k-blender-asset.js');
+ const asset=root.FurnishBullGB50KAsset||require('../io/model-assets.js').local('track-socket-bull-gb50k-blender-asset.js');
  const model=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const createMaterial=material?(_T,color,finish)=>{
   // Receive the room environment on metal and exposed moulded surfaces.

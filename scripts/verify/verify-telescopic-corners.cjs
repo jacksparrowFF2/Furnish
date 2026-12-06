@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),V=require('../lib/browser-verification.cjs');
 (async()=>{
  const root=V.configuration().root,out=path.join(root,'docs/validation/telescopic-plan-20261025');fs.mkdirSync(out,{recursive:true});
- const workspaceFile=path.join(root,'projects/workspace.furnish.json'),snapshot=process.argv.includes('--current-plan')?fs.readFileSync(workspaceFile):null,seed=snapshot?JSON.parse(snapshot).workspace:null;
+ const workspaceFile=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),snapshot=process.argv.includes('--current-plan')?fs.readFileSync(workspaceFile):null,seed=snapshot?JSON.parse(snapshot).workspace:null;
  require('../preview-telescopic.cjs');
  const run=require('../lib/test-artifacts.cjs').scratchDirectory(path.join(root,'verification.noindex/playwright/telescopic-')),workspace=path.join(run,'workspace 迁移 #');fs.mkdirSync(workspace);
  for(const name of ['src','styles','assets','vendor','projects/1601/assets'])if(fs.existsSync(path.join(root,name)))fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});

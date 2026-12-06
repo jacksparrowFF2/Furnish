@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {_electron}=require('playwright'),root=path.resolve(__dirname,'../..'),Artifacts=require('../lib/test-artifacts.cjs'),{runtimeFiles}=require('../package-desktop.cjs');
 const sha=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
- const source=process.argv[2]||'D:/1601装修/Furnish项目/workspace.furnish.json',executable='D:/1601装修/Furnish程序/Furnish-win32-x64/Furnish.exe',before=sha(source),localSource=path.join(root,'projects/workspace.furnish.json'),localHash=sha(localSource);
+ const source=process.argv[2]||'D:/1601装修/Furnish项目/workspace.furnish.json',executable='D:/1601装修/Furnish程序/Furnish-win32-x64/Furnish.exe',before=sha(source),localSource=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),localHash=sha(localSource);
  const job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'panel-xiaomi-'}),run=job.dir,checks=[];let desktop,passed=false;
  try{
   const isolated=job.workspace('workspace',root,{directories:['src','styles','vendor','assets'],files:['index.html','manifest.webmanifest']});

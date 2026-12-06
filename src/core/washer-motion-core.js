@@ -35,7 +35,7 @@ function tgReference(){const p=[],add=(name,size,center,material='white',role=nu
  add('energy-base',[49,67,.5],[-242,57,251],'label-blue');add('energy-print',[42,57,.3],[-242,57,251.5],'label-white',null,'energy-label');
  return p;}
 function spec(f){const q=profile(f);return {size:[q.w,q.h,q.d],profile:q,parts:reference(f),motions:[{role:'door',axis:'y',pivot:[q.pivot,q.cy,q.d/2-14],parent:null}]};}
-function asset(f){return profile(f).id==='washer-tg10k60w'?(root.FurnishTG10K60WBlenderAsset||require('../../projects/1601/assets/runtime/washer-tg10k60w-blender-asset.js')):(root.FurnishWasherBlenderAsset||require('../../projects/1601/assets/runtime/washer-blender-asset.js'));}
+function asset(f){return profile(f).id==='washer-tg10k60w'?(root.FurnishTG10K60WBlenderAsset||require('../io/model-assets.js').local('washer-tg10k60w-blender-asset.js')):(root.FurnishWasherBlenderAsset||require('../io/model-assets.js').local('washer-blender-asset.js'));}
 function pose(f,phase=P().value(f,'washerDoorAngle')/110){const q=profile(f),h=P().height(f),r=Math.min(f.w/q.w,h/q.h,f.d/q.d),side=P().value(f,'washerDoorSide')==='right'?-1:1;return {side,ratio:r,radius:q.radius*r,centerY:q.cy*h/q.h,pivot:[side*q.pivot*r,q.cy*h/q.h,f.d/2-14*r],angle:-side*phase*110*Math.PI/180};}
 function fit(f,part,v){const q=profile(f),p=pose(f),h=P().height(f),wx=f.w/q.w,hy=h/q.h,front=q.d/2-30,z=n=>n<=front?-f.d/2+(n+q.d/2)/(q.d-30)*(f.d-30*p.ratio):f.d/2-30*p.ratio+(n-front)*p.ratio;
  // Fit against the authored left hinge; pose reflects only the moving group.

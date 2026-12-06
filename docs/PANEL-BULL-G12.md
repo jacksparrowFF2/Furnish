@@ -1,6 +1,6 @@
 2026-11-13补充：仅nightlight款的已有发光面及运行时向下光参与夜景，关闭顶灯仍能查看触发后的低位照明；其他款式保持。源资产与实体无变化，PIR及亮度阈值未模拟。见[光照边界](LIGHTING-PLANNING.md)。
 
-2026-11-22补充。插座与呼叫面板的孔内保护件前移到背板前、真实开孔内。标准模型的保护件表面距正面约2.45 mm，USB舌片沿原相对位置同步前移。这些深度为显示估算。现行可编辑源为 [v8](../projects/1601/assets/models/panel-bull-g12/v8/panel-bull-g12-v1.blend)，沿用原部件身份及安装基准，12 个受影响款式使用更新后的空间签名。见[同机位对比与验证](validation/panel-details-20261122/README.md)。
+2026-11-22补充。插座与呼叫面板的孔内保护件前移到背板前、真实开孔内。标准模型的保护件表面距正面约2.45 mm，USB舌片沿原相对位置同步前移。这些深度为显示估算。现行可编辑源为 [v8](../projects/1601/assets/models/panel-bull-g12/v8/panel-bull-g12-v1.blend)，沿用原部件身份及安装基准，12 个受影响款式使用更新后的空间签名。见[同机位对比与验证](../projects/1601/archives/validation/panel-details-20261122/README.md)。
 
 # 公牛 G12 86 开关插座面板
 
@@ -49,4 +49,4 @@ node scripts/verify/verify-model-pipeline.cjs panel-bull-g12 auto
 node scripts/verify/verify-panel-bull-g12-desktop.cjs
 ```
 
-单项整链路扩展仅支持包中显式列出的变体源文件和作者身份契约；不放宽其它产品检查。具体执行结果、视觉记录和未执行项见[本次验收](validation/panel-bull-g12-20261111/README.md)。
+单项整链路扩展仅支持包中显式列出的变体源文件和作者身份契约；不放宽其它产品检查。具体执行结果、视觉记录和未执行项见[本次验收](../projects/1601/archives/validation/panel-bull-g12-20261111/README.md)。

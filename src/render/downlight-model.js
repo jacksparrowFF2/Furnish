@@ -34,7 +34,7 @@ function build(T,f){
  return result;
 }
 function buildAsset(T,f){
- const P=products(),def=P.definition(f).downlight,spec=P.downlightSpec(f),asset=root.FurnishLabotIP65Asset||(typeof require==='function'?require('../../projects/1601/assets/runtime/downlight-labot-ip65-blender-asset.js'):null);
+ const P=products(),def=P.definition(f).downlight,spec=P.downlightSpec(f),asset=root.FurnishLabotIP65Asset||(typeof require==='function'?require('../io/model-assets.js').local('downlight-labot-ip65-blender-asset.js'):null);
  const g=(root.FurnishStaticAssetModel||require('./static-asset-model.js')).build(T,asset,{...f,h:P.height(f)},P.value(f,'mountHeight'));
  if(!T.SpotLight||!T.Object3D)return g;
  const mesh=g.children.find(o=>o.name==='diffuser'),radius=def.emitterRadius*f.w/85/1000,base=P.value(f,'mountHeight')/1000,emitter=base+def.emitterHeight*P.height(f)/45/1000;

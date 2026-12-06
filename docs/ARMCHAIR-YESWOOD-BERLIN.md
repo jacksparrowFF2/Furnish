@@ -39,7 +39,7 @@ node scripts/verify/verify-armchair.cjs --berlin
 # Blender后台运行 scripts/verify/verify-armchair-blender.py -- --berlin
 ```
 
-第一款不带`--berlin`继续验证。结果与截图见[增量验收](validation/armchair-berlin-20261029/README.md)。未执行全量检查、实物测绘、承重及舒适性试验。
+第一款不带`--berlin`继续验证。结果与截图见[增量验收](../projects/1601/archives/validation/armchair-berlin-20261029/README.md)。未执行全量检查、实物测绘、承重及舒适性试验。
 
 ## 1601 日光下的布面
 
@@ -51,4 +51,4 @@ node scripts/verify/verify-armchair.cjs --berlin
 
 ## 1601 日光下的木架
 
-2026-11-30。在原生产几何上重铺前横梁 `seat-front-rail` 的 UV，木纹沿梁长延伸并绕过圆角。图片中可辨识的细纹和深浅变化用可离线生成的 sRGB 底色近似。扶手在关闭实时太阳后仍保留原亮带，固定灯光只提高粗糙度时亮带减弱。两只直扶手的 PBR 粗糙度由 0.46 调到 0.64。前横梁和直扶手继续使用原保存木色，并复用家具组和生产 GLB 入口。验收条件、表面取样和读回结果见[木材与窗光复核](validation/armchair-berlin-wood-20261130/README.md)。
+2026-11-30。在原生产几何上重铺前横梁 `seat-front-rail` 的 UV，木纹沿梁长延伸并绕过圆角。图片中可辨识的细纹和深浅变化用可离线生成的 sRGB 底色近似。扶手在关闭实时太阳后仍保留原亮带，固定灯光只提高粗糙度时亮带减弱。两只直扶手的 PBR 粗糙度由 0.46 调到 0.64。前横梁和直扶手继续使用原保存木色，并复用家具组和生产 GLB 入口。验收条件、表面取样和读回结果见[木材与窗光复核](../projects/1601/archives/validation/armchair-berlin-wood-20261130/README.md)。

@@ -156,7 +156,7 @@ function assetArea(T,group,mesh,{candela,color,round=false}){
 const supported=f=>!!(products().definition(f)?.ceilingPanel||products().definition(f)?.panelLight)&&!f.obj;
 function buildCeilingLight(T,f,light){
  const P=products(),base=P.value(f,'mountHeight');
- const asset=root[light.global]||(typeof require==='function'?require('../../projects/1601/assets/runtime/'+light.asset+'-blender-asset.js'):null);
+ const asset=root[light.global]||(typeof require==='function'?require('../io/model-assets.js').local(light.asset+'-blender-asset.js'):null);
  const loader=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const group=loader.build(T,asset,{...f,h:P.height(f)},base);
  if(!T.SpotLight||!T.Object3D)return group;
@@ -181,7 +181,7 @@ function build(T,f){
  const lightProfile=products().definition(f).panelLight;
  if(lightProfile?.asset)return buildCeilingLight(T,f,lightProfile);
  if(products().definition(f).ceilingPanel?.profile==='se2'){
-  const asset=root.FurnishSE2BlenderAsset||(typeof require==='function'?require('../../projects/1601/assets/runtime/se2-blender-asset.js'):null);
+  const asset=root.FurnishSE2BlenderAsset||(typeof require==='function'?require('../io/model-assets.js').local('se2-blender-asset.js'):null);
   const loader=root.FurnishStaticAssetModel||(typeof require==='function'?require('./static-asset-model.js'):null);
   if(asset&&loader)return heaterLight(T,loader.build(T,asset,{...f,h:products().height(f)},products().value(f,'mountHeight')),f);
   return heaterLight(T,buildSE2(T,f),f);

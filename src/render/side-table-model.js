@@ -60,7 +60,7 @@ function surfaceUVs(T,geometry,part,board,slot){
 
 function build(T,f,options={}){
  const C=root.FurnishSideTable||require('../core/side-table-core.js');
- const A=root.FurnishSideTableBlenderAsset||require('../../projects/1601/assets/runtime/side-table-blender-asset.js');
+ const A=root.FurnishSideTableBlenderAsset||require('../io/model-assets.js').local('side-table-blender-asset.js');
  const refs=new Map(C.reference().map(p=>[p.name,p])),targets=new Map(C.reference(f).map(p=>[p.name,p]));
  const maps=finishes(T),g=new T.Group(),groups={};
  for(const role of ['upper','lower']){

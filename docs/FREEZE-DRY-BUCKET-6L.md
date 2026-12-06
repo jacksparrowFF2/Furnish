@@ -12,4 +12,4 @@ Blender源保留圆角收底桶身、盖沿／暖灰接缝、盖面浅凹层、�
 
 作者：`node scripts/blender-asset.cjs author-freeze-dry-bucket-6l <新目录>`；发布：`publish-freeze-dry-bucket-6l <GLB>`；隔离整链路：`node scripts/verify/verify-model-pipeline.cjs freeze-dry-bucket-6l gpu`。清单自动从storage-supply-specs登记，共用storage-supplies专项。桌面UI复验：`node tests/test-freeze-dry-bucket-desktop.cjs`，使用本机配置的打包EXE与独立工作区／缓存／端口。
 
-增量结果、参考解读、三阶段图、前后对照和算法边界见[本次验收](validation/freeze-dry-bucket-6l-20261107/README.md)。不宣称全项目回归或用户已认可外观。
+增量结果、参考解读、三阶段图、前后对照和算法边界见[本次验收](../projects/1601/archives/validation/freeze-dry-bucket-6l-20261107/README.md)。不宣称全项目回归或用户已认可外观。

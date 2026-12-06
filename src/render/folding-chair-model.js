@@ -4,7 +4,7 @@
 const P=()=>root.FurnishProducts||require('../core/product-rules.js');
 function supported(f){return !!P().definition(f)?.foldingChairProfile&&!f.obj;}
 function build(T,f){
- const A=root.FurnishVihalsBlenderAsset||require('../../projects/1601/assets/runtime/chair-vihals-blender-asset.js');
+ const A=root.FurnishVihalsBlenderAsset||require('../io/model-assets.js').local('chair-vihals-blender-asset.js');
  const C=root.FurnishFoldingChair||require('../core/folding-chair-core.js'),l=C.layout(f),base=P().value(f,'mountHeight')||0;
  const g=(root.FurnishStaticAssetModel||require('./static-asset-model.js')).build(T,A,{...f,h:P().height(f)},base);
  for(let i=0;i<g.children.length;i++){

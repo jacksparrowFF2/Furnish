@@ -8,7 +8,7 @@
 
 最终[Blender源工程](../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v2/toolbox-jiabangshou-390-v1.blend)、[GLB](../projects/1601/assets/models/storage-supplies/toolbox-jiabangshou-390/v2/toolbox-jiabangshou-390-v1.glb)及离线JS同源；v1保留初版，目录v2与文件v1部件身份契约分别管理。作者/发布复用 `node scripts/blender-asset.cjs author-toolbox-jiabangshou-390 <新目录>`、`publish-toolbox-jiabangshou-390 <GLB>`；清单自动登记，`node scripts/verify/verify-model-pipeline.cjs toolbox-jiabangshou-390 gpu`只验本型号。
 
-已通过单型号整链路、生产尺寸/离地/空间/状态、HTTP与断网file、GLB逐片Blender回读、GPU三视图和下载工程重开；实际打包EXE隔离桌面通过属性编辑、撤销重做、保存刷新和390px显示。透明白名单两个真实GLB负例均拒绝且保留已有发布结果；薄壳闭合/退化面检查通过。详见[视觉与验证记录](validation/toolbox-jiabangshou-390-20261107/README.md)。未执行全项目回归、开盖轨迹及实物容量测量。
+已通过单型号整链路、生产尺寸/离地/空间/状态、HTTP与断网file、GLB逐片Blender回读、GPU三视图和下载工程重开；实际打包EXE隔离桌面通过属性编辑、撤销重做、保存刷新和390px显示。透明白名单两个真实GLB负例均拒绝且保留已有发布结果；薄壳闭合/退化面检查通过。详见[视觉与验证记录](../projects/1601/archives/validation/toolbox-jiabangshou-390-20261107/README.md)。未执行全项目回归、开盖轨迹及实物容量测量。
 
 ## 关联阵列（2026-11-08）
 

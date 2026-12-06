@@ -12,4 +12,4 @@
 
 1601试排中车位名义净宽370、净深564、净高812mm，标称车宽余20mm、上方余42mm；这是建模试排余量。铰链、地面误差及实物脚轮回转须实测。检修时整车沿柜口拉出，柜口不设固定底板或跨口踢脚。既有厨房转角及可拆抽屉设计不由此模型自动改变。
 
-源工程、GLB、参考哈希与[视觉/生产验收](validation/raskog-trolley-20261112/README.md)关联在[资产档案](../projects/1601/assets/models/trolley-ikea-raskog-large/asset.json)。
+源工程、GLB、参考哈希与[视觉/生产验收](../projects/1601/archives/validation/raskog-trolley-20261112/README.md)关联在[资产档案](../projects/1601/assets/models/trolley-ikea-raskog-large/asset.json)。

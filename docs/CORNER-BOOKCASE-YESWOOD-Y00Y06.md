@@ -27,7 +27,7 @@ Blender 5.2.3 LTS后台建模，保留[可编辑源工程](../projects/1601/asse
 - HTTP及断网file真实Chrome：家具库点击新增、改尺寸、撤销重做、刷新恢复、正式3D及生产GLB导出、14个稳定部件、390px预览；无页面异常或外网资源依赖。正面／斜视／侧面／背侧及窄屏已目视。
 - 真实Blender回读源及HTTP/file生产GLB，闭合有向网格、正体积、非标尺寸下20mm层板、总高2100、缺件拒绝、填实缺角拒绝并保留旧文件、源blend重开通过。
 
-[验收记录](validation/corner-bookcase-y00y06-20261031/README.md)。未运行全量check.cjs、实机触屏、厂家加工／承重或安装验证；不包含真实木纹扫描、五金孔位与书籍陈设。
+[验收记录](../projects/1601/archives/validation/corner-bookcase-y00y06-20261031/README.md)。未运行全量check.cjs、实机触屏、厂家加工／承重或安装验证；不包含真实木纹扫描、五金孔位与书籍陈设。
 
 复验：`node tests/test-corner-bookcase.cjs`；`node scripts/verify/verify-corner-bookcase.cjs`（本机Chrome可设FURNISH_BROWSER_CHANNEL=chrome）；`node scripts/verify/verify-corner-bookcase-blender.cjs`。重新建模使用新目录：`node scripts/blender-asset.cjs author-corner-bookcase <new-directory>`，再用publish-corner-bookcase独立发布。
 

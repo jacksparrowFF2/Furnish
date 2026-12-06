@@ -23,7 +23,7 @@ v2独立后台Blender制作29件具名网格（全高含两段立柱）：底座
 ## 可编辑产物与验证
 
 - [BLEND源](../projects/1601/assets/models/fan-x231/v2/fan-x231-v1.blend)、[GLB](../projects/1601/assets/models/fan-x231/v2/fan-x231-v1.glb)、[作者脚本](../scripts/blender-model-fan-x231.py)。
-- [视觉与技术记录](validation/fan-x231-visual-20261104/README.md)。单型号增量验证：作者预检及六项真实负例、独立发布、生产尺寸／空间／项目往返、HTTP与断网file、正式GLB回读、GPU三机位及下载工程重开。未运行其它型号整链路或全量检查。
+- [视觉与技术记录](../projects/1601/archives/validation/fan-x231-visual-20261104/README.md)。单型号增量验证：作者预检及六项真实负例、独立发布、生产尺寸／空间／项目往返、HTTP与断网file、正式GLB回读、GPU三机位及下载工程重开。未运行其它型号整链路或全量检查。
 - 重建入口：`node scripts/blender-asset.cjs author-fan-x231 <新目录>`；发布：`publish-fan-x231 <GLB>`；隔离验证：`node scripts/verify/verify-model-pipeline.cjs fan-x231 gpu`。
 
-2026-11-04开始、2026-11-05完成的[拆杆与离地高度增量](validation/fan-x231-height-20261104/README.md)，包含三档、非零承托高度、v48恢复及桌面控件验证；v1源和原视觉记录保留。
+2026-11-04开始、2026-11-05完成的[拆杆与离地高度增量](../projects/1601/archives/validation/fan-x231-height-20261104/README.md)，包含三档、非零承托高度、v48恢复及桌面控件验证；v1源和原视觉记录保留。

@@ -1,9 +1,0 @@
-[
-  {
-    "mode": "desktop",
-    "passed": true,
-    "checks": [
-      "actual catalog creation, real bottom-height and body-height controls, undo/redo, private save/reload, 17-part production export, narrow screen"
-    ]
-  }
-]

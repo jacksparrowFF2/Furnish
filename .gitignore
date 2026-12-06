@@ -15,8 +15,14 @@
 __pycache__/
 *.pyc
 
-# Machine-local recovery copies and interrupted atomic writes; projects stay tracked.
+# Machine-local projects and recovery copies.
 /.local/
+/projects/workspace.furnish.json
+/projects/offline-models.js
+/projects/1601/
+/projects/*/archives/
+/projects/*/assets/models/
+/projects/*/assets/runtime/
 /projects/.workspace-*.tmp
 /projects/.workspace.lock
 /projects/.workspace-owner-*

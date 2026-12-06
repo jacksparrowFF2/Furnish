@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 async function main(){
  const project=path.resolve(__dirname,'../..'),run=path.join(project,'verification.noindex/stack-stool-validation'),root=path.join(run,'workspace');fs.mkdirSync(root,{recursive:true});
  for(const name of ['src','styles','assets','vendor','templates','projects/1601/assets'])if(fs.existsSync(path.join(project,name)))fs.cpSync(path.join(project,name),path.join(root,name),{recursive:true});
- fs.copyFileSync(path.join(project,'index.html'),path.join(root,'index.html'));fs.mkdirSync(path.join(root,'projects'),{recursive:true});fs.copyFileSync(path.join(project,'projects/workspace.furnish.json'),path.join(root,'projects/workspace.furnish.json'));
+ fs.copyFileSync(path.join(project,'index.html'),path.join(root,'index.html'));fs.mkdirSync(path.join(root,'projects'),{recursive:true});fs.copyFileSync(path.join(project,'projects/1601/archives/legacy-root-workspace.furnish.json'),path.join(root,'projects/workspace.furnish.json'));
  const gen=cp.spawnSync(process.execPath,[path.join(project,'scripts/preview-stack-stool.cjs')],{env:{...process.env,FURNISH_VERIFY_ROOT:root},encoding:'utf8',windowsHide:true});assert.equal(gen.status,0,gen.stderr);
  const server=await V.staticServer(root);process.env.FURNISH_VERIFY_ROOT=root;process.env.FURNISH_VERIFY_URL=server.baseURL;const config=V.configuration();let browser;const results=[];
  try{browser=await V.launch();for(const mode of ['http','file']){

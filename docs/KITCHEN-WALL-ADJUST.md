@@ -12,7 +12,7 @@
 
 验证：test-kitchen-door-widths.cjs 核对真实 Three.js 板面／门缝、生产转轴与开启范围、旋转镜像、三种盖板、L／U 形左右、50 mm 等于与低于阈值、宽度缩放、非法导入、复制替换、空间确认及三次恢复无漂移。verify-kitchen-door-widths.browser.js 在隔离 HTTP Chrome 覆盖双门、不等宽、均分、取消／保存／撤销重做／刷新、非法未提交输入、内部结构草稿、390 px 与实际项目下载上传；截图随验收结果保存在 output/playwright/verification-*/workspace 迁移 #/output/playwright/kitchen-door-widths/。几何比较 0.0001 mm 仅为浮点容差。未改加载机制，未复验 file:// 和实机触屏；五金、自身及多门同时运动干涉仍沿原边界。
 
-全量验收：在复制当前源码、测试、示例与项目输入的隔离副本中运行 node scripts/check.cjs，通过 224 套回归、12 户型、16 页预览与语法／资源检查；避免扫描主目录 828 份历史验收输出。三项 HTTP Chrome 浏览器验收 kitchen-door-widths／cabinet-custom-fronts／kitchen-wall-adjust 均通过、页面异常 0，并目视核对桌面及窄屏。末端薄柜非法字段保护的最后增量另通过门宽／薄柜／末端缩放三项核心测试。实际页面已刷新核对双门与门宽入口。见 [本次验收记录](validation/kitchen-door-widths-20261019.json)。
+全量验收：在复制当前源码、测试、示例与项目输入的隔离副本中运行 node scripts/check.cjs，通过 224 套回归、12 户型、16 页预览与语法／资源检查；避免扫描主目录 828 份历史验收输出。三项 HTTP Chrome 浏览器验收 kitchen-door-widths／cabinet-custom-fronts／kitchen-wall-adjust 均通过、页面异常 0，并目视核对桌面及窄屏。末端薄柜非法字段保护的最后增量另通过门宽／薄柜／末端缩放三项核心测试。实际页面已刷新核对双门与门宽入口。见 [本次验收记录](../projects/1601/archives/validation/kitchen-door-widths-20261019.json)。
 
 ## 嵌合高度与真实板件（2026-10-16）
 

@@ -9,7 +9,7 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true}),page=await context.newPage(),errors=[];let requests=0;
   page.on('pageerror',e=>errors.push(e.message));
   await context.route('**/api/furnish/**',route=>{requests++;const endpoint=new URL(route.request().url()).pathname;
-   const workspace=JSON.parse(fs.readFileSync(path.join(V.projectRoot,'projects/workspace.furnish.json'),'utf8')).workspace;
+   const workspace=JSON.parse(fs.readFileSync(path.join(V.projectRoot,'tests/fixtures/fictional-workspace.furnish.json'),'utf8')).workspace;
    const storage={file:'D:/1601装修/Furnish项目/workspace.furnish.json',savedAt:Date.now(),directory:'D:/1601装修/Furnish项目',retention:'30 天'};
    return route.fulfill({json:endpoint.endsWith('/workspace')?{workspace,revision:'menu-fixture',storage}:endpoint.endsWith('/storage')?storage:[]});
   });

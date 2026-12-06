@@ -34,15 +34,25 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
   const dest=inside(dir,path.resolve(dir,target));if(disposable)discard(target);
   fs.cpSync(source,dest,{recursive:true,mode:fs.constants.COPYFILE_FICLONE});return dest;
  }
- function workspace(name,source,{directories=['src','styles','assets','vendor','templates','scripts'],files=['index.html']}={}){
+ function workspace(name,source,{directories=['src','styles','assets','vendor','templates','scripts'],files=['index.html'],privateProjects=true}={}){
   const target=inside(dir,path.join(dir,name));fs.mkdirSync(target,{recursive:true});
   const entries=new Set([...directories,...files]);
-  if(entries.has('src')){
-   entries.add('projects/1601/assets/runtime');
-   if(entries.has('assets'))entries.add('projects/1601/assets/models');
+  if(entries.has('src')&&privateProjects){
+   const models=require('../project-models.cjs');
+   for(const project of models.registered(source)){
+    entries.add(`projects/${project.name}/project.json`);
+    entries.add(`projects/${project.name}/assets/runtime`);
+    if(entries.has('assets'))entries.add(`projects/${project.name}/assets/models`);
+   }
   }
   for(const entry of entries)if(fs.existsSync(path.join(source,entry))){copy(path.join(source,entry),path.join(name,entry),{disposable:entry!=='docs'});if(entry==='docs')generated(path.join(target,entry));}
-  copy(path.join(source,'projects/workspace.furnish.json'),path.join(name,'projects/workspace.furnish.json'),{disposable:false});
+  const fixture=path.join(source,'tests/fixtures/fictional-workspace.furnish.json');
+  const workspace=fs.existsSync(fixture)?fixture:path.join(source,'projects/workspace.furnish.json');
+  if(fs.existsSync(workspace))copy(workspace,path.join(name,'projects/workspace.furnish.json'),{disposable:false});
+  if(privateProjects){
+   const offline=require('../project-models.cjs').offline(target);
+   if(offline)discard(offline);
+  }
   return target;
  }
  function generated(directory){

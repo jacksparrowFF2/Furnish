@@ -40,6 +40,6 @@ node tests/test-kitchen-countertop-appliance-assets.cjs
 
 浏览器版以本地 HTTP 和直接打开文件的生产导出作对照。当前厨房核对方案沿用保存的坐标和朝向，抽屉操作和取图使用隔离副本。
 
-[电饭煲与锅具视觉复核](validation/kitchen-cookware-visual-20261122/README.md)记录同型号参考、同机位对比与生产回读。
+[电饭煲与锅具视觉复核](../projects/1601/archives/validation/kitchen-cookware-visual-20261122/README.md)记录同型号参考、同机位对比与生产回读。
 
-[PM20M2 参考图与视觉复核](validation/midea-pm20m2-visual-20261122/README.md)记录同款多视角、门窗层次和原位净距。
+[PM20M2 参考图与视觉复核](../projects/1601/archives/validation/midea-pm20m2-visual-20261122/README.md)记录同款多视角、门窗层次和原位净距。

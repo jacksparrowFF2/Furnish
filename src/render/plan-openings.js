@@ -1,5 +1,6 @@
 /* Shared plan preparation for the editor and the exported 3D viewer. */
 function applyPlanData(){
+  globalThis.FurnishModelAssets?.activate?.(PLAN.id);
   ({walls:WALLS, wins:WINS, doors:DOORS, slides:SLIDES, rooms:ROOMS, bounds:BOUNDS} = PLAN);
   DOORS.forEach(d => d._base ??= {h:[...d.h], c:[...d.c], o:[...d.o],...(d.doorType?{doorType:d.doorType}:{}),...(d.hingeAngles?{hingeAngles:[...d.hingeAngles]}:{})});   // 切换户型时保留原始方向，不能把当前覆盖值当成原值
   DOORS.filter(d => d.entry).forEach(d => d.entryDirection ??= [...d._base.o]);

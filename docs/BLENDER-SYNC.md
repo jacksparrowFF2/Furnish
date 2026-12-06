@@ -1,6 +1,6 @@
 # Furnish → Blender 持续同步（试用）
 
-2026-10-21 后续全量回归见 [记录](validation/full-regression-blender-20261021/summary.json)。修复旋转、镜像与非等比缩放组合的导出剪切损失，真实接收器逐一核对沙发全部部件的世界几何边界；原点变化、隐藏、删除撤销、材质与机位保留及OptiX渲染通过。本轮使用隔离插件目录和工程，未改写活动Blender窗口或真实装修数据。
+2026-10-21 后续全量回归见 [记录](../projects/1601/archives/validation/full-regression-blender-20261021/summary.json)。修复旋转、镜像与非等比缩放组合的导出剪切损失，真实接收器逐一核对沙发全部部件的世界几何边界；原点变化、隐藏、删除撤销、材质与机位保留及OptiX渲染通过。本轮使用隔离插件目录和工程，未改写活动Blender窗口或真实装修数据。
 
 2026-10-21：本机单向同步，Furnish 管户型、家具尺寸和布局，Blender 保留材质精修、灯光、机位及用户添加的物体。无需更换商店版 Blender；实测 Microsoft Store Blender 4.5.14 LTS。
 
@@ -39,7 +39,7 @@
 
 ## 验证
 
-记录见 [验收结果](validation/blender-sync-20261021/summary.json)。真实浏览器自动发布并由实际安装的 ZIP 插件经本地 HTTP 接收，覆盖布局变化、隐藏、删除撤销、坐标锚点、精修材质／机位／灯光、重复接收、姿态保留、采用源材质、旧对象接管、异户型与重复标识拒绝，以及 GPU 渲染。
+记录见 [验收结果](../projects/1601/archives/validation/blender-sync-20261021/summary.json)。真实浏览器自动发布并由实际安装的 ZIP 插件经本地 HTTP 接收，覆盖布局变化、隐藏、删除撤销、坐标锚点、精修材质／机位／灯光、重复接收、姿态保留、采用源材质、旧对象接管、异户型与重复标识拒绝，以及 GPU 渲染。
 
 ```text
 node tests/test-blender-sync.cjs
@@ -64,7 +64,7 @@ node scripts/verify/verify-blender-sync.cjs
 
 回滚恢复原始变换通道，包含旋转模式、欧拉角／四元数／轴角、缩放及 delta 分量；不再重新分解保存的世界矩阵。当前 1601 精修副本实测曾触发约 5e-7 的矩阵漂移，虽无平移或材质丢失，重复失败仍可能累积，因此补充了精确分量回归并发布 0.1.1。
 
-商店版 Blender 可能将显示为普通 AppData 的路径重定向到 LocalCache，安装结果以实际加载模块和物理插件文件哈希核对。用户插件目录、偏好和原精修工程先备份；当前方案的同步、回滚、材质保留在副本中验证，原 `.blend` 不覆盖。见 [实际安装与验证](validation/live-sync-install-20261023/summary.json)。
+商店版 Blender 可能将显示为普通 AppData 的路径重定向到 LocalCache，安装结果以实际加载模块和物理插件文件哈希核对。用户插件目录、偏好和原精修工程先备份；当前方案的同步、回滚、材质保留在副本中验证，原 `.blend` 不覆盖。见 [实际安装与验证](../projects/1601/archives/validation/live-sync-install-20261023/summary.json)。
 
 ## 2026-10-24：0.1.2 与生产部件身份 v2
 
@@ -87,7 +87,7 @@ node scripts/verify/verify-blender-transaction.cjs
 node scripts/verify/verify-blender-sync.cjs
 ```
 
-当前方案覆盖、实际结构调整、原材质与独立材质核对、失败记录及未执行范围见 [本轮记录](validation/blender-part-identities-20261024/summary.json)。仍不承诺任意外部拓扑重写、重复生成器内未命名项的语义互换、其他平台／版本或进程强退恢复。
+当前方案覆盖、实际结构调整、原材质与独立材质核对、失败记录及未执行范围见 [本轮记录](../projects/1601/archives/validation/blender-part-identities-20261024/summary.json)。仍不承诺任意外部拓扑重写、重复生成器内未命名项的语义互换、其他平台／版本或进程强退恢复。
 
 ## 2026-10-25：生成器内部身份 v3
 
@@ -112,7 +112,7 @@ node scripts/verify/verify-blender-transaction.cjs
 node scripts/verify/verify-blender-sync.cjs
 ```
 
-完整 Node 与影响范围内 file:// / HTTP 浏览器、真实 Blender 证据见 [本轮记录](validation/generator-part-identities-20261025/summary.json)。未执行其余历史浏览器全集、其他平台／版本、进程崩溃或任意外部模型重写验收。
+完整 Node 与影响范围内 file:// / HTTP 浏览器、真实 Blender 证据见 [本轮记录](../projects/1601/archives/validation/generator-part-identities-20261025/summary.json)。未执行其余历史浏览器全集、其他平台／版本、进程崩溃或任意外部模型重写验收。
 
 验证 CLI 默认严格升级。需要在验证副本中先写入旧源姿态时，显式传入 `--v2-sha256 <已确认的旧版快照SHA256>`；散列必须与捕获的冻结 v2 快照一致，否则拒绝刷新。不能只因为几何／姿态校验失败就绕过保护。
 
@@ -120,7 +120,7 @@ node scripts/verify/verify-blender-sync.cjs
 
 当前方案在电箱处开孔后，同一墙面由两片变为四片，仍会触发 0.1.3 的保留材质数量保护。没有关闭或放宽生产接收器的通用保护。`scripts/verify/upgrade-reviewed-refinement.py` 仅在显式提供经复核的 JSON 清单时处理独立副本：固定源工程／输入 GLB 的 SHA256，逐项核对完整变化集合、v3 墙面语义范围、旧新片数、统一材质绑定，拒绝不同材质、姿态锁、修改器、不完整清单或其他生成器。公共部件必须保留原对象与材质，锁定精修姿态不变；新墙片继承已确认的统一墙面材质。保存前打包贴图，重新打开后再次逐项核对，原文件和已存在目标均不覆盖。
 
-这是针对已确认统一饰面的显式迁移工具，不推断任意拓扑重写或不同片段的精修意图。可用 `--self-test <结果JSON>` 在独立工厂 Blender 进程验证拒绝边界，`--review <清单> --check-only` 只检查，不保存。本次接收器更新为 0.1.4，传输协议仍为 3。数据清单、实际副本结果与未解决范围见 [全量记录](validation/regression-history.md#2026-10-25-主线及方案快照)。
+这是针对已确认统一饰面的显式迁移工具，不推断任意拓扑重写或不同片段的精修意图。可用 `--self-test <结果JSON>` 在独立工厂 Blender 进程验证拒绝边界，`--review <清单> --check-only` 只检查，不保存。本次接收器更新为 0.1.4，传输协议仍为 3。数据清单、实际副本结果与未解决范围见 [全量记录](../projects/1601/archives/validation/regression-history.md#2026-10-25-主线及方案快照)。
 
 ### 0.1.4：切孔后的几何类别与材质
 

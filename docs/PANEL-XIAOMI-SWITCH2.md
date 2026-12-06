@@ -42,4 +42,4 @@ node scripts/verify/verify-panel-xiaomi-switch2-desktop.cjs
 node scripts/verify/verify-model-pipeline.cjs panel-xiaomi-switch2 auto
 ```
 
-执行证据、实际结果及未执行项见[本次视觉与生产验收](validation/panel-xiaomi-switch2-20261111/README.md)。
+执行证据、实际结果及未执行项见[本次视觉与生产验收](../projects/1601/archives/validation/panel-xiaomi-switch2-20261111/README.md)。

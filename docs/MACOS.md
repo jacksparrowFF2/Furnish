@@ -38,7 +38,7 @@ open output/desktop/Furnish-darwin-arm64/Furnish.app
 - 本地服务：双击 `start-furnish.command`，或 `node scripts/serve.cjs --open`，默认打开系统浏览器并绑定 `127.0.0.1:8765`。
 - 原离线入口：直接打开 `index.html`，保留二维、三维、缓存和手动导入导出；正式文件自动保存与 Blender 服务需要 HTTP／桌面入口。
 - `.command` 保持 LF 和可执行位；若通过 ZIP/文件复制丢失执行位，可在仓库中执行 `chmod +x ./*.command`。Finder 不读取交互 shell 的启动配置，入口补充 `/opt/homebrew/bin` 和 `/usr/local/bin`；nvm 等自定义 Node 路径可从已配置的 Terminal 启动。
-- 工作区位于 `.app` **旁边**，不要把项目写进 `.app/Contents`。本机包连源码目录；`--portable` 包使用包外层目录的 `projects/workspace.furnish.json`。程序、源码、配置和资源需一起保留，不能只把 `.app` 拖走后丢弃相邻文件。
+- 工作区位于 `.app` **旁边**。本机包连接源码目录。`--portable` 包使用包外层目录的 `projects/workspace.furnish.json`，可加 `--with-project 1601` 随包复制已登记的私有模型。移动时一起保留包旁的程序资源和工作区。
 - 桌面缓存：`~/Library/Application Support/Furnish/desktop/<工作目录哈希>`；不同工作目录隔离，区分大小写的 Mac 文件系统不会混用仅大小写不同的路径。
 - Cmd+S 保存；Cmd+Z / Cmd+Shift+Z 撤销／重做。Mac“编辑”菜单在普通文本输入中调用原生编辑，在画布和编辑器中沿现有键盘／撤销链处理。关闭最后一个窗口后保留应用及其后台，点击 Dock 或再次启动可重开；Cmd+Q 才退出并关闭自己拥有的后台，借用后台保留。
 

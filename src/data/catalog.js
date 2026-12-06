@@ -333,15 +333,16 @@ function restoreRecentEntry(entry){
 }
 const itemFabricEstimate=it=>products.curtainFabricEstimate({type:it[0],w:it[2]});
 const itemPrice=it=>itemFabricEstimate(it)?.amount??it[5];
-function browseLibrary(){
+function browseLibrary(library=LIB){
  const groups=new Map();
- for(const c of LIB)for(const it of c.items){
+ for(const c of library)for(const it of c.items){
   const cat=petTypes.has(it[0])?'宠物':it[0]==='dryingrack'?'洗衣 · 家政':categoryNames[c.cat]||c.cat;
   if(!groups.has(cat))groups.set(cat,[]);
   groups.get(cat).push(it);
  }
  // Keep the familiar category order, even when an early item moved to Pets.
- return [...LIB.map(c=>categoryNames[c.cat]||c.cat)].filter((c,i,a)=>a.indexOf(c)===i&&groups.has(c)).map(cat=>({cat,items:groups.get(cat)}));
+ const order=new Set([...library.map(c=>categoryNames[c.cat]||c.cat),...groups.keys()]);
+ return [...order].filter(cat=>groups.has(cat)).map(cat=>({cat,items:groups.get(cat)}));
 }
 // Navigation is a derived product taxonomy; source groups still serve legacy lookup.
 const navigationGroups=[

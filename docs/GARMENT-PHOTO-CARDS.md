@@ -35,7 +35,7 @@ node tests/test-garment-photos.cjs
 node scripts/verify/verify-model-pipeline.cjs garment-short-down,garment-long-down,garment-autumn-jacket gpu
 ```
 
-构建目录及源版本目录必须为新目录，已有版本拒绝覆盖。正式源按发布资产`sourceSha256`查找，不按目录版本大小猜测。[视觉及验证记录](validation/garment-photo-20261108/README.md)分别记录源外观与生产传递。
+构建目录及源版本目录必须为新目录，已有版本拒绝覆盖。正式源按发布资产`sourceSha256`查找，不按目录版本大小猜测。[视觉及验证记录](../projects/1601/archives/validation/garment-photo-20261108/README.md)分别记录源外观与生产传递。
 
 ## 2026-11-08：双面与暗场照片可读性修正
 

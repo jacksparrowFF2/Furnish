@@ -47,7 +47,7 @@
 
 走线由手摇器沿窄墙垂直到原顶下的转角器，再在顶面分向两排的右端吊座。按当前模型，明线投影距 E46 面板外缘最近约 140 mm。开关暗管、底盒走向、原装绳长、实际转角器需要现场确认。
 
-[配件源文件](../projects/1601/assets/models/crank-hotata-y024-2m/README.md) · [外观复核](validation/crank-hotata-y024-2m-visual-20261119/README.md)
+[配件源文件](../projects/1601/assets/models/crank-hotata-y024-2m/README.md) · [外观复核](../projects/1601/archives/validation/crank-hotata-y024-2m-visual-20261119/README.md)
 
 ## 阳台布置试算
 
@@ -64,4 +64,4 @@
 - 有业主遇到师傅到场才判定基层不适合安装，又因晾杆超长增加退货难度。提前拍洗衣柜、楼板和候选摇器墙面给安装方，比落点之后再补问更稳妥。[避雷 手摇晾衣架安装](https://www.xiaohongshu.com/search_result/68a9dd9a000000001c03f852?xsec_token=ABf-iNQuHPOcFK2fNPzV6v3Io8pF6Zr6bOmSao2rnGwEc=&xsec_source=)
 - 安装从业者单独提醒过转角滑轮与手摇器对齐、顶座调平和避免把受力固定在饰面上。文内通用尺寸不作为 Y024 厂家参数。[手摇晾衣架安装有什么要求](https://www.xiaohongshu.com/search_result/69f9f4bb0000000036030208?xsec_token=ABeVwuwMJIvPTf9IOrbdD95LLK1N-LBmzmSee2EC2LwTs=&xsec_source=)
 
-[源工程、原图与离线文件](../projects/1601/assets/models/drying-rack-hotata-y024/README.md) · [轮廓、结构和材质复核](validation/drying-rack-hotata-y024-visual-20261119/README.md)
+[源工程、原图与离线文件](../projects/1601/assets/models/drying-rack-hotata-y024/README.md) · [轮廓、结构和材质复核](../projects/1601/archives/validation/drying-rack-hotata-y024-visual-20261119/README.md)

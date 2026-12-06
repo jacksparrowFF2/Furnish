@@ -34,4 +34,4 @@ node scripts/verify/verify-model-pipeline.cjs acwall-midea-mxc3p gpu
 node tests/test-acwall-midea-ui.cjs --desktop-only
 ```
 
-技术验证、视觉分阶段证据及未执行项见[本轮记录](validation/acwall-midea-mxc3p-20261114/README.md)。
+技术验证、视觉分阶段证据及未执行项见[本轮记录](../projects/1601/archives/validation/acwall-midea-mxc3p-20261114/README.md)。

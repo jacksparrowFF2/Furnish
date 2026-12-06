@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const P=()=>root.FurnishProducts||require('./product-rules.js');
-const asset=()=>root.FurnishVihalsBlenderAsset||require('../../projects/1601/assets/runtime/chair-vihals-blender-asset.js');
+const asset=()=>root.FurnishVihalsBlenderAsset||require('../io/model-assets.js').local('chair-vihals-blender-asset.js');
 function role(name){return name==='rear-frame'?'rear':name.startsWith('seat-')||name.startsWith('hinge-')||name==='latch-right'?'seat':'main';}
 function spec(){const r=P().definition('chair_ikea_vihals').foldingChairMotion;
  return {profile:'chair-vihals',motions:[{role:'main',axis:'x',pivot:r.mainPivot},{role:'rear',axis:'x',pivot:r.rearPivot},{role:'seat',axis:'x',pivot:r.seatPivot}],parts:['rear-frame','seat-pin-left','seat-underside','upper-pin-right','upper-pin-left','back-pin-right','back-pin-left','main-frame','seat-axle-left','seat-axle-right','latch-right','hinge-right','hinge-left','backrest','seat-top'].map(name=>({name,identity:'chair-vihals-v1:'+name,role:role(name)}))};}

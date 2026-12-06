@@ -40,4 +40,4 @@ node scripts/verify/verify-armchair.cjs
 # 使用已安装Blender后台运行 scripts/verify/verify-armchair-blender.py
 ```
 
-通过范围与截图见[验收记录](validation/armchair-yeswood-20261029/README.md)。未执行全量检查、实物测绘、承载/舒适性试验或施工认证。底架细节和面料褶皱仍有简化，不宣称照片级复刻。
+通过范围与截图见[验收记录](../projects/1601/archives/validation/armchair-yeswood-20261029/README.md)。未执行全量检查、实物测绘、承载/舒适性试验或施工认证。底架细节和面料褶皱仍有简化，不宣称照片级复刻。

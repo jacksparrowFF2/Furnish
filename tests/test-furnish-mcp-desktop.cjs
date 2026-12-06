@@ -6,7 +6,7 @@ const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).diges
 const freePort=async()=>{const s=http.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const port=s.address().port;await new Promise(r=>s.close(r));return port;};
 (async()=>{
  const run=require('../scripts/lib/test-artifacts.cjs').scratchDirectory(path.join(root,'verification.noindex/mcp-desktop-')),workspace=path.join(run,'workspace');fs.mkdirSync(workspace);
- const originalFile=Files.create(root).info().file,before=hash(originalFile),repoFile=path.join(root,'projects/workspace.furnish.json'),repoBefore=hash(repoFile),initial=Files.create(root).read().workspace;
+ const originalFile=Files.create(root).info().file,before=hash(originalFile),repoFile=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),repoBefore=hash(repoFile),initial=Files.create(root).read().workspace;
  for(const name of ['src','styles','assets','vendor','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});
  fs.copyFileSync(path.join(root,'index.html'),path.join(workspace,'index.html'));fs.mkdirSync(path.join(workspace,'scripts'));
  for(const name of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(workspace,'scripts',name));

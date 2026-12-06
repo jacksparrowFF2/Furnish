@@ -108,11 +108,14 @@
    if(offline){
     await showDrawing();
     if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))applyWorkspace(saved);
+    await globalThis.FurnishModelAssets?.discover(PLAN.id);
+    await globalThis.FurnishModelAssets?.ready();
     return;
    }
    stage(1,'正在读取并校验正式文件…','Reading and validating the workspace…');
    repositoryClient=FurnishRepositoryStorage.create({request,writeWorkspace,fingerprint,ensureBackend,delay:60000,debounce:false,onChange:()=>syncSaved(),onAcknowledge:({revision})=>{if(storageWiping)return;store._repository={revision,clean:revision};cache(store);}});
    const next=await repositoryClient.initialize([repositoryInitialCache,saved,...FurnishWorkspaceCache.candidates({read:key=>localStorage.getItem(key),key:STORE})]);
+   await globalThis.FurnishModelAssets?.discover(next?.planId??PLAN.id);
    await showDrawing();
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository={revision:repositoryClient.revision,clean:await fingerprint(store)};await cache(store);}
    else{renderWorkspace();store._repository={revision:null};repositoryClient.schedule(store);}

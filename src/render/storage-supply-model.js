@@ -44,7 +44,7 @@ function build(T,f){
  globals['storage-bin-deeper-large']='FurnishStorageBinDeeperLargeAsset';
  globals['storage-bin-ultradeep-medium']='FurnishStorageBinUltradeepMediumAsset';
  globals['storage-bin-ultradeep-large']='FurnishStorageBinUltradeepLargeAsset';
- const asset=root[globals[profile]]||(typeof require==='function'?require('../../projects/1601/assets/runtime/'+profile+'-blender-asset.js'):null);
+ const asset=root[globals[profile]]||(typeof require==='function'?require('../io/model-assets.js').local(profile+'-blender-asset.js'):null);
  if(!asset)throw Error('Storage inventory asset missing: '+profile);
  if(f.paperArray&&products().supports(f,'paperArray'))return arrayModel(T,asset,f);
  const group=(root.FurnishStaticAssetModel||require('./static-asset-model.js')).build(T,asset,{...f,h:products().height(f)},products().value(f,'mountHeight'));

@@ -29,7 +29,7 @@
 
 通过Furnish专用MCP另存「1601 · 厨房B · 冰箱侧藏门与窗轨深化」（dmwks4ae3），原90深窗方案保留。副本中窗fmwjewxfw1改为100深选型占位，中心X=8566，玄关侧外缘仍为8616；长度1299、窗台850、高1570保持。原2+0门位置和型号保留，另加的重复试排门已移除，最终没有第二组入口门。
 
-模型核对原门与窗未报告实体重叠；窗口仍有原600mm正面操作空间提示，不能将其当成全部安装条件通过。普通双／三推拉窗的临时展示开合与2+0持久开合语义不同；本轮不新增运动能力或宣称密封测试通过。用公开配置接口核对过门关闭状态；[正式画布截图](validation/kitchen-sliding-track-20261117/closed.png)只作为布局记录，不作为加工节点。
+模型核对原门与窗未报告实体重叠；窗口仍有原600mm正面操作空间提示，不能将其当成全部安装条件通过。普通双／三推拉窗的临时展示开合与2+0持久开合语义不同；本轮不新增运动能力或宣称密封测试通过。用公开配置接口核对过门关闭状态；[正式画布截图](../projects/1601/archives/validation/kitchen-sliding-track-20261117/closed.png)只作为布局记录，不作为加工节点。
 
 ## 地面高差核对与更正
 
@@ -37,17 +37,17 @@
 
 此前从厨房视角读到的“地面高差5mm”是该远处标签透过柜体的叠加显示，误认其位置后得出的厨房高差判断撤回。门与窗在当前非卫生间同一地面基准下，顶沿目标均为2480（完成面60＋机身／安装顶2420），不存在因该标签而需要补5mm的问题。没有修改任何地面数据。
 
-为避免再次误认，三维标签补充实际相邻区域名及step/room身份，本案显示“走廊 / 卫生间 · 地面高差5mm”。标签仍为叠加层，这次未改遮挡算法。`test-tiling-render-alignment.cjs`通过；HTTP与断网file的真实界面专项验证区域名对应真实两侧、原5mm几何及地面／家具数据不变。同一Furnish.app在独立工作目录打开正式文件的只读副本，实际标签为“走廊 / 卫生间 · 地面高差 5 mm”，地面数据及正式源文件未变；[桌面截图](validation/kitchen-sliding-track-20261117/floor-label.png)和[核验结果](validation/kitchen-sliding-track-20261117/floor-label-desktop.json)已留档，未刷新用户正式窗口。当前区域和唯一step记录见[floor-check.json](validation/kitchen-sliding-track-20261117/floor-check.json)。
+为避免再次误认，三维标签补充实际相邻区域名及step/room身份，本案显示“走廊 / 卫生间 · 地面高差5mm”。标签仍为叠加层，这次未改遮挡算法。`test-tiling-render-alignment.cjs`通过；HTTP与断网file的真实界面专项验证区域名对应真实两侧、原5mm几何及地面／家具数据不变。同一Furnish.app在独立工作目录打开正式文件的只读副本，实际标签为“走廊 / 卫生间 · 地面高差 5 mm”，地面数据及正式源文件未变；[桌面截图](../projects/1601/archives/validation/kitchen-sliding-track-20261117/floor-label.png)和[核验结果](../projects/1601/archives/validation/kitchen-sliding-track-20261117/floor-label-desktop.json)已留档，未刷新用户正式窗口。当前区域和唯一step记录见[floor-check.json](../projects/1601/archives/validation/kitchen-sliding-track-20261117/floor-check.json)。
 
 未做厂家现场复尺、轨道支撑验算、2420高门扇适配确认、油烟密封性能验证或石材开槽。仅标签与调研／布局变化，不运行全量check。
 
 ## 2026-11-17 后续：门窗交接节点深化
 
-本次读取当前「1601 · 客餐厅连续高顶 · 柜顶局部封闭」（dmwkt3rfp），继承原厨房100深窗及2+0门。只读核对当前方案，没有切换、复制或移动家具；不把早期厨房副本覆盖到更新的全屋方案。输入和revision留在[input.json](validation/kitchen-sliding-junction-20261117/input.json)。
+本次读取当前「1601 · 客餐厅连续高顶 · 柜顶局部封闭」（dmwkt3rfp），继承原厨房100深窗及2+0门。只读核对当前方案，没有切换、复制或移动家具；不把早期厨房副本覆盖到更新的全屋方案。输入和revision留在[input.json](../projects/1601/archives/validation/kitchen-sliding-junction-20261117/input.json)。
 
 ### 实际台面与收门尺寸
 
-由生产`sliding-opening-model`构造门窗，逐片读取Three.js世界边界；台面由当前厨房worktop.outline变换取Y=9000横截面。可复跑`node docs/validation/kitchen-sliding-junction-20261117/audit.cjs`，输出[dimensions.json](validation/kitchen-sliding-junction-20261117/dimensions.json)。
+由生产`sliding-opening-model`构造门窗，逐片读取Three.js世界边界；台面由当前厨房worktop.outline变换取Y=9000横截面。可复跑`node docs/validation/kitchen-sliding-junction-20261117/audit.cjs`，输出[dimensions.json](../projects/1601/archives/validation/kitchen-sliding-junction-20261117/dimensions.json)。
 
 | 部位 | 当前模型实值（mm） | 深化结论 |
 | --- | --- | --- |
@@ -66,7 +66,7 @@
 
 ### 推荐：共用L形关闭边，沿柜端连续密封
 
-[尺寸与节点图](validation/kitchen-sliding-junction-20261117/junction.png)左侧按当前几何绘制，右侧为概念节点，不是生产模型新增部件或加工图。
+[尺寸与节点图](../projects/1601/archives/validation/kitchen-sliding-junction-20261117/junction.png)左侧按当前几何绘制，右侧为概念节点，不是生产模型新增部件或加工图。
 
 1. 保留原2+0门向冰箱侧收门，窗组向远端收扇。上轨分别直行，在转角用同色盖板/端盖统一外观；不让门窗扇转弯，也不默认两种滑轮能共轨。
 2. 将相邻的两套独立关闭边协调成一套共用L形框。可视宽先以30–40作为设计控制目标，截面进深、固定、检修及承重未知；不能把30–40误当整组轨深，也不能断言可放入现有100角区。比起两套框再叠一个柱，目标是合并重复收口。

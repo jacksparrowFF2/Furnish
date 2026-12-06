@@ -103,7 +103,7 @@
  function materialBreakdown(plan,work,materials,priceOf){
   return estimate(plan,work,materials,priceOf).mats.map(m=>({...m,surplusArea:m.procurement.purchased-m.procurement.required,surplusPieces:m.procurement.packs===null||m.procurement.packs===undefined?0:m.procurement.packs*m.procurement.spec.pack-m.procurement.pieces,rooms:plan.rooms.filter(r=>(work.rooms?.[r.id]?.mat||r.mat)===m.m).map(r=>{const a=area(r.poly),required=a*(1+m.procurement.waste/100);return {id:r.id,name:work.rooms?.[r.id]?.name||r.name,area:a,required,...(m.procurement.pieceArea?{pieces:Math.ceil(required/m.procurement.pieceArea-1e-9)}:{})};})}));
  }
- const archivedPrices=()=>root.FurnishArchivedProductPrices||(typeof require==='function'?require('../../projects/1601/assets/runtime/archived-product-prices.js'):null);
+ const archivedPrices=()=>root.FurnishArchivedProductPrices||(typeof require==='function'?require('../io/model-assets.js').local('archived-product-prices.js'):null);
  function curtainMotorOffer(motor=design().products().mijiaCurtainMotor){
   return archivedPrices()?.[motor.assetId]?.find(offer=>offer.model===motor.model)??null;
  }

@@ -35,4 +35,4 @@
 
 复制、同类型模板替换清理、撤销重做、自动保存和恢复沿现有完整 cabinet 与 mutate。新参数进入完整配置缓存和空间确认输入；底板、踢脚或退让变化使空间确认失效，价格、采购状态和配色不失效。重复恢复不缩放或重新取整。没有增加第二套保存通道、脚本加载器或柜体几何版本开关。
 
-验收范围、实际产物及未执行项见 [阶段记录](validation/cabinet-upgrade-stage45-20261108/README.md)。
+验收范围、实际产物及未执行项见 [阶段记录](../projects/1601/archives/validation/cabinet-upgrade-stage45-20261108/README.md)。

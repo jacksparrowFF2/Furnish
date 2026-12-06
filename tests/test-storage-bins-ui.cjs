@@ -23,7 +23,7 @@ async function verify(p,run,mode){
  }
  assert.deepEqual(errors,[]);return {mode,passed:true,checks:['catalog creation','single-to-12 array UI','atomic undo/redo','columns/rows/gaps/stagger/yaw','negative-gap rejection','elevation','60 production parts / 12 unique units','actual two-layer height','save/reload','420px layout','detach']};
 }
-(async()=>{const source=path.join(root,'projects/workspace.furnish.json'),before=hash(source),run=A.createRun({prefix:'storage-bins-ui-'}),work=run.workspace('workspace',root,{directories:['src','styles','vendor','scripts'],files:['index.html','manifest.webmanifest']}),report={passed:false,modes:[]};let app,browser,server;
+(async()=>{const source=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),before=hash(source),run=A.createRun({prefix:'storage-bins-ui-'}),work=run.workspace('workspace',root,{directories:['src','styles','vendor','scripts'],files:['index.html','manifest.webmanifest']}),report={passed:false,modes:[]};let app,browser,server;
  try{
   const ps=http.createServer();await new Promise(r=>ps.listen(0,'127.0.0.1',r));const port=ps.address().port;await new Promise(r=>ps.close(r));const env={...process.env,FURNISH_DESKTOP_ROOT:work,FURNISH_DESKTOP_PROFILE:run.discard('profile'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
   report.executable=desktopExecutable(root);app=await require('playwright')._electron.launch({executablePath:report.executable,env,timeout:60000});let p=await app.firstWindow();p.setDefaultTimeout(25000);report.modes.push(await verify(p,run,'desktop'));await app.evaluate(({app})=>app.exit(0));await app.close().catch(()=>{});app=null;

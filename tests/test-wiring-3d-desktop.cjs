@@ -11,7 +11,7 @@ const {runtimeFiles}=require('../scripts/package-desktop.cjs');
 const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
 
 const root=path.resolve(__dirname,'..');
-const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/workspace.furnish.json');
+const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json');
 const hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex');
 
 async function main(){

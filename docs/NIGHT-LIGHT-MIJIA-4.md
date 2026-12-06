@@ -14,4 +14,4 @@
 
 小米[光学规格图](../projects/1601/assets/models/night-light-mijia-4/references/product-page/photometry.jpg)标注 2800 K、1/3/5/15 lm 四挡。Furnish 以 15 lm 为 100%，沿通用亮度预览连续调整，在同一发光环上按四个后向区域近似配光。亮度 0 关闭，预览沿场景灯具开关。墙面与材质决定反射效果；雷达、光感、实际四挡拨片和真实配光曲线未建模。
 
-[视觉复核与生产验收](validation/night-light-mijia-4-visual-20261128/README.md)。
+[视觉复核与生产验收](../projects/1601/archives/validation/night-light-mijia-4-visual-20261128/README.md)。

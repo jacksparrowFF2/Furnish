@@ -17,7 +17,7 @@
 
 ## 源工程与复验
 
-[可编辑 Blender 工程](../projects/1601/assets/models/toshiba-d232/v1/toshiba-d232-v1.blend) · [交换 GLB](../projects/1601/assets/models/toshiba-d232/v1/toshiba-d232-v1.glb) · [参考和渲染复核](validation/toshiba-d232-visual-20261125/README.md)
+[可编辑 Blender 工程](../projects/1601/assets/models/toshiba-d232/v1/toshiba-d232-v1.blend) · [交换 GLB](../projects/1601/assets/models/toshiba-d232/v1/toshiba-d232-v1.glb) · [参考和渲染复核](../projects/1601/archives/validation/toshiba-d232-visual-20261125/README.md)
 
 ```sh
 node scripts/blender-asset.cjs author-toshiba-d232 <新输出目录>

@@ -55,4 +55,4 @@ MCP保存后局部空间核对覆盖三柜、原有物品和新增9件日用品�
 
 四款按Blender静态资产路线，具名部件、PBR分区与离线脚本供生产显示和数值实体共用。`product-rules`声明storageSupply族、mountHeight新建0、默认使用空间0、模型版本1；`storage-supply-model`复用static-asset-model。尺寸缩放为布局草模，不代表真实产品可变形；关闭状态不提供开盖或内腔容量能力。
 
-仅含本族物品的数据采用v56；项目、工作区与恢复缓存接受新版本并保留旧版本。新经典脚本分别验证HTTP和断网file入口。无新的编辑、撤销或保存通道。模型源、参考图及限制见[资产目录](../projects/1601/assets/models/storage-supplies/README.md)；验证报告与视觉记录见[本轮验收](validation/storage-supplies-20261107/README.md)。
+仅含本族物品的数据采用v56；项目、工作区与恢复缓存接受新版本并保留旧版本。新经典脚本分别验证HTTP和断网file入口。无新的编辑、撤销或保存通道。模型源、参考图及限制见[资产目录](../projects/1601/assets/models/storage-supplies/README.md)；验证报告与视觉记录见[本轮验收](../projects/1601/archives/validation/storage-supplies-20261107/README.md)。

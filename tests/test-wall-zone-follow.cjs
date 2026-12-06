@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),C=require('../src/core/floorplan-core.js'),P=require('../src/core/project-core.js'),G=require('../src/core/zone-geometry.js');
-const packed=JSON.parse(fs.readFileSync(require.resolve('./fixtures/browser/short-wall-zones.furnish.json'),'utf8')),work=P.unpack(packed).current,d=work.architecture.draft,copy=v=>JSON.parse(JSON.stringify(v));
+const packed=JSON.parse(fs.readFileSync(require.resolve('../projects/1601/archives/browser-fixtures/short-wall-zones.furnish.json'),'utf8')),work=P.unpack(packed).current,d=work.architecture.draft,copy=v=>JSON.parse(JSON.stringify(v));
 const base=C.build(d),next=copy(d);assert.deepEqual(C.fitZonesToWalls(d),d,'unchanged valid drafts retain their saved structure');next.walls.push({id:'short_user',a:[3768/d.scale,6421/d.scale],b:[3768/d.scale,6471/d.scale],kind:'n',thickness:130});
 assert.doesNotThrow(()=>C.build(next),'wall-covered authored boundaries derive usable intersections');
 const invalid=copy(d);invalid.zones[0].poly=[[0,0],[100,0],[100,100],[0,100]];assert.throws(()=>P.unpack(P.pack({...P.unpack(packed),current:{...work,architecture:{draft:invalid,phase:'survey'}}})),/指定区域超出/,'outside space remains invalid');

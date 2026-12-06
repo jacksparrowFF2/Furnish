@@ -39,11 +39,20 @@ async function main(args=process.argv.slice(2)){
  const job=Artifacts.createRun({parent:output,prefix:'verification-'}),run=job.dir;
  let server,passed=false;const results=[];
  try{
- const root=job.workspace('workspace 迁移 #',V.projectRoot);
+ const privateCases=new Set(['beam-roof','cut-board-motion','dxf-supplement','multi-region-merge','pipe-collisions','short-wall-area-3d','short-wall-zones','current-bays','tv-floor-overlay','sink-link-current',...Object.keys(require('./verify/verify-cabinet-current.browser.cjs').flows)]);
+ const needsPrivate=selected.some(name=>privateCases.has(name));
+ const privateDir=path.join(V.projectRoot,'projects/1601/archives');
+ const root=job.workspace('workspace 迁移 #',V.projectRoot,{privateProjects:needsPrivate});
  job.copy(path.join(V.projectRoot,'tests/fixtures'),'workspace 迁移 #/tests/fixtures');
  const fixtureDir=path.join(root,'tests/fixtures/browser');
- if(selected.includes('current-bays'))fs.copyFileSync(path.join(V.projectRoot,'projects/workspace.furnish.json'),path.join(fixtureDir,'current-bay-workspace.json'));
- if(selected.includes('tv-floor-overlay'))fs.copyFileSync(path.join(V.projectRoot,'projects/workspace.furnish.json'),path.join(fixtureDir,'tv-floor-workspace.json'));
+ if(needsPrivate){
+  const legacy=path.join(privateDir,'legacy-root-workspace.furnish.json');
+  if(!fs.existsSync(legacy))throw Error('此批次使用 1601 验收资料。请在本地安装归档，或选择通用用例。');
+  fs.cpSync(path.join(privateDir,'browser-fixtures'),fixtureDir,{recursive:true});
+  if(selected.includes('current-bays'))fs.copyFileSync(legacy,path.join(fixtureDir,'current-bay-workspace.json'));
+  if(selected.includes('tv-floor-overlay'))fs.copyFileSync(legacy,path.join(fixtureDir,'tv-floor-workspace.json'));
+  if(selected.includes('sink-link-current')||selected.some(name=>Object.hasOwn(require('./verify/verify-cabinet-current.browser.cjs').flows,name)))fs.copyFileSync(legacy,path.join(root,'projects/workspace.furnish.json'));
+ }
  fs.mkdirSync(path.join(root,'verification.noindex/playwright/workflow-tools'),{recursive:true});fs.copyFileSync(path.join(fixtureDir,'reimport-input.furnish.json'),path.join(root,'verification.noindex/playwright/workflow-tools/reimport-input.furnish.json'));
  fs.cpSync(fixtureDir,path.join(root,'verification.noindex/playwright/real-drawing'),{recursive:true});
  const prepared=await child([path.join(root,'scripts/generate-previews.cjs')]);fs.writeFileSync(path.join(run,'previews.log'),prepared.output);if(prepared.code!==0)throw Error('Preview preparation failed: '+prepared.output);

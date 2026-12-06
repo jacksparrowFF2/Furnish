@@ -22,4 +22,4 @@ Blender 5.3.0 在独立目录运行 `scripts/blender-model-arrow-ae59120-2.py`�
 - HTTP 和断网 `file://` 分别检查属性编辑、刷新和生产 GLB。Blender 独立回读三个来源的 GLB，初版每份的 16 个台上盆配件部件按稳定身份识别，提篮与示意接管轴线一致，接管上沿 962 mm、下沿 922 mm，排水尾管底部 582 mm，存水杯材质 Alpha 为 0.35。
 - 仓库旧 `test-sink.cjs` 的 VM 夹具缺少 `FurnishDrawerContents`，在修改前的入口上也同样失败。按仓库默认跳过窄屏和全量校验。
 
-本轮尺寸、结构、正式视口与资料对照见[商品详情结构复核](validation/arrow-ae59120-2-visual-20261201/README.md)。
+本轮尺寸、结构、正式视口与资料对照见[商品详情结构复核](../projects/1601/archives/validation/arrow-ae59120-2-visual-20261201/README.md)。

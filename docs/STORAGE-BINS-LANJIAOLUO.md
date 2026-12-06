@@ -20,4 +20,4 @@
 
 七款均支持[inventoryArray](INVENTORY-ARRAY.md)：总数1–200、层/排/列、左右/前后/上下0–1000mm间距、整齐/隔排错位、单件0/90/180/270°转向。各盒为独立家具记录，保留采购资料和真实尺寸。首次数量编辑一次`mutate`建立关联；复制重分阵列ID、解除保留物品和位置。空间确认/缓存沿实际几何、位置、姿态变化；只建立关联或改价格不额外失效。旧单件不自动补阵列。单件最低v57、倾斜v58；显式收纳盒阵列v68，项目/工作区/恢复缓存保留旧版本读取，v67预留给同期柜体上下柜字段。
 
-各款源工程、GLB和固定光照复核工程位于`projects/1601/assets/models/storage-supplies/<profile>/v1/`，离线资产位于`src/data/<profile>-blender-asset.js`；参考原图/哈希归档于`projects/1601/assets/models/<profile>/asset.json`。作者/发布沿原命令，例如`node scripts/blender-asset.cjs author-storage-bin-deep-large <新目录>`和`publish-storage-bin-deep-large <GLB>`。七项已进入`verify-model-pipeline.cjs --list`。详细目视记录、技术检查、未执行项见[验收](validation/storage-bins-20261107/README.md)。
+各款源工程、GLB和固定光照复核工程位于`projects/1601/assets/models/storage-supplies/<profile>/v1/`，离线资产位于`src/data/<profile>-blender-asset.js`；参考原图/哈希归档于`projects/1601/assets/models/<profile>/asset.json`。作者/发布沿原命令，例如`node scripts/blender-asset.cjs author-storage-bin-deep-large <新目录>`和`publish-storage-bin-deep-large <GLB>`。七项已进入`verify-model-pipeline.cjs --list`。详细目视记录、技术检查、未执行项见[验收](../projects/1601/archives/validation/storage-bins-20261107/README.md)。

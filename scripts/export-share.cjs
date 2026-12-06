@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {zipArchive} = require('./zip-archive.cjs');
 const manifest = require('./share/manifest.json');
-const library = require('./share/public-catalog.json');
+const library = require('../src/data/public-catalog.js');
 const plan = require('./share/sample-plan.json');
 const stock = require('../assets/models/public-models.json');
 
@@ -21,7 +21,6 @@ function replace(source, pattern, replacement) {
 }
 
 function html(source) {
-  source = replace(source, /<template id="model-assets">[\s\S]*?<\/template>/, '');
   source = source.replace(/<script src="([^"\n]+)"><\/script>\r?\n/g, (tag, name) =>
     omitted.has(name) || privateReference.test(name) ? '' : tag);
   // The packaged scene uses ordinary daylight. The dedicated room presets
@@ -49,8 +48,6 @@ function dataCatalog(source) {
   source = replace(source, /\/\/ Local plan Y[\s\S]*?(?=const isAssemblyItem)/, 'const furnitureAssemblies=new Map();\n');
   source = replace(source, /const LIB = \[[\s\S]*?(?=const TYPE_PRICE)/, 'const LIB = '+JSON.stringify(library)+';\n');
   source = replace(source, /const retiredCurtains=\[[\s\S]*?(?=const findItem)/, 'const retiredCurtains=[],retiredItems=[];\n');
-  source = replace(source, /return \[\.\.\.LIB\.map\(c=>categoryNames\[c\.cat\]\|\|c\.cat\)\][^\n]+;/,
-    'return Array.from(groups,([cat,items])=>({cat,items}));');
   return replace(source, /LIB\.find\(c=>c\.cat==='阳台柜'\)\.items\.includes\(it\)/, "LIB.find(c=>c.cat==='阳台柜')?.items.includes(it)");
 }
 
@@ -74,13 +71,12 @@ function projectSource(name, bytes) {
     source = replace(source, /function build\(T,f\)\{[\s\S]*?(?=function buildNotched)/, '');
     source = replace(source, /const api=\{supported,build,buildDrain,/, 'const api={buildDrain,');
   }
-  if (name === 'scripts/server-runtime.cjs') source = replace(source, /,'\.\.\/projects\/1601\/assets\/runtime'/, '');
   if (name === 'scripts/serve.cjs') {
     source = replace(source, /FURNISH_PORT\|\|8765/, 'FURNISH_PORT||8766');
-    source = replace(source, /segments\[0\]\?\.toLowerCase\(\)==='projects'&&segments\[2\]\?\.toLowerCase\(\)==='cases'/, "segments[0]?.toLowerCase()==='projects'");
     // Editing, workspace history and interactive export use the shared server.
     source = replace(source, /const blender=require\('\.\/blender-server\.cjs'\)\.create\(root\);/, 'const blender={busy:false,handle:async()=>false,close(){}};');
   }
+  source = source.replace(/require\('\.\.\/io\/model-assets\.js'\)\.local\([^\n]+?\)/g, 'null');
   return source.replace(/\brequire\(\s*['"](\.[^'"\n]+)['"]\s*\)/g, (original, dependency) => {
     const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(name), dependency));
     return privateReference.test(resolved) || omitted.has(resolved) ? 'null' : original;

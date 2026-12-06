@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url'),{_electron,chromium}=require('playwrig
 const root=path.resolve(__dirname,'../..'),run=path.join(root,'verification.noindex/art-glass-verification'),isolated=path.join(run,'workspace'),{runtimeFiles}=require('../package-desktop.cjs');
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
- const source=path.join(root,'projects/workspace.furnish.json'),before=hash(source);fs.mkdirSync(isolated,{recursive:true});
+ const source=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),before=hash(source);fs.mkdirSync(isolated,{recursive:true});
  for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
  fs.mkdirSync(path.join(isolated,'scripts'),{recursive:true});for(const n of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',n),path.join(isolated,'scripts',n));
  fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));

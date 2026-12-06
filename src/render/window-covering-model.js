@@ -3,8 +3,8 @@
 const products=()=>root.FurnishProducts||(typeof require==='function'?require('../core/product-rules.js'):null);
 function addMotorHardware(T,f,l,add,g,box,mat){
  const asset=l.motor.id==='mijia-3'
-  ?root.FurnishMijiaCurtain3MotorAsset||require('../../projects/1601/assets/runtime/curtain-mijia-3-motor-blender-asset.js')
-  :root.FurnishMijiaCurtain3ProMotorAsset||require('../../projects/1601/assets/runtime/curtain-mijia-3-pro-motor-blender-asset.js');
+  ?root.FurnishMijiaCurtain3MotorAsset||require('../io/model-assets.js').local('curtain-mijia-3-motor-blender-asset.js')
+  :root.FurnishMijiaCurtain3ProMotorAsset||require('../io/model-assets.js').local('curtain-mijia-3-pro-motor-blender-asset.js');
  const loader=root.FurnishStaticAssetModel||require('./static-asset-model.js');
  const {motor:{w,h,d,x,bottom,rightMounted}}=l;
  const hardware=loader.build(T,asset,{w,h,d},bottom);

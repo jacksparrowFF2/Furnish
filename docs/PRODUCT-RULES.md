@@ -56,7 +56,7 @@
 
 2026-11-06：cabinetEntry声明lowerDoorDropDefault=0／min=0；entry.lowerDoorDrop为可选独立mm量，几何上限沿柜体基准推导。缺失不补写、恢复0删除，含字段采用v55，不改变其它模板默认。见 [参数契约](ENTRY-DOOR-DROP.md)。
 
-2026-11-06：cat_litter_yanxuan_25kg geometryVersion2用于方块主体＋折放提手，尺寸与类型保持；无新增持久字段／格式版本，不改变水碗规则。见[修正依据](validation/litter-bag-brick-20261106/README.md)。
+2026-11-06：cat_litter_yanxuan_25kg geometryVersion2用于方块主体＋折放提手，尺寸与类型保持；无新增持久字段／格式版本，不改变水碗规则。见[修正依据](../projects/1601/archives/validation/litter-bag-brick-20261106/README.md)。
 
 2026-11-06：pet_feeding_insert 为参数化落地金属架组合，集中 feedingFrame 尺寸／范围，petTrayOpen 缺失收起、mountHeight 新建0；嵌入喂食器刚性随托板，不拉伸。含类型采用v54，原替换清理、缓存及确认覆盖状态，参见 [设计契约](PET-FEEDING-INSERT.md)。
 
@@ -66,7 +66,7 @@
 
 2026-11-06：pet_bowl_petstar_180（180×180×65）与cat_litter_yanxuan_25kg（平放250×220×80用户尺寸）使用独立petSupply能力、mountHeight新建0、静态资产及geometryVersion1；新品字段沿共用替换清理，旧实例不迁移。新类型v53当前／命名项目、工作区和缓存保持。见[模型依据](PET-SUPPLIES.md)。
 
-2026-11-06：`cabinetEntry.shoeShelfDefault=true`定义置物台柜底部自动中层板的历史默认；`cabinet.entry.shoeShelf=false`显式取消，旧缺失不补写。完整结构替换与复制保留，跨产品替换沿既有cabinet清理，字段非法值由柜体核心拒绝。v52项目、命名方案、家具库、工作区及恢复缓存往返见[宠物柜验收](validation/pet-station-20261106/README.md)。
+2026-11-06：`cabinetEntry.shoeShelfDefault=true`定义置物台柜底部自动中层板的历史默认；`cabinet.entry.shoeShelf=false`显式取消，旧缺失不补写。完整结构替换与复制保留，跨产品替换沿既有cabinet清理，字段非法值由柜体核心拒绝。v52项目、命名方案、家具库、工作区及恢复缓存往返见[宠物柜验收](../projects/1601/archives/validation/pet-station-20261106/README.md)。
 
 2026-11-05（通天柱套餐二）：cat_tower_jd_10141711472484默认h=2400mm，catTower集中2100–2750范围、固定柱／伸缩杆及顶撑部件；旧cat_tree仍1430mm。沿h编辑只调顶部，w/d是非标草模缩放；无新增字段、缺失读取默认不改旧实例。二维、实体／缓存与空间沿solidModel版本1、h及共同变换，配色仍排除。见[参数依据](CAT-TOWER-JD-10141711472484.md)。
 
@@ -101,17 +101,17 @@ mountHeight新建／缺失0，独立表示底部承托高度。生产、数值�
 
 foldingChairFolded仅chair_ikea_vihals支持布尔值，新建false；旧缺失只读false而不物化。复用mountHeight，新建／缺失0，表示当前端态底部的承托高度。w/d/h继续为展开基体，folding-chair-core由实际生产顶点派生当前宽深高和平面；折叠部件先按基体尺寸拟合再刚性旋转／平移，不压缩座背。折叠图高880mm与官方网格约895.648mm有差异，界面如实显示模型包络，连续机构未知。
 
-复制、同型号保留；跨型号沿fields清理。显式状态或本型号mountHeight采用v47项目／工作区／缓存，旧版本可读并重复恢复无漂移。状态／承托／geometryVersion2覆盖实体、三维及空间确认，color／价格／采购仍排除。没有新保存通道。两端态HTTP／file、柜内实际板件、原始数据恢复和桌面控件见[验收](validation/chair-vihals-folding-20261104/README.md)。
+复制、同型号保留；跨型号沿fields清理。显式状态或本型号mountHeight采用v47项目／工作区／缓存，旧版本可读并重复恢复无漂移。状态／承托／geometryVersion2覆盖实体、三维及空间确认，color／价格／采购仍排除。没有新保存通道。两端态HTTP／file、柜内实际板件、原始数据恢复和桌面控件见[验收](../projects/1601/archives/validation/chair-vihals-folding-20261104/README.md)。
 
 ## 2026-11-03：柜体侧面收口
 
-`cabinetSideClosure`集中左右侧及宽度1–300mm、启用初值50mm。可选`cabinet.sideClosures={left,right}`，0关闭；缺失保持无收口，不补写旧实例。板厚沿柜板厚，位于原柜体外侧的门板正面，原柜宽／中心和内部结构不变；完成宽另加两侧。颜色沿同侧门板规则，分层餐边柜按边缘分区深度分段；通用项不用于洞洞板换鞋区。复制保留、模板替换清理，完整配置覆盖空间／实体／3D缓存，配色不清确认。当前、命名方案、目录、厨房保留结构及洗衣附属柜检测新字段采用v45，缓存读取旧版本；见[构造与增量验收](validation/cabinet-side-closure-20261103/README.md)。
+`cabinetSideClosure`集中左右侧及宽度1–300mm、启用初值50mm。可选`cabinet.sideClosures={left,right}`，0关闭；缺失保持无收口，不补写旧实例。板厚沿柜板厚，位于原柜体外侧的门板正面，原柜宽／中心和内部结构不变；完成宽另加两侧。颜色沿同侧门板规则，分层餐边柜按边缘分区深度分段；通用项不用于洞洞板换鞋区。复制保留、模板替换清理，完整配置覆盖空间／实体／3D缓存，配色不清确认。当前、命名方案、目录、厨房保留结构及洗衣附属柜检测新字段采用v45，缓存读取旧版本；见[构造与增量验收](../projects/1601/archives/validation/cabinet-side-closure-20261103/README.md)。
 
 ## 2026-11-01：阶梯花架参数
 
 `balcony_plant_rack_step`使用独立五项能力：rackLowerHeight=800、rackUpperDepth=300、rackPost=30、rackBoard=20、rackSlatGap=8，均为mm布局初值。宽深高仍沿w/d/h，上层台面顶等于h，下层深等于d；改外包尺寸保留显式结构值，不同比例拉伸板厚。gardenLayout校验上／下层至少100高差、至少50退台及有效板面；缺失读取默认而不补写，复制保留，跨类型替换清理。新实例create物化默认，现有平板款保持原构造。
 
-采用v44项目、工作区、恢复缓存；当前／命名方案／我的家具均检测所需版本，旧版本仍可读。空间确认和实体／三维缓存只为阶梯款纳入实际派生结构；非空间字段不失效，无阶梯款时不改变核对输入。验收见[记录](validation/stepped-rack-20261101/README.md)。
+采用v44项目、工作区、恢复缓存；当前／命名方案／我的家具均检测所需版本，旧版本仍可读。空间确认和实体／三维缓存只为阶梯款纳入实际派生结构；非空间字段不失效，无阶梯款时不改变核对输入。验收见[记录](../projects/1601/archives/validation/stepped-rack-20261101/README.md)。
 
 ## 2026-10-31：洗衣机开门方向
 
@@ -119,7 +119,7 @@ washerDoorSide为洗衣机能力的left/right枚举，新建left，旧缺失仅�
 
 ## 2026-10-31：电视自定义图片
 
-`tv.tvScreen` 集中定义输入20 MiB、4000万源像素、缩小上限1600×900及内嵌 data URL 长度2 MiB。可选 `tvImage` 仅电视支持，OBJ拒绝，PNG/JPEG签名及base64格式校验共用于属性与项目输入；UI接受PNG/JPEG/WebP并归一为静态JPEG。新建／旧缺失不物化，默认山湖画面继续使用；同类替换和复制保留，跨类型沿字段能力清理。图片只改变外观与3D材质缓存，不清空间确认。项目／工作区v41及隔离恢复缓存读取旧版，完整数据和验收见[自定义电视图片](validation/tv-custom-image-20261031/README.md)。
+`tv.tvScreen` 集中定义输入20 MiB、4000万源像素、缩小上限1600×900及内嵌 data URL 长度2 MiB。可选 `tvImage` 仅电视支持，OBJ拒绝，PNG/JPEG签名及base64格式校验共用于属性与项目输入；UI接受PNG/JPEG/WebP并归一为静态JPEG。新建／旧缺失不物化，默认山湖画面继续使用；同类替换和复制保留，跨类型沿字段能力清理。图片只改变外观与3D材质缓存，不清空间确认。项目／工作区v41及隔离恢复缓存读取旧版，完整数据和验收见[自定义电视图片](../projects/1601/archives/validation/tv-custom-image-20261031/README.md)。
 
 ## 2026-10-31：Y107H03沙发床端态
 
@@ -195,7 +195,7 @@ panel_light_300x600：300×600×35 mm、24 W来自用户图片；anchor=bottom�
 
 ## 拖动缓存的承托依赖（2026-10-25）
 
-`floorHost(f,furniture)` 集中读取现有 `counterLink.hostId / laundryHostId` 的直接承托对象，`floorBase` 与绘制排序缓存共用该查找；排序跟踪完整承托链的值，宿主位置/安装/配置变化、缺失和恢复均重新计算高度。没有新增字段、型号白名单、默认值或恢复迁移，循环依赖仍由原 `floorBase` 保留未知。见 [拖动复验](validation/drag-performance-20261025/README.md)。
+`floorHost(f,furniture)` 集中读取现有 `counterLink.hostId / laundryHostId` 的直接承托对象，`floorBase` 与绘制排序缓存共用该查找；排序跟踪完整承托链的值，宿主位置/安装/配置变化、缺失和恢复均重新计算高度。没有新增字段、型号白名单、默认值或恢复迁移，循环依赖仍由原 `floorBase` 保留未知。见 [拖动复验](../projects/1601/archives/validation/drag-performance-20261025/README.md)。
 
 ## DL269光源规格（2026-10-24）
 
@@ -478,7 +478,7 @@ pegboardAssembly.hatch.maxPanels=16／minWeb=20 集中定义局部盖板数与�
 
 ## 筒灯安装资料覆盖（2026-10-25）
 
-DL269 的 clearanceReview=missing 与其余缺资料设备共用待核对入口。已知外包、孔径和面环基准不代表散热、驱动器及检修净空已知；没有新增持久字段、默认高度或厂家间距假设。`test-scene-clearance-settings` 继续遍历电器目录验证资料覆盖。见 [全量记录](validation/regression-history.md#2026-10-25-主线及方案快照)。
+DL269 的 clearanceReview=missing 与其余缺资料设备共用待核对入口。已知外包、孔径和面环基准不代表散热、驱动器及检修净空已知；没有新增持久字段、默认高度或厂家间距假设。`test-scene-clearance-settings` 继续遍历电器目录验证资料覆盖。见 [全量记录](../projects/1601/archives/validation/regression-history.md#2026-10-25-主线及方案快照)。
 
 吊顶型材镜像补充：`upChannel.mirrorU/mirrorD=false`为新建／计算默认，false不写旧实例；保留参数的镜像字段需要v20。屏幕左右／上下镜像由核心转换局部反射、旋转和锚点，灯带与柔光板同变换。上口基准处上下镜像允许锚点d=0，实际顶点仍由原0～20000 mm校验。四项尺寸标注共用实际模板姿态，自绘只派生包络宽高；无新型号或厂家安装假设。
 

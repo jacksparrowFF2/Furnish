@@ -10,5 +10,5 @@ for(const [rot,flip] of [[0,false],[37,true],[90,false],[270,true]]){const src={
 const data=P.unpack(P.pack({planId:'legacy',current:source,designs:[{name:'旧方案',work:source}],catalog:[]}));A.deepEqual(data.current,up);A.deepEqual(data.designs[0].work,up);A.deepEqual(P.unpack(P.pack(data)),data);
 const collision=U.upgradeWork({...source,furniture:[source.furniture[0],{...source.furniture[1],id:'old_upgraded_upper'}]});A.equal(new Set(collision.furniture.map(f=>f.id)).size,4,'generated ids avoid existing ids');
 for(const [key] of C.templates){const preset=C.preset(key);A.deepEqual(C.upgradeDesign({type:'cabinet',...preset}),{type:'cabinet',...preset});}
-const actual=R.parse(JSON.parse(fs.readFileSync(require.resolve('../projects/workspace.furnish.json'),'utf8')));A.equal(R.text(R.parse(JSON.parse(R.text(actual)))),R.text(actual),'entire workspace, including named designs, is stable');
+const actual=R.parse(JSON.parse(fs.readFileSync(require.resolve('./fixtures/fictional-workspace.furnish.json'),'utf8')));A.equal(R.text(R.parse(JSON.parse(R.text(actual)))),R.text(actual),'entire workspace, including named designs, is stable');
 console.log('PASS unified furniture upgrades: current/named and entire workspace, no mutation/drift, fixed outer placement, canonical templates, grouping, locked/hidden layer inheritance, id conflicts and unchanged total price');

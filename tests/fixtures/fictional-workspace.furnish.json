@@ -1,0 +1,279 @@
+{
+  "format": "furnish-workspace",
+  "version": 10,
+  "workspace": {
+    "activeDesigns": {
+      "custom_fixture_flat": "fixture-design"
+    },
+    "customPlans": [
+      {
+        "height": 520,
+        "id": "custom_fixture_flat",
+        "image": "",
+        "name": "虚构回归户型",
+        "openings": [],
+        "scale": 10,
+        "source": "dxf",
+        "version": 1,
+        "walls": [
+          {
+            "a": [
+              20,
+              20
+            ],
+            "b": [
+              740,
+              20
+            ],
+            "id": "w0",
+            "kind": "e",
+            "thickness": 200
+          },
+          {
+            "a": [
+              740,
+              20
+            ],
+            "b": [
+              740,
+              500
+            ],
+            "id": "w1",
+            "kind": "e",
+            "thickness": 200
+          },
+          {
+            "a": [
+              740,
+              500
+            ],
+            "b": [
+              20,
+              500
+            ],
+            "id": "w2",
+            "kind": "e",
+            "thickness": 200
+          },
+          {
+            "a": [
+              20,
+              500
+            ],
+            "b": [
+              20,
+              20
+            ],
+            "id": "w3",
+            "kind": "e",
+            "thickness": 200
+          }
+        ],
+        "width": 760
+      }
+    ],
+    "designs": [
+      {
+        "editable": true,
+        "id": "fixture-design",
+        "name": "样例方案",
+        "planId": "custom_fixture_flat",
+        "ts": 1,
+        "work": {
+          "architecture": {
+            "draft": {
+              "height": 520,
+              "id": "custom_fixture_flat",
+              "image": "",
+              "name": "虚构回归户型",
+              "openings": [],
+              "scale": 10,
+              "source": "dxf",
+              "version": 1,
+              "walls": [
+                {
+                  "a": [
+                    20,
+                    20
+                  ],
+                  "b": [
+                    740,
+                    20
+                  ],
+                  "id": "w0",
+                  "kind": "e",
+                  "thickness": 200
+                },
+                {
+                  "a": [
+                    740,
+                    20
+                  ],
+                  "b": [
+                    740,
+                    500
+                  ],
+                  "id": "w1",
+                  "kind": "e",
+                  "thickness": 200
+                },
+                {
+                  "a": [
+                    740,
+                    500
+                  ],
+                  "b": [
+                    20,
+                    500
+                  ],
+                  "id": "w2",
+                  "kind": "e",
+                  "thickness": 200
+                },
+                {
+                  "a": [
+                    20,
+                    500
+                  ],
+                  "b": [
+                    20,
+                    20
+                  ],
+                  "id": "w3",
+                  "kind": "e",
+                  "thickness": 200
+                }
+              ],
+              "width": 760
+            },
+            "phase": "survey"
+          },
+          "demolished": [],
+          "furniture": [
+            {
+              "color": "#93a997",
+              "cx": 1850,
+              "cy": 750,
+              "d": 800,
+              "id": "fixture-sofa",
+              "name": "样例沙发",
+              "rot": 0,
+              "type": "sofa",
+              "w": 1900
+            }
+          ],
+          "furnitureDatum": "finished-floor",
+          "measures": [],
+          "notes": [],
+          "open": {},
+          "rooms": {
+            "room1": {
+              "mat": "wood",
+              "name": "房间 1",
+              "use": "unassigned"
+            }
+          }
+        }
+      }
+    ],
+    "planId": "custom_fixture_flat",
+    "v": 10,
+    "work": {
+      "custom_fixture_flat": {
+        "architecture": {
+          "draft": {
+            "height": 520,
+            "id": "custom_fixture_flat",
+            "image": "",
+            "name": "虚构回归户型",
+            "openings": [],
+            "scale": 10,
+            "source": "dxf",
+            "version": 1,
+            "walls": [
+              {
+                "a": [
+                  20,
+                  20
+                ],
+                "b": [
+                  740,
+                  20
+                ],
+                "id": "w0",
+                "kind": "e",
+                "thickness": 200
+              },
+              {
+                "a": [
+                  740,
+                  20
+                ],
+                "b": [
+                  740,
+                  500
+                ],
+                "id": "w1",
+                "kind": "e",
+                "thickness": 200
+              },
+              {
+                "a": [
+                  740,
+                  500
+                ],
+                "b": [
+                  20,
+                  500
+                ],
+                "id": "w2",
+                "kind": "e",
+                "thickness": 200
+              },
+              {
+                "a": [
+                  20,
+                  500
+                ],
+                "b": [
+                  20,
+                  20
+                ],
+                "id": "w3",
+                "kind": "e",
+                "thickness": 200
+              }
+            ],
+            "width": 760
+          },
+          "phase": "survey"
+        },
+        "demolished": [],
+        "furniture": [
+          {
+            "color": "#93a997",
+            "cx": 1850,
+            "cy": 750,
+            "d": 800,
+            "id": "fixture-sofa",
+            "name": "样例沙发",
+            "rot": 0,
+            "type": "sofa",
+            "w": 1900
+          }
+        ],
+        "furnitureDatum": "finished-floor",
+        "measures": [],
+        "notes": [],
+        "open": {},
+        "rooms": {
+          "room1": {
+            "mat": "wood",
+            "name": "房间 1",
+            "use": "unassigned"
+          }
+        }
+      }
+    }
+  }
+}

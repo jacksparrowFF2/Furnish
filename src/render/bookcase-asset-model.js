@@ -1,7 +1,7 @@
 /* Blender-authored boards fitted to existing cabinet construction, never a filled outer box. */
 (function(root){
 'use strict';
-const asset=()=>root.FurnishY52Y09BlenderAsset||(typeof require==='function'?require('../../projects/1601/assets/runtime/y52y09-blender-asset.js'):null);
+const asset=()=>root.FurnishY52Y09BlenderAsset||(typeof require==='function'?require('../io/model-assets.js').local('y52y09-blender-asset.js'):null);
 function role(data){
  if(data.cabinetSection==='bottom')return 'bottom';if(data.cabinetTop)return 'top';
  if(data.cabinetSide)return 'side-'+data.cabinetSide;

@@ -5,7 +5,7 @@ const {_electron,chromium}=require('playwright'),{pathToFileURL}=require('node:u
 const {createRun}=require('../scripts/lib/test-artifacts.cjs'),{parseArgs}=require('node:util');
 const root=path.resolve(__dirname,'..');
 const {values,positionals}=parseArgs({options:{narrow:{type:'boolean'}},allowPositionals:true});
-const source=path.resolve(positionals[0]||path.join(root,'projects/workspace.furnish.json'));
+const source=path.resolve(positionals[0]||path.join(root,'tests/fixtures/fictional-workspace.furnish.json'));
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
  const before=hash(source),job=createRun({parent:path.join(root,'verification.noindex/workspace-ui'),prefix:'verification-'}),run=job.dir;

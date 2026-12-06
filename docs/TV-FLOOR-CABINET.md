@@ -27,4 +27,4 @@
 
 抽屉侧板与底板的前端对齐前板内表面，普通抽屉后端对齐后板内表面；所有部件随同一抽屉组移动。`tests/test-cabinet-drawer-joints.cjs` 检查 12／18／30 mm 板厚下的连接面，并覆盖普通抽屉关闭、半开、全开与中央上盖抽屉开合，防止拉开后前板与托盘脱节。
 
-本次覆盖板专项见 `tests/test-tv-floor-overlay.cjs`、`scripts/verify/verify-tv-floor-overlay.browser.js` 与 [验收记录](validation/tv-floor-overlay-20261028/README.md)。普通前板与中央前板的实际尺寸、实体记录、开合高度及项目往返共同检查；不将该布局模型作为厂家加工或滑轨承重结论。
+本次覆盖板专项见 `tests/test-tv-floor-overlay.cjs`、`scripts/verify/verify-tv-floor-overlay.browser.js` 与 [验收记录](../projects/1601/archives/validation/tv-floor-overlay-20261028/README.md)。普通前板与中央前板的实际尺寸、实体记录、开合高度及项目往返共同检查；不将该布局模型作为厂家加工或滑轨承重结论。

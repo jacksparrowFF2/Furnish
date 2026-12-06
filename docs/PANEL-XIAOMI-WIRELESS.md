@@ -16,4 +16,4 @@
 
 墙装中立姿态为静态模型。内部电池、螺丝、附带胶贴和硅胶垫、电路、网关联动及按键行程未建模。材质为按商品图估算的不透明 PBR。空间算法按共用实体判定，细小盲孔不作为安装预留。
 
-可编辑 [Blender](../projects/1601/assets/models/panel-xiaomi-wireless/v1/panel-xiaomi-wireless-v1.blend) 和 [GLB](../projects/1601/assets/models/panel-xiaomi-wireless/v1/panel-xiaomi-wireless-v1.glb) 共用 [生产离线资产](../projects/1601/assets/runtime/panel-xiaomi-wireless-blender-asset.js)。[参考图与生产验收](validation/panel-xiaomi-wireless-visual-20261127/README.md)。
+可编辑 [Blender](../projects/1601/assets/models/panel-xiaomi-wireless/v1/panel-xiaomi-wireless-v1.blend) 和 [GLB](../projects/1601/assets/models/panel-xiaomi-wireless/v1/panel-xiaomi-wireless-v1.glb) 共用 [生产离线资产](../projects/1601/assets/runtime/panel-xiaomi-wireless-blender-asset.js)。[参考图与生产验收](../projects/1601/archives/validation/panel-xiaomi-wireless-visual-20261127/README.md)。

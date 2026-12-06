@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),http=require('node:http'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const {createRun}=require('../scripts/lib/test-artifacts.cjs'),{desktopExecutable}=require('../scripts/launch-desktop.cjs'),V=require('../scripts/lib/browser-verification.cjs'),F=require('../scripts/lib/model-browser-fixture.cjs');
-const root=path.resolve(__dirname,'..'),hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'),source=path.join(root,'projects/workspace.furnish.json');
+const root=path.resolve(__dirname,'..'),hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'),source=path.join(root,'tests/fixtures/fictional-workspace.furnish.json');
 async function fixture(page){return page.evaluate(()=>{setPlan(PLANS[0].id);const room=PLAN.rooms.find(r=>r.counted!==false),center=room.at||room.poly.reduce((a,p)=>[a[0]+p[0]/room.poly.length,a[1]+p[1]/room.poly.length],[0,0]);const items=['toilet_roll_heartlink_layer9','tissue_heartlink_layer6'].map((type,i)=>{const item=FurnishCatalogData.library.flatMap(c=>c.items).find(it=>it[0]===type),f=createCatalogFurniture(item,center[0]+i*850,center[1])[0];f.id='array-'+i;f.mountHeight=200;return f;});mutate(()=>state.furniture=items);selectIds(['array-0']);return structuredClone(items);});}
 async function edit(page,key,value){const input=page.locator('[data-paper-array="'+key+'"]');if(await input.evaluate(el=>el.tagName)==='SELECT')await input.selectOption(String(value));else {await input.fill(String(value));await input.dispatchEvent('change');}}
 (async()=>{

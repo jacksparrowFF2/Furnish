@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const P=require('../src/core/project-core.js');
 const {zipArchive}=require('./zip-archive.cjs');
+const projectModels=require('./project-models.cjs');
 const root=path.resolve(__dirname,'..');
 const template=path.join(root,'templates/interactive-demo');
 const sceneFields=[
@@ -41,18 +42,16 @@ function bundle(input){
  const source=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const html=fs.readFileSync(path.join(template,'index.html'),'utf8');
  const offline=source.match(/<script type="importmap">[\s\S]*?<\/script>\s*<script type="module">[\s\S]*?<\/script>/)?.[0];
- const assets=source.match(/<template id="model-assets">[\s\S]*?<\/template>/)?.[0];
- if(!offline||!assets)throw Error('找不到生产三维模块或模型资产清单');
- const extraScripts=new Set(['src/io/model-assets.js','src/ui/observation-layers.js','vendor/three-r160/smaa.offline.js']);
+ if(!offline)throw Error('找不到生产三维模块');
+ const assets=projectModels.browser(root).find(project=>project.planId===scene.work.plan)?.assets.map(asset=>asset.path)||[];
+ const extraScripts=new Set(['src/ui/observation-layers.js','vendor/three-r160/smaa.offline.js']);
  const scripts=Array.from(source.matchAll(/<script src="([^"]+)"><\/script>/g),match=>match[1]).filter(file=>
   /^(src\/(core|data|render)\/)/.test(file)||extraScripts.has(file));
- const sources=scripts.map(file=>{
-  const script='<script src="'+file+'"></script>';
-  return file==='src/io/model-assets.js'?assets+'\n'+script:script;
- }).join('\n');
- const runtime=sources+'\n<script src="viewer.js"></script>\n'+offline;
+ const sources=[...scripts,...assets].map(file=>'<script src="'+file+'"></script>').join('\n');
+ const scope='<script>globalThis.FurnishModelAssets={hasProject:()=>'+String(assets.length>0)+'};</script>\n';
+ const runtime=scope+sources+'\n<script src="viewer.js"></script>\n'+offline;
  const files=[
-  ...scripts,...Array.from(assets.matchAll(/data-src="([^"]+)"/g),match=>match[1]),
+  ...scripts,...assets,
   'src/render/indoor-daylight-worker.js','styles/app.css','assets/materials/floors','LICENSE',
   'vendor/three-r160/LICENSE','vendor/three-r160/SMAA-LICENSE.txt'
  ];

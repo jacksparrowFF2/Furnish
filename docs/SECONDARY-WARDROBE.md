@@ -12,7 +12,7 @@
 
 顶层净高500。层板相对柜内底板上表面标高：左1686；右834／1686 mm。左侧两抽屉采用191／227 mm的结构层高，经生产全盖计算，两块实际面板均207 mm高，不能将结构层高当面板高或抽盒净高。左侧杆轴距完成地面1704；右侧杆轴852／1704 mm。左右按面对柜门理解，随柜旋转／镜像。
 
-当前与命名1601同步，备份为“1601 · 次卧衣柜调整前”。其余70件家具、建筑及材料未改，原有13份其它命名方案保留。检查见[数据与生产几何记录](validation/secondary-wardrobe-20261029/checks.json)，[内部](validation/secondary-wardrobe-20261029/interior.png)、[闭合立面](validation/secondary-wardrobe-20261029/front.png)。
+当前与命名1601同步，备份为“1601 · 次卧衣柜调整前”。其余70件家具、建筑及材料未改，原有13份其它命名方案保留。检查见[数据与生产几何记录](../projects/1601/archives/validation/secondary-wardrobe-20261029/checks.json)，[内部](../projects/1601/archives/validation/secondary-wardrobe-20261029/interior.png)、[闭合立面](../projects/1601/archives/validation/secondary-wardrobe-20261029/front.png)。
 
 **仍待整体布置深化**：保留原柜顶与次卧局部平顶实体相交、明抽拉出后800 mm地面操作空间被单人床占用两项提示。没有移动床、改吊顶或豁免检查。双层杆下可挂净高约762 mm、左侧约1196 mm，按当前模型板面和25 mm杆下沿计算，衣物长度／衣架与实际使用人尚未确认。
 
