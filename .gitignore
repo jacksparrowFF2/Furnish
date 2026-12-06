@@ -21,3 +21,4 @@ __pycache__/
 /projects/.workspace.lock
 /projects/.workspace-owner-*
 /projects/case-history/
+/projects/*/cases/
