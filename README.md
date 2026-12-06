@@ -408,7 +408,7 @@ Furnish/
 ├── tests/                  # 回归脚本、夹具与共享验收辅助
 ├── scripts/                # check.cjs、serve.cjs、validate-plans.mjs
 ├── docs/                   # 测试说明、改进记录、参考图与精选验收证据
-├── skills/furnish-modeling/ # 可复用建模技能源文件
+├── skills/                 # 方案操作、家具建模与 Blender 渲染技能
 ├── output/                 # 本机桌面包、独立模型预览及设计交付
 ├── verification.noindex/   # 本机验证批次、证据及测试归档
 ├── .local/                 # 本机运行配置、恢复与 MCP 暂存
@@ -419,7 +419,7 @@ Furnish/
 
 开发验证运行 `node scripts/check.cjs`，包含递归脚本语法检查、入口资源路径检查、全部回归与内置户型校验。单个测试可运行 `node tests/test-project.cjs`；脚本与测试根据自身位置解析项目路径，不依赖调用时的工作目录。本地服务运行 `node scripts/serve.cjs` 或双击 `start-furnish.cmd`。示例从 `examples/` 选择，模板原文件在 `templates/`。
 
-全新克隆后运行 `node scripts/generate-previews.cjs` 重建独立模型预览。`output/` 与 `verification.noindex/` 均不入 Git。产品资料、技能文件及长期验收证据见 [生成物与资料约定](docs/OUTPUT-ARTIFACTS.md)。
+全新克隆后运行 `node scripts/generate-previews.cjs` 重建独立模型预览。`output/` 与 `verification.noindex/` 均不入 Git。见 [技能目录](skills/README.md) 和 [生成物与资料约定](docs/OUTPUT-ARTIFACTS.md)。
 
 运行 `node scripts/storage-report.cjs` 查看当前仓库大小、实际装修工作区、程序路径和最大的验证批次。换设备时可以单独准备便携应用、装修项目和需要的建模源。见 [本机盘点与换设备](docs/OUTPUT-ARTIFACTS.md#本机盘点与换设备)。
 

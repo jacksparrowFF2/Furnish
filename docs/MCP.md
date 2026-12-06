@@ -2,7 +2,7 @@
 
 # Furnish 专用 MCP
 
-方案操作技能源文件位于 [`skills/furnish-operation/SKILL.md`](../skills/furnish-operation/SKILL.md)。安装到 Codex 技能目录后可用 `$furnish-operation`，也可由方案操作请求自动匹配；内容覆盖读取／复制／编辑、revision 与请求去重、空间与目视复核、保存异常处理及按需采购／交付。技能不替代工具当前 schema，也不因安装而刷新已有聊天的工具或技能清单。
+方案操作技能源文件位于 [furnish-operation](../skills/operations/furnish-operation/SKILL.md)。安装到 Codex 技能目录后可用 `$furnish-operation`，也可由方案操作请求自动匹配；内容覆盖读取／复制／编辑、revision 与请求去重、空间与目视复核、保存异常处理及按需采购／交付。技能不替代工具当前 schema，也不因安装而刷新已有聊天的工具或技能清单。
 
 2026-12-01（能力版本 5）。`get_current_plan` 返回 `workMode`。`set_work_mode` 支持家具、插座和吊顶，当前共 41 项工具。需要同时更新桌面传输层、页面及 stdio 工具清单。
 

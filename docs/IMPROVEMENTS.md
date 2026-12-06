@@ -1,3 +1,5 @@
+2026-12-06（Furnish 技能归类）。4 项项目技能统一在 `skills/` 按方案操作、家具与设备建模、Blender 场景与渲染维护。Blender 建模插件安装包随附其技能副本，测试核对整份目录与源文件一致。见 [Furnish 技能目录](../skills/README.md)。
+
 2026-12-06（1601 正式保存目录归并）。本机通过正式存储迁移入口将工作区、整库历史和恢复副本归到 `projects/1601/`，旧 case 级历史及手工备份随项目保管。保存配置指向新目录，正式数据由 Git 忽略。旧位置保留一份迁移前副本。见 [1601 项目目录](../projects/1601/README.md)。
 
 2026-12-06（桌面实验入口退役）。移除 Tauri 实验壳、npm 命令与操作文档。Electron 二维堆与分配采样、进程树 RSS 及 macOS 物理内存采样改用独立的诊断模块。二维计数兼容当前限额缓存和历史版本，资产对照读取当前的按需加载清单。诊断副本在应用退出后按验证产物约定清理，保留复制的方案、截图和报告。见 [验证产物与自动清理](TEST-ARTIFACTS.md)。
@@ -2182,7 +2184,7 @@ Blender 接收先检查匹配，再保留旧对象／网格执行更新，异常
 
 按用户授权安装上游 `mcp-for-blender==2.2.2`、Blender插件1.8／协议14及Codex stdio连接，保留其他MCP配置并备份。商店版使用LocalCache重定向插件目录；插件已启用并保存偏好，连接限定本机9876。Codex工具刷新前通过官方MCP SDK客户端实测，不将配置写入说成当前会话热加载。Furnish产品渲染和持续同步仍由既有服务提供，不依赖MCP运行。
 
-1601固定区域精修工程另存MCP验证副本，经MCP读取场景、小幅调整沙发布料与摄影补光、保存、OptiX渲染并用 `look` 取回Render Result。原工程及用户原同步窗口保留；Furnish本机登记改为验证副本。skill补充窗口身份检查、保存交接、安全模式合法访问、上游文本错误判定及复用stdio诊断客户端。具体版本、参数和连接步骤见 [MCP工作流](../skills/furnish-blender/references/mcp.md)，验收见 [记录](validation/blender-mcp-20261021/summary.json)。未修改应用加载或持久数据格式，未执行全量检查。
+1601固定区域精修工程另存MCP验证副本，经MCP读取场景、小幅调整沙发布料与摄影补光、保存、OptiX渲染并用 `look` 取回Render Result。原工程及用户原同步窗口保留；Furnish本机登记改为验证副本。skill补充窗口身份检查、保存交接、安全模式合法访问、上游文本错误判定及复用stdio诊断客户端。具体版本、参数和连接步骤见 [MCP工作流](../skills/rendering/furnish-blender/references/mcp.md)，验收见 [记录](validation/blender-mcp-20261021/summary.json)。未修改应用加载或持久数据格式，未执行全量检查。
 
 ## 2026-10-21：精修工程渲染接入与可复用skill
 

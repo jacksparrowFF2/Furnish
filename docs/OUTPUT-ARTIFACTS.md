@@ -12,7 +12,7 @@
 | 厂家产品图、尺寸图、外观依据 | [参考资料](references/README.md) | 来源资料及归档依据 |
 | 长期验收证据 | [验收证据](validation/README.md) | 有代表性的截图、验证报告和复验结论，随仓库版本维护 |
 | 预览生成器及源模板 | `scripts/preview-*.cjs`、`templates/previews/` | 由生产构造及离线引擎生成预览到 `output/` |
-| 可复用建模技能 | [Furnish 建模技能](../skills/furnish-modeling/SKILL.md) | 版本化源文件 |
+| Furnish 技能 | [技能目录](../skills/README.md) | 方案操作、建模和渲染的版本化源文件 |
 
 ## 本机盘点与换设备
 

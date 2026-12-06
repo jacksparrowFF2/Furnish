@@ -8,6 +8,8 @@
 
 已支持 plugin CLI 的 Codex 也可在仓库运行 `codex plugin marketplace add .`，再运行 `codex plugin add furnish-blender@furnish-local`。官方格式依据：[插件打包](https://developers.openai.com/plugins/build/plugins)。
 
+建模技能在仓库的 [Furnish 技能目录](../../skills/README.md) 维护。本插件中的 [建模技能](skills/furnish-blender-modeling/SKILL.md) 随插件安装，内容由打包测试与源文件逐项比对。
+
 本地 MCP 兼容入口（不使用插件目录时）：
 
 ```powershell

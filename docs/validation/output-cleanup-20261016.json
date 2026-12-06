@@ -85,37 +85,37 @@
     },
     {
       "source": "output/furnish-modeling/SKILL.md",
-      "retained": "skills/furnish-modeling/SKILL.md",
+      "retained": "skills/modeling/furnish-modeling/SKILL.md",
       "sourceSha256": "2150c8ae994bb67a5ca98a449b6a40fb016d16ed1ad7d04d7eaf6dce70f0e24d",
       "retainedSha256": "2150c8ae994bb67a5ca98a449b6a40fb016d16ed1ad7d04d7eaf6dce70f0e24d"
     },
     {
       "source": "output/furnish-modeling/agents/openai.yaml",
-      "retained": "skills/furnish-modeling/agents/openai.yaml",
+      "retained": "skills/modeling/furnish-modeling/agents/openai.yaml",
       "sourceSha256": "c3ea35599441c6c09d6c5dea9b2e02f0c7228df8cc518010ad820493d9467aa0",
       "retainedSha256": "c3ea35599441c6c09d6c5dea9b2e02f0c7228df8cc518010ad820493d9467aa0"
     },
     {
       "source": "output/furnish-modeling/references/acceptance.md",
-      "retained": "skills/furnish-modeling/references/acceptance.md",
+      "retained": "skills/modeling/furnish-modeling/references/acceptance.md",
       "sourceSha256": "155ac52afd1b19740b8f521e314bf434db69444c108ae2acb3e3d8689570802b",
       "retainedSha256": "155ac52afd1b19740b8f521e314bf434db69444c108ae2acb3e3d8689570802b"
     },
     {
       "source": "output/furnish-modeling/references/input-template.md",
-      "retained": "skills/furnish-modeling/references/input-template.md",
+      "retained": "skills/modeling/furnish-modeling/references/input-template.md",
       "sourceSha256": "2298ea9fa9ef8b8117bdac77efe5551c4e49ec78a188b9657d70c3064f463c64",
       "retainedSha256": "2298ea9fa9ef8b8117bdac77efe5551c4e49ec78a188b9657d70c3064f463c64"
     },
     {
       "source": "output/furnish-modeling/references/modeling-rules.md",
-      "retained": "skills/furnish-modeling/references/modeling-rules.md",
+      "retained": "skills/modeling/furnish-modeling/references/modeling-rules.md",
       "sourceSha256": "49f302246b0934f00bc204cf40f680dd5880980a99d4502262839bc1717ed12e",
       "retainedSha256": "49f302246b0934f00bc204cf40f680dd5880980a99d4502262839bc1717ed12e"
     },
     {
       "source": "output/furnish-modeling/references/waterheater-flat.md",
-      "retained": "skills/furnish-modeling/references/waterheater-flat.md",
+      "retained": "skills/modeling/furnish-modeling/references/waterheater-flat.md",
       "sourceSha256": "49bc0f9f60097160a9586df99caadb5de7fd53d92c5b35d100536d943521cd86",
       "retainedSha256": "87508206095b6fbb2e203e1d1e6d2d1f8779e37a5dbbee5e4685e420996897ba"
     },

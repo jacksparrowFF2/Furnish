@@ -1,9 +1,23 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{PassThrough}=require('node:stream');
 const plugin=path.resolve(__dirname,'../plugins/furnish-blender'),S=require(path.join(plugin,'mcp/server.cjs')),F=require(path.join(plugin,'mcp/furnish.cjs')),R=require(path.join(plugin,'mcp/runtime.cjs'));
+function skillFiles(directory){
+ const entries=fs.readdirSync(directory,{recursive:true,withFileTypes:true});
+ return entries.filter(entry=>{
+  assert.ok(entry.isDirectory()||entry.isFile(),'Use regular files in the packaged skill: '+entry.name);
+  return entry.isFile();
+ }).map(entry=>path.relative(directory,path.join(entry.parentPath,entry.name))).sort();
+}
 async function main(){
  const manifest=JSON.parse(fs.readFileSync(path.join(plugin,'.codex-plugin/plugin.json'))),mcp=JSON.parse(fs.readFileSync(path.join(plugin,'.mcp.json')));
  assert.equal(manifest.name,'furnish-blender');assert.equal(mcp.mcpServers.furnish_blender.command,'node');
+ const skill='furnish-blender-modeling';
+ const source=path.resolve(__dirname,'../skills/modeling',skill);
+ const packaged=path.resolve(plugin,manifest.skills,skill);
+ const files=skillFiles(source);
+ assert.ok(files.includes('SKILL.md'));
+ assert.deepEqual(skillFiles(packaged),files,'Packaged Blender skill files must match the repository skill');
+ for(const file of files)assert.deepEqual(fs.readFileSync(path.join(packaged,file)),fs.readFileSync(path.join(source,file)),'Packaged Blender skill differs: '+file);
  assert.equal(S.tools.length,7);assert.equal(new Set(S.tools.map(t=>t.name)).size,7);
  assert.throws(()=>S.validate('blender_py',{code:4}),/Invalid type/);
  assert.throws(()=>S.validate('blender_run',{url:'https://example.com'}),/Unknown argument/);

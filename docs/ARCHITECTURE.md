@@ -1,3 +1,5 @@
+2026-12-06（技能目录）。方案操作、家具与设备建模、Blender 场景与渲染的技能源文件集中维护。Blender 插件安装目录保留随包技能。见 [Furnish 技能目录](../skills/README.md)。
+
 2026-12-06（case 历史）。正式保存沿同一工作区锁先归档变更前的单个 case，独立记录带户型、case ID、时间和内容哈希。恢复只通过现有保存入口更新目标 case。浏览器恢复点携带可选 case ID，旧无归属恢复点保留。见 [按 case 保存版本](REPOSITORY-SAVES.md#按-case-保存版本)。
 
 2026-12-06（项目模型路径）。公有静态模型使用 `assets/models/public-models.json` 白名单。1601 的型号档案和运行网格分别在 `projects/1601/assets/models` 与 `projects/1601/assets/runtime`。浏览器保留 HTTP 延迟读取与 file:// 经典脚本路径，Node 模型解析和后台指纹读取同一套项目网格。桌面包单独复制资产目录。项目类型、case ID 和保存格式沿原契约。

@@ -5,6 +5,7 @@
 ## 开始工作
 
 - 先查看 `git status`，保留已有未提交修改。阅读 `docs/ARCHITECTURE.md`；模型任务再读 `docs/DEVELOPMENT-GUIDE.md` 和对应模型文档。
+- 方案操作、家具建模及 Blender 渲染使用 [Furnish 技能目录](skills/README.md) 中对应的技能源文件。
 - 按真实行为修复缺陷，避免只按文件体积拆分、引入构建工具或改写整套状态机制。
 - 功能变化和后续风险记录在 `docs/IMPROVEMENTS.md`；具体参数依据留在对应模型文档。
 

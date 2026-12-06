@@ -2,6 +2,8 @@
 
 插件位于 [`plugins/furnish-blender`](../plugins/furnish-blender/README.md)，适配上游 DSH × Blender 的独立引擎，移除对 DSH 宿主、Cordis、工具卡片及附件服务的运行依赖。供应源码保留在仓库，可离线使用；锁定提交 `68513f23e068eaa36cd958af9ba9aa068c64752b`，原许可证及本地修复记录随插件交付。
 
+建模技能在 [furnish-blender-modeling](../skills/modeling/furnish-blender-modeling/SKILL.md) 维护。插件安装包随附同一套技能文件和许可。
+
 ## 安装与实际入口
 
 Node.js 24.9+，Blender 路径复用现有显式配置／Scoop／商店别名发现逻辑。无需为 Furnish 前端增加构建工具。

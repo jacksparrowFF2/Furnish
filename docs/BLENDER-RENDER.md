@@ -12,7 +12,7 @@
 
 已安装并验证社区 `mcp-for-blender` 2.2.2，可通过MCP查询活动工程、调整材质／灯光／镜头、保存和取回渲染图。Furnish本地服务仍读取已登记工程的保存快照；MCP未保存的调整不会进入一键渲染。当前1601绑定为 `D:/1601装修/渲染/1601-BlenderMCP验证-20261021/1601-MCP精修验证.blend`，户型 `custom_mv37igji`。原固定区域样板保留。
 
-安装位置、客户端重启、多个Blender窗口的端口归属、工具错误判定及复用入口见 [skill MCP参考](../skills/furnish-blender/references/mcp.md)。这不增加Furnish运行依赖、加载脚本或持久项目字段；不是Blender到Furnish的双向几何编辑。
+安装位置、客户端重启、多个Blender窗口的端口归属、工具错误判定及复用入口见 [渲染技能的 MCP 参考](../skills/rendering/furnish-blender/references/mcp.md)。这不增加Furnish运行依赖、加载脚本或持久项目字段；不是Blender到Furnish的双向几何编辑。
 
 2026-10-21：三维工具栏新增「Blender 渲染」。直接打开 `index.html` 可离线导出 GLB；通过 `node scripts/serve.cjs --open` 打开后可调用本机 Blender，完成后预览并下载 PNG、Blender 工程和本次 GLB。
 
