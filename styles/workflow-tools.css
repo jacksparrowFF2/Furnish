@@ -222,6 +222,10 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .project-stages strong,.project-stages small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .project-stages small{color:var(--s-muted);font-size:11px}
 #project-stage-actions:not([hidden]){position:absolute;top:calc(100% + 8px);left:0;z-index:10;display:flex;flex-wrap:wrap;gap:5px;max-width:100%;padding:6px;border:1px solid var(--s-line);border-radius:9px;background:var(--s-panel);box-shadow:var(--shadow-md)}
+#project-flow:has([data-project-stage="survey"][aria-current="step"]) #project-stage-actions{left:20%;max-width:80%}
+#project-flow:has([data-project-stage="changes"][aria-current="step"]) #project-stage-actions{left:40%;max-width:60%}
+#project-flow:has([data-project-stage="design"][aria-current="step"]) #project-stage-actions{left:auto;right:20%;max-width:80%}
+#project-flow:has([data-project-stage="delivery"][aria-current="step"]) #project-stage-actions{left:auto;right:0}
 #project-stage-actions .btn{min-height:30px;padding:4px 10px;font-size:12px}
 #plan-display-note{margin:8px 0 0;color:var(--muted);font-size:11px}
 #placement-status{animation:none}
