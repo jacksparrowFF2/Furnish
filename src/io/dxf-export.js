@@ -100,10 +100,15 @@ function writer(layers,dash){
   if(center)put(72,1,11,x,21,y,31,0);
   if(entityHandles)put(100,'AcDbText',73,0);
  }
- function finish(){if(entityHandles)pairs[seedIndex]=handle();put(0,'ENDSEC',0,'EOF');return pairs.join('\r\n')+'\r\n';}
+ function finish(comments=[]){
+  if(entityHandles)pairs[seedIndex]=handle();
+  for(const line of comments)put(999,text(line));
+  put(0,'ENDSEC',0,'EOF');
+  return pairs.join('\r\n')+'\r\n';
+ }
  return {poly,label,finish};
 }
-function contractor({sheets,ratio}){
+function contractor({sheets,ratio,manifest}){
  const C=root.FurnishContractorDrawings||require('../core/contractor-drawings.js');
  const layers=Object.entries(C.palette).map(([key,[,color,weight]])=>['SHEET_'+key,color,weight]);
  const {poly,label,finish}=writer(layers,ratio);
@@ -120,7 +125,13 @@ function contractor({sheets,ratio}){
    }
   }
  }
- return finish();
+ return finish(manifest?[
+  'FURNISH PLAN '+manifest.planId,'FURNISH CASE '+(manifest.caseId??'current'),
+  'FURNISH CASE NAME '+manifest.caseName,'FURNISH SOURCE '+manifest.sourceKey,
+  'FURNISH DRAWING SET '+manifest.contentKey,'FURNISH GENERATED '+manifest.generatedAt,
+  ...(manifest.version?['FURNISH RELEASE '+manifest.version]:[]),
+  ...manifest.sheets.map(s=>'FURNISH SHEET '+s.number+' '+s.contentKey)
+ ]:[]);
 }
 const api={drawing,contractor};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishDXFExport=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

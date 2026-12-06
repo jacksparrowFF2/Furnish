@@ -80,13 +80,53 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await stage(page,'delivery');
  assert.ok(await page.locator('#project-stage-actions #fileMenu > summary').isVisible());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-delivery.png')});
+ await action(page,'delivery-presentation');
+ await page.locator('#presentation-issue-add').click();
+ await page.locator('#presentation-issue-text').fill('现场复尺窗台标高');
+ await page.getByRole('button',{name:'保存事项',exact:true}).click();
+ await page.locator('#dlgClose').click();
  await action(page,'delivery-draw');
+ assert.match(await page.locator('.contractor-review summary').innerText(),/自动核对.*人工待确认 1 项/);
+ await page.locator('.contractor-review summary').click();
+ assert.ok(await page.locator('.contractor-review').getByText('现场复尺窗台标高',{exact:true}).isVisible());
+ await page.locator('.contractor-review summary').click();
+ await page.locator('[data-drawing-sheet="PL-04"]').click();
+ assert.equal(await page.locator('#contractor-sheet-preview svg').getAttribute('aria-label'),'PL-04 平面布置图');
+ await page.locator('#contractor-release').click();
+ await page.locator('#presentation-version').fill('V1 · 图册验收');
+ await page.getByRole('button',{name:'记录当前版本',exact:true}).click();
+ assert.match(await page.locator('.contractor-source').innerText(),/V1 · 图册验收/);
+ assert.equal(await page.locator('[data-drawing-sheet="PL-04"]').getAttribute('aria-pressed'),'true');
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-drawing-preview.png')});
  const output=path.join(job.dir,mode+'-drawings.html');
  await download(output,()=>page.getByRole('button',{name:'下载打印图册',exact:true}).click());
  const html=fs.readFileSync(output,'utf8');
  assert.match(html,/工作流 DXF 验收/);
  assert.match(html,/PL-01/);
  assert.match(html,/PL-10/);
+ const manifest=JSON.parse(html.match(/id="furnish-drawing-manifest">([^<]+)<\/script>/)[1]);
+ assert.equal(manifest.version,'V1 · 图册验收');
+ assert.equal(manifest.planId,await page.evaluate(()=>PLAN.id));
+ assert.equal(manifest.caseName,'当前布置');
+ assert.equal(manifest.sheets.length,10);
+ assert(html.includes('D-'+manifest.contentKey.slice(3)));
+ await action(page,'delivery-report');
+ await page.locator('#delivery-audience').selectOption('owner');
+ assert.match(await page.locator('#delivery-report-status').innerText(),/尚未生成/);
+ const report=path.join(job.dir,mode+'-owner-report.html');
+ await download(report,()=>page.getByRole('button',{name:'导出成果 HTML',exact:true}).click());
+ assert.match(fs.readFileSync(report,'utf8'),/交付版本：V1 · 图册验收/);
+ await action(page,'delivery-report');
+ await page.locator('#delivery-audience').selectOption('owner');
+ assert.match(await page.locator('#delivery-report-status').innerText(),/与本机上次生成一致/);
+ await page.locator('#dlgClose').click();
+ await page.evaluate(()=>mutate(()=>state.designNote='交付后补充说明'));
+ await action(page,'delivery-report');
+ await page.locator('#delivery-audience').selectOption('owner');
+ assert.match(await page.locator('#delivery-report-status').innerText(),/重新生成/);
+ await page.locator('#delivery-audience').selectOption('contractor');
+ assert.match(await page.locator('#delivery-report-status').innerText(),/尚未生成/);
+ await page.locator('#dlgClose').click();
  console.log('PASS '+mode+' DXF → survey → original structure → printable drawings');
 
  await stage(page,'source');
@@ -154,7 +194,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.deepEqual(errors,[]);
  console.log('PASS '+mode+' legacy project → 3D beam review → same pose and selection → undo, redo and reload');
  await walkSurvey(page,job,mode,surveyCopy);
- await walkImpact(page,job,mode,impactCopy);
+ await walkImpact(page,job,mode,impactCopy,download);
  assert.deepEqual(errors,[]);
 }
 function surveyFixture(job){
@@ -289,7 +329,7 @@ function impactFixture(job){
  fs.writeFileSync(file,JSON.stringify(packed));
  return {file,wall};
 }
-async function walkImpact(page,job,mode,{file,wall}){
+async function walkImpact(page,job,mode,{file,wall},download){
  const list=page.locator('#renovation-impact-list'),close=()=>page.locator('#dlgClose').click();
  const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
  const open=async()=>{await stage(page,'changes');await action(page,'changes-impact');await list.waitFor();};
@@ -302,6 +342,13 @@ async function walkImpact(page,job,mode,{file,wall}){
  await page.waitForFunction(()=>!is3D()&&!switching);
  const version=await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom));
  await open();assert.match(await list.innerText(),/原始基线一致/);await close();
+ const sheet=number=>page.locator(`[data-drawing-sheet="${number}"]`);
+ await stage(page,'delivery');await action(page,'delivery-draw');
+ await sheet('PL-07').click();
+ assert.match(await page.locator('#contractor-sheet-preview').innerText(),/梁底与梁顶待实测/);
+ await download(path.join(job.dir,mode+'-unmeasured-beam.html'),()=>page.getByRole('button',{name:'下载打印图册',exact:true}).click());
+ await page.locator('#dlg').waitFor({state:'hidden'});
+ assert.equal(await page.evaluate(()=>state.presentation),undefined,'drawing generation does not add a presentation to older files');
  await stage(page,'survey');await action(page,'survey-beam');
  await page.locator('#beam-review-bottom').fill('1850');
  await page.locator('#beam-review-top').fill('2200');
@@ -312,6 +359,17 @@ async function walkImpact(page,job,mode,{file,wall}){
  const context=()=>page.evaluate(()=>({selection:ui.sel,viewport:{...view}}));
  const origin=await context();
  await open();
+ await page.getByRole('button',{name:'转到图页复核',exact:true}).click();
+ assert.equal(await sheet('PL-07').getAttribute('aria-pressed'),'true');
+ assert.equal(await sheet('PL-07').getAttribute('data-sheet-status'),'changed');
+ assert.equal(await sheet('PL-04').getAttribute('data-sheet-status'),'current');
+ assert.equal(await page.locator('[data-sheet-status="changed"]').count(),1);
+ assert.match(await page.locator('#contractor-sheet-preview').innerText(),/梁底 1850 \/ 梁顶 2200/);
+ await page.locator('#contractor-format').selectOption('dxf');
+ assert.match(await page.locator('#contractor-comparison').innerText(),/尚未生成此格式/);
+ await page.locator('#contractor-format').selectOption('html');
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-drawing-change.png')});
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();await list.waitFor();
  assert.equal(await row('beam','survey-beam').count(),1);
  assert.equal(await row('room','room1').count(),1);
  assert.equal(await row('room','room2').count(),0);
@@ -365,6 +423,11 @@ async function walkImpact(page,job,mode,{file,wall}){
  await page.reload();await ready(page);await open();
  assert.match(await row('wall',wall).innerText(),/已移除/);
  assert.equal(await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom)),version);
+ await page.getByRole('button',{name:'转到图页复核',exact:true}).click();
+ assert.equal(await sheet('PL-02').getAttribute('aria-pressed'),'true');
+ assert.equal(await sheet('PL-02').getAttribute('data-sheet-status'),'changed');
+ assert.equal(await sheet('PL-07').getAttribute('data-sheet-status'),'changed');
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();await list.waitFor();
  await close();
  console.log('PASS '+mode+' renovation impact → beam, room, wall, opening and furniture → return, undo and reload');
 }

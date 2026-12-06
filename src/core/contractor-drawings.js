@@ -12,7 +12,8 @@ const D=root.FurnishDrawing||require('./drawing-core.js'),
  Builder=root.FurnishCabinetBuilder||require('./cabinet-builder-core.js'),
  Kitchen=root.FurnishKitchen||require('./kitchen-core.js'),
  Zones=root.FurnishZoneGeometry||require('./zone-geometry.js'),
- Drawer=root.FurnishDrawerContents||require('./drawer-contents.js');
+ Drawer=root.FurnishDrawerContents||require('./drawer-contents.js'),
+ Presentation=root.FurnishPresentation||require('./presentation-core.js');
 const page={w:297,h:210,pitch:315.92,plot:[17,11,254,181]};
 const {serviceKinds}=B;
 // CAD index, print color and lineweight in hundredths of a millimetre.
@@ -203,6 +204,24 @@ function data(base,plan,work){
    return [closed('CEILING',poly),...(j===0?[label('CEILING',at,'C'+(i+1)+' 底 '+mm(bottom),1.7,'above')]:[])];
   });
  });
+ const beamGeometry=[],beamCalls=[];
+ for(const [i,beam] of (plan.beams||[]).entries()){
+  const v=A.beamVertical(beam,P.ceilingHeight(plan)),[x,y,X,Y]=G.bbox(beam.poly);
+  beamGeometry.push(path('CEILING',[...beam.poly,beam.poly[0]],true));
+  beamCalls.push({layer:'CEILING',at:middle([x,y],[X,Y]),code:'B'+(i+1),symbol:'none',
+   text:(beam.name||'梁')+' · '+(v&&!v.assumed?'梁底 '+mm(v.bottom)+' / 梁顶 '+mm(v.top):'梁底与梁顶待实测')});
+ }
+ const openingDraft=new Map((work.architecture?.draft.openings||[]).map(o=>[o.id,o])),seenBays=new Set();
+ const windows=(plan.wins||[]).flatMap((win,i)=>{
+  if(win.bayId&&seenBays.has(win.bayId))return [];
+  if(win.bayId)seenBays.add(win.bayId);
+  const opening=openingDraft.get(win.bayId)||openingDraft.get(plan.winRefs?.[i]);
+  const [x,y,X,Y]=win.rect,at=middle([x,y],[X,Y]);
+  const assumed=opening?.review==='window-height'||!opening&&work.open?.w?.[i]===undefined
+   ||opening&&!opening.bay&&(opening.sill===undefined||opening.head===undefined);
+  return [{layer:'OPEN',at,code:'W'+(i+1),symbol:'none',
+   text:(opening?.name||(win.bayId?'飘窗':'窗'))+' · 窗台 '+mm(win.sill*1000)+' / 窗顶 '+mm(win.head*1000)+(assumed?'（模型值 · 待复尺）':'')}];
+ });
  const overall=dimensions(plan,settings),clearDimensions=dimensions(plan,{...settings,dimensions:'overall',openings:false});
  const origin=s.origin;
  const north=settings.northAngle===null?null:D.rotate([0,-1],settings.northAngle+settings.rotation);
@@ -222,7 +241,7 @@ function data(base,plan,work){
    s.originalKnown?(s.removed.length?[]:['当前无拆改记录。']):['原始结构待确认。'],[],legend('REMOVE',[['wall-remove','拆除墙体']])),
   frame('新建墙体定位图',[...context,...s.added.map(w=>closed('ADD',w.poly)),...s.dimensioned],
    s.added.length?[]:s.originalKnown?['当前无新增墙体记录。']:['原始结构待确认。'],s.added),
-  frame('平面布置图',[...dark,...furnitureOutline,...rooms,...overall],[],notes),
+  frame('平面布置图',[...dark,...furnitureOutline,...rooms,...overall],[],[...notes,...windows]),
   {...frame('家私尺寸图',[...context,...layoutOutline,...rooms,...clearDimensions],
    ['主要家具在图内编号；详见后附 PL-05 明细。'],[],[],true),
    schedule:furniture.map((f,i)=>{
@@ -231,7 +250,8 @@ function data(base,plan,work){
      name:f.name,measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
    })},
   frame('给排水点位图',[...context,...furnitureOutline,...overall],['H 为接口中心距完成地面；XY 自 O 点沿源户型轴量取。'],[...service,...water],[],true),
-  frame('天花综合布置图',[...context,...ceiling,...overall],['吊顶底为模型绝对标高。',...(ceiling.length?[]:['当前无吊顶构件记录。'])]),
+  frame('天花综合布置图',[...context,...ceiling,...beamGeometry,...overall],
+   ['吊顶底为模型绝对标高。',...(beamGeometry.length?['梁体虚线为投影，标高以完成地面为基准。']:[]),...(ceiling.length?[]:['当前无吊顶构件记录。'])],beamCalls),
   frame('天花灯具定位图',[...context,...ceiling,...fixtureGeometry,...overall],['H 为灯具模型绝对底标高；XY 自 O 点沿源户型轴量取。'],fixtureCalls,
    legend('LIGHT',[['pendant','垂灯'],['ceiling-light','吸顶灯'],['light','筒灯'],['strip','LED 灯带']]),true),
   frame('天花灯具连线图',[...context,...furnitureOutline,...fixtureGeometry,...links,...overall,
@@ -282,7 +302,10 @@ function makeStamp(entities,{name,number,project,design,date,scale,index}){
   const y=138.69+i*6.37;rule(y);
   stampText(261.3,y+2.4,['APPROVED','VERIFIED','CHECKED','DESIGNER','DRAWN','SCALE','DATE'][i],1.35);
   stampText(261.3,y+5.2,cn);
-  if(i===5||i===6)stampText(276,y+4.5,i===5?scale:date,1.65,'STAMP_VALUE');
+  if(i===5||i===6){
+   stampText(276,y+4.5,i===5?scale:date,1.65,'STAMP_VALUE');
+   if(i===6)entities.at(-1).issueDate=true;
+  }
  });
  rule(183.28);
  entities.push(closed('FRAME',rect([260.97,184.99,289.64,202.63])),
@@ -486,8 +509,26 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
   }
   return {...s,number,entities};
  });
- return {title:project+' · 施工交底图册',ratio,sheets:[...sheets,...details].map(s=>({...s,entities:s.entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e)}))};
+ return {title:project+' · 施工交底图册',ratio,sheets:[...sheets,...details].map(s=>{
+  const entities=s.entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e);
+  const contentKey=Presentation.fingerprint([ratio,s.number,s.name,entities.filter(e=>!e.issueDate)]);
+  return {...s,entities,contentKey};
+ })};
 }
-const api={drawingSet,page,palette};
+function sheetChanges(sheets,previous=[]){
+ const before=new Map(previous.map(s=>[s.number,s]));
+ const changes=sheets.map(s=>({...s,status:!before.has(s.number)?'new':before.get(s.number).contentKey!==s.contentKey?'changed':'current'}));
+ const after=new Set(sheets.map(s=>s.number));
+ return [...changes,...previous.filter(s=>!after.has(s.number)).map(s=>({...s,status:'removed'}))];
+}
+function withDelivery(set,source){
+ const sheets=set.sheets.map(({number,name,contentKey})=>({number,name,contentKey}));
+ const manifest={...source,sheets,contentKey:Presentation.fingerprint([source.planId,source.caseId,sheets])};
+ const code='D-'+manifest.contentKey.slice(3);
+ return {...set,manifest,sheets:set.sheets.map(s=>({...s,entities:[
+  ...s.entities,{...label('STAMP_VALUE',[262.5,202.1],code,1.48),font:'song'}
+ ]}))};
+}
+const api={drawingSet,sheetChanges,withDelivery,page,palette};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishContractorDrawings=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

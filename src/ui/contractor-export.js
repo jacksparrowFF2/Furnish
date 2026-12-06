@@ -2,6 +2,7 @@
 (function(){
 'use strict';
 const C=FurnishContractorDrawings;
+const P=FurnishPresentation;
 const n=v=>Number(v.toFixed(4));
 function svg(sheet){
  const {w,h}=C.page;
@@ -20,6 +21,9 @@ function svg(sheet){
 function html(set){
  const sheets=set.sheets.map(s=>`<section id="${s.number}" aria-label="${esc(s.number+' '+s.name)}">${svg(s)}</section>`).join('');
  const links=set.sheets.map(s=>`<a href="#${s.number}">${esc(s.number+' '+s.name)}</a>`).join('');
+ const m=set.manifest;
+ const source=m?`<p id="drawing-source">${esc(m.planName)} · ${esc(m.caseName)} · ${esc(m.version||'当前方案快照')} · 图册号 D-${m.contentKey.slice(3)}<br>${esc(m.generatedAt)}</p>`:'';
+ const manifest=m?`<script type="application/json" id="furnish-drawing-manifest">${JSON.stringify(m).replace(/</g,'\\u003c')}</script>`:'';
  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(set.title)}</title>
  <style>
  *{box-sizing:border-box}body{margin:0;background:#edf1f4;color:#17283a;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -31,22 +35,88 @@ function html(set){
  @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:297mm;height:209.5mm;break-inside:avoid}section+section{break-before:page}svg{width:297mm;height:210mm;overflow:visible}}
  </style>
  <header><h1>${esc(set.title)}</h1><button type="button" onclick="window.print()">打印或另存为 PDF</button>
- <p>请选择 A4 横向、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main></html>`;
+ ${source}<p>请选择 A4 横向、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main>${manifest}</html>`;
 }
-function current(){
- const plan=FurnishProject.effectivePlan(PLAN,state);
- return C.drawingSet({base:PLAN,plan,work:state,design:FurnishDesign.activeDesign(store,PLAN.id)?.name});
+function current(plan=FurnishProject.effectivePlan(PLAN,state)){
+ const design=FurnishDesign.activeDesign(store,PLAN.id),caseName=design?.name||'当前布置';
+ const sourceKey=P.documentKey(plan,state),release=state.presentation?.release;
+ const generatedAt=new Date().toISOString();
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date(generatedAt));
+ return C.withDelivery(C.drawingSet({base:PLAN,plan,work:state,design:caseName,date}),{
+  planId:PLAN.id,planName:PLAN.name,caseId:design?.id??null,caseName,sourceKey,
+  version:release?.sourceKey===sourceKey?release.label:null,generatedAt
+ });
 }
-function open(){
- function save(cad){
+function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
+ let plan,set;
+ try{plan=FurnishProject.effectivePlan(PLAN,state);set=current(plan);}
+ catch(error){toast(error.message);return false;}
+ const m=set.manifest,work=snap(),origin=store,storeFile=store._repository?.file??null;
+ const sameSource=()=>store===origin&&(store._repository?.file??null)===storeFile&&PLAN.id===m.planId
+  &&(FurnishDesign.activeDesign(store,PLAN.id)?.id??null)===m.caseId
+  &&(FurnishDesign.activeDesign(store,PLAN.id)?.name||'当前布置')===m.caseName&&snap()===work;
+ const readiness=FurnishProject.readiness(plan,state);
+ const automatic=readiness.items.filter(i=>!i.ignored),issueKey=P.sourceKey(plan,state);
+ const manual=(state.presentation?.issues||[]).filter(i=>i.status!=='confirmed'||i.reviewKey!==issueKey);
+ let selected=set.sheets.find(s=>s.number===initialSheet)||set.sheets[0],format=initialFormat;
+ const refresh=()=>{open({onClose,initialSheet:selected.number,initialFormat:format});return false;};
+ function save(output){
   try{
-   const set=current(),name=PLAN.name.replace(/[\\/:*?"<>|]/g,'_')+'-施工交底图册';
+   if(!sameSource())throw Error(tr('方案已变化，请刷新预览后再下载。','The design changed. Refresh the preview before downloading.'));
+   const cad=output==='dxf',name=m.planName.replace(/[\\/:*?"<>|]/g,'_')+'-施工交底图册';
    download(name+(cad?'.dxf':'.html'),new Blob([cad?FurnishDXFExport.contractor(set):html(set)],{type:cad?'application/dxf':'text/html;charset=utf-8'}));
+   if(!FurnishPresentationUI.rememberExport('contractor-'+output,m))toast(tr('图册已生成，本机无法保存本次对照记录。','The set was generated. This browser could not record it for comparison.'));
    return true;
-  }catch(error){toast(error.message);return false;}
+  }catch(error){$('#contractor-error').textContent=error.message;return false;}
  }
- openDialog({title:tr('导出施工交底图册','Export contractor drawings'),body:`<p>${tr('按参考 DWG 生成十张专业主图，家私与插座明细随后附页。DXF 在模型空间从左到右排图；打开 HTML 可按 A4 横向打印或另存 PDF。','Exports ten reference-style plan sheets followed by furniture and outlet schedules. The DXF is arranged left to right in model space. Open the HTML to print or save an A4 landscape PDF.')}</p><p>${tr('给排水接口可通过「文字标注」添加；灯具连线图读取已保存的按键控制和双控关系。','Add plumbing connections through Text notes. The lighting control sheet uses saved button actions and two-way control links.')}</p>`,
-  actions:[{label:tr('取消','Cancel')},{label:tr('下载 CAD 图册','Download CAD set'),fn:()=>save(true)},{label:tr('下载打印图册','Download printable set'),cls:'primary',fn:()=>save(false)}]});
+ function reviewPending(){
+  if(!sameSource()){refresh();return;}
+  FurnishReadiness.open();
+ }
+ function render(){
+  const previous=FurnishPresentationUI.lastExport('contractor-'+format);
+  const changes=C.sheetChanges(m.sheets,previous?.sheets),removed=changes.filter(s=>s.status==='removed');
+  const newCount=changes.filter(s=>s.status==='new').length,changed=changes.filter(s=>s.status==='changed').length;
+  const stateText={new:tr('新增','New'),changed:tr('需重出','Reissue'),current:tr('一致','Current')};
+  $('#contractor-comparison').textContent=previous
+   ? (changed||newCount||removed.length
+    ?tr(`${changed} 页需重出 · ${newCount} 页新增 · ${removed.length} 页已移除`,`${changed} to reissue · ${newCount} new · ${removed.length} removed`)
+    :tr('与本机上次生成的图册一致','Matches the last set generated on this device'))+' · '+new Date(previous.generatedAt).toLocaleString()
+   :tr('本机尚未生成此格式','This format has not been generated on this device');
+  $('#contractor-sheet-list').innerHTML=changes.filter(s=>s.status!=='removed').map(s=>`<button type="button" class="btn" data-drawing-sheet="${s.number}" data-sheet-status="${previous?s.status:'untracked'}" aria-pressed="${s.number===selected.number}"><span>${esc(s.number+' '+s.name)}</span>${previous?`<small>${stateText[s.status]}</small>`:''}</button>`).join('');
+  $('#contractor-removed').textContent=removed.length?tr('已移除图页 ','Removed sheets ')+removed.map(s=>s.number+' '+s.name).join('、'):'';
+  $('#contractor-sheet-preview').innerHTML=svg(selected);
+ }
+ const releaseLabel=m.version||tr('当前方案快照','Current design snapshot');
+ const obsolete=state.presentation?.release&&!m.version?tr('记录版本后已有变更','Changed since the recorded release'):'';
+ openDialog({title:tr('施工交底图册','Contractor drawings'),wide:true,onClose,
+  body:`<div class="contractor-preview">
+   <div class="contractor-source"><p><strong>${esc(m.planName)} · ${esc(m.caseName)}</strong><br>${esc(releaseLabel)} · D-${m.contentKey.slice(3)}${obsolete?' · '+obsolete:''}</p>
+   <button type="button" class="btn" id="contractor-release">${tr('记录交付版本','Record release')}</button></div>
+   <details class="contractor-review"><summary>${tr(`自动核对 ${automatic.length} 项 · 人工待确认 ${manual.length} 项`,`${automatic.length} automatic checks · ${manual.length} open manual items`)}</summary>
+    <ul>${[...manual.map(i=>i.text+(i.assignee?' · '+i.assignee:'')),...automatic.slice(0,12).map(i=>i.name+' · '+i.message)].map(text=>`<li>${esc(text)}</li>`).join('')}</ul>
+    <button type="button" class="btn" id="contractor-readiness">${tr('打开交付前核对','Open delivery review')}</button>
+   </details>
+   <div class="contractor-compare"><label>${tr('对照本机上次生成','Compare with the last generated set')} <select id="contractor-format"><option value="html">${tr('打印图册','Printable set')}</option><option value="dxf">CAD</option></select></label><p id="contractor-comparison" role="status"></p></div>
+   <div class="contractor-sheets"><nav id="contractor-sheet-list" aria-label="${tr('选择图页','Select a sheet')}"></nav><div id="contractor-sheet-preview"></div></div>
+   <p id="contractor-removed" class="project-note"></p><p id="contractor-error" class="project-error" role="alert"></p>
+  </div>`,
+  actions:[{label:onClose?tr('返回清单','Back to checklist'):tr('关闭','Close')},{label:tr('刷新预览','Refresh preview'),fn:refresh},{label:tr('下载 CAD 图册','Download CAD set'),fn:()=>save('dxf')},{label:tr('下载打印图册','Download printable set'),cls:'primary',fn:()=>save('html')}],
+  onOpen:()=>{
+   $('#contractor-format').value=format;
+   $('#contractor-format').onchange=e=>{format=e.target.value;render();};
+   $('#contractor-sheet-list').onclick=e=>{
+    const option=e.target.closest('[data-drawing-sheet]');
+    if(!option)return;
+    selected=set.sheets.find(s=>s.number===option.dataset.drawingSheet);
+    render();$('#contractor-sheet-list [aria-pressed="true"]').focus({preventScroll:true});
+   };
+   $('#contractor-readiness').onclick=reviewPending;
+   $('#contractor-release').onclick=()=>{if(sameSource())FurnishPresentationUI.release(refresh);else refresh();};
+   render();
+  }
+ });
+ return true;
 }
 window.FurnishContractorExport={html,current,open};
 })();
