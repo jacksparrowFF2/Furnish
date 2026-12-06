@@ -32,8 +32,8 @@
 #beam-review-preview svg,.survey-location-preview svg{display:block;width:100%;height:150px}
 .survey-plan-highlight{fill:#dd623d;fill-opacity:.30;stroke:#a84221;stroke-width:2;vector-effect:non-scaling-stroke}
 .survey-review-group{margin:0 0 14px}
-.survey-review-group h3{margin:0 0 5px;font-size:14px}
-.survey-review-group h3 small{color:var(--muted);font-weight:400}
+.survey-review-group h4{margin:0 0 5px;font-size:14px}
+.survey-review-group h4 small{color:var(--muted);font-weight:400}
 .survey-review-group ul{display:grid;gap:5px;list-style:none;margin:0;padding:0}
 .survey-review-item.btn{display:grid;gap:3px;width:100%;justify-items:start;justify-content:stretch;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .survey-review-item small{color:var(--muted);font-weight:400}
@@ -55,3 +55,19 @@
 
 /* Design explanations and delivery pages. */
 .presentation-form{display:grid;gap:14px}.presentation-form label{display:grid;gap:6px;min-width:0}.presentation-form input:not([type=checkbox]),.presentation-form textarea,.presentation-form select{width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);font:inherit}.presentation-copy{white-space:pre-wrap;overflow-wrap:anywhere}.presentation-actions{display:flex;flex-wrap:wrap;gap:8px}.presentation-list{padding-left:24px;display:grid;gap:14px}.presentation-list>li{padding:12px;border:1px solid var(--line,#d5c9b9);border-radius:8px;overflow-wrap:anywhere}.presentation-list p{margin:8px 0}.presentation-references{max-height:150px;overflow:auto;display:grid;gap:6px}.presentation-references label{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}.presentation-references small{color:var(--muted,#766c60)}.presentation-preview{display:block;max-width:100%;max-height:420px;object-fit:contain;border-radius:8px}.presentation-form fieldset{min-width:0;border:1px solid var(--line,#d5c9b9);border-radius:8px}.presentation-list strong{font-weight:600}@media(max-width:600px){.presentation-actions .btn{flex:1 1 auto}.presentation-list{padding-left:18px}.presentation-references label{flex-wrap:wrap}}
+
+.survey-inspector{padding:14px;color:var(--ink)}
+.survey-inspector>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.survey-inspector h3,.survey-count{font-size:15px;margin:0}
+.survey-count{font-weight:650}
+.survey-room-inspector .project-grid{grid-template-columns:minmax(0,1fr)}
+.survey-room-inspector .project-error:empty{display:none}
+.survey-review-item strong{font-size:13px}
+.contractor-review-total{margin:0}
+.contractor-sheet-content{min-width:0;display:grid;gap:8px}
+.contractor-sheet-meta{flex:none;display:grid;justify-items:end;gap:2px}
+#contractor-sheet-list .sheet-pending{color:var(--accent-ink);font-weight:650}
+.contractor-review .delivery-review-rows{margin-top:8px;max-height:255px;overflow:auto}
+.delivery-review-rows article{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--panel)}
+.delivery-review-rows article .btn{flex:none}
+.delivery-review-rows article p{margin:4px 0 0}

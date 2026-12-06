@@ -62,12 +62,12 @@
  .app.editing-floorplan,.app.editing-floorplan.hide-panel,.app.editing-floorplan.hide-lib{transition:none;grid-template-columns:0 minmax(0,1fr) var(--panel-w)}
  .app.editing-floorplan > #view-workspace{grid-column:2}
  .app.editing-floorplan > aside.right{grid-column:3}
- .app.beam-reviewing.hide-panel{transition:none;grid-template-columns:var(--lib-w) minmax(0,1fr) var(--panel-w)}
- .app.beam-reviewing.hide-lib.hide-panel{grid-template-columns:0 minmax(0,1fr) var(--panel-w)}
+ .app:is(.beam-reviewing,.survey-reviewing).hide-panel{transition:none;grid-template-columns:var(--lib-w) minmax(0,1fr) var(--panel-w)}
+ .app:is(.beam-reviewing,.survey-reviewing).hide-lib.hide-panel{grid-template-columns:0 minmax(0,1fr) var(--panel-w)}
  .app.canvas-inspector.hide-panel > aside.right{margin-left:var(--gap)}
 }
 @media(max-width:1100px){
- .app.editing-floorplan,.app.beam-reviewing{grid-template-columns:minmax(0,1fr) minmax(190px,34vw)}
+ .app.editing-floorplan,.app.beam-reviewing,.app.survey-reviewing{grid-template-columns:minmax(0,1fr) minmax(190px,34vw)}
  .app.canvas-inspector > aside.right{grid-column:2;transform:none;width:auto;margin:0 0 0 6px}
  .app.editing-floorplan > #view-workspace{grid-column:1}
 }
@@ -91,5 +91,7 @@
 .trace-region-areas [data-live-area]{display:flex;justify-content:space-between;gap:12px;padding:7px 0}
 #area-path-status{padding:12px;background:var(--hover);border-radius:10px;line-height:1.7}#area-path-complete,#area-path-cancel{width:100%}
 #area-vertex-hint{display:block;padding:12px;line-height:1.8;background:var(--hover);border-radius:10px}
-.trace-opening-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish),
-.trace-room-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish){display:none!important}
+.trace-opening-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish,#trace-close),
+.trace-room-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish,#trace-close){display:none!important}
+
+.app.canvas-inspector #project-stage-actions{display:none}

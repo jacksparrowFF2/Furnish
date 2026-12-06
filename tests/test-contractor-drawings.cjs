@@ -72,6 +72,15 @@ function core(){
  assert(electric.schedule.some(c=>c.name.includes('厨房插座')));
  const outletDetails=set.sheets.filter(s=>s.number.startsWith('PL-10-'));
  assert(outletDetails.some(sheet=>sheet.entities.some(e=>e.value?.includes('厨房插座'))));
+ const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
+ const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
+ const general={kind:'manual',name:'PL-99 复核'};
+ const review=D.reviewBySheet(set.sheets,[baselineIssue,tagged,general,{kind:'manual',ignored:true},{kind:'price'},{kind:'spec'}]);
+ assert.deepEqual(review.general,[general]);
+ assert.deepEqual(review.bySheet.get(detail),[tagged]);
+ assert.deepEqual(review.bySheet.get('PL-04'),[tagged]);
+ assert.deepEqual([...review.bySheet].filter(([,items])=>items.includes(baselineIssue)).map(([number])=>number),['PL-01','PL-02','PL-03']);
+ assert.equal(review.total,3);
  for(const sheet of [set.sheets[4],electric]){
   assert(!sheet.entities.some(e=>e.layer==='LEADER'));
   assert(sheet.entities.filter(e=>(e.layer==='FURN'||e.layer==='POWER')&&e.points?.length===2)

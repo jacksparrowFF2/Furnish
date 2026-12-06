@@ -47,7 +47,7 @@ function current(plan=FurnishProject.effectivePlan(PLAN,state)){
   version:release?.sourceKey===sourceKey?release.label:null,generatedAt
  });
 }
-function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
+function open({onClose,initialSheet,initialFormat='html',reviewFirst=false,expandedReview,reviewFocus}={}){
  let plan,set;
  try{plan=FurnishProject.effectivePlan(PLAN,state);set=current(plan);}
  catch(error){toast(error.message);return false;}
@@ -55,11 +55,15 @@ function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
  const sameSource=()=>store===origin&&(store._repository?.file??null)===storeFile&&PLAN.id===m.planId
   &&(FurnishDesign.activeDesign(store,PLAN.id)?.id??null)===m.caseId
   &&(FurnishDesign.activeDesign(store,PLAN.id)?.name||'当前布置')===m.caseName&&snap()===work;
- const readiness=FurnishProject.readiness(plan,state);
- const automatic=readiness.items.filter(i=>!i.ignored),issueKey=P.sourceKey(plan,state);
- const manual=(state.presentation?.issues||[]).filter(i=>i.status!=='confirmed'||i.reviewKey!==issueKey);
- let selected=set.sheets.find(s=>s.number===initialSheet)||set.sheets[0],format=initialFormat;
- const refresh=()=>{open({onClose,initialSheet:selected.number,initialFormat:format});return false;};
+ const review=C.reviewBySheet(set.sheets,FurnishReadiness.collect(plan,state));
+ const first=reviewFirst&&set.sheets.find(s=>review.bySheet.get(s.number).length);
+ let selected=set.sheets.find(s=>s.number===initialSheet)||first||set.sheets[0],format=initialFormat,returning=true;
+ let sheetItems=[];
+ const generalItems=review.general;
+ const refresh=()=>{
+  const expandedReview={page:$('#contractor-page-review')?.open,general:$('#contractor-general-review')?.open};
+  open({onClose,initialSheet:selected.number,initialFormat:format,expandedReview});return false;
+ };
  function save(output){
   try{
    if(!sameSource())throw Error(tr('方案已变化，请刷新预览后再下载。','The design changed. Refresh the preview before downloading.'));
@@ -68,10 +72,6 @@ function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
    if(!FurnishPresentationUI.rememberExport('contractor-'+output,m))toast(tr('图册已生成，本机无法保存本次对照记录。','The set was generated. This browser could not record it for comparison.'));
    return true;
   }catch(error){$('#contractor-error').textContent=error.message;return false;}
- }
- function reviewPending(){
-  if(!sameSource()){refresh();return;}
-  FurnishReadiness.open({onClose:refresh});
  }
  function render(){
   const previous=FurnishPresentationUI.lastExport('contractor-'+format);
@@ -83,22 +83,28 @@ function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
     ?tr(`${changed} 页需重出 · ${newCount} 页新增 · ${removed.length} 页已移除`,`${changed} to reissue · ${newCount} new · ${removed.length} removed`)
     :tr('与本机上次生成的图册一致','Matches the last set generated on this device'))+' · '+new Date(previous.generatedAt).toLocaleString()
    :tr('本机尚未生成此格式','This format has not been generated on this device');
-  $('#contractor-sheet-list').innerHTML=changes.filter(s=>s.status!=='removed').map(s=>`<button type="button" class="btn" data-drawing-sheet="${s.number}" data-sheet-status="${previous?s.status:'untracked'}" aria-pressed="${s.number===selected.number}"><span>${esc(s.number+' '+s.name)}</span>${previous?`<small>${stateText[s.status]}</small>`:''}</button>`).join('');
+  $('#contractor-sheet-list').innerHTML=changes.filter(s=>s.status!=='removed').map(s=>{
+   const pending=review.bySheet.get(s.number).length;
+   return `<button type="button" class="btn" data-drawing-sheet="${s.number}" data-sheet-status="${previous?s.status:'untracked'}" data-sheet-pending="${pending}" aria-pressed="${s.number===selected.number}"><span>${esc(s.number+' '+s.name)}</span><span class="contractor-sheet-meta">${pending?`<small class="sheet-pending">${tr(`${pending} 待确认`,`${pending} to review`)}</small>`:''}${previous?`<small>${stateText[s.status]}</small>`:''}</span></button>`;
+  }).join('');
+  sheetItems=review.bySheet.get(selected.number);
+  $('#contractor-page-title').textContent=tr(`本页待确认 · ${sheetItems.length} 项`,`This sheet · ${sheetItems.length} to review`);
+  $('#contractor-page-rows').innerHTML=FurnishReadiness.rows(sheetItems)||`<p class="project-note">${tr('当前没有关联到本图页的待确认项。','There are no open items linked to this sheet.')}</p>`;
   $('#contractor-removed').textContent=removed.length?tr('已移除图页 ','Removed sheets ')+removed.map(s=>s.number+' '+s.name).join('、'):'';
   $('#contractor-sheet-preview').innerHTML=svg(selected);
  }
  const releaseLabel=m.version||tr('当前方案快照','Current design snapshot');
  const obsolete=state.presentation?.release&&!m.version?tr('记录版本后已有变更','Changed since the recorded release'):'';
- openDialog({title:tr('施工交底图册','Contractor drawings'),wide:true,onClose,
+ openDialog({title:tr('施工交底图册','Contractor drawings'),wide:true,onClose:()=>{if(returning)onClose?.();},
   body:`<div class="contractor-preview">
    <div class="contractor-source"><p><strong>${esc(m.planName)} · ${esc(m.caseName)}</strong><br>${esc(releaseLabel)} · D-${m.contentKey.slice(3)}${obsolete?' · '+obsolete:''}</p>
    <button type="button" class="btn" id="contractor-release">${tr('记录交付版本','Record release')}</button></div>
-   <details class="contractor-review"><summary>${tr(`自动核对 ${automatic.length} 项 · 人工待确认 ${manual.length} 项`,`${automatic.length} automatic checks · ${manual.length} open manual items`)}</summary>
-    <ul>${[...manual.map(i=>i.text+(i.assignee?' · '+i.assignee:'')),...automatic.slice(0,12).map(i=>i.name+' · '+i.message)].map(text=>`<li>${esc(text)}</li>`).join('')}</ul>
-    <button type="button" class="btn" id="contractor-readiness">${tr('打开交付前核对','Open delivery review')}</button>
-   </details>
+   <p class="project-note contractor-review-total" role="status">${tr(`施工图待确认 ${review.total} 项 · 按图页或全案查看`,`${review.total} open drawing checks · review by sheet or project`)}</p>
+   ${generalItems.length?`<details class="contractor-review" id="contractor-general-review"><summary>${tr(`全案待确认 · ${generalItems.length} 项`,`Project-wide · ${generalItems.length} to review`)}</summary><div id="contractor-general-rows" class="delivery-review-rows">${FurnishReadiness.rows(generalItems)}</div></details>`:''}
    <div class="contractor-compare"><label>${tr('对照本机上次生成','Compare with the last generated set')} <select id="contractor-format"><option value="html">${tr('打印图册','Printable set')}</option><option value="dxf">CAD</option></select></label><p id="contractor-comparison" role="status"></p></div>
-   <div class="contractor-sheets"><nav id="contractor-sheet-list" aria-label="${tr('选择图页','Select a sheet')}"></nav><div id="contractor-sheet-preview"></div></div>
+   <div class="contractor-sheets"><nav id="contractor-sheet-list" aria-label="${tr('选择图页','Select a sheet')}"></nav><div class="contractor-sheet-content">
+   <details class="contractor-review" id="contractor-page-review"><summary id="contractor-page-title"></summary><div id="contractor-page-rows" class="delivery-review-rows"></div></details>
+   <div id="contractor-sheet-preview"></div></div></div>
    <p id="contractor-removed" class="project-note"></p><p id="contractor-error" class="project-error" role="alert"></p>
   </div>`,
   actions:[{label:onClose?tr('返回清单','Back to checklist'):tr('关闭','Close')},{label:tr('刷新预览','Refresh preview'),fn:refresh},{label:tr('下载 CAD 图册','Download CAD set'),fn:()=>save('dxf')},{label:tr('下载打印图册','Download printable set'),cls:'primary',fn:()=>save('html')}],
@@ -111,11 +117,34 @@ function open({onClose,initialSheet='PL-01',initialFormat='html'}={}){
     selected=set.sheets.find(s=>s.number===option.dataset.drawingSheet);
     render();$('#contractor-sheet-list [aria-pressed="true"]').focus({preventScroll:true});
    };
-   $('#contractor-readiness').onclick=reviewPending;
+   function bindReview(id,items){
+    const container=$('#'+id);
+    if(!container)return;
+    container.onclick=e=>{
+     const button=e.target.closest('[data-readiness-action]');
+     if(!button)return;
+     if(!sameSource()){refresh();return;}
+     const item=items()[Number(button.dataset.readinessAction)];
+     const expandedReview={page:$('#contractor-page-review').open,general:$('#contractor-general-review')?.open};
+     const reviewFocus={id:button.dataset.objectId,kind:button.dataset.kind,container:id};
+     returning=false;
+     FurnishReadiness.follow(item,()=>open({onClose,initialSheet:selected.number,initialFormat:format,expandedReview,reviewFocus}),{returnLabel:'返回图页核对'});
+    };
+   }
+   bindReview('contractor-page-rows',()=>sheetItems);
+   bindReview('contractor-general-rows',()=>generalItems);
+   $('#contractor-page-review').open=expandedReview?.page??!!(reviewFirst&&first);
+   const general=$('#contractor-general-review');
+   if(general)general.open=expandedReview?.general??(reviewFirst&&!first);
    $('#contractor-release').onclick=()=>{if(sameSource())FurnishPresentationUI.release(refresh);else refresh();};
    render();
   }
  });
+ if(reviewFocus){
+  const region=$('#'+reviewFocus.container);
+  const row=[...region?.querySelectorAll('[data-readiness-action]')||[]].find(button=>button.dataset.objectId===reviewFocus.id&&button.dataset.kind===reviewFocus.kind);
+  (row||region?.previousElementSibling||$('#contractor-sheet-list [aria-pressed="true"]'))?.focus({preventScroll:true});
+ }
  return true;
 }
 window.FurnishContractorExport={html,current,open};

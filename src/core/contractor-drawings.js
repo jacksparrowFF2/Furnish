@@ -515,6 +515,30 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
   return {...s,entities,contentKey};
  })};
 }
+function reviewBySheet(sheets,items){
+ const bySheet=new Map(sheets.map(s=>[s.number,[]])),general=[];
+ const layoutKinds=new Set(['outside','wall','overlap','door','swingwall','swings','passage','front','model','dishwasher-opening','dishwasher-side','dishwasher-overhead','dishwasher-support','dishwasher-spec']);
+ const cabinetKinds=new Set(['cabinetdoor','cabinetdrawer','drawerfront','cabinet-sweep']);
+ function numbers(item){
+  if(item.kind==='manual')return [...(item.name||'').matchAll(/\bPL-\d{2}(?:-\d{2})?\b/gi)].map(match=>match[0].toUpperCase());
+  if(item.kind==='structure'&&!item.survey)return ['PL-01','PL-02','PL-03'];
+  if(item.survey?.kind==='beam'||item.issue?.beamId||item.issue?.kind==='ceiling')return ['PL-07'];
+  if(item.survey?.kind==='opening'||item.kind==='room')return ['PL-04'];
+  if(item.issue?.markerId||item.issue?.markerIds?.length||item.issue?.kind==='pipe')return ['PL-06'];
+  if(cabinetKinds.has(item.issue?.kind))return ['PL-05'];
+  if(layoutKinds.has(item.issue?.kind))return ['PL-04'];
+  return [];
+ }
+ let total=0;
+ for(const item of items){
+  if(item.ignored||P.deliveryReviewScope(item)!=='drawing')continue;
+  total++;
+  const matches=[...new Set(numbers(item))].filter(number=>bySheet.has(number));
+  if(!matches.length)general.push(item);
+  else for(const number of matches)bySheet.get(number).push(item);
+ }
+ return {bySheet,general,total};
+}
 function sheetChanges(sheets,previous=[]){
  const before=new Map(previous.map(s=>[s.number,s]));
  const changes=sheets.map(s=>({...s,status:!before.has(s.number)?'new':before.get(s.number).contentKey!==s.contentKey?'changed':'current'}));
@@ -529,6 +553,6 @@ function withDelivery(set,source){
   ...s.entities,{...label('STAMP_VALUE',[262.5,202.1],code,1.48),font:'song'}
  ]}))};
 }
-const api={drawingSet,sheetChanges,withDelivery,page,palette};
+const api={drawingSet,reviewBySheet,sheetChanges,withDelivery,page,palette};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishContractorDrawings=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

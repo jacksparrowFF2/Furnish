@@ -256,7 +256,7 @@
  const deliveryTools=$('#fileMenu'),deliveryToolsHome=$('#delivery-tools-home');
  const flow=$('#project-flow');
  const toolbar=flow.closest('.workspace-toolbar');
- let flowPlan='',flowCase,flowStore,activeStage='',expanded=false;
+ let flowPlan='',flowCase,flowStore,activeStage='',expanded=false,surveyPanel;
  function placeStageActions(){
   if(!expanded)return;
   const gap=Math.max(0,toolbar.getBoundingClientRect().bottom-flow.getBoundingClientRect().bottom);
@@ -291,48 +291,131 @@
    if(!isCurrent()||!$('#dlg').hidden)return;
    if(!FurnishEditor.open(false,{reviewOpening:item.id,onClose:back}))back();
   }
-  else if(state.architecture){
+  else {
    if(is3D())scene=await View3D.captureInspectionView();
    if(!isCurrent()||!$('#dlg').hidden)return;
-   if(!FurnishEditor.open(false,{focusRoom:item.id,onClose:back}))back();
-  }else if(!roomUses({roomId:item.id,onClose:back}))back();
+   const opened=state.architecture?FurnishEditor.open(false,{focusRoom:item.id,onClose:back}):editSurveyRoom(item.id,back);
+   if(!opened)back();
+  }
+ }
+ function surveyLabel(plan,work,item){
+  if(item.kind==='room')return nm(item.name);
+  const draft=work.architecture?.draft,opening=draft?.openings.find(o=>o.id===item.id);
+  if(opening?.name)return nm(opening.name);
+  const wall=opening&&draft.walls.find(w=>w.id===opening.wall),beam=item.kind==='beam'&&plan.beams?.find(b=>b.id===item.id);
+  const at=wall?wall.a.map((v,i)=>(v+(wall.b[i]-v)*opening.t)*draft.scale):beam?beam.poly.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/beam.poly.length),[0,0]):null;
+  const kind=beam?tr('梁','Beam'):opening?.bay?tr('飘窗','Bay window'):opening?.kind==='window'?tr('窗','Window'):tr('门','Door');
+  const peers=beam?draft.beams:opening?draft.openings.filter(o=>o.kind===opening.kind&&!!o.bay===!!opening.bay):[];
+  const number=peers.findIndex(o=>o.id===item.id)+1;
+  if(!at)return nm(item.name);
+  let room=null,distance=wall?wall.thickness/2+(opening.bay?.depth||0)+450:450;
+  for(const r of plan.rooms){
+   if(r.counted===false)continue;
+   if(inPoly(...at,r.poly)){room=r;break;}
+   for(const ring of r.rings||[r.poly])for(const [i,p] of ring.entries()){
+    const {point}=FurnishZoneGeometry.projectSegment(at,p,ring[(i+1)%ring.length]);
+    const next=Math.hypot(at[0]-point[0],at[1]-point[1]);
+    if(next<distance){distance=next;room=r;}
+   }
+  }
+  return [room&&nm(work.rooms?.[room.id]?.name||room.name),kind,number||null].filter(Boolean).join(' ');
+ }
+ function surveyDetail(item){
+  if(item.kind==='beam')return tr('模型示意 · 待录入实测梁底和梁顶','Model estimate · record measured heights');
+  if(item.kind==='room')return tr('待设房间用途','Room use unassigned');
+  const note=item.reason==='window-height'?tr('导入候选 · 待复尺窗台和窗顶','Imported candidate · verify sill and head'):tr('断口推导 · 待确认洞口和开启方向','Inferred from a gap · verify opening and swing');
+  return item.locked?note+' · '+tr('已锁定','Locked'):note;
  }
  function openSurveyReview(resume){
-  const source={store,work:state,planId:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
-  const isCurrent=()=>store===source.store&&state===source.work&&PLAN.id===source.planId&&D.activeDesign(store,PLAN.id)?.id===source.caseId;
-  const items=P.surveyReview(PLAN,state);
+  if(surveyPanel){surveyPanel.element.querySelector('h3').focus({preventScroll:true});return;}
+  const source={store,planId:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
+  const isCurrent=()=>store===source.store&&PLAN.id===source.planId&&D.activeDesign(store,PLAN.id)?.id===source.caseId;
+  const originFocus=document.activeElement,element=document.createElement('section'),app=$('.app');
+  element.className='survey-inspector';
+  element.setAttribute('aria-labelledby','survey-review-title');
+  element.innerHTML=`<header><h3 id="survey-review-title" tabindex="-1">${tr('现状复核','Survey review')}</h3><button class="btn" id="survey-review-close">${tr('关闭复核','Close review')}</button></header><div id="survey-review-list"></div>`;
+  const unmount=FurnishEditor.mountInspector(element);
+  if(!unmount)return;
+  const aside=element.parentElement;
+  app.classList.add('survey-reviewing');
+  collapseStage();
+  const list=element.querySelector('#survey-review-list');
   const groups=[['beam',tr('梁高','Beam heights')],['opening',tr('门窗','Doors and windows')],['room',tr('房间用途','Room uses')]];
-  function detail(item){
-   if(item.kind==='beam')return tr('3D 仅显示梁厚示意。补录实测梁底与梁顶标高。','3D shows an assumed depth. Record the measured underside and top heights.');
-   if(item.kind==='room')return tr('选择该房间的用途。','Assign a use to this room.');
-   const note=item.reason==='window-height'?tr('图纸缺少实测标高，核对窗台与窗顶。','The drawing lacks heights. Verify the sill and head.'):tr('图纸推导的门洞，核对位置、宽度与开启方向。','Inferred doorway. Verify position, width and swing.');
-   return note+(item.locked?tr(' 原始结构已锁定，可定位查看。',' The original structure is locked; locate for inspection.'):'');
+  let items=[],lastHTML='';
+  const close=(focus=false)=>{
+   if(surveyPanel?.element!==element)return;
+   surveyPanel=null;unmount();app.classList.remove('survey-reviewing');syncPaneBtns();
+   if(focus)(originFocus?.isConnected&&originFocus.getClientRects().length?originFocus:$('[data-project-stage="survey"]'))?.focus({preventScroll:true});
+  };
+  const keyOf=row=>row&&JSON.stringify([row.dataset.kind,row.dataset.objectId]);
+  function refresh(){
+   if(!isCurrent()){close();return;}
+   items=P.surveyReview(PLAN,state);
+   const beams=state.architecture?.draft.beams||[],roof=beams.filter(b=>b.ceilingThickness!==undefined).length,measured=beams.filter(b=>b.bottomHeight!==undefined&&b.topHeight!==undefined).length;
+   const html=`<p class="survey-count" role="status">${items.length?tr(`${items.length} 项待确认`,`${items.length} to review`):tr('当前事项已处理','No open review items')}</p>
+    ${beams.length?`<p class="project-note">${tr(`梁高 · ${measured} 根已录标高 · ${roof} 根按贴顶厚度换算`,`Beams · ${measured} recorded heights · ${roof} derived from the ceiling`)}</p>`:''}
+    ${groups.map(([kind,title])=>{
+     const group=items.filter(item=>item.kind===kind);
+     if(!group.length)return '';
+     return `<section class="survey-review-group"><h4>${title} <small>${group.length}</small></h4><ul>${group.map(item=>`<li><button type="button" class="btn survey-review-item" data-survey-item="${items.indexOf(item)}" data-kind="${kind}" data-object-id="${esc(item.id)}"><strong>${esc(surveyLabel(PLAN,state,item))}</strong><small>${esc(surveyDetail(item))}</small></button></li>`).join('')}</ul></section>`;
+    }).join('')}`;
+   if(html===lastHTML)return;
+   const focused=list.contains(document.activeElement)?keyOf(document.activeElement):null,scroll=aside.scrollTop;
+   list.innerHTML=lastHTML=html;aside.scrollTop=scroll;
+   if(focused)([...list.querySelectorAll('[data-survey-item]')].find(row=>keyOf(row)===focused)||element.querySelector('h3')).focus({preventScroll:true});
   }
-  const {survey}=P.workflowProgress(PLAN,state);
-  const basis=tr(
-   `梁高已录入 ${survey.beams-survey.modelBeams} 根（${survey.roofBasedBeams} 根按贴顶厚度换算）。门窗候选 ${survey.candidateOpenings} 处。已有用途 ${survey.rooms-survey.unassignedRooms} 个，含按房间名称归类。`,
-   `${survey.beams-survey.modelBeams} beams with heights (${survey.roofBasedBeams} derived from the ceiling). ${survey.candidateOpenings} candidate openings. ${survey.rooms-survey.unassignedRooms} assigned room uses, including name-based classifications.`);
-  openDialog({title:tr('现状复核清单','Survey checklist'),wide:true,
-   body:`<div id="survey-review-list"><p class="project-note">${esc(basis)}</p>${items.length?groups.map(([kind,title])=>{
-    const group=items.filter(item=>item.kind===kind);
-    if(!group.length)return '';
-    return `<section class="survey-review-group"><h3>${title} <small>${group.length}</small></h3><ul>${group.map(item=>`<li><button type="button" class="btn survey-review-item" data-survey-item="${items.indexOf(item)}" data-kind="${item.kind}" data-object-id="${esc(item.id)}"><strong>${esc(nm(item.name))}</strong><small>${detail(item)}</small></button></li>`).join('')}</ul></section>`;
-   }).join(''):`<p class="project-note">${tr('当前没有待确认的梁高、门窗或房间用途。','No beam heights, openings or room uses are awaiting review.')}</p>`}</div>`,
-   actions:[{label:tr('关闭','Close')}],
-   onOpen:()=>$('#survey-review-list').addEventListener('click',e=>{
-    const row=e.target.closest('[data-survey-item]');
-    if(!row)return;
-    const index=Number(row.dataset.surveyItem),item=items[index];
-    if(!isCurrent()){closeDialog();return;}
-    const report={kind:item.kind,id:item.id,index,scroll:$('#dlgBody').scrollTop};
-    reviewSurveyItem(item,()=>openSurveyReview(report));
-   })
-  });
-  if(resume){
-   const rows=[...$('#survey-review-list').querySelectorAll('[data-survey-item]')];
-   $('#dlgBody').scrollTop=resume.scroll;
-   (rows.find(row=>row.dataset.kind===resume.kind&&row.dataset.objectId===resume.id)||rows[Math.min(resume.index,rows.length-1)]||$('#dlgActions button')).focus();
+  surveyPanel={element,refresh,close};
+  element.querySelector('#survey-review-close').onclick=()=>close(true);
+  element.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}};
+  list.onclick=e=>{
+   const row=e.target.closest('[data-survey-item]');
+   if(!row)return;
+   if(!isCurrent()){close();return;}
+   const index=Number(row.dataset.surveyItem),item=items[index],position={key:keyOf(row),index,scroll:aside.scrollTop};
+   close();
+   reviewSurveyItem(item,()=>openSurveyReview(position));
+  };
+  refresh();
+  const rows=[...list.querySelectorAll('[data-survey-item]')];
+  if(resume)aside.scrollTop=resume.scroll;
+  (resume&&(rows.find(row=>keyOf(row)===resume.key)||rows[Math.min(resume.index,rows.length-1)])||element.querySelector('h3')).focus({preventScroll:true});
+ }
+ function editSurveyRoom(id,onClose){
+  const r=ROOMS.find(r=>r.id===id&&r.counted!==false);
+  if(!r)return false;
+  const setting=state.rooms[id],work=state,planId=PLAN.id,selection=clone(ui.sel),scope=ui.panelScope;
+  const content=document.createElement('section');
+  content.className='survey-inspector survey-room-inspector';
+  content.setAttribute('aria-labelledby','survey-room-title');
+  content.innerHTML=`<header><h3 id="survey-room-title">${esc(nm(setting.name||r.name))}</h3></header><form class="project-grid">
+   <label>${tr('房间名称','Room name')}<input maxlength="80" value="${esc(setting.name||r.name)}"></label>
+   <label>${tr('用途','Use')}<select>${options(r,setting)}</select></label>
+   <p class="project-error" role="alert"></p><div class="actions"><button class="btn primary" type="submit">${tr('应用房间属性','Apply room properties')}</button>
+    <button class="btn" id="survey-room-back" type="button">${tr('返回清单','Back to checklist')}</button></div></form>`;
+  const unmount=FurnishEditor.mountInspector(content);
+  if(!unmount)return false;
+  const app=$('.app'),form=content.querySelector('form');
+  app.classList.add('survey-reviewing');
+  select({kind:'room',id});
+  if(is3D())View3D.focusSelection();else zoomToBox(bbox(r.poly),500);
+  function close(){
+   unmount();app.classList.remove('survey-reviewing');syncPaneBtns();
+   if(state===work&&PLAN.id===planId){select(selection);ui.panelScope=scope;renderPanel();}
+   onClose();
   }
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const use=form.querySelector('select').value,name=form.querySelector('input').value.trim()||setting.name;
+   try{
+    if(state!==work||PLAN.id!==planId)throw Error(tr('方案已变化，请重新打开。','The design changed. Reopen the review.'));
+    if(use==='unassigned')throw Error(tr('请选择房间用途。','Choose a room use.'));
+    mutate(()=>Object.assign(state.rooms[id],{name,use}));close();
+   }catch(error){form.querySelector('[role="alert"]').textContent=error.message;}
+  };
+  content.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}};
+  content.querySelector('#survey-room-back').onclick=close;
+  form.querySelector('select').focus({preventScroll:true});
+  return true;
  }
  const impactReturn=document.createElement('button');
  impactReturn.className='btn';
@@ -456,6 +539,7 @@
   return previousImpact.count;
  }
  function renderProjectFlow(){
+  surveyPanel?.refresh();
   if(returnFromImpact&&!returnFromImpact.isCurrent()){returnFromImpact=null;impactReturn.hidden=true;}
   const planId=PLAN.id,caseId=D.activeDesign(store,planId)?.id;
   if(flowPlan!==planId||flowCase!==caseId||flowStore!==store){
@@ -481,7 +565,7 @@
    checking:tr('空间核对更新中','Updating space checks'),error:tr('空间核对需重试','Restart space checks'),
    ready:tr(`${design.pending} 项待核对 · ${design.accepted} 项已有核对记录`,`${design.pending} open · ${design.accepted} previously accepted`)
   }[design.status];
-  const pendingLabel=delivery.status==='ready'?tr(`${delivery.pending} 项交付前待核对`,`${delivery.pending} items to review before delivery`)
+  const pendingLabel=delivery.status==='ready'?tr(`${delivery.pending} 项施工图待确认`,`${delivery.pending} items to review before delivery`)
    :tr(`已知待核对 ${delivery.pending} 项 · ${designStatus}`,`${delivery.pending} known items · ${designStatus}`);
   const deliveryStatus=delivery.changed||delivery.release?.status==='changed'
    ?tr('交付来源有变更','Delivery source changed'):delivery.release?.status==='recorded'
@@ -517,7 +601,7 @@
    survey:[['survey-list',tr('打开复核清单','Open review checklist')],['survey-beam',tr('核对梁高','Review beam heights'),!survey.beams],['survey-rooms',tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
    changes:[['changes-edit',structure.status==='locked'?tr('编辑拆改','Edit structure changes'):tr('编辑户型','Edit floor plan')],['changes-impact',tr('复核拆改影响','Review renovation impact')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
    design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')]],
-   delivery:[['delivery-check',tr('交付前核对','Delivery review')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
+   delivery:[['delivery-check',tr('按图页核对','Review by sheet')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
   if(window.FurnishRepository?.openProject)actions.source.splice(2,0,['source-directory',tr('打开项目目录','Open project directory')]);
   const nextLabels={
@@ -548,10 +632,10 @@
   if(e.key!=='Escape'||!expanded||e.defaultPrevented||!$('#dlg').hidden)return;
   e.preventDefault();e.stopPropagation();collapseStage(true);
  });
- document.addEventListener('pointerdown',e=>{if($('#dlg').hidden&&!e.target.closest('.trace-navigation,.trace-work,.trace-sidebar,.beam-inspector')&&!flow.contains(e.target))collapseStage();});
+ document.addEventListener('pointerdown',e=>{if($('#dlg').hidden&&!e.target.closest('.trace-navigation,.trace-work,.trace-sidebar,.beam-inspector,.survey-inspector')&&!flow.contains(e.target))collapseStage();});
  flow.addEventListener('click',e=>{
   const stage=e.target.closest('[data-project-stage]')?.dataset.projectStage;
-  if(stage){expanded=stage!==activeStage||!expanded;activeStage=stage;renderProjectFlow();return;}
+  if(stage){if(surveyPanel){surveyPanel.close(stage==='survey');if(stage==='survey')return;}expanded=stage!==activeStage||!expanded;activeStage=stage;renderProjectFlow();return;}
   const action=e.target.closest('[data-project-action]')?.dataset.projectAction;
   if(!action)return;
   if(action.startsWith('next-')){showStage(action.slice(5));flow.querySelector('[aria-current="step"]')?.focus({preventScroll:true});return;}
@@ -568,7 +652,7 @@
    'design-canvas':()=>{if(ui.planMode!=='furniture')FurnishElectricalUI.setMode('furniture');drawer('lib',true);collapseStage(true);},
    'design-compare':()=>FurnishWorkspace.open('compare'),'design-budget':()=>FurnishWorkspace.open('budget'),
    'design-purchases':()=>FurnishPurchases.open(),'design-orders':()=>FurnishPurchasingUI.open(),
-   'delivery-check':()=>FurnishReadiness.open(),'delivery-draw':()=>FurnishContractorExport.open(),'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery
+   'delivery-check':()=>FurnishContractorExport.open({reviewFirst:true}),'delivery-draw':()=>FurnishContractorExport.open(),'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery
   })[action]();
  });
  function roomUses({roomId,onClose}={}){
@@ -597,15 +681,19 @@
   const sourcing=purchase.items.map(f=>[nm(f.name),f.rooms.join('、'),f.priceDate||'未记录',f.sourceUrl||'未记录',f.note]);
   const costs=P.extraCosts(state.renovation||[],q).items.map(r=>[r.name,r.quantity.toFixed(2)+' '+r.unit,yen(r.price),yen(r.total)]);
   const openings=P.openingSchedule(plan,state).map(o=>[o.name,o.type,o.width,o.height,o.sill,o.depth??'—']);
-  const findings=P.readiness(plan,state).items.map(v=>[v.name,v.message,v.ignored?'已核对并忽略':'待核对']);
+  const readiness=P.readiness(plan,state).items,scope=P.deliveryReviewScope;
+  const findings=readiness.filter(v=>scope(v)==='drawing').map(v=>[v.name,v.message,v.ignored?'已核对并忽略':'待核对']);
+  const pendingProducts=readiness.filter(v=>scope(v)==='products').map(v=>[v.name,v.message]);
+  const pendingPrices=readiness.filter(v=>scope(v)==='pricing').map(v=>[v.name,v.message]);
   const reviewSection=`<h2>交付前核对记录</h2><p class="note">候选间隙阈值 ${state.spaceThreshold||800} mm。此记录按导出时的几何生成；候选狭窄间隙不代表完整通行路径判断。</p>${findings.length?table(['对象','事项','状态'],findings):'<p>本轮自动检查未发现待核对事项。</p>'}`;
   const materialRows=stats.mats.map(r=>{const p=r.procurement;return [nm(MATS[r.m].name),r.a.toFixed(2),p.required.toFixed(2),p.spec?`${p.spec.length} × ${p.spec.width} mm`: '未知，面积法',p.pieces??'—',p.packs??'—',p.purchased.toFixed(2),p.unit==='piece'?'片':p.unit==='pack'?'箱':'m²',yen(r.price),yen(r.c)];});
   const roomMaterialRows=P.materialBreakdown(plan,state,MATS,priceOf).flatMap(m=>[[nm(MATS[m.m].name),'全屋合并采购',m.a.toFixed(2),m.procurement.required.toFixed(2),m.procurement.pieces??'—',m.surplusArea.toFixed(2)],...m.rooms.map(r=>[nm(MATS[m.m].name),nm(r.name),r.area.toFixed(2),r.required.toFixed(2),r.pieces??'—','—'])]);
   const prices=P.priceBasis(plan,state,MATS,priceOf);const purchasingSection=`<h2>材料采购估算</h2>${table(['材料','净面积 m²','含损耗 m²','单片规格','所需片数','整箱数','实购面积 m²','计价单位','单价','金额'],materialRows)}<p class="note">面积法估算，不包含铺排、裁切和余料复用。未知规格保持平方米估算；整箱采购按实际采购数量计价。</p><h2>房间材料用量</h2>${table(['材料','房间／合并采购','净面积 m²','含损耗 m²','参考片数','采购面积余量 m²'],roomMaterialRows)}<p class="note">同材料按全屋合并取整箱数；房间片数供分区核对，不按房间重复累加整箱。</p><h2>价格依据</h2>${table(['依据','项目数','金额'],[['已确认单价',prices.totals.confirmed.count,yen(prices.totals.confirmed.amount)],['参考价',prices.totals.reference.count,yen(prices.totals.reference.amount)],['未填写',prices.totals.missing.count,yen(prices.totals.missing.amount)]])}`;
   const embedded=JSON.stringify(payload).replace(/</g,String.fromCharCode(92)+'u003c');
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font:15px/1.7 system-ui,sans-serif;color:#302923;background:#f6f2eb;margin:0}main{max-width:1050px;margin:auto;padding:28px;background:white}h1,h2{line-height:1.3}h2{margin-top:32px}small,p.note{color:#766c60}button{padding:10px 16px;border:1px solid #ddd0bf;border-radius:8px;background:#fff7ed;cursor:pointer;margin-right:8px}svg,img{max-width:100%;height:auto}svg{background:#fffaf4}table{width:100%;border-collapse:collapse;overflow-wrap:anywhere}th,td{padding:9px;text-align:left;border-bottom:1px solid #e9e2d8}th{background:#f6f2eb}.presentation-page{margin:32px 0;padding-top:12px;border-top:1px solid #ddd}.presentation-page p{overflow-wrap:anywhere}.presentation-warning{padding:12px;background:#fff2da;color:#754200}figure{margin:16px 0}figcaption{font-size:12px;color:#766c60}.total{font-size:22px;font-weight:700;color:#dd551e}.actions{margin:20px 0}@media print{body{background:white}main{padding:0}.actions{display:none}h2{break-after:avoid}tr,img{break-inside:avoid}.presentation-page{break-before:page}.presentation-page figure{break-inside:avoid}.presentation-page img{max-height:110mm;width:auto;display:block;margin:auto}.presentation-page h3{break-after:avoid}svg{max-height:650px}}</style><main><h1>${esc(title)}</h1><p>${esc(PLAN.name)} · 套内使用面积 ${q.net.toFixed(2)} m² · 尺寸单位 mm</p><p class="note">${esc(note).replace(/\n/g,'<br>')}</p><div class="actions"><button onclick="window.print()">打印／另存为 PDF</button><button id="project-download">下载可编辑项目</button><button id="drawing-download">下载平面 SVG</button></div>${window.FurnishPresentationUI?.reportSection(reportOptions.audience||'both')||''}<h2>平面布置</h2>${floorplanSVG(drawingOptions)}${image?`<h2>三维效果</h2><img src="${image}" alt="当前三维视角">`:''}<h2>房间与材料</h2>${table(['房间','用途','面积 m²','地面材料'],rooms)}<p class="note">* 飘窗台单独统计，不计入套内使用面积。</p><h2>门窗尺寸清单</h2>${table(['名称','类型','洞口宽／三面宽 mm','净高 mm','窗台高 mm','外凸进深 mm'],openings)}<p class="note">自定义飘窗宽为原墙洞口宽，内置三面飘窗列出各面图纸宽度。门高按当前模型预设估算，窗高采用已编辑尺寸。</p><h2>家具清单</h2>${table(['显示名称','种类','品牌','型号／产品名','尺寸 mm','数量','采购状态','单价','小计'],items)}<h2>采购资料</h2>${table(['名称','所在房间','价格日期','来源链接','采购备注'],sourcing)}<p class="note">采购状态用于进度记录，所有条目仍计入家具预算；参考价及未录入高度需核对实际产品。</p>${reviewSection}${purchasingSection}${window.FurnishPurchasingUI?.reportHTML()||''}<h2>预算参数</h2>${table(['材料','对应单位单价','损耗率'],[...stats.mats.map(r=>[nm(MATS[r.m].name),yen(r.price),r.procurement.waste+'%']),['乳胶漆',yen(stats.settings.paintPrice),stats.settings.paintWaste+'%']])}<h2>预算汇总</h2>${table(['项目','金额'],[[`地面（含 ${stats.settings.floorWaste}% 损耗）`,yen(stats.floor)],[`墙面乳胶漆（含 ${stats.settings.paintWaste}% 损耗）`,yen(stats.paintCost)],['家具家电',yen(stats.furniture)],['装修工程',yen(stats.extra)]])}<p class="total">合计 ${yen(stats.total)}</p>${costs.length?`<h2>装修工程明细</h2>${table(['项目','工程量','单价','金额'],costs)}`:''}<p class="note">预算为按录入数据计算的参考估价。项目文件可在 Furnish 户型库加载并继续编辑。</p><script type="application/json" id="project-data">${embedded}</script><script>document.getElementById('drawing-download').onclick=()=>{const source=new XMLSerializer().serializeToString(document.getElementById('report-plan')),blob=new Blob([source],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='floorplan.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};document.getElementById('project-download').onclick=()=>{const blob=new Blob([document.getElementById('project-data').textContent],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='design.furnish.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};<\/script></main></html>`;
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font:15px/1.7 system-ui,sans-serif;color:#302923;background:#f6f2eb;margin:0}main{max-width:1050px;margin:auto;padding:28px;background:white}h1,h2{line-height:1.3}h2{margin-top:32px}small,p.note{color:#766c60}button{padding:10px 16px;border:1px solid #ddd0bf;border-radius:8px;background:#fff7ed;cursor:pointer;margin-right:8px}svg,img{max-width:100%;height:auto}svg{background:#fffaf4}table{width:100%;border-collapse:collapse;overflow-wrap:anywhere}th,td{padding:9px;text-align:left;border-bottom:1px solid #e9e2d8}th{background:#f6f2eb}.presentation-page{margin:32px 0;padding-top:12px;border-top:1px solid #ddd}.presentation-page p{overflow-wrap:anywhere}.presentation-warning{padding:12px;background:#fff2da;color:#754200}figure{margin:16px 0}figcaption{font-size:12px;color:#766c60}.total{font-size:22px;font-weight:700;color:#dd551e}.actions{margin:20px 0}@media print{body{background:white}main{padding:0}.actions{display:none}h2{break-after:avoid}tr,img{break-inside:avoid}.presentation-page{break-before:page}.presentation-page figure{break-inside:avoid}.presentation-page img{max-height:110mm;width:auto;display:block;margin:auto}.presentation-page h3{break-after:avoid}svg{max-height:650px}}</style><main><h1>${esc(title)}</h1><p>${esc(PLAN.name)} · 套内使用面积 ${q.net.toFixed(2)} m² · 尺寸单位 mm</p><p class="note">${esc(note).replace(/\n/g,'<br>')}</p><div class="actions"><button onclick="window.print()">打印／另存为 PDF</button><button id="project-download">下载可编辑项目</button><button id="drawing-download">下载平面 SVG</button></div>${window.FurnishPresentationUI?.reportSection(reportOptions.audience||'both')||''}<h2>平面布置</h2>${floorplanSVG(drawingOptions)}${image?`<h2>三维效果</h2><img src="${image}" alt="当前三维视角">`:''}<h2>房间与材料</h2>${table(['房间','用途','面积 m²','地面材料'],rooms)}<p class="note">* 飘窗台单独统计，不计入套内使用面积。</p><h2>门窗尺寸清单</h2>${table(['名称','类型','洞口宽／三面宽 mm','净高 mm','窗台高 mm','外凸进深 mm'],openings)}<p class="note">自定义飘窗宽为原墙洞口宽，内置三面飘窗列出各面图纸宽度。门高按当前模型预设估算，窗高采用已编辑尺寸。</p><h2>家具清单</h2>${table(['显示名称','种类','品牌','型号／产品名','尺寸 mm','数量','采购状态','单价','小计'],items)}${pendingProducts.length?`<h3>待补产品资料</h3>${table(['对象','需补资料'],pendingProducts)}`:''}<h2>采购资料</h2>${table(['名称','所在房间','价格日期','来源链接','采购备注'],sourcing)}<p class="note">采购状态用于进度记录，所有条目仍计入家具预算；参考价及未录入高度需核对实际产品。</p>${reviewSection}${purchasingSection}${window.FurnishPurchasingUI?.reportHTML()||''}<h2>预算参数</h2>${table(['材料','对应单位单价','损耗率'],[...stats.mats.map(r=>[nm(MATS[r.m].name),yen(r.price),r.procurement.waste+'%']),['乳胶漆',yen(stats.settings.paintPrice),stats.settings.paintWaste+'%']])}${pendingPrices.length?`<h3>待确认单价</h3>${table(['对象','价格状态'],pendingPrices)}`:''}<h2>预算汇总</h2>${table(['项目','金额'],[[`地面（含 ${stats.settings.floorWaste}% 损耗）`,yen(stats.floor)],[`墙面乳胶漆（含 ${stats.settings.paintWaste}% 损耗）`,yen(stats.paintCost)],['家具家电',yen(stats.furniture)],['装修工程',yen(stats.extra)]])}<p class="total">合计 ${yen(stats.total)}</p>${costs.length?`<h2>装修工程明细</h2>${table(['项目','工程量','单价','金额'],costs)}`:''}<p class="note">预算为按录入数据计算的参考估价。项目文件可在 Furnish 户型库加载并继续编辑。</p><script type="application/json" id="project-data">${embedded}</script><script>document.getElementById('drawing-download').onclick=()=>{const source=new XMLSerializer().serializeToString(document.getElementById('report-plan')),blob=new Blob([source],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='floorplan.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};document.getElementById('project-download').onclick=()=>{const blob=new Blob([document.getElementById('project-data').textContent],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='design.furnish.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};<\/script></main></html>`;
  }
- function delivery(){
+ function delivery(draft={}){
+  const {counts}=P.readiness(P.effectivePlan(PLAN,state),state,{surveyItems:[],spaceIssues:[]});
   const ready=!!window.View3D?.image(),presentation=FurnishPresentation;
   const documentKey=()=>presentation.documentKey(P.effectivePlan(PLAN,state),state);
   const audience=()=>$('#delivery-audience').value;
@@ -616,16 +704,25 @@
     :tr('方案内容已有变更，重新生成此版本。','Design content has changed. Generate a new report for this audience.');
    $('#delivery-report-status').textContent=status;
   }
-  openDialog({title:tr('导出方案成果','Export design report'),wide:true,body:`<p>${tr('导出可离线打开的 HTML，包含平面布置、房间材料、家具清单、完整预算及可编辑项目。打开后可打印为 PDF。','Export an offline HTML report with plan, materials, items, costs and an editable project; print it to PDF.')}</p><p><button class="btn" data-readiness-open>打开交付前核对清单</button> <button class="btn" id="delivery-presentation">编辑方案讲解</button></p><label>阅读对象<select id="delivery-audience"><option value="both">完整交付（用户与装修公司）</option><option value="owner">用户讲解版</option><option value="contractor">装修公司交底版</option></select></label><p id="delivery-report-status" role="status"></p><p class="project-note">讲解页按阅读对象筛选；清单、预算和核对记录保留为交付依据。已过期的讲解图片不会作为当前方案导出。</p><div class="project-grid"><label>${tr('成果名称','Report title')}<input id="delivery-title" maxlength="100" value="${esc(PLAN.name+' · 装修方案')}"></label><label>${tr('方案说明','Design notes')}<textarea id="delivery-note" maxlength="1000" rows="4">${esc(state.designNote||'')}</textarea></label></div><div class="chiprow" style="margin:14px 0"><label class="btn"><input type="checkbox" id="delivery-dims" checked> ${tr('包含图纸尺寸链','Include dimension chains')}</label><label class="btn"><input type="checkbox" id="delivery-measures" checked> ${tr('包含已保存测量线','Include saved measurements')}</label><label class="btn"><input type="checkbox" id="delivery-notes" checked> ${tr('包含文字标注','Include notes')}</label></div><p><label><input type="checkbox" id="delivery-3d" ${ready?'checked':'disabled'}> ${tr('附上当前三维视角','Include current 3D view')}</label></p>${ready?'':`<p class="project-note">${tr('先切换到 3D 并调整视角，再打开此窗口即可附上效果图。','Visit 3D and choose a view before exporting to include an image.')}</p>`}<p id="delivery-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出成果 HTML','Export HTML'),cls:'primary',fn:()=>{try{const title=$('#delivery-title').value.trim()||PLAN.name;const sourceKey=documentKey(),html=reportHTML(title,$('#delivery-note').value,$('#delivery-3d').checked,{dimensions:$('#delivery-dims').checked,measurements:$('#delivery-measures').checked,notes:$('#delivery-notes').checked},{audience:audience()});download(title.replace(/[\\/:*?"<>|]/g,'_')+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));
+  openDialog({title:tr('导出方案成果','Export design report'),wide:true,body:`<p>${tr('导出可离线打开的 HTML，包含平面布置、房间材料、家具清单、完整预算及可编辑项目。打开后可打印为 PDF。','Export an offline HTML report with plan, materials, items, costs and an editable project; print it to PDF.')}</p><div class="project-nav"><button class="btn" data-report-review="products">家具与产品资料 · ${counts.spec} 项</button><button class="btn" data-report-review="pricing">预算与报价 · ${counts.price} 项</button><button class="btn" id="delivery-presentation">编辑方案讲解</button></div><label>阅读对象<select id="delivery-audience"><option value="both">完整交付（用户与装修公司）</option><option value="owner">用户讲解版</option><option value="contractor">装修公司交底版</option></select></label><p id="delivery-report-status" role="status"></p><p class="project-note">讲解页按阅读对象筛选；清单、预算和核对记录保留为交付依据。已过期的讲解图片不会作为当前方案导出。</p><div class="project-grid"><label>${tr('成果名称','Report title')}<input id="delivery-title" maxlength="100" value="${esc(PLAN.name+' · 装修方案')}"></label><label>${tr('方案说明','Design notes')}<textarea id="delivery-note" maxlength="1000" rows="4">${esc(state.designNote||'')}</textarea></label></div><div class="chiprow" style="margin:14px 0"><label class="btn"><input type="checkbox" id="delivery-dims" checked> ${tr('包含图纸尺寸链','Include dimension chains')}</label><label class="btn"><input type="checkbox" id="delivery-measures" checked> ${tr('包含已保存测量线','Include saved measurements')}</label><label class="btn"><input type="checkbox" id="delivery-notes" checked> ${tr('包含文字标注','Include notes')}</label></div><p><label><input type="checkbox" id="delivery-3d" ${ready?'checked':'disabled'}> ${tr('附上当前三维视角','Include current 3D view')}</label></p>${ready?'':`<p class="project-note">${tr('先切换到 3D 并调整视角，再打开此窗口即可附上效果图。','Visit 3D and choose a view before exporting to include an image.')}</p>`}<p id="delivery-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出成果 HTML','Export HTML'),cls:'primary',fn:()=>{try{const title=$('#delivery-title').value.trim()||PLAN.name;const sourceKey=documentKey(),html=reportHTML(title,$('#delivery-note').value,$('#delivery-3d').checked,{dimensions:$('#delivery-dims').checked,measurements:$('#delivery-measures').checked,notes:$('#delivery-notes').checked},{audience:audience()});download(title.replace(/[\\/:*?"<>|]/g,'_')+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));
     const release=state.presentation?.release;
     if(!FurnishPresentationUI.rememberExport('report-'+audience(),{sourceKey,version:release?.sourceKey===sourceKey?release.label:null,generatedAt:new Date().toISOString()}))toast(tr('成果已生成，本机无法保存本次对照记录。','The report was generated. This browser could not record it for comparison.'));
     return true;}catch(e){$('#delivery-error').textContent=e.message;return false;}}}],onOpen:()=>{
     $('#delivery-presentation').onclick=()=>FurnishPresentationUI.open();
+    const fields=['audience','title','note','dims','measures','notes','3d'].map(id=>[id,$('#delivery-'+id)]);
+    for(const [id,field] of fields){
+     if(!Object.hasOwn(draft,id))continue;
+     if(field.type==='checkbox')field.checked=draft[id];else field.value=draft[id];
+    }
+    $('#dlgBody').querySelectorAll('[data-report-review]').forEach(button=>button.onclick=()=>{
+     const draft=Object.fromEntries(fields.map(([id,field])=>[id,field.type==='checkbox'?field.checked:field.value]));
+     FurnishReadiness.open({scope:button.dataset.reportReview,onClose:()=>delivery(draft)});
+    });
     $('#delivery-audience').onchange=updateStatus;
     updateStatus();
    }});
  }
- window.FurnishDesignUI={renderProjectFlow,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
+ window.FurnishDesignUI={renderProjectFlow,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
  renderProjectFlow();
  const recoveryButton=document.createElement('button');recoveryButton.className='btn';recoveryButton.id='recoveryPoints';recoveryButton.textContent=tr('版本历史','Version history');$('#file-recovery-actions').append(recoveryButton);recoveryButton.onclick=()=>{recovery();$('#fileMenu').open=false;};renderHist();
  const originalOpen=FurnishWorkspace.open;FurnishWorkspace.open=(tab,options)=>{originalOpen(tab,options);if(tab==='compare'){$('#project-content').insertAdjacentHTML('afterbegin',`<p><button class="btn" id="cmp-manage">${tr('管理方案与历史','Manage designs and history')}</button></p>`);$('#cmp-manage').onclick=designs;}};

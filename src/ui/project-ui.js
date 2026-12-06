@@ -118,7 +118,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    <div id="beam-review-preview" role="img" aria-label="${t('平面图中高亮的房梁投影','Selected beam footprint highlighted on the plan')}"></div>
    <p class="muted">${t('标高以完成地面为基准。两项同时留空可记为待实测。','Heights are measured from the finished floor. Leave both fields blank if unknown.')}</p>
    <form id="beam-review-form"><div id="beam-review-fields"></div><p id="beam-review-status" role="status"></p><p id="beam-review-error" class="project-error" role="alert"></p>
-   <div class="actions"><button class="btn primary" type="submit">${t('应用梁高','Apply beam height')}</button><button class="btn" type="button" id="beam-review-cancel">${t('取消','Cancel')}</button></div></form>`;
+   <div class="actions"><button class="btn primary" type="submit">${t('应用梁高','Apply beam height')}</button><button class="btn" type="button" id="beam-review-cancel">${onClose?t('返回清单','Back to checklist'):t('取消','Cancel')}</button></div></form>`;
   const unmount=FurnishEditor.mountInspector(content);
   if(!unmount)return false;
   app.classList.add('beam-reviewing');

@@ -475,10 +475,14 @@
         <label>${text('用途','Use')} <select id="region-inline-use">${regionUseOptions(setting.use)}</select></label>
         <small>${text('面积','Area')} ${FurnishProject.area(room.poly).toFixed(2)} m²</small>
         <button class="btn primary" id="region-inline-apply">${text('应用房间属性','Apply room properties')}</button>
+        ${focusRoom?`<button class="btn" id="region-inline-back">${text('返回清单','Back to checklist')}</button>`:''}
         <p id="region-inline-error" class="trace-error" role="alert"></p>`;
+      if(focusRoom)q('#region-inline-back').onclick=close;
       q('#region-inline-apply').onclick=()=>{
         try{
-          const next=FurnishDraft.setRegionSetting(draft,room.id,{name:q('#region-inline-name').value.trim(),use:q('#region-inline-use').value});
+          const use=q('#region-inline-use').value;
+          if(focusRoom&&use==='unassigned')throw Error(text('请选择房间用途。','Choose a room use.'));
+          const next=FurnishDraft.setRegionSetting(draft,room.id,{name:q('#region-inline-name').value.trim(),use});
           checkpoint();draft=next;
           if(focusRoom){q('#trace-finish').click();return;}
           render();report(text('房间属性已应用，保存户型后写入当前方案。','Room properties applied. Save the floor plan to keep them.'));
