@@ -762,10 +762,6 @@ product-rules 集中派生 kind，保留 type 为模型／数据兼容 ID；name
 
 2026-11-04（宽视角）：navigation-input手动水平范围扩展至40–120°、垂直上限120°，默认60°及原本机键保持；视角滑块同步范围并继续显示实际水平角，竖屏按投影上限收窄。物理校准公式／范围、相机位姿和项目链路保持，无新字段或加载变化。见[视角校准](CAMERA-CALIBRATION.md)。
 
-## 2026-11-17：Tauri 并行对照
-
-`desktop-tauri` 为可选 Rust／系统 WebView 壳，`scripts/tauri-launch.cjs` 只在带标记的隔离工作区运行；共用原 `desktop/backend.cjs`、HTTP 页面及保存／撤销链。Electron 正式入口不变，没有新增前端构建和持久字段。两壳缓存独立、同副本端口稳定、禁止同时编辑；Tauri 本机依赖 Node，暂非便携发布。WebKit XPC 进程与 RSS 统计边界及功能差异见 [Tauri 对照](TAURI.md)。
-
 ## 2026-11-17：二维内存共享与恢复派生
 
 FurnitureSolids保留完整顶点／索引及原缓存键，只在不可变记录内共享重复坐标；调用者不得原位改写返回顶点。Project.withDraftCache供Repository.validate的同步事务复用已校验户型派生，最多8项，完全相同的输入复用派生，其余输入执行完整草稿校验；校验只读共享派生，公开的 effectivePlan 在应用覆盖前深拷贝，正常／异常退出均释放；事务外及原effectivePlan缓存保持原契约。没有新状态、加载或持久机制，见[增量验收](validation/memory-optimization-20261117/README.md)。

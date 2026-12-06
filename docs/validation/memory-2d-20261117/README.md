@@ -8,7 +8,7 @@
 
 ## 方法与有效运行
 
-复用 `scripts/tauri-launch.cjs` 的隔离复制与本机正式文件只读发现，使用桌面程序发现接口找到实际已打包 Electron，在独立工作目录、缓存和端口下启动。1601 当前方案 182 件家具，工作区 9 个工作槽、38 个命名方案；序列化运行时 store 约 11.6 百万字符。全程未切入三维。
+实验使用本机已打包的 Electron，在独立工作目录、缓存和端口下启动。测量时 1601 当前方案有 182 件家具，工作区有 9 个工作槽、38 个命名方案，序列化运行时 store 约 11.6 百万字符。全程在二维进行。当前诊断入口复用 `scripts/lib/electron-diagnostics.cjs` 的隔离复制和正式文件只读发现，新批次写入 `verification.noindex/2d-memory/`。
 
 - 分配基线：`output/tauri-comparison/compare-oXmde4.noindex/`。
 - 资产等值 JSON 包装：`output/tauri-comparison/compare-htrIa9.noindex/`。

@@ -1,7 +1,7 @@
 /* Natural process-group RSS and macOS physical footprint, with no forced GC. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process'),{_electron}=require('playwright');
-const root=path.resolve(__dirname,'..'),{freePort}=require('./tauri-launch.cjs'),{snapshot}=require('./tauri-memory.cjs');
+const root=path.resolve(__dirname,'..'),{freePort,snapshot}=require('./lib/electron-diagnostics.cjs');
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function run(label,workspace,directory,source){
  const revision=label==='before'?(process.env.FURNISH_RUNTIME_BASELINE||'f076ba37'):null;

@@ -402,7 +402,7 @@ Furnish/
 ├── examples/               # DXF、PDF、OBJ 导入示例
 ├── templates/              # DXF 模板、历史夹具及独立预览源模板
 ├── vendor/pdfjs/           # PDF.js 及其离线资源
-├── desktop/、desktop-tauri/ # 正式 Electron 桌面壳与 Tauri 对照壳
+├── desktop/                # Electron 桌面壳
 ├── plugins/                # Furnish Blender 等集成
 ├── projects/               # 项目数据及默认工作区
 ├── tests/                  # 回归脚本、夹具与共享验收辅助
