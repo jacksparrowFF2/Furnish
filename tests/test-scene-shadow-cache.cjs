@@ -7,6 +7,7 @@ const empty={visible:true,traverse(){}},furnG={children:[{userData:{slidingDoor:
 const ctx=vm.createContext({selectionTransform:null,sceneMeasure:null,active:true,projectionPixelRatio:1,devicePixelRatio:1,FurnishDownlightModel:require("../src/render/downlight-model.js"),applyObservationLayers(){},wallLabelG:{children:[]},renderer,renderScene:()=>renderer.render(),scene:{},camera:{},clock:{getDelta:()=>.05},performance:{now:()=>0},requestAnimationFrame:()=>1,raf:0,anim:null,fly:null,opt:{mode:'orbit',furn:true},orbit:{update(){}},walkCtl:{isLocked:false},touchWalk:false,doors:[door],slidingDoors:[],furnG,clearanceG:empty,elevationG:empty,issueG:empty,selHelper:null,updateSel(){},updateObservation(){},labelRenderer:{render(){}},fitSceneAnnotationLabels(){}});
 // The initializer contains a semicolon inside the arrow body.
 const start=html.indexOf('const invalidate = '),end=html.indexOf('\n',start);
+ctx.demo=false; // Exercise the standard editor loop.
 ctx.syncViewportPixelRatio=()=>{};ctx.queueCeilingWash=()=>{};
 ctx.refreshElectricalRoom=()=>false;ctx.updateElectricalSwitch=()=>{};
 ctx.wantsIndoorDaylight=()=>false;
@@ -25,12 +26,16 @@ assert(html.includes('renderer.shadowMap.autoUpdate=false;renderer.shadowMap.nee
  const listeners={};
  const surface={addEventListener:(name,handler)=>{listeners[name]=handler;}};
  const viewport=vm.createContext({window:surface,cv:surface,devicePixelRatio:2,anim:null,opt:{mode:'orbit'},
-  performance:{now:()=>now},PLAN:{id:'custom_mv37igji'},FurnishProgressiveView:{mode:()=>'smooth'},
+  performance:{now:()=>now},PLAN:{id:'test-plan'},FurnishProgressiveView:{mode:()=>'smooth'},
+  FurnishModelAssets:{lightingFor:()=>({viewportEffects:true})},
   materialLook:false,gtaoEnabled:false,bloomEnabled:false,smaaEnabled:false,bloomNight:true,localStorage:{getItem:()=>null},
   renderer:{getPixelRatio:()=>ratio,setPixelRatio:value=>{ratio=value;},domElement:{toDataURL:()=>String(ratio)}},
   renderScene:()=>{draws++;},invalidate(){redraws++;}});
  const state=html.slice(html.indexOf('let viewportPointer='),html.indexOf('function updateEffectControls(){'));
- const events=html.slice(html.indexOf("  cv.addEventListener('pointerdown',e=>{"),html.indexOf('  sceneMeasure=FurnishSceneMeasure.create'));
+ const eventsStart=html.indexOf("  cv.addEventListener('pointerdown',e=>{");
+ const eventsEnd=html.indexOf('  if(!demo)sceneMeasure=FurnishSceneMeasure.create',eventsStart);
+ assert(eventsStart>=0&&eventsEnd>eventsStart,'production viewport event block exists');
+ const events=html.slice(eventsStart,eventsEnd);
  const capture=html.slice(html.indexOf('function viewportCaptureCanvas(){'),html.indexOf('function viewportCaptureAvailable(){'));
  vm.runInContext(state+events+capture,viewport);
  const pointer={isPrimary:true,pointerId:1,button:0,clientX:0,clientY:0};
