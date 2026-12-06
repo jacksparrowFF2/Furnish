@@ -14,6 +14,10 @@ const entries=[...template.matchAll(/data-src="([^"]+)" data-asset="([^"]+)"/g)]
 const publicRoot=path.join(root,'assets/models');
 const publicList=require('../assets/models/public-models.json');
 assert.equal(publicList.format,1);
+const catalogTypes=new Set(require('../src/data/catalog.js').library.flatMap(category=>category.items.map(item=>item[0])));
+assert.equal(publicList.builtInTypes.length,52,'original catalog baseline');
+assert.equal(new Set(publicList.builtInTypes).size,publicList.builtInTypes.length);
+assert(publicList.builtInTypes.every(type=>catalogTypes.has(type)),'public built-ins must still exist in the catalog');
 const publicFiles=fs.readdirSync(publicRoot,{recursive:true,withFileTypes:true})
  .filter(entry=>!entry.isDirectory()&&entry.name!=='public-models.json')
  .map(entry=>path.relative(publicRoot,path.join(entry.parentPath,entry.name)).split(path.sep).join('/'));
