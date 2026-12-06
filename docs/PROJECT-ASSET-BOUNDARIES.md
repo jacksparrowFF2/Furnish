@@ -19,7 +19,13 @@
 
 原版清单以仓库首次拆出的家具目录（`a03d325e`）为依据。`washer` 和 `curtain` 的原版通用构造属于公有模型，后来挂接在相同类型下的 Blender 洗衣机网格和电机资产继续随项目保管。制作公有分享版时，这两类应选用其通用构造；完整项目继续使用当前生产模型分派。
 
-向他人分享时，从空目录按白名单组包，使用虚构户型和通用模型检验启动。现有 Git 历史包含 1601 旧工作区，普通便携包也会携带应用当前引用的型号资源。这两种交付都应在发布前单独检查。
+## 生成可分享的源码 ZIP
+
+运行 `node scripts/export-share.cjs output/share/Furnish-Share.zip`。构建从空目录开始，逐个复制[应用文件白名单](../scripts/share/manifest.json)，再生成[虚构户型](../scripts/share/sample-plan.json)和一个样例方案。家具库只登记 52 种原版通用类型。分享 ZIP 排除 1601 的存档和历史、私有模型文件、验证资料、附件及 Git 历史。
+
+接收者解压后运行 `node scripts/serve.cjs --open`，即可在浏览器中编辑 2D／3D，保存到解压目录并恢复方案历史。直接打开 `index.html` 也可离线使用，需用本地服务写入正式工作区和磁盘历史。分享版以浏览器为入口，完整项目的 Electron 及 Blender 工作流有各自的入口。
+
+运行 `node tests/test-share-package.cjs output/share/Furnish-Share.zip` 验证准备交付的 ZIP。验收核对归档清单，并在隔离解压目录启动应用，验证编辑、保存、刷新、恢复和离线渲染。收到真实项目数据的旧 Git 历史和普通便携包需单独管理。
 
 ## 结构改进
 
