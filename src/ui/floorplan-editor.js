@@ -43,12 +43,13 @@
     if(focusRoom&&(!state.architecture||!ROOMS.some(r=>r.id===focusRoom&&r.counted!==false)))return false;
     if(!forceNew&&!state.architecture&&!window.FurnishWorkspace.copyBuiltin())return;
     let originalArch=!forceNew&&state.architecture?FurnishProject.architecture(state.architecture):null;
-    const sourceWork=state,stepTitle={
+    const sourceWork=state,editorStep=preparation==='new'?'drawing':preparation,stepTitle={
       drawing:text('导入图纸','Import drawing'),changes:text('拆改方案','Structure changes'),
       survey:text('确定门窗','Confirm doors and windows'),beams:text('确定梁高','Confirm beam heights'),
       rooms:text('房间用途','Room uses')
-    }[preparation];
+    }[editorStep];
     const guided=!!originalArch&&!!stepTitle&&!reviewOpening&&!focusRoom&&!focusWall;
+    const usePreparationTools=guided||preparation==='new';
     const openingStep=guided&&preparation==='survey',beamStep=guided&&preparation==='beams',roomStep=guided&&preparation==='rooms';
     let original=originalArch?.draft,sourceDraft=state.architecture?.draft,selectedBeam=null;
     const sourceStore=store,sourcePlan=PLAN.id,sourceCase=FurnishDesign.activeDesign(store,PLAN.id)?.id;
@@ -84,7 +85,7 @@
     let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null;
     const template=document.createElement('template');
     template.innerHTML=`
-      <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${guided?stepTitle:reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original&&!guided?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
+      <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${usePreparationTools?stepTitle:reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original&&!guided?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
       <div class="trace-toolbar trace-tools" role="group" aria-label="户型编辑工具">
         <button class="btn" data-trace-mode="select">${text('选择','Select')}</button>
         <button class="btn" data-trace-mode="opening">${text('门窗选择／拖动','Select / drag openings')}</button><button class="btn" data-trace-mode="properties">${text('墙属性','Wall properties')}</button><details class="trace-menu trace-area-tools" data-trace-group="zones"><summary class="btn">新建功能区 ▾</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="zone">直线划分</button><button class="btn" data-trace-mode="zone-rect">绘制矩形</button><button class="btn" data-trace-mode="zone-poly">绘制多边形</button><small>已有区域的拆分、合并和改名，在右侧选择区域后操作。</small></div></details><button class="btn" data-trace-mode="zone-edit">调整功能区边界</button><button class="btn" data-trace-mode="wall">${text('描墙','Draw walls')}</button>
@@ -128,7 +129,7 @@
     const surfaces=[toolbar,work,inspector],qa=selector=>surfaces.flatMap(el=>[...el.querySelectorAll(selector)]);
     const q=selector=>toolbar.querySelector(selector)||work.querySelector(selector)||inspector.querySelector(selector);
     const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild,closeButton=q('#trace-close');
-    if(guided)closeButton.dataset.preparationExit='';
+    if(usePreparationTools)closeButton.dataset.preparationExit='';
     const nameInput=q('#trace-name'),nameHome=nameInput.parentElement,setupName=q('#trace-setup-name');
     const draftName=()=>nameInput.value.trim()||defaultName;
     const choosingSource=()=>!original&&!draft.image&&draft.source!=='dxf'&&!draft.walls.length;
@@ -189,19 +190,19 @@
       box=[b.x,b.y,b.w,b.h];
     }
     const splitTool=document.createElement('button');splitTool.className='btn';splitTool.dataset.traceMode='zone-split-path';splitTool.textContent='折线拆分区域';q('[data-trace-mode="zone-edit"]').after(splitTool);splitTool.hidden=true;splitTool.style.display='none';
-    if(guided){
+    if(usePreparationTools){
       const tools=q('.trace-tools');
       const select=q('[data-trace-mode="select"]'),draw=q('[data-trace-mode="wall"]');
       const erase=q('[data-trace-mode="erase"]'),openingMode=q('[data-trace-mode="opening"]');
       const imports=q('[data-trace-group="import"]'),openings=q('[data-trace-group="openings"]'),zones=q('[data-trace-group="zones"]');
       zones.querySelector('.trace-menu-content').prepend(q('[data-trace-mode="zone-edit"]'),splitTool);
       zones.querySelector('summary').textContent=text('功能区','Room zones');
-      imports.open=preparation==='drawing';
+      imports.open=editorStep==='drawing';
       openings.open=openingStep;
       zones.open=roomStep;
       if(openingStep)openingMode.textContent=text('拖动门窗','Move opening');
 
-      const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode],beams:[select],rooms:[select]}[preparation];
+      const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode],beams:[select],rooms:[select]}[editorStep];
       const history=[q('#trace-undo'),q('#trace-redo'),q('#trace-fit')];
       const railButtons=[...modes,...history];
       const sideTools=document.createElement('section');
@@ -209,7 +210,7 @@
       sideTools.setAttribute('aria-labelledby','trace-side-tools-title');
       sideTools.innerHTML=`<h3 id="trace-side-tools-title">${text('编辑工具','Editing tools')}</h3><div></div>`;
       const secondary=[...tools.children].filter(el=>!railButtons.includes(el)&&!el.classList.contains('trace-tool-spacer'));
-      const firstTool={drawing:imports,changes:q('[data-trace-mode="properties"]'),survey:openings,rooms:zones}[preparation];
+      const firstTool={drawing:imports,changes:q('[data-trace-mode="properties"]'),survey:openings,rooms:zones}[editorStep];
       if(firstTool){
         secondary.splice(secondary.indexOf(firstTool),1);
         secondary.unshift(firstTool);
@@ -635,25 +636,26 @@
       if(rectDrag){const r=rectDrag,end=position(e);rectDrag=null;cursor=null;if(e.type==='pointercancel'){render();return;}try{const a=r.start,poly=[[Math.min(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.max(a[1],end[1])],[Math.min(a[0],end[0]),Math.max(a[1],end[1])]];createArea(poly,r.parent);}catch(err){render();report(err.message,true);}return;}
       if(openingDrag){const before=openingDrag.before,error=openingDrag.error;openingDrag=null;if(e.type==='pointercancel')draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}openingProperties();if(error&&e.type!=='pointercancel')report('未应用：'+error,true);}if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);
     canvas.addEventListener('wheel',e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){box=FurnishNavigation.panBox(box,canvas,action.x,action.y);render();return;}const p=FurnishDrawing.rotate(position(e),rotation),factor=1/action.factor;if(box[2]*factor<draft.width/30||box[2]*factor>draft.width*5)return;box=[p[0]+(box[0]-p[0])*factor,p[1]+(box[1]-p[1])*factor,box[2]*factor,box[3]*factor];render();},{passive:false});
-    qa('[data-trace-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.traceMode);if(!guided)qa('.trace-menu').forEach(menu=>menu.open=false);});
+    qa('[data-trace-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.traceMode);if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);});
     const undoDraft=()=>{if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;render();};
     const redoDraft=()=>{if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;render();};
     q('#trace-undo').onclick=undoDraft;q('#trace-redo').onclick=redoDraft;
-    q('#trace-fit').onclick=()=>{let fit=[0,0,draft.width,draft.height];try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}
+    function fitDrawing(){let fit=[0,0,draft.width,draft.height];try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}
       setCanvasView(fit);
-      if(guided){
+      if(usePreparationTools){
         const clearance=82;
         const unitsPerPixel=Math.max(box[2]/Math.max(canvas.clientWidth,1),box[3]/Math.max(canvas.clientHeight-clearance,1));
         box[3]+=clearance*unitsPerPixel;
       }
       render();
-    };q('#trace-opacity').oninput=render;
+    }
+    q('#trace-fit').onclick=fitDrawing;q('#trace-opacity').oninput=render;
     linkWindowHeightInputs(q('#trace-window-sill'),q('#trace-window-height'),q('#trace-window-head'));
     linkWindowHeightInputs(q('#trace-bay-height'),q('#trace-bay-window-height'),q('#trace-bay-head'));
     let cancelDxfPreview=null;
     function key(e){if(!$('#dlg').hidden)return;e.stopImmediatePropagation();
       if(work.inert)return;
-      if(guided&&e.key==='Escape'){
+      if(usePreparationTools&&e.key==='Escape'){
         const menu=e.target.closest?.('details.trace-menu[open]');
         if(menu&&inspector.contains(menu)){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
       }
@@ -846,7 +848,9 @@
         const ratio=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(image.naturalWidth*ratio));cv.height=Math.max(1,Math.round(image.naturalHeight*ratio));
         const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(image,0,0,cv.width,cv.height);
         let data=cv.toDataURL('image/jpeg',.8);if(data.length>1000000)data=cv.toDataURL('image/jpeg',.5);if(data.length>1000000)throw new Error('Image too large');
-        checkpoint();Object.assign(draft,{width:cv.width,height:cv.height,image:data,source:'image',scale:0,walls:[],openings:[]});delete draft.calibration;setCanvasView([0,0,draft.width,draft.height],0);setMode('calibrate');canvas.focus();
+        checkpoint();Object.assign(draft,{width:cv.width,height:cv.height,image:data,source:'image',scale:0,walls:[],openings:[]});delete draft.calibration;setCanvasView([0,0,draft.width,draft.height],0);setMode('calibrate');
+        if(usePreparationTools)fitDrawing();
+        canvas.focus();
       }catch(err){report(text('图片读取失败，请换用较小的有效图片。','Could not load image; try a smaller valid image.'),true);}finally{URL.revokeObjectURL(url);loading=false;q('#trace-finish').disabled=false;}
     };
     q('#trace-dxf').onclick=()=>q('#trace-dxf-file').click();
@@ -1422,7 +1426,9 @@
           if(!candidate)return;
           checkpoint();candidate.sourceDXF=raw;draft=candidate;phase='survey';baseline=null;
           removePreview();
-          setCanvasView([0,0,draft.width,draft.height],0);setMode('select');canvas.focus();
+          setCanvasView([0,0,draft.width,draft.height],0);setMode('select');
+          if(usePreparationTools)fitDrawing();
+          canvas.focus();
         };
         function changeSettings(event){
           if(!event.target.matches('input,select'))return;
@@ -1437,7 +1443,7 @@
         }
         settings.addEventListener('change',changeSettings);
         layerPanel.addEventListener('change',changeSettings);
-        qa('.trace-menu').forEach(menu=>menu.open=false);
+        if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);
         toolbar.append(controls);work.append(preview);inspector.append(settings);
         app.insertBefore(layerPanel,$('#view-workspace'));
         app.classList.remove('trace-choosing-source');

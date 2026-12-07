@@ -794,7 +794,7 @@
   if(stageActions.renderedHTML!==actionsHTML){
    const actionKey=stageActions.contains(focus)&&focus.dataset.projectAction;
    const stepKey=stageActions.contains(focus)&&focus.dataset.preparationStep;
-   const editorExit=editorStep&&$('#trace-close[data-preparation-exit]');
+   const editorExit=editorStep&&editorStep!=='source'&&$('#trace-close[data-preparation-exit]');
    if(currentStage!=='delivery')deliveryTools.open=false;
    stageActions.innerHTML=stageActions.renderedHTML=actionsHTML;
    if(editorExit){

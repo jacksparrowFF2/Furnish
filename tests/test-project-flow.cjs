@@ -171,7 +171,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.keyboard.press('Escape');
  await action(page,'source-new');
  assert.ok(await page.locator('#trace-empty').isVisible());
- for(const selector of ['#project-home','.trace-navigation','.trace-sidebar','#trace-canvas'])assert.ok(await page.locator(selector).isHidden(),selector);
+ for(const selector of ['#project-home','.trace-navigation','.trace-sidebar','#trace-canvas','.trace-canvas-tools','#trace-close'])assert.ok(await page.locator(selector).isHidden(),selector);
  const setup=await page.locator('#trace-empty').boundingBox(),header=await page.locator('.workspace-toolbar').boundingBox();
  assert.equal(setup.width,header.width,'the new project page spans the entire workspace');
  const projectName=page.locator('#trace-name');
@@ -186,7 +186,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await projectName.getAttribute('placeholder'),automaticName);
  assert.ok(await page.locator('.trace-sidebar').isVisible());
  assert.match(await page.locator('#trace-hint').innerText(),/已知长度/);
- await page.locator('#trace-close').click();
+ assert.ok(await page.locator('.trace-canvas-tools #trace-fit').isVisible());
+ await page.locator('#project-stage-actions #trace-close').click();
  await page.locator('#trace-exit-discard').click();
  assert.equal(await page.evaluate(()=>FurnishRepositoryCore.text(store)),untouched,'discarding a new project leaves current work intact');
  await action(page,'source-new');
@@ -283,6 +284,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-source-canvas.png')});
  await page.keyboard.press('Escape');
  assert.ok(await page.locator('#trace-setup-dxf').isVisible());
+ assert.ok(await page.locator('#trace-close').isHidden());
+ assert.ok(await page.locator('.trace-canvas-tools').isHidden());
  assert.equal(await page.locator('#trace-name').inputValue(),'工作流 DXF 验收');
  assert.equal(await page.evaluate(()=>FurnishRepositoryCore.text(store)),untouched);
  await chooseDXF();
@@ -354,6 +357,13 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.getByRole('button',{name:'导入校验后的户型',exact:true}).click();
  assert.ok(await page.locator('#trace-empty').isHidden());
  assert.ok(await page.locator('#project-stage-actions').isVisible());
+ assert.equal(await page.locator('#trace-title').textContent(),'导入图纸');
+ assert.ok(await page.locator('.trace-canvas-tools [data-trace-mode="wall"]').isVisible());
+ assert.ok(await page.locator('.trace-navigation .trace-tools').isHidden());
+ assert.ok(await page.locator('.trace-side-tools #trace-dxf').isVisible());
+ assert.ok(await page.locator('#project-stage-actions #trace-close').isVisible());
+ assert.equal(await page.locator('#trace-finish').textContent(),'保存新户型');
+ assert.ok(await page.locator('#trace-step-next').isHidden());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project-editor.png')});
  await page.locator('#trace-finish').click();
  if(mode==='desktop')await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
