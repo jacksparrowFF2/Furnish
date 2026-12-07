@@ -93,7 +93,10 @@
       <div class="trace-toolbar trace-tools" role="group" aria-label="户型编辑工具">
         <button class="btn" data-trace-mode="select">${text('选择','Select')}</button>
         <button class="btn" data-trace-mode="opening">${text('门窗选择／拖动','Select / drag openings')}</button><button class="btn" data-trace-mode="properties">${text('墙属性','Wall properties')}</button><details class="trace-menu trace-area-tools" data-trace-group="zones"><summary class="btn">新建功能区 ▾</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="zone">直线划分</button><button class="btn" data-trace-mode="zone-rect">绘制矩形</button><button class="btn" data-trace-mode="zone-poly">绘制多边形</button><small>已有区域的拆分、合并和改名，在右侧选择区域后操作。</small></div></details><button class="btn" data-trace-mode="zone-edit">调整功能区边界</button><button class="btn" data-trace-mode="wall">${text('描墙','Draw walls')}</button>
-        <details class="trace-menu" data-trace-group="openings"><summary class="btn">${text('添加门窗','Add opening')}</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="door">${text('添加门','Add door')}</button><button class="btn" data-trace-mode="window">${text('添加窗','Add window')}</button><button class="btn" data-trace-mode="bay">${text('添加飘窗','Add bay window')}</button></div></details>
+        <div class="trace-opening-tools" data-trace-group="openings">
+          <button class="btn" data-trace-mode="door">${text('添加门','Add door')}</button>
+          <button class="btn" data-trace-mode="window">${text('添加窗','Add window')}</button>
+        </div>
         <button class="btn" data-trace-mode="erase">${text('删除','Erase')}</button><span class="trace-tool-spacer"></span><button class="btn" id="trace-undo">${text('撤销','Undo')}</button><button class="btn" id="trace-redo">${text('重做','Redo')}</button><button class="btn" id="trace-fit">${text('适应','Fit')}</button>
         <details class="trace-menu" data-trace-group="import"><summary class="btn">${text('导入与底图','Import / reference')}</summary><div class="trace-menu-content"><button class="btn primary" id="trace-dxf">${text('导入 DXF','Import DXF')}</button><input type="file" id="trace-dxf-file" accept=".dxf" hidden><button class="btn" id="trace-templates">${text('DXF 模板与规范','DXF templates & guide')}</button><button class="btn" id="trace-upload">${text('导入图片／PDF','Image / PDF reference')}</button><input type="file" id="trace-file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden><button class="btn" data-trace-mode="calibrate">${text('校准图片比例','Calibrate image')}</button><label id="trace-image-setting">底图透明度 <input id="trace-opacity" type="range" min="0" max="1" step=".1" value=".65"></label><small>替换图纸将重新录入墙体；已有户型通常直接选择门窗或墙体编辑。</small></div></details>
       </div>
@@ -125,11 +128,17 @@
         <label data-trace-setting="wall">墙厚 <input id="trace-thickness" type="number" min="60" max="600" step="10" value="200"> mm</label>
         <label data-trace-setting="wall">墙类型 <select id="trace-kind"><option value="n">非承重</option><option value="e">外墙</option><option value="b">承重</option></select></label>
         <label data-trace-setting="door window bay">洞口宽 <input id="trace-length" type="number" min="300" max="6000" step="50" value="900"> mm</label>
-        <label data-window-field>窗台高 <input id="trace-window-sill" type="number" min="0" max="2400" value="900"> mm</label><label data-window-field>窗高 <input id="trace-window-height" type="number" min="100" max="2800" value="1500"> mm</label><label data-window-field>窗顶高（距地面） <input id="trace-window-head" type="number" max="2800" value="2400"> mm</label><label data-bay-field>飘窗类型 <select id="trace-bay-type"><option value="three-sided">三面玻璃飘窗（向外新增）</option><option value="recessed">正面窗飘窗（已有凹口／两侧实墙）</option></select></label><label data-bay-field>飘窗进深 <input id="trace-bay-depth" type="number" min="200" max="2000" value="600"> mm</label><label data-bay-field>飘窗台高 <input id="trace-bay-height" type="number" min="100" max="1800" value="450"> mm</label><label data-bay-field>窗户高度 <input id="trace-bay-window-height" type="number" min="100" max="2800" value="1950"> mm</label><label data-bay-field>窗顶高（距地面） <input id="trace-bay-head" type="number" max="2800" value="2400"> mm</label>
+        <label data-trace-setting="window bay">${text('窗类型','Window type')}
+          <select id="trace-window-type">
+            <option value="plain">${text('普通窗','Standard window')}</option>
+            <option value="three-sided">${text('三面玻璃飘窗（向外新增）','Three-sided bay window (outward extension)')}</option>
+            <option value="recessed">${text('正面窗飘窗（已有凹口／两侧实墙）','Front-glazed bay window (existing recess)')}</option>
+          </select>
+        </label>
+        <label data-window-field>窗台高 <input id="trace-window-sill" type="number" min="0" max="2400" value="900"> mm</label><label data-window-field>窗高 <input id="trace-window-height" type="number" min="100" max="2800" value="1500"> mm</label><label data-window-field>窗顶高（距地面） <input id="trace-window-head" type="number" max="2800" value="2400"> mm</label><label data-bay-field>飘窗进深 <input id="trace-bay-depth" type="number" min="200" max="2000" value="600"> mm</label><label data-bay-field>飘窗台高 <input id="trace-bay-height" type="number" min="100" max="1800" value="450"> mm</label><label data-bay-field>窗户高度 <input id="trace-bay-window-height" type="number" min="100" max="2800" value="1950"> mm</label><label data-bay-field>窗顶高（距地面） <input id="trace-bay-head" type="number" max="2800" value="2400"> mm</label>
         <label data-trace-setting="door">门的类型 <select id="trace-door-type"><option value="single">单扇平开门</option><option value="double">对开门</option></select></label><label data-trace-setting="door"><input id="trace-entry" type="checkbox">入户门</label><label data-trace-setting="door">向内侧 <select id="trace-side"><option value="1">下／右</option><option value="-1">上／左</option></select></label><small data-trace-setting="door">保存户型后，选中门可切换向内开／向外开。</small>
       </div>
           <p id="trace-selection-empty">点击画布上的墙体、门窗或房间</p><div id="trace-properties" class="trace-toolbar" hidden></div></div>
-      <div id="trace-edit-destination"></div>
       ${usePreparationTools?`<section id="trace-opening-guide" class="trace-opening-guide" hidden>
         <label>${text('待确认门窗','Openings to review')}<select id="trace-opening-pending"></select></label>
         <button class="btn" type="button" id="trace-opening-next">${text('定位下一项','Find next opening')}</button>
@@ -151,7 +160,7 @@
     const nameInput=q('#trace-name'),nameHome=nameInput.parentElement,setupName=q('#trace-setup-name');
     const draftName=()=>nameInput.value.trim()||defaultName;
     const choosingSource=()=>!original&&!draft.image&&draft.source!=='dxf'&&!draft.walls.length;
-    const locationGroup=q('#trace-save-location'),locationPath=q('#trace-setup-location');
+    const locationPath=q('#trace-setup-location');
     const locationError=q('#trace-location-error'),chooseLocation=q('#trace-location-choose'),resetLocation=q('#trace-location-reset');
     async function updateLocation(directory){
       const request=++locationRequest;
@@ -251,7 +260,6 @@
       configurePreparationTools=()=>{
         sideTools.hidden=heightStep;
         imports.open=editorStep==='drawing';
-        openings.open=openingStep;
         zones.open=roomStep;
         const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode,erase],height:[select],rooms:[select]}[editorStep];
         const railButtons=[...modes,...history];
@@ -315,10 +323,6 @@
       }
       app.classList.toggle('trace-choosing-source',needsSource);
       q('#trace-empty').hidden=!needsSource;
-      if(repository){
-        const destination=q(needsSource?'#trace-setup-destination':'#trace-edit-destination');
-        if(locationGroup.parentElement!==destination)destination.append(locationGroup);
-      }
       if(needsSource&&nameInput.parentElement!==setupName)setupName.append(nameInput);
       if(!needsSource&&nameInput.parentElement!==nameHome){
         q('#trace-title').after(nameInput);
@@ -326,7 +330,7 @@
         q('#trace-status').textContent='';
       }
       q('#trace-undo').disabled=boundaryBase?!boundaryPast.length:!past.length;q('#trace-redo').disabled=boundaryBase?!boundaryFuture.length:!future.length;
-      qa('[data-trace-mode]').forEach(b=>b.classList.toggle('on',b.dataset.traceMode===mode));
+      qa('[data-trace-mode]').forEach(b=>b.classList.toggle('on',b.dataset.traceMode===(mode==='bay'?'window':mode)));
       const hints={select:text('点击墙体、门窗或房间。拖动门窗可调整洞口位置。','Select a wall, opening or room. Drag openings to move them.'),'zone-rect':'在空间内按住鼠标拖出矩形，松开后设置名称和用途；区域不能重叠或越过实际墙体。','zone-poly':'依次点击多边形顶点，点击起点或“完成多边形”闭合；支持斜边和凹多边形。Esc 取消。','zone-edit':'先选区域，再拖动橙色控制点或边中点。自动吸附墙面，Shift 可暂时关闭吸附。',zone:'先在要划分的空间内点击分界起点，再点击第二点确定水平或垂直方向；分界自动延伸到区域边缘，不添加实际墙体。可继续细分，或在下方删除分界。',opening:'点击门窗查看位置与尺寸；拖动主体沿墙移动，拖动橙色端点调整宽度。',bay:text('选择飘窗类型并设置尺寸，再点击外围墙。正面窗类型沿已有墙段向室内生成台面，保留两侧实墙；已有窗请在门窗属性中转换。进深从窗所在墙内表面量到台面前沿，台面不计使用面积。','Set width, depth and heights, then click a perimeter wall. Bay platforms are excluded from floor area.'),properties:text('点击墙体修改属性，拖动墙体对齐实际墙角（蓝圈）；拖端点可贴合另一面墙的实际表面，最短 50 mm。Shift 暂停吸附。确认原始结构后，承重墙和外墙仅可查看。','Click a wall to edit its type, thickness, position and length. Bearing/exterior walls become read-only after confirmation.'),calibrate:text('在底图上点击一条已知长度的两端，再输入实际长度（mm）。','Click both ends of a known length, then enter its actual length in mm.'),wall:text('沿墙中心线连续点击描墙，最短 50 mm；自动保持水平／垂直，吸附端点、墙角及另一面墙的实际表面。Shift 暂停吸附，Esc 结束一段。','Click along wall centerlines; horizontal/vertical locking and endpoint snapping. Esc ends a chain. Close the outline, then add partitions.'),door:text('点击已有墙段放门。入户门最多一扇；开启侧可在生成后通过属性调整。','Click a wall to place a door. One entry door maximum; adjust its swing later.'),window:text('点击已有墙段放窗；门窗会自动切开墙体洞口。','Click a wall to place a window. Openings cut through the wall.'),erase:text('点击门窗或墙体删除；删除墙体也会移除其门窗。','Click an opening or wall to delete it. Deleting a wall removes its openings.')};
       const stepHint={
         survey:text('点击画布上的门窗，在右侧核对位置、尺寸或开启方向。','Pick an opening on the canvas and review its properties in the sidebar.'),
@@ -337,7 +341,7 @@
       const toolHint=openingStep&&mode==='erase'?text('点击要删除的门窗。','Select an opening to remove it.'):hints[mode];
       q('#trace-hint').textContent=reviewOpening?text('图中高亮当前洞口。','The current opening is highlighted on the plan.'):mode==='select'&&usePreparationTools&&stepHint||toolHint;
       q('#trace-selection-empty').hidden||=heightStep;
-      q('#trace-selection-empty').textContent=openingStep?text('可在下方添加门、窗或飘窗。','Use the tools below to add a door, window, or bay window.'):stepHint||text('点击画布上的墙体、门窗或房间','Select a wall, opening, or room on the canvas.');
+      q('#trace-selection-empty').textContent=openingStep?text('可在下方添加门或窗。','Use the tools below to add a door or window.'):stepHint||text('点击画布上的墙体、门窗或房间','Select a wall, opening, or room on the canvas.');
       if(mode==='zone-split-path')q('#trace-hint').textContent=splitTarget?(pathEndOnBoundary?'连线已选好，不再继续创建点。绿色端点可拖动重选；按 Enter 或点击“完成折线拆分”设置名称和用途。Esc 保留连线并停止预览。':'在所选区域外边界点击起点，依次点击折点，再点击外边界终点；直接连接两点时只需点击起点和终点。优先吸附已有控制点；绿色点可拖动重选。折线不能跨墙、孔洞或自交。Esc 取消。'):'先点击要拆分的区域，或在下方选择“折线拆分”；再从外边界绘制折线到另一处外边界。';
       const s=draft.scale||10, stroke=box[2]/900;
       let html=draft.image?`<image href="${draft.image}" x="0" y="0" width="${draft.width}" height="${draft.height}" opacity="${q('#trace-opacity').value}"/>`:'';
@@ -654,7 +658,7 @@
       const center=(hit.w.a[axis]+(hit.w.b[axis]-hit.w.a[axis])*hit.t)*draft.scale,rect=r.slice(0,4);rect[axis]=center-half;rect[axis+2]=center+half;
       if(draft.walls.some(w=>{if(w.id===hit.w.id)return false;const b=FurnishDraft.wallRect(w,draft.scale,draft.walls);return Math.min(b[2],rect[2])-Math.max(b[0],rect[0])>0&&Math.min(b[3],rect[3])-Math.max(b[1],rect[1])>0;}))return report(text('门窗不能跨越隔墙交接处，请换一个位置。','Openings cannot cross a wall junction. Choose another position.'),true);
       const entry=mode==='door'&&q('#trace-entry').checked;if(entry&&draft.openings.some(o=>o.entry))return report(text('已有入户门，请先删除或取消勾选。','An entry door already exists.'),true);
-      const opening={id:'o_'+uid(),wall:hit.w.id,t:hit.t,length,kind:mode==='bay'?'window':mode,side:Number(q('#trace-side').value),entry,...(mode==='door'?{doorType:q('#trace-door-type').value}:{})};if(mode==='window'){opening.sill=Number(q('#trace-window-sill').value);const height=Number(q('#trace-window-height').value);opening.head=opening.sill+height;if(!Number.isFinite(height)||height<100||opening.sill<0||opening.head>2800)return report('窗台高须非负，窗高至少100 mm，窗顶不得超过2800 mm',true);}if(mode==='bay'){opening.bay={type:q('#trace-bay-type').value,depth:Number(q('#trace-bay-depth').value),height:Number(q('#trace-bay-height').value),head:Number(q('#trace-bay-head').value)};try{const test=copy(draft);test.openings.push(opening);cachedBuild(test);}catch(e){return report(e.message,true);}}checkpoint();draft.openings.push(opening);render();
+      const opening={id:'o_'+uid(),wall:hit.w.id,t:hit.t,length,kind:mode==='bay'?'window':mode,side:Number(q('#trace-side').value),entry,...(mode==='door'?{doorType:q('#trace-door-type').value}:{})};if(mode==='window'){opening.sill=Number(q('#trace-window-sill').value);const height=Number(q('#trace-window-height').value);opening.head=opening.sill+height;if(!Number.isFinite(height)||height<100||opening.sill<0||opening.head>2800)return report('窗台高须非负，窗高至少100 mm，窗顶不得超过2800 mm',true);}if(mode==='bay'){opening.bay={type:q('#trace-window-type').value,depth:Number(q('#trace-bay-depth').value),height:Number(q('#trace-bay-height').value),head:Number(q('#trace-bay-head').value)};try{const test=copy(draft);test.openings.push(opening);cachedBuild(test);}catch(e){return report(e.message,true);}}checkpoint();draft.openings.push(opening);render();
     });
     function movePointer(e){
       if(pathDrag){const i=pathDrag.index,p=position(e),hit=splitBoundarySnap(p),endpoint=i===0||pathDrag.ended&&i===areaPoints.length-1;if(endpoint&&!hit.boundary)return;const next=hit.boundary?hit.point:p;if(areaPoints.some((q,k)=>k!==i&&Math.hypot(q[0]-next[0],q[1]-next[1])*draft.scale<.01))return;if(splitOrthogonal){const points=orthogonalDrag(i,next);if(!points)return;areaPoints=points;}else areaPoints[i]=[...next];areaSnap=hit.boundary?hit:null;cursor=null;render();return;}
@@ -694,7 +698,14 @@
       if(rectDrag){const r=rectDrag,end=position(e);rectDrag=null;cursor=null;if(e.type==='pointercancel'){render();return;}try{const a=r.start,poly=[[Math.min(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.max(a[1],end[1])],[Math.min(a[0],end[0]),Math.max(a[1],end[1])]];createArea(poly,r.parent);}catch(err){render();report(err.message,true);}return;}
       if(openingDrag){const before=openingDrag.before,error=openingDrag.error;openingDrag=null;if(e.type==='pointercancel')draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}openingProperties();if(error&&e.type!=='pointercancel')report('未应用：'+error,true);}if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);
     canvas.addEventListener('wheel',e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){box=FurnishNavigation.panBox(box,canvas,action.x,action.y);render();return;}const p=FurnishDrawing.rotate(position(e),rotation),factor=1/action.factor;if(box[2]*factor<draft.width/30||box[2]*factor>draft.width*5)return;box=[p[0]+(box[0]-p[0])*factor,p[1]+(box[1]-p[1])*factor,box[2]*factor,box[3]*factor];render();},{passive:false});
-    qa('[data-trace-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.traceMode);if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);});
+    const windowType=q('#trace-window-type');
+    const windowMode=()=>windowType.value==='plain'?'window':'bay';
+    windowType.onchange=()=>setMode(windowMode());
+    qa('[data-trace-mode]').forEach(button=>button.onclick=()=>{
+      const tool=button.dataset.traceMode;
+      setMode(tool==='window'?windowMode():tool);
+      if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);
+    });
     const undoDraft=()=>{if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep)saveOpeningProgress();};
     const redoDraft=()=>{if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep)saveOpeningProgress();};
     q('#trace-undo').onclick=undoDraft;q('#trace-redo').onclick=redoDraft;

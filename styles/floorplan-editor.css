@@ -60,7 +60,6 @@
 .trace-location-actions{display:flex;flex-wrap:wrap;gap:6px}
 .trace-save-location p{margin:0;font-size:12px;overflow-wrap:anywhere}
 #trace-setup-location{color:var(--muted)}
-#trace-edit-destination .trace-save-location{margin:0;padding:10px 16px}
 .trace-source-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;margin:16px 0}
 .trace-source-options>div{padding:14px;border:1px solid var(--line);border-radius:var(--surface-radius)}
 .trace-source-options p{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
@@ -239,7 +238,9 @@
 .trace-canvas-tools .btn.on{background:var(--s-accent-soft);color:var(--s-accent-ink)}
 .trace-canvas-tools #trace-undo{margin-inline-start:4px}
 .trace-side-tools{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.trace-opening-tools:not([hidden]){display:flex;gap:6px}
 .trace-side-tools > div,.trace-side-tools .trace-menu-content{display:grid;gap:6px}
+.trace-side-tools .trace-opening-tools>.btn{width:auto}
 .trace-side-tools :is(summary,.btn){width:100%;text-align:start}
 .trace-side-tools .trace-menu-content{position:static;width:auto;max-width:none;margin-top:5px;padding:8px;box-shadow:none}
 @media print{.trace-canvas-tools{display:none}}
