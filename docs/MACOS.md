@@ -25,7 +25,7 @@ npm ci
 mkdir -p output/mac-preflight
 node scripts/doctor-macos.cjs --json > output/mac-preflight/environment.json
 npm run desktop:package
-open output/desktop/Furnish-darwin-arm64/Furnish.app
+open release/Furnish-darwin-arm64.noindex/Furnish.app
 ```
 
 首次依赖安装需要联网。若 `npm ci` 的 Electron 安装脚本被本机 npm 策略禁用，先按本机策略允许该依赖，再执行 `node node_modules/electron/install.js`；不要从 Windows 复制 `node_modules`。本机包旁的 `furnish-desktop.json` 指向本次 Mac 源码目录，后续更新网页源码刷新即可；更新 `desktop/` 壳需用新的空输出目录重新打包并重启。

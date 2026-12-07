@@ -14,6 +14,7 @@
 | `workspace.furnish.json` | 正式工作区，保存户型、方案和项目设置 |
 | `cases/<方案名称>/` | 当前方案文件与按 case 保存的历史 |
 | `assets/models/` | 建模源、参考图和模型资料索引 |
+| `assets/previews/` | 随项目留存的独立模型预览 |
 | `assets/runtime/` | 运行模型和清单 |
 | `assets/lighting.json` | 可选的项目光照配置 |
 | `archives/`、`deliverables/` | 历史归档和可分发成果 |

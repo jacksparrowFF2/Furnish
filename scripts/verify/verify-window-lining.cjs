@@ -13,7 +13,7 @@ async function main(){
  const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'profile-'+Date.now()),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
  const errors=[],checks=[];let app,browser;
  try{
-  console.log('LAUNCH');app=await _electron.launch({executablePath:path.join(root,'output/desktop/Furnish-win32-x64/Furnish.exe'),env,timeout:60000});const page=await app.firstWindow();console.log('WINDOW',page.url());page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});page.setDefaultTimeout(45000);
+  console.log('LAUNCH');app=await _electron.launch({executablePath:path.join(root,'release/Furnish-win32-x64/Furnish.exe'),env,timeout:60000});const page=await app.firstWindow();console.log('WINDOW',page.url());page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});page.setDefaultTimeout(45000);
   await page.waitForURL(`http://127.0.0.1:${port}/`);await page.locator('#repository-loading').waitFor({state:'hidden'});await page.waitForFunction(()=>!repositoryBooting);
   console.log('READY');await page.evaluate(()=>{mutate(()=>{state.furniture=[];state.furnitureDatum='survey';});const entries=LIB.flatMap(c=>c.items);addItem(entries.find(i=>i[0]==='quartz_sill'),3000,3000);addItem(entries.find(i=>i[0]==='window_surround'),3000,3000);});console.log('ADDED');
   const ids=await page.evaluate(()=>state.furniture.map(f=>({id:f.id,type:f.type}))),wood=ids.find(f=>f.type==='window_surround').id,stone=ids.find(f=>f.type==='quartz_sill').id;

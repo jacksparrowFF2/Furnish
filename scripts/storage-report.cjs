@@ -37,7 +37,7 @@ function inventory(root){
   ['公有模型白名单','核对清单登记的内容',['assets/models']],
   ['仓库中的项目资产和脚本','按项目保管',projectFolders],
   ['工作区、恢复和导出','按实际保存位置区分正式文件和旧快照',['projects/workspace.furnish.json','.local/furnish-recovery','.local/mcp-exports']],
-  ['本机桌面包','核对安装目标及包内资源后迁移',['output/desktop']],
+  ['本机桌面包','核对安装目标及包内资源后迁移',['release','output/desktop']],
   ['过程验证','换设备运行可跳过，按批保留证据与隔离方案',[verificationDirectory,'docs/validation','tests']],
   ['可重装的开发依赖','只有开发或重新打包时需要',['node_modules']],
   ['Git 历史','开发设备通过 Git 获取',['.git']]

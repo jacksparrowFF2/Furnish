@@ -14,7 +14,7 @@
 
 ## 本机使用
 
-已打包的本机入口是 `output/desktop/Furnish-win32-x64/Furnish.exe`。也可双击仓库根目录的 `start-furnish-desktop.cmd`。必须保留整个程序文件夹，不能只移动 EXE。
+已打包的本机入口是 `release/Furnish-win32-x64/Furnish.exe`。也可双击仓库根目录的 `start-furnish-desktop.cmd`。必须保留整个程序文件夹，不能只移动 EXE。
 
 默认打包生成旁边的 `furnish-desktop.json`，其中 `root` 指向本次打包的源码目录。桌面版直接加载该目录中的正式网页和 `scripts/serve.cjs`，所以本机继续更新源码即可使用新功能。窗口标题以 Furnish 开头；菜单可以打开工作目录、在浏览器打开同一服务、刷新和全屏。
 
@@ -94,13 +94,13 @@ npm run desktop:package
 打包拒绝覆盖已有目录，防止覆盖其中的用户设计。重打包时选择新路径：
 
 ```powershell
-node scripts/package-desktop.cjs --out output/desktop/Furnish-next
+node scripts/package-desktop.cjs --out release/Furnish-next
 ```
 
 发布或复制到其他电脑时生成独立便携目录：
 
 ```powershell
-node scripts/package-desktop.cjs --portable --out output/desktop/Furnish-portable
+node scripts/package-desktop.cjs --portable --out release/Furnish-portable
 ```
 
 换电脑迁移当前户型时，在旧电脑打开「更多 → 项目备份与附件」，导出完整项目。文件包含当前布置、该户型的全部命名方案与历史记录、家具库及附件。其他户型分别导出。新电脑使用「项目 → 导入项目文件」，核对预览中的方案数量和名称，再点「导入并打开」。如果同一自定义户型已存在且基线相容，可以在预览中勾选恢复到现有户型。仅需交换当前布置时，在「出图交付 → 其他导出」选择 JSON。自动保存的整个工作区 `workspace.furnish.json` 沿保存位置和恢复入口处理。
@@ -114,7 +114,7 @@ node scripts/package-desktop.cjs --portable --out output/desktop/Furnish-portabl
 用目标平台及架构的 Electron 打包。macOS 本机输出用 `.noindex` 后缀：
 
 ```sh
-node scripts/package-desktop.cjs --portable --with-project 1601 --runtime-only --out output/desktop/Furnish-runtime.noindex
+node scripts/package-desktop.cjs --portable --with-project 1601 --runtime-only --out release/Furnish-runtime.noindex
 ```
 
 此选项保留程序、离线生产模型、材质、商品档案和参考图，省去 `projects/1601/assets/models/` 内的 `.blend`、`.blend` 数字备份及发布 `.glb`。档案仍保留建模文件的来源路径，查阅或重建这些文件时使用本机项目档案。主程序中的场景 GLB 导出继续使用离线生产模型。`--portable` 单独使用时只打包程序资源。加 `--with-project 1601` 可带上该项目的模型档案。两种便携包都从新目录启动，通过原项目导入入口接续设计。
@@ -132,4 +132,4 @@ node scripts/package-desktop.cjs --portable --with-project 1601 --runtime-only -
 
 ## 2026-11-17：聚焦搜索中的测试应用副本
 
-macOS 的 test-artifacts 新建运行目录追加 `.noindex`，保留失败证据时也避免 Spotlight 收录测试应用；默认 Mac 打包目录改为 `output/desktop/Furnish-darwin-<arch>.noindex`。启动器优先新路径，兼容已有正式安装的旧路径。显式 `--out` 不改写调用方路径，Mac 测试／临时打包及备份必须放在 `.noindex` 目录内；只有正式安装入口供日常搜索。清理旧副本时先检查 Applications 链接真实目标与运行进程，只删除闲置应用包，保留项目、缓存、报告和回执。现有正式应用路径不迁移，以免改变缓存身份。Spotlight 旧结果消退取决于系统索引刷新，不以 mdfind 空结果宣称 UI 已验收。
+macOS 的 test-artifacts 新建运行目录追加 `.noindex`，保留失败证据时也避免 Spotlight 收录测试应用；默认 Mac 打包目录改为 `release/Furnish-darwin-<arch>.noindex`。启动器优先新路径，兼容已有正式安装的旧路径。显式 `--out` 不改写调用方路径，Mac 测试／临时打包及备份必须放在 `.noindex` 目录内；只有正式安装入口供日常搜索。清理旧副本时先检查 Applications 链接真实目标与运行进程，只删除闲置应用包，保留项目、缓存、报告和回执。迁移正式应用时保持包旁 `furnish-desktop.json` 指向原工作目录，并同步更新 Applications 与 Dock 入口。Spotlight 旧结果消退取决于系统索引刷新，不以 mdfind 空结果宣称 UI 已验收。

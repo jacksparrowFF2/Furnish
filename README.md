@@ -32,7 +32,7 @@ Mac mini / Apple Silicon：已准备原生 `.app` 打包、双击启动和环境
 
 ### 装修设计主流程
 
-Windows 独立桌面版：打包后双击 `output/desktop/Furnish-win32-x64/Furnish.exe`，或使用 `start-furnish-desktop.cmd`。自带运行环境，与原浏览器版共用设计文件；浏览器入口继续保留。构建、便携迁移和缓存说明见 [桌面版](docs/DESKTOP.md)。
+Windows 独立桌面版：打包后双击 `release/Furnish-win32-x64/Furnish.exe`，或使用 `start-furnish-desktop.cmd`。自带运行环境，与原浏览器版共用设计文件；浏览器入口继续保留。构建、便携迁移和缓存说明见 [桌面版](docs/DESKTOP.md)。
 
 双击 `start-furnish.cmd` 启动本地服务并打开浏览器（需要已安装 Node.js）；关闭服务窗口自动释放端口。
 

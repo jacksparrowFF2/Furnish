@@ -13,7 +13,7 @@ async function main(){
  const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'profile-'+Date.now()),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};delete env.ELECTRON_RUN_AS_NODE;
  const errors=[],checks=[];let app,browser,page;
  try{
-  const exe=process.env.FURNISH_VERIFY_EXE||path.join(root,'output/desktop/Furnish-win32-x64/Furnish.exe');
+  const exe=process.env.FURNISH_VERIFY_EXE||path.join(root,'release/Furnish-win32-x64/Furnish.exe');
   app=await _electron.launch({executablePath:exe,env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
   await page.waitForURL(`http://127.0.0.1:${port}/`);await page.locator('#repository-loading').waitFor({state:'hidden'});
   await page.evaluate(()=>{mutate(()=>{state.furniture=[];state.furnitureDatum='survey';});addItem(LIB.flatMap(c=>c.items).find(i=>i[0]==='art_glass_partition'),3000,3000);});

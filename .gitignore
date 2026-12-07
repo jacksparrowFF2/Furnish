@@ -9,6 +9,7 @@
 # Local generated deliverables and verification runs
 .playwright-cli/
 /output/
+/release/
 /verification.noindex/
 /node_modules/
 /debug.log
@@ -21,6 +22,7 @@ __pycache__/
 /projects/offline-models.js
 /projects/1601/
 /projects/*/archives/
+/projects/*/assets/previews/
 /projects/*/assets/models/
 /projects/*/assets/runtime/
 /projects/.workspace-*.tmp

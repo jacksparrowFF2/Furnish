@@ -7,7 +7,7 @@ async function main(workspace){
  const source=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),before=hash();
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
  const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'cache'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
- const exe=path.join(root,'output/desktop/Furnish-win32-x64/Furnish.exe'),desktop=await _electron.launch({executablePath:exe,env,timeout:60000}),errors=[];
+ const exe=path.join(root,'release/Furnish-win32-x64/Furnish.exe'),desktop=await _electron.launch({executablePath:exe,env,timeout:60000}),errors=[];
  try{
   const p=await desktop.firstWindow();p.setDefaultTimeout(60000);p.on('pageerror',e=>errors.push(e.message));await p.waitForFunction(()=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&!!window.FurnishRepository);
   assert(await p.evaluate(()=>LIB.flatMap(c=>c.items).some(i=>i[0]==='cat_tower_jd_10141711472484')));

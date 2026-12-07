@@ -34,7 +34,7 @@ function build({out,portable=false,runtimeOnly=false,withProject,platform=proces
  const project=withProject&&projectModels.registered(root).find(item=>item.name===withProject);
  if(withProject&&(!portable||!project))throw Error('--with-project 需要 --portable 和已登记的模型项目');
  if(runtimeOnly&&!project)throw Error('--runtime-only 需要用 --with-project 明确指定模型项目');
- out=out||path.join(root,`output/desktop/Furnish-${platform}-${arch}${platform==='darwin'?'.noindex':''}`);
+ out=out||path.join(root,`release/Furnish-${platform}-${arch}${platform==='darwin'?'.noindex':''}`);
  out=path.resolve(out);
  if(fs.existsSync(out))throw Error('输出目录已存在，可能包含用户设计；请用 --out 指定新的空目录：'+out);
  if(!(platform==='win32'&&arch==='x64'||platform==='darwin'&&['arm64','x64'].includes(arch)))throw Error('当前打包入口支持 Windows x64 和 macOS arm64/x64；请在目标系统原生打包。');

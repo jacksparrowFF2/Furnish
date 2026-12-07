@@ -10,7 +10,7 @@ async function main(){
  for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(isolated,name),{recursive:true});
  fs.mkdirSync(path.join(isolated,'scripts'));for(const name of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(isolated,'scripts',name));
  fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});const file=path.join(isolated,'projects/workspace.furnish.json');fs.copyFileSync(source,file);
- const executable=path.join(root,'output/desktop/Furnish-win32-x64/Furnish.exe'),port=await freePort(),env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};delete env.ELECTRON_RUN_AS_NODE;
+ const executable=path.join(root,'release/Furnish-win32-x64/Furnish.exe'),port=await freePort(),env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};delete env.ELECTRON_RUN_AS_NODE;
  const checks=[],errors=[];let desktop,browser,page;
  const saved=async p=>{await p.waitForFunction(()=>!manualSaveTask&&repositoryClient.status.mode==='saved',null,{timeout:120000});};
  const edit=async(p,name)=>p.evaluate(name=>{const f=state.furniture.find(f=>!f.locked);mutate(()=>f.name=name);return {id:f.id,planId:PLAN.id};},name);

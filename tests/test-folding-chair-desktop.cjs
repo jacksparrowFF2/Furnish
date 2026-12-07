@@ -29,7 +29,7 @@ async function main(){
   await page.getByRole('button',{name:'3D 场景',exact:true}).click();await page.waitForFunction(()=>is3D()&&!switching);await page.evaluate(()=>{selectIds(['folding-host-desktop','folding-chair-desktop']);View3D.focusSelection();});await page.waitForTimeout(900);assert.equal(await page.evaluate(()=>furnitureRenderErrors.size),0);await page.screenshot({path:path.join(run,'desktop-model.png')});
   const colored=await page.evaluate(async()=>Array.from(new Uint8Array((await View3D.blenderScene({includeHidden:false,expandInstances:true})).buffer)));fs.writeFileSync(path.join(run,'colored-folded.glb'),Buffer.from(colored));
   await page.evaluate(()=>FurnishRepository.flush());
-  assert.deepEqual(errors,[]);assert.equal(hash(source),before);fs.writeFileSync(path.join(run,'summary.json'),JSON.stringify({passed:true,source,sourceUnchanged:true,root:isolated,executable:'output/desktop/Furnish-win32-x64/Furnish.exe',catalog:true,undoRedo:true,saveRefresh:true,production3D:true,foldedControl:true,colorControl:true,supportControl:true,lockControl:true,errors},null,2));console.log('PASS packaged desktop VIHALS folded/color/support controls: '+run);
+  assert.deepEqual(errors,[]);assert.equal(hash(source),before);fs.writeFileSync(path.join(run,'summary.json'),JSON.stringify({passed:true,source,sourceUnchanged:true,root:isolated,executable:'release/Furnish-win32-x64/Furnish.exe',catalog:true,undoRedo:true,saveRefresh:true,production3D:true,foldedControl:true,colorControl:true,supportControl:true,lockControl:true,errors},null,2));console.log('PASS packaged desktop VIHALS folded/color/support controls: '+run);
  }finally{await desktop.close();}
 }
 main().catch(e=>{console.error(e.stack);process.exitCode=1;});
