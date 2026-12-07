@@ -55,8 +55,7 @@
  }
  function convert(parsed,{layers,mmPerUnit=parsed.mmPerUnit,layerKinds,name,id,windowLayers,serviceLayers,beamLayers,closeDoorGaps=true,windowSill=900,windowHead=2400}={}){
   if(!Number.isFinite(mmPerUnit)||mmPerUnit<=0)fail('Choose the drawing units');
-  if(!Array.isArray(layers)||!layers.length)fail('Select wall outline layers');
-  if(layers.some(l=>!['n','b','e'].includes(layerKinds?.[l])))fail('Assign a wall type to each selected layer');
+  if(!Array.isArray(layers))fail('Select wall outline layers');
   if(parsed.inventory?.some(l=>layers.includes(l.name)&&l.unsupportedGeometry))fail('Wall outline layers contain unsupported geometry; separate blocks, arcs and fills from wall profiles');
   const DXF=root.FurnishDXF;
   if(!DXF)fail('DXF parser must be loaded before outline conversion');
@@ -65,17 +64,21 @@
   if(parsed.inventory?.some(l=>beamLayers.includes(l.name)&&l.unsupportedGeometry))fail('Beam layers contain unsupported geometry');
   windowLayers=windowLayers||parsed.layers.filter(l=>DXF.layerRole(l.name).role==='window').map(l=>l.name);
   serviceLayers=serviceLayers||parsed.inventory?.filter(l=>['drain','gas'].includes(DXF.layerRole(l.name).role)).map(l=>l.name)||[];
+  const records=parsed.records.filter(r=>layers.includes(r.layer)||beamLayers.includes(r.layer));
+  const kindOf=r=>r.kind??(beamLayers.includes(r.layer)?'beam':layerKinds?.[r.layer]);
+  if(records.some(r=>!['n','b','e','beam'].includes(kindOf(r))))fail('Assign a wall type to each selected layer');
+  if(!records.some(r=>kindOf(r)!=='beam'))fail('Select wall outline layers');
   const stats={polygons:0,aligned:0,maxShift:0,boundaryLines:0,windows:0,doors:0},profiles=[],boundary=[];
   const beamProfiles=[];
-  for(const r of parsed.records.filter(r=>beamLayers.includes(r.layer))){
+  for(const r of records.filter(r=>kindOf(r)==='beam')){
    const found=cycles(path(r,mmPerUnit,stats));
    if(!found.polys.length||found.leftover.length>1)fail('Beam #'+r.id+' must be a closed outline');
    for(const poly of found.polys)beamProfiles.push({poly,source:r});
   }
   stats.beams=beamProfiles.length;
-  for(const r of parsed.records.filter(r=>layers.includes(r.layer))){
+  for(const r of records.filter(r=>kindOf(r)!=='beam')){
    const points=path(r,mmPerUnit,stats),found=cycles(points);
-   if(found.polys.length){for(const poly of found.polys){profiles.push({poly,source:r,kind:layerKinds[r.layer]});stats.polygons++;}if(found.leftover.length>1)boundary.push({points:found.leftover,source:r});}
+   if(found.polys.length){for(const poly of found.polys){profiles.push({poly,source:r,kind:kindOf(r)});stats.polygons++;}if(found.leftover.length>1)boundary.push({points:found.leftover,source:r});}
    else boundary.push({points,source:r});
   }
   if(!profiles.length)fail('No closed wall profiles found; use centerline mode for LINE drawings');
@@ -85,7 +88,8 @@
    const duplicate=rectangles.find(v=>v.kind===p.kind&&v.rect.every((x,i)=>Math.abs(x-rect[i])<EPS));
    if(duplicate){
     if(!duplicate.sourceLayers.includes(p.source.layer))duplicate.sourceLayers.push(p.source.layer);
-   }else rectangles.push({rect,kind:p.kind,source:p.source,sourceLayers:[p.source.layer]});
+    if(!duplicate.sourceParts.includes(p.source.id))duplicate.sourceParts.push(p.source.id);
+   }else rectangles.push({rect,kind:p.kind,source:p.source,sourceLayers:[p.source.layer],sourceParts:[p.source.id]});
   }
   const windows=[];
   for(const r of parsed.records.filter(r=>windowLayers.includes(r.layer))){

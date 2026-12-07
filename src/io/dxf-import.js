@@ -138,10 +138,10 @@
     if(!Number.isFinite(thickness)||thickness<60||thickness>600)error('Wall thickness must be 60–600 mm');
     const records=parsed.records.filter(r=>layers.includes(r.layer));
     if(layerThicknesses&&layers.some(l=>!Number.isFinite(layerThicknesses[l])||layerThicknesses[l]<60||layerThicknesses[l]>600))error('Layer wall thickness must be 60–600 mm');
-    if(layerKinds && records.some(r=>!r.kind && !['n','e','b'].includes(layerKinds[r.layer])))error('Assign a wall type to each selected layer');
+    if(layerKinds&&records.some(r=>r.segments.some(s=>!['n','e','b'].includes(s.kind??r.kind??layerKinds[r.layer]))))error('Assign a wall type to each selected layer');
     if(records.some(r=>r.issue))error(records.find(r=>r.issue).issue);
     const seen=new Map(),segments=[];
-    for(const s of records.flatMap(r=>r.segments.map(s=>({...s,kind:r.kind??layerKinds?.[r.layer]??kind,thickness:r.thickness??layerThicknesses?.[r.layer]??thickness,group:r.group??(['LWPOLYLINE','POLYLINE'].includes(r.type)?'dxf_entity_'+r.id:undefined)})))){
+    for(const s of records.flatMap(r=>r.segments.map(s=>({...s,kind:s.kind??r.kind??layerKinds?.[r.layer]??kind,thickness:r.thickness??layerThicknesses?.[r.layer]??thickness,group:r.group??(['LWPOLYLINE','POLYLINE'].includes(r.type)?'dxf_entity_'+r.id:undefined)})))){
       if(!['n','b','e'].includes(s.kind))error('Assign a wall type to each selected layer');
       const a=s.a.map(v=>v*mmPerUnit),b=s.b.map(v=>v*mmPerUnit);
       if(Math.abs(a[0]-b[0])<1e-6)b[0]=a[0];if(Math.abs(a[1]-b[1])<1e-6)b[1]=a[1];
