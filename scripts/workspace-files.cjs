@@ -586,6 +586,74 @@ function create(root,{now=Date.now}={}){
    });
   });
  }
+ function projectParent(projects){
+  const registered=projects.some(project=>project.directory===dir);
+  return registered?path.dirname(dir):dir;
+ }
+ function projectDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||
+   !Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)throw Error('项目日期无效');
+  return value;
+ }
+ function* projectNames(requested,date){
+  if(typeof requested!=='string')throw Error('请输入项目名称');
+  const name=requested.trim();
+  if(!name){date=projectDate(date);for(let i=1;;i++)yield date+'-'+String(i).padStart(2,'0');}
+  if(name.length>80||!models.diskName(name))throw Error('项目名称须在 1–80 字符内，并可用作文件夹名');
+  yield name;
+  const numbered=/^(.+)-(\d{2,6})$/.exec(name);
+  const base=numbered?.[1]??name;
+  for(let i=numbered?Number(numbered[2])+1:2;;i++){
+   const suffix='-'+String(i).padStart(numbered?.[2].length??2,'0');
+   yield base.slice(0,80-suffix.length)+suffix;
+  }
+ }
+ function availableProjectName(date){
+  check();
+  const directory=projectParent(models.locations(root));
+  for(const name of projectNames('',date)){
+   if(!fs.lstatSync(path.join(directory,name),{throwIfNoEntry:false}))return {directory,name};
+  }
+ }
+ function createProject({name,date,work,baseRevision}){
+  const planId=work?.architecture?.draft?.id;
+  if(typeof planId!=='string'||!/^custom_[a-z0-9_]+$/.test(planId))throw Error('新项目户型无效');
+  return locked(dir,()=>{
+   check();
+   const current=readAt(dir);
+   if(current.revision!==baseRevision)throw conflict('当前工作区已变化，请刷新后再新建项目');
+   const settings=models.settings(root);
+   const projects=models.locations(root,settings);
+   if(projects.some(project=>project.planId===planId)||Object.hasOwn(current.workspace?.work||{},planId))throw conflict('项目已存在，请刷新后检查项目列表');
+   const parent=projectParent(projects);
+   const names=projectNames(name,date);
+   const workFor=nextName=>({...work,architecture:{phase:'survey',draft:{...work.architecture.draft,name:nextName}}});
+   // Validate the draft before reserving a directory. A suffix affects only its name.
+   const checkedName=names.next().value,chosen=workFor(checkedName);
+   const workspace=C.validate({v:2,planId,work:{[planId]:chosen},designs:[],customPlans:[chosen.architecture.draft]});
+   folder(path.dirname(config));
+   // Reserve the final name using exclusive mkdir so an existing file or folder cannot be overwritten.
+   let selected=checkedName,next=path.join(parent,selected);
+   while(true){
+    try{fs.mkdirSync(next,{mode:0o700});break;}
+    catch(error){if(error.code!=='EEXIST')throw error;selected=names.next().value;next=path.join(parent,selected);}
+   }
+   const filename=selected+'.furnish.json',file=path.join(next,filename),manifest=path.join(next,'project.json');
+   try{
+    workspace.work[planId].architecture.draft.name=selected;
+    workspace.customPlans[0].name=selected;
+    atomic(file,C.text(workspace,{validated:true}),{mode:0o600});
+    atomic(manifest,JSON.stringify({format:1,planId,slug:'project-'+digest(planId).slice(0,24),displayName:selected,workspaceFile:filename},null,2)+'\n',{mode:0o600});
+    atomic(config,JSON.stringify({...settings,version:1,directory:next,projects:{...settings.projects,[planId]:next}},null,2)+'\n',{mode:0o600});
+   }catch(error){
+    try{unlinkIfPresent(manifest);unlinkIfPresent(file);fs.rmdirSync(next);}
+    catch(cleanup){throw Error('未能完成新建，请检查 '+next+'：'+cleanup.message,{cause:error});}
+    throw error;
+   }
+   dir=next;validatedFile=null;syncedCaseRevision=null;
+   return {name:selected,directory:next,file};
+  });
+ }
  function openProject(directory,baseRevision){
   if(typeof directory!=='string'||!path.isAbsolute(directory.trim()))throw Error('请输入外部项目的完整文件夹路径');
   const project=models.describe(directory.trim()),next=project.directory;
@@ -664,7 +732,7 @@ function create(root,{now=Date.now}={}){
    return {name,directory:dir,file:path.join(dir,filename)};
   });
  }
- return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,openProject,renameProject,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};
+ return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,availableProjectName,createProject,openProject,renameProject,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};
 }
 module.exports={create,digest};
 if(require.main===module){

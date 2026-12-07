@@ -13,6 +13,9 @@ function create(root){
    const host=req.headers.host||'',origin=req.headers.origin;
    if(!/^(127\.0\.0\.1|localhost):\d+$/.test(host)||origin&&origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')throw Object.assign(Error('仅允许本机同源访问'),{status:403});
    if(req.method==='GET'&&route==='/api/furnish/project-models'){reply(200,projectModels.browser(root));return true;}
+   if(req.method==='GET'&&route==='/api/furnish/projects/new'){
+    reply(200,files.availableProjectName(new URL(req.url,'http://localhost').searchParams.get('date')));return true;
+   }
    if(req.method==='GET'&&route==='/api/furnish/projects'){
     reply(200,projectModels.locations(root).map(({label,planId,directory})=>({name:label,planId,directory})));return true;
    }
@@ -33,7 +36,7 @@ function create(root){
     if(expected&&expected!==encodeURIComponent(files.info({inspect:false}).file))throw Object.assign(Error('本地服务已打开另一个工作区，请刷新窗口'),{status:409});
    }
    checkWorkspace();
-   const savesWorkspace=route==='/api/furnish/workspace'&&req.method==='PUT'||route==='/api/furnish/recoveries'&&req.method==='POST';
+   const savesWorkspace=route==='/api/furnish/workspace'&&req.method==='PUT'||['/api/furnish/recoveries','/api/furnish/projects/create'].includes(route)&&req.method==='POST';
    const limit=savesWorkspace?workspaceRequestLimit:64e6;
    const tooLarge=()=>Object.assign(Error(`工作区上限 ${limit/1e6} MB`),{status:413});
    if(Number(req.headers['content-length'])>limit)throw tooLarge();
@@ -45,6 +48,10 @@ function create(root){
    else if(route==='/api/furnish/recoveries'&&req.method==='POST')reply(200,recover(body.workspace));
    else if(route==='/api/furnish/storage'&&req.method==='POST')reply(200,files.setLocation(body.directory,body.baseRevision));
    else if(route==='/api/furnish/projects/open'&&req.method==='POST')reply(200,files.openProject(body.directory,body.baseRevision));
+   else if(route==='/api/furnish/projects/create'&&req.method==='POST'){
+    if(!req.headers['x-furnish-workspace'])throw Object.assign(Error('当前工作区尚未就绪，请刷新后重试'),{status:409});
+    reply(201,files.createProject(body));
+   }
    else if(route==='/api/furnish/projects/rename'&&req.method==='POST'){
     if(!req.headers['x-furnish-workspace'])throw Object.assign(Error('当前工作区尚未就绪，请刷新后重试'),{status:409});
     reply(200,files.renameProject(body.name,body.expectedName,body.baseRevision));

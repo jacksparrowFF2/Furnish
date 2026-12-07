@@ -678,7 +678,7 @@
   if(!action)return;
   const edit=()=>FurnishEditor.open(false,{onSaved:({phase})=>showStage(phase==='design'?'changes':'survey')});
   ({
-   'source-new':()=>FurnishEditor.open(true,{onSaved:()=>showStage('survey')}),
+   'source-new':()=>FurnishEditor.open(true,{createProject:true,onSaved:()=>showStage('survey')}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'survey-list':()=>openSurveyReview(),'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>state.architecture?FurnishEditor.open():roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),

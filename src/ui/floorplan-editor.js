@@ -24,16 +24,18 @@
     };
   }
   window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options),mountInspector};
-  function nextProjectName(){
+  function localProjectDate(){
     const now=new Date();
-    const date=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(value=>String(value).padStart(2,'0')).join('-');
+    return [now.getFullYear(),now.getMonth()+1,now.getDate()].map(value=>String(value).padStart(2,'0')).join('-');
+  }
+  function nextProjectName(date){
     const names=new Set(PLANS.map(plan=>plan.name));
     let number=1;
     let name=date+'-01';
     while(names.has(name))name=date+'-'+String(++number).padStart(2,'0');
     return name;
   }
-  function openEditor(forceNew=false,{onSaved,onClose,reviewOpening,focusWall,focusRoom}={}) {
+  function openEditor(forceNew=false,{onSaved,onClose,reviewOpening,focusWall,focusRoom,createProject=false}={}) {
     const app=$('.app'),stage=$('#stage'),designBar=$('#designBar'),returnFocus=document.activeElement;
     if(editing||app.classList.contains('canvas-inspector')||switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return false;
     if(reviewOpening&&!state.architecture?.draft.openings.some(o=>o.id===reviewOpening))return false;
@@ -48,8 +50,10 @@
     const originalView={...view},viewCenter=[view.x0+svg.clientWidth/2/view.s,view.y0+svg.clientHeight/2/view.s];
     let rotation=original?drawingRotation():0;
     let revisingOriginal=false;let phase=originalArch?.phase||'survey',baseline=originalArch?.baseline?copy(originalArch.baseline):null;
-    const defaultName=original?'':nextProjectName();
-    let draft=original?copy(original):{version:1,id:'custom_'+Date.now().toString(36),name:defaultName,width:1000,height:700,image:'',scale:0,walls:[],openings:[]};
+    const projectDate=localProjectDate(),repository=createProject?window.FurnishRepository:null;
+    let defaultName=original?'':nextProjectName(projectDate);
+    const newPlanId=repository?crypto.randomUUID().replaceAll('-',''):Date.now().toString(36);
+    let draft=original?copy(original):{version:1,id:'custom_'+newPlanId,name:defaultName,width:1000,height:700,image:'',scale:0,walls:[],openings:[]};
     let mode=original?'select':'calibrate',anchor=null,cursor=null,box=[0,0,draft.width,draft.height],pan=null,loading=false,dirty=false;
     let zoneParent=null,areaPoints=[],areaParent=null,selectedArea=null,areaDrag=null,rectDrag=null,areaSnap=null,vertexAction=null,livePlan=null;
     let splitTarget=null,pathEndOnBoundary=false,regionFocus=null,pathDrag=null,splitOrthogonal=false,boundaryBase=null,boundaryPast=[],boundaryFuture=[];
@@ -81,6 +85,7 @@
       <div class="trace-work"><svg class="trace-canvas" id="trace-canvas" tabindex="0" aria-label="${text('户型编辑画布','Floor plan editing canvas')}"><g></g></svg><section class="trace-empty" id="trace-empty" aria-labelledby="trace-setup-title"><div class="trace-setup-card">
         <h1 id="trace-setup-title">${text('新建项目','New project')}</h1>
         <label id="trace-setup-name">${text('项目名称（选填）','Project name (optional)')}</label>
+        <p id="trace-setup-location" hidden></p>
         <div class="trace-source-options">
           <div><button type="button" class="btn primary" id="trace-setup-dxf">${text('选择 DXF','Choose DXF')}</button><p>${text('从 CAD 图纸导入墙体和尺寸。','Import walls and dimensions from a CAD drawing.')}</p></div>
           <div><button type="button" class="btn" id="trace-setup-image">${text('选择图片或 PDF','Choose image or PDF')}</button><p>${text('校准比例后，沿底图描墙。','Calibrate the reference, then trace the walls.')}</p></div>
@@ -106,6 +111,15 @@
     const nameInput=q('#trace-name'),nameHome=nameInput.parentElement,setupName=q('#trace-setup-name');
     const draftName=()=>nameInput.value.trim()||defaultName;
     const choosingSource=()=>!original&&!draft.image&&draft.source!=='dxf'&&!draft.walls.length;
+    if(repository?.availableProjectName){
+      void repository.availableProjectName(projectDate).then(({name,directory})=>{
+        if(!work.isConnected||!choosingSource())return;
+        nameInput.placeholder=defaultName=name;
+        const location=q('#trace-setup-location');
+        location.textContent=text('项目保存位置','Project location')+' · '+directory;
+        location.hidden=false;
+      }).catch(()=>{});
+    }
     const projectBar=$('.project-bar'),library=$('aside.lib'),footer=$('.app > footer'),electrical=$('#electrical-list-dock');
     const inactive=[projectBar,library,footer,electrical].filter(el=>!el.inert);
     inactive.forEach(el=>el.inert=true);
@@ -492,6 +506,7 @@
     linkWindowHeightInputs(q('#trace-bay-height'),q('#trace-bay-window-height'),q('#trace-bay-head'));
     let cancelDxfPreview=null;
     function key(e){if(!$('#dlg').hidden)return;e.stopImmediatePropagation();
+      if(work.inert)return;
       if(cancelDxfPreview){if(e.key==='Escape'){e.preventDefault();cancelDxfPreview();}return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary&&areaPoints.length>=2&&!e.target.matches('input,select,textarea')){if(e.key==='Escape'){e.preventDefault();pathDrag=null;cursor=null;areaSnap=null;render();report('连线已保留，可按 Enter 或点击“完成折线拆分”确认。');return;}if(e.key==='Enter'){e.preventDefault();completeRegionPath();return;}}
       if(choosingSource()){
@@ -1200,6 +1215,20 @@
       let plan;
       try{if(phase==='design'&&baseline)FurnishProject.assertStructure(baseline,draft);if(draft.zones?.length&&original&&JSON.stringify(draft.walls)!==JSON.stringify(original.walls)){const next=FurnishDraft.fitZonesToWalls(draft);if(JSON.stringify(next.zones)!==JSON.stringify(draft.zones)){checkpoint();draft=next;}}plan=FurnishDraft.build(draft);}catch(error){report(text('无法生成：请检查校准、闭合墙线及门窗位置。详情：','Cannot build: check calibration, closed walls and opening positions. Details: ')+error.message,true);return;}
       const architecture={draft:copy(draft),phase,...(baseline?{baseline:copy(baseline)}:{}),...(revisingOriginal?{originalRevisions:[...(originalArch?.originalRevisions||[]),copy(originalArch.baseline||originalArch.draft)].slice(-10)}:originalArch?.originalRevisions?{originalRevisions:copy(originalArch.originalRevisions)}:{})};
+      if(repository?.createProject){
+        const finishButton=q('#trace-finish');
+        loading=true;
+        finishButton.disabled=true;
+        surfaces.forEach(surface=>surface.inert=true);
+        report(text('正在创建项目文件夹…','Creating the project folder…'));
+        void repository.createProject({date:projectDate,name:nameInput.value.trim(),work:{...freshWork(plan),architecture}}).catch(error=>{
+          loading=false;
+          surfaces.forEach(surface=>surface.inert=false);
+          finishButton.disabled=false;
+          report(text('未能保存项目：','Could not save the project: ')+error.message,true);
+        });
+        return;
+      }
       if(original){
         const before=snap();state.open=FurnishProject.remapOpenings(PLAN,plan,state.open);state.architecture=architecture;state.demolished=[];
         state.rooms=FurnishProject.remapRooms(ROOMS,plan.rooms,state.rooms);

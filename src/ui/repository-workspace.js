@@ -326,6 +326,13 @@
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository=cacheReceipt(repositoryClient.revision,await fingerprint(store));await cache(store);}
    else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
    window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,projectName:()=>activeProjectName,
+    availableProjectName:date=>request('/projects/new?date='+encodeURIComponent(date)),
+    async createProject(input){
+     await ensureBackend();
+     await flushActive();
+     const created=await request('/projects/create','POST',{...input,baseRevision:repositoryClient.revision});
+     reopenWorkspace(created.file);
+    },
     caseHistory:(planId,caseId,id)=>request('/case-history/'+[planId,caseId,...(id?[id]:[])].map(encodeURIComponent).join('/')),
     async saveCaseVersion(planId,caseId){
      await autosave.flush();await repositoryClient.flush();

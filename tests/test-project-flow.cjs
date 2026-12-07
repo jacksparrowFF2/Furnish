@@ -312,9 +312,16 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('#project-stage-actions').isHidden());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project-editor.png')});
  await page.locator('#trace-finish').click();
+ if(mode==='desktop')await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
  await page.locator('#trace-canvas').waitFor({state:'hidden'});
  assert.equal(await page.locator('[data-project-stage="survey"]').getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>state.architecture.draft.source),'dxf');
+ if(mode==='desktop'){
+  const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
+  assert.equal(path.basename(path.dirname(file)),'工作流 DXF 验收');
+  assert.equal(path.basename(file),'工作流 DXF 验收.furnish.json');
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).workspace.planId,await page.evaluate(()=>PLAN.id));
+ }
  assert.deepEqual(await page.evaluate(()=>state.architecture.draft.walls.map(wall=>wall.kind).sort()),['e','n','n','n']);
  assert.equal(await page.evaluate(()=>ROOMS.filter(r=>r.counted!==false).length),1);
  assert.match(await page.locator('.project-stage-facts').innerText(),/1 个空间，其中 1 个待设用途/);
@@ -398,17 +405,37 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await stage(page,'source');
  await action(page,'source-new');
  assert.equal(await projectName.getAttribute('placeholder'),automaticName,'canceling does not consume a sequence number');
+ const expectedName=mode==='desktop'?automaticName.slice(0,-2)+'02':automaticName;
+ let occupiedMarker,previousFile;
+ if(mode==='desktop'){
+  ({file:previousFile}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json()));
+  const occupied=path.join(path.dirname(path.dirname(previousFile)),automaticName);
+  fs.mkdirSync(occupied);
+  occupiedMarker=path.join(occupied,'existing.txt');
+  fs.writeFileSync(occupiedMarker,'keep this folder');
+ }
  await projectName.fill('   ');
  await chooseDXF();
  await page.locator('#dxf-unit').selectOption('1');
  await page.locator('#dxf-import').click();
  await page.locator('#trace-finish').click();
+ if(mode==='desktop')await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
  await page.locator('#trace-canvas').waitFor({state:'hidden'});
- assert.equal(await page.evaluate(()=>state.architecture.draft.name),automaticName);
- assert.ok(await page.evaluate(name=>store.customPlans.some(plan=>plan.name===name),automaticName));
+ assert.equal(await page.evaluate(()=>state.architecture.draft.name),expectedName);
+ assert.ok(await page.evaluate(name=>store.customPlans.some(plan=>plan.name===name),expectedName));
+ if(mode==='desktop'){
+  const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
+  assert.equal(path.basename(path.dirname(file)),expectedName);
+  assert.equal(path.basename(file),expectedName+'.furnish.json');
+  const manifest=JSON.parse(fs.readFileSync(path.join(path.dirname(file),'project.json'),'utf8'));
+  assert.equal(manifest.workspaceFile,path.basename(file));
+  assert.equal(fs.readFileSync(occupiedMarker,'utf8'),'keep this folder');
+  assert.ok(fs.existsSync(previousFile));
+ }
  await stage(page,'source');
  await action(page,'source-new');
- assert.equal(await projectName.getAttribute('placeholder'),automaticName.slice(0,-2)+'02');
+ const nextName=automaticName.slice(0,-2)+(mode==='desktop'?'03':'02');
+ await page.waitForFunction(expected=>document.querySelector('#trace-name')?.placeholder===expected,nextName);
  await page.locator('#trace-setup-cancel').click();
  console.log('PASS '+mode+' assigns a dated name to blank projects and advances the sequence after saving');
 
