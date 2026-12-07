@@ -36,6 +36,13 @@
 .trace-sidebar small,.trace-sidebar p,.beam-inspector p{font-size:12px;line-height:1.6}
 .trace-sidebar .btn,.beam-inspector .btn{max-width:100%;white-space:normal}
 .trace-sidebar .trace-bottom{flex:none;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
+.trace-opening-guide{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+.trace-opening-guide label{display:grid;gap:5px;min-width:0}
+.trace-opening-guide select{min-width:0;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.trace-opening-guide p{grid-column:1 / -1;margin:0;color:var(--muted)}
+.trace-opening-guide p:empty{display:none}
+#trace-opening-approval{grid-column:1 / -1}
+#trace-opening-approval .btn{width:100%}
 .trace-sidebar .trace-bottom .primary{order:-1}
 .trace-status{width:100%;font-size:12px}
 .trace-status:empty{display:none}

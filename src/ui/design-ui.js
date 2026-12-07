@@ -266,9 +266,9 @@
  const reviewKinds={survey:'opening',rooms:'room'};
  const app=$('.app');
  let flowPlan='',flowCase,flowStore,activeStage='',surveyPanel,preparationPanel,queuedPanel,reviewEditing=false;
- function resumeProjectFlow(){
+ function resumeProjectFlow({defineOpenings=false}={}){
   preparationPanel?.close();surveyPanel?.close();
-  activeStage='';renderProjectFlow();
+  activeStage=defineOpenings?'survey':'';renderProjectFlow();
  }
  function showStage(stage){
   if(switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return;

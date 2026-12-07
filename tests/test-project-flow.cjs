@@ -24,7 +24,10 @@ function outlineDrawing(withBeam=false){
   ['隔墙',[0,0,200,4000]],['隔墙',[5800,0,6000,4000]],['隔墙',[200,0,5800,200]],
   ['隔墙',[200,3800,1500,4000]],['隔墙',[2700,3800,5800,4000]],['窗户',[1500,3800,2700,4000]]
  ];
- if(withBeam)rectangles.push(['房梁',[900,2300,3300,2550]]);
+ if(withBeam){
+  rectangles.splice(2,1,['隔墙',[200,0,1500,200]],['窗户',[1500,0,2700,200]],['隔墙',[2700,0,5800,200]]);
+  rectangles.push(['房梁',[900,2300,3300,2550]]);
+ }
  const entities=rectangles.flatMap(([layer,[x0,y0,x1,y1]])=>[
   0,'LWPOLYLINE',8,layer,70,1,10,x0,20,y0,10,x1,20,y0,10,x1,20,y1,10,x0,20,y1
  ]);
@@ -355,6 +358,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#dxf-view-repair').click();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-converted-canvas.png')});
  await page.getByRole('button',{name:'导入校验后的户型',exact:true}).click();
+ await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
+ await page.waitForFunction(()=>$('#trace-title')?.textContent==='定义门窗');
  assert.ok(await page.locator('#trace-empty').isHidden());
  assert.ok(await page.locator('#project-stage-actions').isVisible());
  assert.equal(await page.locator('#trace-title').textContent(),'定义门窗');
@@ -364,7 +369,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('[data-trace-group="openings"]').isVisible());
  assert.ok(await page.locator('[data-trace-group="import"]').isHidden());
  assert.ok(await page.locator('#project-stage-actions #trace-close').isVisible());
- assert.equal(await page.locator('#trace-finish').textContent(),'保存并继续');
+ assert.equal(await page.locator('#trace-finish').textContent(),'保存户型');
  const drawingStep=page.locator('button[data-preparation-step="drawing"]');
  const openingStep=page.locator('button[data-preparation-step="survey"]');
  assert.ok(await page.locator('#trace-dxf-review').isHidden());
@@ -384,8 +389,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#dxf-cancel').click();
  assert.ok(await page.locator('#trace-canvas').isVisible());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project-editor.png')});
- await page.locator('#trace-finish').click();
- if(mode==='desktop')await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
+ await page.locator('#trace-step-next').click();
  await page.locator('#project-ceiling-height').waitFor();
  assert.equal(await page.locator('button[data-preparation-step="height"]').getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>state.architecture.draft.source),'dxf');
@@ -635,26 +639,58 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('#dxf-window-sill').isHidden());
  assert.ok(await page.locator('#dxf-import').isEnabled());
  await page.locator('#dxf-import').click();
- assert.ok(await page.locator('#trace-finish').isDisabled());
+ await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
+ const pendingOpenings=page.locator('#trace-opening-pending');
+ await pendingOpenings.waitFor();
+ assert.equal(await pendingOpenings.locator('option').count(),3);
+ assert.ok(await page.locator('#trace-step-next').isDisabled());
+ if(mode==='desktop'){
+  const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
+  const workspace=JSON.parse(fs.readFileSync(file,'utf8')).workspace;
+  assert.equal(workspace.work[workspace.planId].architecture.draft.openings.filter(o=>o.review).length,2);
+ }
  await drawingStep.click();
  assert.equal(await page.locator('#dxf-mode').inputValue(),'outlines');
  const confirmReimport=page.waitForEvent('dialog');
  await page.locator('#dxf-import').click();
  assert.match((await confirmReimport).message(),/重新导入会替换/);
- await clickLine(page.locator('#trace-canvas line[data-o]').first());
+ const firstPending=await pendingOpenings.locator('option').nth(1).getAttribute('value');
+ await pendingOpenings.selectOption(firstPending);
+ assert.equal(await pendingOpenings.inputValue(),firstPending);
+ assert.match(await page.locator('#trace-opening-task').innerText(),/窗台高/);
+ assert.ok(await page.locator('#trace-opening-approval #op-apply').isVisible());
  await page.locator('#op-sill').fill('1025');
  await drawingStep.click();
  assert.equal(await drawingStep.getAttribute('aria-current'),'step');
  await openingStep.click();
  assert.equal(await page.locator('#op-sill').inputValue(),'1025');
  assert.ok(await page.locator('#op-apply').isVisible());
+ assert.match(await page.locator('#op-apply').innerText(),/定位下一项/);
  await page.locator('#op-apply').click();
+ assert.equal(await pendingOpenings.locator('option').count(),2);
+ assert.notEqual(await pendingOpenings.inputValue(),firstPending);
+ assert.ok(await page.locator('#op-sill').isVisible());
+ assert.equal(await page.evaluate(id=>state.architecture.draft.openings.find(o=>o.id===id).sill,firstPending),1025);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-opening-guide.png')});
+ await page.locator('#trace-undo').click();
+ assert.equal(await pendingOpenings.locator('option').count(),3);
+ await page.locator('#trace-redo').click();
+ assert.equal(await pendingOpenings.locator('option').count(),2);
+ if(mode==='desktop')await page.waitForFunction(()=>$('#saved').dataset.mode==='saved');
+ await page.reload();
+ await ready(page);
+ await pendingOpenings.waitFor();
+ assert.equal(await pendingOpenings.locator('option').count(),2);
+ assert.equal(await page.evaluate(id=>state.architecture.draft.openings.find(o=>o.id===id).review,firstPending),undefined);
+ await page.locator('#trace-opening-next').click();
+ await page.locator('#op-sill').fill('1025');
  await drawingStep.click();
  await openingStep.click();
  assert.equal(await page.locator('#op-sill').inputValue(),'1025');
  assert.ok(await page.locator('#trace-exit-prompt').isHidden());
- await page.locator('#trace-finish').click();
- if(mode==='desktop')await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
+ await page.locator('#op-apply').click();
+ assert.ok(await page.locator('#trace-opening-guide').isHidden());
+ await page.locator('#trace-step-next').click();
  await page.locator('#project-ceiling-height').waitFor();
  const importedBeam=page.locator('#trace-canvas [data-beam]');
  await importedBeam.click();

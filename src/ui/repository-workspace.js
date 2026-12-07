@@ -5,6 +5,7 @@
  let repositoryFile,repositoryDirectory,activeProjectName;
  const cacheReceipt=(revision,clean)=>({revision,clean,...(repositoryFile?{file:repositoryFile}:{})});
  const openingKey='furnish-opening-workspace';
+ const newDrawingKey='furnish-define-openings-after-import';
  async function request(route,method='GET',body,extraHeaders={}){
   const timeout=method==='GET'&&(route==='/workspace'||route.startsWith('/case-history/'))?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
@@ -327,10 +328,11 @@
    else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
    window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,projectName:()=>activeProjectName,
     availableProjectName:(date,directory)=>request('/projects/new?'+new URLSearchParams({date,...(directory?{directory}:{})})),
-    async createProject(input){
+    async createProject(input,{defineOpenings=false}={}){
      await ensureBackend();
      await flushActive();
      const created=await request('/projects/create','POST',{...input,baseRevision:repositoryClient.revision});
+     if(defineOpenings)try{sessionStorage.setItem(newDrawingKey,input.work.architecture.draft.id);}catch{/* The saved pending openings also determine the resume step. */}
      reopenWorkspace(created.file);
     },
     caseHistory:(planId,caseId,id)=>request('/case-history/'+[planId,caseId,...(id?[id]:[])].map(encodeURIComponent).join('/')),
@@ -345,7 +347,13 @@
    if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))try{applyWorkspace(saved);}catch{/* Leave invalid data untouched for manual recovery. */}
    const message='本地正式文件未能加载，已暂停文件保存。可在“保存位置与历史备份”恢复版本，或重启 start-furnish.cmd 后刷新：'+e.message;
    repositoryClient={status:{mode:'error',message},schedule(){},get pending(){return false;},stop(){}};toast(message);
-  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);if(location.protocol!=='file:'){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();}
+  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);if(location.protocol!=='file:'){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();
+   try{
+    const planId=sessionStorage.getItem(newDrawingKey);
+    if(planId)sessionStorage.removeItem(newDrawingKey);
+    if(planId===PLAN.id)window.FurnishDesignUI?.resumeProjectFlow({defineOpenings:true});
+   }catch{/* The normal preparation stage remains available. */}
+  }
  }
  let cachedUnload=null;
  window.FurnishDesktopUnload={
