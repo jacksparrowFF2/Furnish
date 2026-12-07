@@ -190,27 +190,45 @@
     const splitTool=document.createElement('button');splitTool.className='btn';splitTool.dataset.traceMode='zone-split-path';splitTool.textContent='折线拆分区域';q('[data-trace-mode="zone-edit"]').after(splitTool);splitTool.hidden=true;splitTool.style.display='none';
     if(guided){
       const tools=q('.trace-tools');
-      const select=q('[data-trace-mode="select"]'),imports=q('[data-trace-group="import"]');
-      const openings=q('[data-trace-group="openings"]'),zones=q('[data-trace-group="zones"]');
-      const zoneTools=zones.querySelector('.trace-menu-content');
-      const editBoundary=q('[data-trace-mode="zone-edit"]');
-      zoneTools.prepend(editBoundary,splitTool);
+      const select=q('[data-trace-mode="select"]'),draw=q('[data-trace-mode="wall"]');
+      const erase=q('[data-trace-mode="erase"]'),openingMode=q('[data-trace-mode="opening"]');
+      const imports=q('[data-trace-group="import"]'),openings=q('[data-trace-group="openings"]'),zones=q('[data-trace-group="zones"]');
+      zones.querySelector('.trace-menu-content').prepend(q('[data-trace-mode="zone-edit"]'),splitTool);
       zones.querySelector('summary').textContent=text('功能区','Room zones');
-      const primary={
-        drawing:[imports,select,q('[data-trace-mode="wall"]')],
-        changes:[select,q('[data-trace-mode="properties"]'),q('[data-trace-mode="wall"]'),q('[data-trace-mode="erase"]')],
-        survey:[select,q('[data-trace-mode="opening"]'),openings],
-        beams:[select],
-        rooms:[select,zones]
-      }[preparation];
+      imports.open=preparation==='drawing';
+      openings.open=openingStep;
+      zones.open=roomStep;
+      if(openingStep)openingMode.textContent=text('拖动门窗','Move opening');
+
+      const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode],beams:[select],rooms:[select]}[preparation];
       const history=[q('#trace-undo'),q('#trace-redo'),q('#trace-fit')];
-      const secondary=[...tools.children].filter(el=>!primary.includes(el)&&!history.includes(el)&&!el.classList.contains('trace-tool-spacer'));
-      const more=document.createElement('details');
-      more.className='trace-menu trace-more-tools';
-      more.innerHTML=`<summary class="btn">${text('其他工具','Other tools')}</summary><div class="trace-menu-content"></div>`;
-      more.lastElementChild.append(...secondary);
-      tools.replaceChildren(...primary,more,...history);
-      tools.classList.add('trace-step-tools');
+      const railButtons=[...modes,...history];
+      const sideTools=document.createElement('section');
+      sideTools.className='trace-side-tools';
+      sideTools.setAttribute('aria-labelledby','trace-side-tools-title');
+      sideTools.innerHTML=`<h3 id="trace-side-tools-title">${text('编辑工具','Editing tools')}</h3><div></div>`;
+      const secondary=[...tools.children].filter(el=>!railButtons.includes(el)&&!el.classList.contains('trace-tool-spacer'));
+      const firstTool={drawing:imports,changes:q('[data-trace-mode="properties"]'),survey:openings,rooms:zones}[preparation];
+      if(firstTool){
+        secondary.splice(secondary.indexOf(firstTool),1);
+        secondary.unshift(firstTool);
+      }
+      sideTools.lastElementChild.append(...secondary);
+      q('.trace-sidebar-fields').append(sideTools);
+
+      const icons=new Map([[select,'cursor'],[draw,'wall'],[erase,'trash'],[openingMode,'plan'],
+        [history[0],'undo'],[history[1],'redo'],[history[2],'fit']]);
+      for(const button of railButtons){
+        const label=document.createElement('span');
+        label.textContent=button.textContent;
+        button.innerHTML=ico(icons.get(button));
+        button.append(label);
+      }
+      tools.replaceChildren(...railButtons);
+      tools.className='trace-tools trace-canvas-tools';
+      tools.setAttribute('role','group');
+      tools.setAttribute('aria-label',text('画布工具','Canvas tools'));
+      work.append(tools);
     }
     const areaHUD=document.createElement('div');areaHUD.id='area-live-hud';areaHUD.hidden=true;areaHUD.setAttribute('role','status');areaHUD.style.cssText='position:absolute;left:12px;top:12px;max-width:90%;padding:8px 12px;background:rgba(255,255,255,.94);border:1px solid #d2dbd5;border-radius:8px;color:#284139;font-size:13px;line-height:1.6;pointer-events:none;z-index:1';canvas.after(areaHUD);
     const report=(message,error=false)=>{
@@ -466,7 +484,6 @@
     canvas.addEventListener('pointerdown',e=>{
       closeVertexMenu();if(loading)return;if(pendingOpening){pendingOpening=null;render();} if(e.button===1||e.altKey){e.preventDefault();pan={p:FurnishDrawing.rotate(position(e),rotation),box:[...box]};canvas.setPointerCapture(e.pointerId);return;}
       if(e.button!==0||reviewOpening||focusRoom)return;e.preventDefault();canvas.focus();
-      if(guided)qa('.trace-menu[open]').forEach(menu=>menu.open=false);
       if(beamStep&&mode==='select'){
         const id=e.target.closest('[data-beam]')?.dataset.beam;
         if(id)beamProperties(id);
@@ -617,19 +634,27 @@
       if(rectDrag){const r=rectDrag,end=position(e);rectDrag=null;cursor=null;if(e.type==='pointercancel'){render();return;}try{const a=r.start,poly=[[Math.min(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.max(a[1],end[1])],[Math.min(a[0],end[0]),Math.max(a[1],end[1])]];createArea(poly,r.parent);}catch(err){render();report(err.message,true);}return;}
       if(openingDrag){const before=openingDrag.before,error=openingDrag.error;openingDrag=null;if(e.type==='pointercancel')draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}openingProperties();if(error&&e.type!=='pointercancel')report('未应用：'+error,true);}if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);
     canvas.addEventListener('wheel',e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){box=FurnishNavigation.panBox(box,canvas,action.x,action.y);render();return;}const p=FurnishDrawing.rotate(position(e),rotation),factor=1/action.factor;if(box[2]*factor<draft.width/30||box[2]*factor>draft.width*5)return;box=[p[0]+(box[0]-p[0])*factor,p[1]+(box[1]-p[1])*factor,box[2]*factor,box[3]*factor];render();},{passive:false});
-    qa('[data-trace-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.traceMode);qa('.trace-menu').forEach(menu=>menu.open=false);});
+    qa('[data-trace-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.traceMode);if(!guided)qa('.trace-menu').forEach(menu=>menu.open=false);});
     const undoDraft=()=>{if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;render();};
     const redoDraft=()=>{if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;render();};
     q('#trace-undo').onclick=undoDraft;q('#trace-redo').onclick=redoDraft;
-    q('#trace-fit').onclick=()=>{let fit=[0,0,draft.width,draft.height];try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}setCanvasView(fit);render();};q('#trace-opacity').oninput=render;
+    q('#trace-fit').onclick=()=>{let fit=[0,0,draft.width,draft.height];try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}
+      setCanvasView(fit);
+      if(guided){
+        const clearance=82;
+        const unitsPerPixel=Math.max(box[2]/Math.max(canvas.clientWidth,1),box[3]/Math.max(canvas.clientHeight-clearance,1));
+        box[3]+=clearance*unitsPerPixel;
+      }
+      render();
+    };q('#trace-opacity').oninput=render;
     linkWindowHeightInputs(q('#trace-window-sill'),q('#trace-window-height'),q('#trace-window-head'));
     linkWindowHeightInputs(q('#trace-bay-height'),q('#trace-bay-window-height'),q('#trace-bay-head'));
     let cancelDxfPreview=null;
     function key(e){if(!$('#dlg').hidden)return;e.stopImmediatePropagation();
       if(work.inert)return;
       if(guided&&e.key==='Escape'){
-        const menu=e.target.closest?.('details[open]')||toolbar.querySelector('.trace-step-tools > details[open]');
-        if(menu&&toolbar.contains(menu)){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
+        const menu=e.target.closest?.('details.trace-menu[open]');
+        if(menu&&inspector.contains(menu)){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
       }
       if(cancelDxfPreview){if(e.key==='Escape'){e.preventDefault();cancelDxfPreview();}return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary&&areaPoints.length>=2&&!e.target.matches('input,select,textarea')){if(e.key==='Escape'){e.preventDefault();pathDrag=null;cursor=null;areaSnap=null;render();report('连线已保留，可按 Enter 或点击“完成折线拆分”确认。');return;}if(e.key==='Enter'){e.preventDefault();completeRegionPath();return;}}
