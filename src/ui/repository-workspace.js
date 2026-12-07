@@ -135,19 +135,21 @@
   e.preventDefault();e.stopPropagation();closeProjectMenu(true);
  });
  $('#project-folder-open').onclick=()=>{closeProjectMenu(true);openProject();};
- async function openProject(){
-  try{
-   const entries=await listProjects().catch(()=>[]);
-   const options=entries.map(project=>`<option value="${esc(project.directory)}">${esc(project.name)}</option>`).join('');
-   let pending=false;
-   openDialog({title:tr('打开项目文件夹','Open project folder'),body:`<p>${tr('粘贴包含 project.json 和正式工作区的文件夹路径。打开后，修改会保存在该文件夹。','Enter the path to a folder containing project.json and a saved workspace. Changes are saved in that folder.')}</p><label>${tr('项目文件夹路径','Project folder path')}<input id="project-directory" list="project-directories" style="width:100%;box-sizing:border-box"></label><datalist id="project-directories">${options}</datalist><p id="project-open-status" role="status"></p>`,beforeClose:()=>!pending,actions:[{label:tr('取消','Cancel')},{label:tr('登记并打开','Register and open'),cls:'primary',fn:()=>{
-    if(pending)return false;
-    const directory=$('#project-directory').value.trim(),status=$('#project-open-status'),buttons=[...$('#dlgActions').querySelectorAll('button')];
-    pending=true;buttons.forEach(button=>button.disabled=true);
-    switchProject(directory).catch(error=>{pending=false;status.textContent=error.message;buttons.forEach(button=>button.disabled=false);});
-    return false;
-   }}]});
-  }catch(error){toast(tr('无法打开项目文件夹','Could not open project folder')+' · '+error.message);}
+ function openProject(){
+  let pending=false;
+  openDialog({title:tr('打开项目文件夹','Open project folder'),body:`
+   <label>${tr('项目文件夹路径','Project folder path')}
+    <input id="project-directory" type="text" placeholder="${tr('输入或粘贴完整路径','Type or paste the full path')}" aria-describedby="project-directory-help" spellcheck="false" style="width:100%;box-sizing:border-box">
+   </label>
+   <p id="project-directory-help">${tr('已有 Furnish 项目的文件夹须包含 project.json 和 workspace.furnish.json。打开后，修改会保存在该文件夹。','Use an existing Furnish project folder containing project.json and workspace.furnish.json. Changes are saved in that folder.')}</p>
+   <p id="project-open-status" role="status" class="project-error"></p>`,
+   beforeClose:()=>!pending,actions:[{label:tr('取消','Cancel')},{label:tr('登记并打开','Register and open'),cls:'primary',fn:()=>{
+   if(pending)return false;
+   const directory=$('#project-directory').value.trim(),status=$('#project-open-status'),buttons=[...$('#dlgActions').querySelectorAll('button')];
+   pending=true;status.textContent='';buttons.forEach(button=>button.disabled=true);
+   switchProject(directory).catch(error=>{pending=false;status.textContent=error.message;buttons.forEach(button=>button.disabled=false);});
+   return false;
+  }}]});
  }
  async function openStorage(){
   if(location.protocol==='file:'){toast('直接打开 HTML 时使用浏览器缓存。请导出备份；启动本地服务后可选择正式保存位置。');return;}
