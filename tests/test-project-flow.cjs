@@ -185,8 +185,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const rawDrawing=page.locator('#stage #dxf-source-preview svg');
  await rawDrawing.waitFor();
  assert.ok(await page.locator('#dlg').isHidden());
- assert.ok(await page.locator('aside.right #dxf-unit').isVisible());
- const [drawingBounds,stageBounds]=await Promise.all([rawDrawing.boundingBox(),page.locator('#stage').boundingBox()]);
+ const dxfSidebar=page.locator('.dxf-sidebar');
+ assert.ok(await dxfSidebar.locator('#dxf-unit').isVisible());
+ const [drawingBounds,stageBounds,sidebarBounds]=await Promise.all([
+  rawDrawing.boundingBox(),page.locator('#stage').boundingBox(),dxfSidebar.boundingBox()
+ ]);
+ assert.ok(sidebarBounds.x+sidebarBounds.width<stageBounds.x,'the DXF layer panel is to the left of the drawing');
  assert.equal(drawingBounds.width,stageBounds.width);
  assert.ok(drawingBounds.height>stageBounds.height*.8);
  const fitBox=await rawDrawing.getAttribute('viewBox');
