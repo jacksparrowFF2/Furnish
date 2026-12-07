@@ -51,6 +51,8 @@
     let rotation=original?drawingRotation():0;
     let revisingOriginal=false;let phase=originalArch?.phase||'survey',baseline=originalArch?.baseline?copy(originalArch.baseline):null;
     const projectDate=localProjectDate(),repository=createProject?window.FurnishRepository:null;
+    const folderPicker=repository&&window.FurnishProjectFolder;
+    let selectedDirectory,shownDirectory,locationRequest=0,choosingLocation=false;
     let defaultName=original?'':nextProjectName(projectDate);
     const newPlanId=repository?crypto.randomUUID().replaceAll('-',''):Date.now().toString(36);
     let draft=original?copy(original):{version:1,id:'custom_'+newPlanId,name:defaultName,width:1000,height:700,image:'',scale:0,walls:[],openings:[]};
@@ -85,7 +87,16 @@
       <div class="trace-work"><svg class="trace-canvas" id="trace-canvas" tabindex="0" aria-label="${text('户型编辑画布','Floor plan editing canvas')}"><g></g></svg><section class="trace-empty" id="trace-empty" aria-labelledby="trace-setup-title"><div class="trace-setup-card">
         <h1 id="trace-setup-title">${text('新建项目','New project')}</h1>
         <label id="trace-setup-name">${text('项目名称（选填）','Project name (optional)')}</label>
-        <p id="trace-setup-location" hidden></p>
+        <div id="trace-setup-destination">
+          <div class="trace-save-location" id="trace-save-location" ${repository?'':'hidden'}>
+            <div class="trace-location-actions" ${folderPicker?'':'hidden'}>
+              <button type="button" class="btn" id="trace-location-choose">${text('选择保存位置','Choose project location')}</button>
+              <button type="button" class="btn" id="trace-location-reset" hidden>${text('恢复默认位置','Use default location')}</button>
+            </div>
+            <p id="trace-setup-location" role="status" hidden></p>
+            <p id="trace-location-error" class="trace-error" role="alert" hidden></p>
+          </div>
+        </div>
         <div class="trace-source-options">
           <div><button type="button" class="btn primary" id="trace-setup-dxf">${text('选择 DXF','Choose DXF')}</button><p>${text('从 CAD 图纸导入墙体和尺寸。','Import walls and dimensions from a CAD drawing.')}</p></div>
           <div><button type="button" class="btn" id="trace-setup-image">${text('选择图片或 PDF','Choose image or PDF')}</button><p>${text('校准比例后，沿底图描墙。','Calibrate the reference, then trace the walls.')}</p></div>
@@ -102,7 +113,7 @@
         <label data-trace-setting="door">门的类型 <select id="trace-door-type"><option value="single">单扇平开门</option><option value="double">对开门</option></select></label><label data-trace-setting="door"><input id="trace-entry" type="checkbox">入户门</label><label data-trace-setting="door">向内侧 <select id="trace-side"><option value="1">下／右</option><option value="-1">上／左</option></select></label><small data-trace-setting="door">保存户型后，选中门可切换向内开／向外开。</small>
       </div>
           <p id="trace-selection-empty">点击画布上的墙体、门窗或房间</p><div id="trace-properties" class="trace-toolbar" hidden></div></div>
-      <div class="trace-bottom"><div class="trace-status" id="trace-status" role="status" aria-live="polite"></div><button class="btn" id="trace-confirm">${text('确认原始结构并锁定','Confirm original structure')}</button><button class="btn" id="trace-unlock">${text('解锁并重新核对','Unlock original for correction')}</button><button class="btn primary" id="trace-finish">${text('生成户型，开始布置','Build plan & furnish')}</button></div>
+      <div id="trace-edit-destination"></div><div class="trace-bottom"><div class="trace-status" id="trace-status" role="status" aria-live="polite"></div><button class="btn" id="trace-confirm">${text('确认原始结构并锁定','Confirm original structure')}</button><button class="btn" id="trace-unlock">${text('解锁并重新核对','Unlock original for correction')}</button><button class="btn primary" id="trace-finish">${text('生成户型，开始布置','Build plan & furnish')}</button></div>
     </section>`;
     const [toolbar,work,inspector]=template.content.children;
     const surfaces=[toolbar,work,inspector],qa=selector=>surfaces.flatMap(el=>[...el.querySelectorAll(selector)]);
@@ -111,14 +122,38 @@
     const nameInput=q('#trace-name'),nameHome=nameInput.parentElement,setupName=q('#trace-setup-name');
     const draftName=()=>nameInput.value.trim()||defaultName;
     const choosingSource=()=>!original&&!draft.image&&draft.source!=='dxf'&&!draft.walls.length;
-    if(repository?.availableProjectName){
-      void repository.availableProjectName(projectDate).then(({name,directory})=>{
-        if(!work.isConnected||!choosingSource())return;
-        nameInput.placeholder=defaultName=name;
-        const location=q('#trace-setup-location');
-        location.textContent=text('项目保存位置','Project location')+' · '+directory;
-        location.hidden=false;
-      }).catch(()=>{});
+    const locationGroup=q('#trace-save-location'),locationPath=q('#trace-setup-location');
+    const locationError=q('#trace-location-error'),chooseLocation=q('#trace-location-choose'),resetLocation=q('#trace-location-reset');
+    async function updateLocation(directory){
+      const request=++locationRequest;
+      const suggestion=await repository.availableProjectName(projectDate,directory);
+      if(!work.isConnected||request!==locationRequest)return;
+      nameInput.placeholder=defaultName=suggestion.name;
+      shownDirectory=suggestion.directory;
+      selectedDirectory=directory?suggestion.directory:undefined;
+      locationPath.textContent=text('项目保存位置','Project location')+' · '+shownDirectory;
+      locationPath.hidden=false;
+      resetLocation.hidden=!selectedDirectory;
+    }
+    async function changeLocation(reset){
+      if(loading||choosingLocation)return;
+      choosingLocation=true;
+      chooseLocation.disabled=resetLocation.disabled=true;
+      locationError.hidden=true;
+      try{
+        const directory=reset?undefined:await folderPicker.choose(LANG,{purpose:'save',directory:shownDirectory});
+        if(work.isConnected&&(reset||directory))await updateLocation(directory);
+      }catch(error){
+        if(work.isConnected){locationError.textContent=error.message;locationError.hidden=false;}
+      }finally{
+        choosingLocation=false;
+        chooseLocation.disabled=resetLocation.disabled=false;
+      }
+    }
+    if(repository?.availableProjectName)void updateLocation().catch(()=>{});
+    if(folderPicker){
+      chooseLocation.onclick=()=>changeLocation(false);
+      resetLocation.onclick=()=>changeLocation(true);
     }
     const projectBar=$('.project-bar'),library=$('aside.lib'),footer=$('.app > footer'),electrical=$('#electrical-list-dock');
     const inactive=[projectBar,library,footer,electrical].filter(el=>!el.inert);
@@ -162,6 +197,10 @@
       const needsSource=choosingSource();
       app.classList.toggle('trace-choosing-source',needsSource);
       q('#trace-empty').hidden=!needsSource;
+      if(repository){
+        const destination=q(needsSource?'#trace-setup-destination':'#trace-edit-destination');
+        if(locationGroup.parentElement!==destination)destination.append(locationGroup);
+      }
       if(needsSource&&nameInput.parentElement!==setupName)setupName.append(nameInput);
       if(!needsSource&&nameInput.parentElement!==nameHome){
         q('#trace-title').after(nameInput);
@@ -1206,7 +1245,7 @@
     };
     q('#trace-finish').onclick=()=>finish(false);
     function finish(lock){
-      if(loading)return;
+      if(loading||choosingLocation)return;
       if(!sameWork())return report(text('方案已变化，请退出户型编辑后重新打开。','The design changed. Reopen the floor plan editor.'),true);
       if(original&&!dirty&&!lock){close();return;}
       if(boundaryBase)return report('请先应用或取消边界预览。',true);
@@ -1221,7 +1260,7 @@
         finishButton.disabled=true;
         surfaces.forEach(surface=>surface.inert=true);
         report(text('正在创建项目文件夹…','Creating the project folder…'));
-        void repository.createProject({date:projectDate,name:nameInput.value.trim(),work:{...freshWork(plan),architecture}}).catch(error=>{
+        void repository.createProject({date:projectDate,name:nameInput.value.trim(),directory:selectedDirectory,work:{...freshWork(plan),architecture}}).catch(error=>{
           loading=false;
           surfaces.forEach(surface=>surface.inert=false);
           finishButton.disabled=false;

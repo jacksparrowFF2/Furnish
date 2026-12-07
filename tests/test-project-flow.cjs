@@ -83,7 +83,7 @@ async function toolbar(page,job,mode){
  await page.locator('[data-plan-mode="furniture"]').click();
  if(!wasPanelOpen)await panel.click();
 }
-async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile=file=>chooseProjectFile(page,file)){
+async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile=file=>chooseProjectFile(page,file),desktop){
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
@@ -406,13 +406,43 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await action(page,'source-new');
  assert.equal(await projectName.getAttribute('placeholder'),automaticName,'canceling does not consume a sequence number');
  const expectedName=mode==='desktop'?automaticName.slice(0,-2)+'02':automaticName;
- let occupiedMarker,previousFile;
+ let occupiedMarker,previousFile,selectedParent;
  if(mode==='desktop'){
   ({file:previousFile}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json()));
-  const occupied=path.join(path.dirname(path.dirname(previousFile)),automaticName);
-  fs.mkdirSync(occupied);
+  const defaultParent=path.dirname(path.dirname(previousFile));
+  selectedParent=path.join(job.dir,'项目位置 & #测试');
+  const occupied=path.join(selectedParent,automaticName);
+  fs.mkdirSync(occupied,{recursive:true});
   occupiedMarker=path.join(occupied,'existing.txt');
   fs.writeFileSync(occupiedMarker,'keep this folder');
+  const chooseLocation=page.locator('#trace-location-choose'),location=page.locator('#trace-setup-location');
+  await page.getByText('项目保存位置 · '+defaultParent,{exact:true}).waitFor();
+  await desktop.evaluate(({BrowserWindow,dialog},directory)=>{
+   globalThis.locationPickerCalls=[];
+   dialog.showOpenDialog=async(owner,options)=>{
+    locationPickerCalls.push({owned:owner===BrowserWindow.getAllWindows()[0],...options});
+    return locationPickerCalls.length===1||locationPickerCalls.length===4?{canceled:true,filePaths:[]}:{canceled:false,filePaths:[directory]};
+   };
+  },selectedParent);
+  await chooseLocation.click();
+  await page.waitForFunction(()=>!document.querySelector('#trace-location-choose').disabled);
+  assert.match(await location.innerText(),new RegExp('项目保存位置'));
+  assert.ok((await location.innerText()).endsWith(defaultParent));
+  await chooseLocation.click();
+  await page.getByText('项目保存位置 · '+selectedParent,{exact:true}).waitFor();
+  assert.equal(await projectName.getAttribute('placeholder'),expectedName);
+  await page.locator('#trace-location-reset').click();
+  await page.getByText('项目保存位置 · '+defaultParent,{exact:true}).waitFor();
+  assert.equal(await projectName.getAttribute('placeholder'),automaticName);
+  await chooseLocation.click();
+  await page.getByText('项目保存位置 · '+selectedParent,{exact:true}).waitFor();
+  await chooseLocation.click();
+  await page.waitForFunction(()=>!document.querySelector('#trace-location-choose').disabled);
+  assert.ok((await location.innerText()).endsWith(selectedParent));
+  assert.deepEqual(await desktop.evaluate(()=>locationPickerCalls),[defaultParent,defaultParent,defaultParent,selectedParent].map(defaultPath=>({
+   owned:true,title:'选择保存位置',message:'选择创建新项目文件夹的位置',properties:['openDirectory'],defaultPath
+  })));
+  await page.screenshot({animations:'disabled',path:path.join(job.dir,'desktop-new-project-location.png')});
  }
  await projectName.fill('   ');
  await chooseDXF();
@@ -425,6 +455,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.evaluate(name=>store.customPlans.some(plan=>plan.name===name),expectedName));
  if(mode==='desktop'){
   const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
+  assert.equal(path.dirname(path.dirname(file)),selectedParent);
   assert.equal(path.basename(path.dirname(file)),expectedName);
   assert.equal(path.basename(file),expectedName+'.furnish.json');
   const manifest=JSON.parse(fs.readFileSync(path.join(path.dirname(file),'project.json'),'utf8'));
@@ -958,7 +989,7 @@ async function main(){
    },file);
    await click();
    assert.equal(await desktop.evaluate(()=>globalThis.testDownload),'completed');
-  },nativePicker?chooseNativeFile:undefined);
+  },nativePicker?chooseNativeFile:undefined,desktop);
   await switchRegisteredProjects(desktop,page,job,first,second);
   await desktop.close();desktop=null;
   browser=await chromium.launch({headless:true,channel:'chrome'});

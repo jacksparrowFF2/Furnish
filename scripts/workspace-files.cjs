@@ -586,9 +586,17 @@ function create(root,{now=Date.now}={}){
    });
   });
  }
- function projectParent(projects){
-  const registered=projects.some(project=>project.directory===dir);
-  return registered?path.dirname(dir):dir;
+ function projectParent(projects,selectedDirectory){
+  if(selectedDirectory==null){
+   const registered=projects.some(project=>project.directory===dir);
+   return registered?path.dirname(dir):dir;
+  }
+  if(typeof selectedDirectory!=='string'||!path.isAbsolute(selectedDirectory)||selectedDirectory.includes('\0'))throw Error('请选择有效的项目保存位置');
+  let directory;
+  try{directory=fs.realpathSync(selectedDirectory);}
+  catch(error){if(error.code==='ENOENT'||error.code==='ENOTDIR')throw Error('所选保存位置已不存在，请重新选择');throw error;}
+  if(!fs.statSync(directory).isDirectory())throw Error('项目保存位置必须是文件夹');
+  return directory;
  }
  function projectDate(value){
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||
@@ -608,14 +616,14 @@ function create(root,{now=Date.now}={}){
    yield base.slice(0,80-suffix.length)+suffix;
   }
  }
- function availableProjectName(date){
+ function availableProjectName(date,selectedDirectory){
   check();
-  const directory=projectParent(models.locations(root));
+  const directory=projectParent(models.locations(root),selectedDirectory);
   for(const name of projectNames('',date)){
    if(!fs.lstatSync(path.join(directory,name),{throwIfNoEntry:false}))return {directory,name};
   }
  }
- function createProject({name,date,work,baseRevision}){
+ function createProject({name,date,directory,work,baseRevision}){
   const planId=work?.architecture?.draft?.id;
   if(typeof planId!=='string'||!/^custom_[a-z0-9_]+$/.test(planId))throw Error('新项目户型无效');
   return locked(dir,()=>{
@@ -625,7 +633,7 @@ function create(root,{now=Date.now}={}){
    const settings=models.settings(root);
    const projects=models.locations(root,settings);
    if(projects.some(project=>project.planId===planId)||Object.hasOwn(current.workspace?.work||{},planId))throw conflict('项目已存在，请刷新后检查项目列表');
-   const parent=projectParent(projects);
+   const parent=projectParent(projects,directory);
    const names=projectNames(name,date);
    const workFor=nextName=>({...work,architecture:{phase:'survey',draft:{...work.architecture.draft,name:nextName}}});
    // Validate the draft before reserving a directory. A suffix affects only its name.

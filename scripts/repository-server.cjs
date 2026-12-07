@@ -14,7 +14,8 @@ function create(root){
    if(!/^(127\.0\.0\.1|localhost):\d+$/.test(host)||origin&&origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')throw Object.assign(Error('仅允许本机同源访问'),{status:403});
    if(req.method==='GET'&&route==='/api/furnish/project-models'){reply(200,projectModels.browser(root));return true;}
    if(req.method==='GET'&&route==='/api/furnish/projects/new'){
-    reply(200,files.availableProjectName(new URL(req.url,'http://localhost').searchParams.get('date')));return true;
+    const query=new URL(req.url,'http://localhost').searchParams;
+    reply(200,files.availableProjectName(query.get('date'),query.get('directory')));return true;
    }
    if(req.method==='GET'&&route==='/api/furnish/projects'){
     reply(200,projectModels.locations(root).map(({label,planId,directory})=>({name:label,planId,directory})));return true;

@@ -326,7 +326,7 @@
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository=cacheReceipt(repositoryClient.revision,await fingerprint(store));await cache(store);}
    else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
    window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,projectName:()=>activeProjectName,
-    availableProjectName:date=>request('/projects/new?date='+encodeURIComponent(date)),
+    availableProjectName:(date,directory)=>request('/projects/new?'+new URLSearchParams({date,...(directory?{directory}:{})})),
     async createProject(input){
      await ensureBackend();
      await flushActive();

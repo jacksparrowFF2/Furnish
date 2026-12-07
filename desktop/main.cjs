@@ -205,12 +205,16 @@ if(root){
   });
   app.whenReady().then(async()=>{
    backend=await connect({root,executable:process.execPath,port:Number(process.env.FURNISH_PORT||8765)});
-   ipcMain.handle('furnish:choose-project-folder',async (event,language)=>{
-    const win=projectPickerWindow(event);
-    const title=language==='en'?'Open project folder':language==='zht'?'開啟專案資料夾':'打开项目文件夹';
-    const message=language==='en'?'Choose a folder containing project.json and its workspace file':
-     language==='zht'?'選取包含 project.json 和正式工作區檔案的專案資料夾':'选择包含 project.json 和正式工作区文件的项目文件夹';
-    const result=await dialog.showOpenDialog(win,{title,message,properties:['openDirectory']});
+   ipcMain.handle('furnish:choose-project-folder',async (event,language,options)=>{
+    const win=projectPickerWindow(event),saving=options?.purpose==='save';
+    const title=saving?(language==='en'?'Choose project location':language==='zht'?'選擇儲存位置':'选择保存位置'):
+     (language==='en'?'Open project folder':language==='zht'?'開啟專案資料夾':'打开项目文件夹');
+    const message=saving?(language==='en'?'Choose where to create the new project folder':
+     language==='zht'?'選擇建立新專案資料夾的位置':'选择创建新项目文件夹的位置'):
+     (language==='en'?'Choose a folder containing project.json and its workspace file':
+     language==='zht'?'選取包含 project.json 和正式工作區檔案的專案資料夾':'选择包含 project.json 和正式工作区文件的项目文件夹');
+    const defaultPath=saving&&typeof options.directory==='string'&&path.isAbsolute(options.directory)?options.directory:undefined;
+    const result=await dialog.showOpenDialog(win,{title,message,properties:['openDirectory'],...(defaultPath?{defaultPath}:{})});
     if(result.canceled)return null;
     projectPickerWindow(event);
     return result.filePaths[0]??null;
