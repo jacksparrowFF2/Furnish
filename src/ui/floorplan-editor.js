@@ -51,6 +51,8 @@
     const guided=!!originalArch&&!!stepTitle&&!reviewOpening&&!focusRoom&&!focusWall;
     const usePreparationTools=guided||preparation==='new';
     const openingStep=guided&&preparation==='survey',beamStep=guided&&preparation==='beams',roomStep=guided&&preparation==='rooms';
+    const drawingStep=usePreparationTools&&editorStep==='drawing';
+    const ceilingWork=originalArch?state:undefined;
     let original=originalArch?.draft,sourceDraft=state.architecture?.draft,selectedBeam=null;
     const sourceStore=store,sourcePlan=PLAN.id,sourceCase=FurnishDesign.activeDesign(store,PLAN.id)?.id;
     const sameWork=()=>store===sourceStore&&state===sourceWork&&PLAN.id===sourcePlan&&
@@ -296,7 +298,8 @@
         rooms:text('点击画布上的房间，在右侧设置名称和用途。','Select a room on the canvas to set its name and use.'),
         changes:phase==='survey'?text('核对原始墙体后，点击右下方「确认原始结构并锁定」。','Verify the original walls, then confirm and lock the original structure.'):null
       }[preparation];
-      q('#trace-hint').textContent=reviewOpening?text('图中高亮当前洞口。','The current opening is highlighted on the plan.'):guided&&mode==='select'&&stepHint||hints[mode];
+      const drawingHint=drawingStep&&draft.beams?.length?text('点击紫色梁，在右侧录入梁底和梁顶离地高度。','Select a purple beam to enter its bottom and top heights in the sidebar.'):'';
+      q('#trace-hint').textContent=reviewOpening?text('图中高亮当前洞口。','The current opening is highlighted on the plan.'):mode==='select'&&(drawingHint||guided&&stepHint)||hints[mode];
       if(guided&&stepHint)q('#trace-selection-empty').textContent=stepHint;
       if(mode==='zone-split-path')q('#trace-hint').textContent=splitTarget?(pathEndOnBoundary?'连线已选好，不再继续创建点。绿色端点可拖动重选；按 Enter 或点击“完成折线拆分”设置名称和用途。Esc 保留连线并停止预览。':'在所选区域外边界点击起点，依次点击折点，再点击外边界终点；直接连接两点时只需点击起点和终点。优先吸附已有控制点；绿色点可拖动重选。折线不能跨墙、孔洞或自交。Esc 取消。'):'先点击要拆分的区域，或在下方选择“折线拆分”；再从外边界绘制折线到另一处外边界。';
       const s=draft.scale||10, stroke=box[2]/900;
@@ -327,7 +330,7 @@
         html+=`<text pointer-events="none" x="${c[0]}" y="${c[1]-stroke*8}" text-anchor="middle" font-size="${stroke*12}" fill="#343029">${o.bay?text('飘窗','Bay window'):o.kind==='window'?text('窗','Window'):o.entry?text('入户','Entry'):text('门','Door')} ${o.length}${openingStep&&o.review?text(' · 待确认',' · To review'):''}</text>`;
       }
       const chosen=draft.openings.find(o=>o.id===selectedOpening);
-      for(const b of draft.beams||[]){const v=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));html+=`<polygon data-beam="${esc(b.id)}" points="${b.poly.map(p=>p.join(',')).join(' ')}" fill="#9467bd" fill-opacity="0.22" stroke="${selectedBeam===b.id?'#ef5a24':'#9467bd'}" stroke-dasharray="${stroke*8} ${stroke*5}" stroke-width="${stroke*2}" style="cursor:pointer"><title>${esc(b.name)} · 点击设置梁厚；${v?`梁底离地 ${v.bottom} mm / 梁厚 ${v.top-v.bottom} mm${v.assumed?' · 默认示意待核对':''}`:'高度待核对'}</title></polygon>`;}
+      for(const b of draft.beams||[]){const v=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(ceilingWork));html+=`<polygon data-beam="${esc(b.id)}" points="${b.poly.map(p=>p.join(',')).join(' ')}" fill="#9467bd" fill-opacity="0.22" stroke="${selectedBeam===b.id?'#ef5a24':'#9467bd'}" stroke-dasharray="${stroke*8} ${stroke*5}" stroke-width="${stroke*2}" style="cursor:pointer"><title>${esc(b.name)}${usePreparationTools?'':' · 点击设置梁厚'} · ${v?`梁底离地 ${v.bottom} mm / 梁厚 ${v.top-v.bottom} mm${v.assumed?' · 默认示意待核对':''}`:'高度待核对'}</title></polygon>`;}
       // Service points are references: keep zone fills and boundaries visible through them.
       for(const m of draft.markers||[]){const color=m.kind==='gas'?'#c35b20':'#087c9c';html+=`<g data-service="${esc(m.id)}"><title>${esc(m.name)} · ${esc(m.sourceLayer||'DXF')} · 竖管占位 Ø${FurnishDraft.serviceDiameter(m)} mm，不限制功能区边界</title><circle cx="${m.at[0]}" cy="${m.at[1]}" r="${FurnishDraft.serviceDiameter(m)/2/s}" fill="${zoneModes.includes(mode)?'none':'white'}" stroke="${color}" stroke-width="${stroke*2}"/><text x="${m.at[0]+FurnishDraft.serviceDiameter(m)/2/s+stroke*3}" y="${m.at[1]}" font-size="${stroke*12}" fill="${color}">${esc(m.name)}</text></g>`;}
       if(chosen){const w=draft.walls.find(w=>w.id===chosen.wall),axis=w.a[1]===w.b[1]?0:1,c=w.a.map((v,i)=>v+(w.b[i]-v)*chosen.t);if(!(phase==='design'&&w.kind!=='n'))html+=[-1,1].map(end=>{const p=[...c];p[axis]+=end*chosen.length/s/2;return `<circle data-o="${esc(chosen.id)}" data-opening-end="${end}" cx="${p[0]}" cy="${p[1]}" r="${stroke*6}" fill="#ef5a24" stroke="white" stroke-width="${stroke*2}"/>`;}).join('');}
@@ -502,12 +505,13 @@
     canvas.addEventListener('pointerdown',e=>{
       closeVertexMenu();if(loading)return;if(pendingOpening){pendingOpening=null;render();} if(e.button===1||e.altKey){e.preventDefault();pan={p:FurnishDrawing.rotate(position(e),rotation),box:[...box]};canvas.setPointerCapture(e.pointerId);return;}
       if(e.button!==0||reviewOpening||focusRoom)return;e.preventDefault();canvas.focus();
-      if(beamStep&&mode==='select'){
-        const id=e.target.closest('[data-beam]')?.dataset.beam;
-        if(id)beamProperties(id);
-        return;
+      const beamId=e.target.closest('[data-beam]')?.dataset.beam;
+      if(mode==='select'&&(drawingStep||beamStep)){
+        if(beamId){beamProperties(beamId);return;}
+        selectedBeam=null;
+        if(beamStep){render();return;}
       }
-      if(e.target.closest?.('[data-service],[data-beam]'))return;
+      if(beamId||e.target.closest('[data-service]'))return;
       if(mode==='zone-edit'){
         const vertex=e.target.dataset.areaVertex,edge=e.target.dataset.areaEdge,split=e.target.dataset.zoneSplit;
         if(vertexAction){const z=draft.zones?.find(z=>z.id===selectedArea);if(!z)return;try{let next;
@@ -653,8 +657,8 @@
       if(openingDrag){const before=openingDrag.before,error=openingDrag.error;openingDrag=null;if(e.type==='pointercancel')draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}openingProperties();if(error&&e.type!=='pointercancel')report('未应用：'+error,true);}if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);
     canvas.addEventListener('wheel',e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){box=FurnishNavigation.panBox(box,canvas,action.x,action.y);render();return;}const p=FurnishDrawing.rotate(position(e),rotation),factor=1/action.factor;if(box[2]*factor<draft.width/30||box[2]*factor>draft.width*5)return;box=[p[0]+(box[0]-p[0])*factor,p[1]+(box[1]-p[1])*factor,box[2]*factor,box[3]*factor];render();},{passive:false});
     qa('[data-trace-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.traceMode);if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);});
-    const undoDraft=()=>{if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;render();};
-    const redoDraft=()=>{if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;render();};
+    const undoDraft=()=>{if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();};
+    const redoDraft=()=>{if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();};
     q('#trace-undo').onclick=undoDraft;q('#trace-redo').onclick=redoDraft;
     function fitDrawing(){let fit=[0,0,draft.width,draft.height];try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}
       setCanvasView(fit);
@@ -899,11 +903,13 @@
       openDialog({title:'水气管道位置与直径',body:`<p>${esc(m.name)} · 坐标相对户型画布左上角，单位 mm。竖管从地面贯穿所在空间净高。</p><div class="project-grid"><label>X 坐标 mm <input id="service-x" type="number" value="${m.at[0]*draft.scale}"></label><label>Y 坐标 mm <input id="service-y" type="number" value="${m.at[1]*draft.scale}"></label><label>直径 mm <input id="service-diameter" type="number" min="10" max="2000" value="${FurnishDraft.serviceDiameter(m)}"></label></div><p id="service-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认修改',cls:'primary',fn:()=>{try{const inputs=['service-x','service-y','service-diameter'].map(id=>$('#'+id).value);if(inputs.some(v=>v.trim()===''))throw Error('请输入完整坐标与直径');const next=FurnishDraft.editService(draft,m.id,...inputs.map(Number));checkpoint();draft=next;render();return true;}catch(e){$('#service-error').textContent=e.message;return false;}}}]});
     }
     function beamProperties(id){
-      const beam=draft.beams.find(b=>b.id===id),roof=FurnishProject.ceilingHeight(state);
+      const beam=draft.beams?.find(b=>b.id===id),roof=FurnishProject.ceilingHeight(ceilingWork);
+      if(!beam){selectedBeam=null;render();return;}
       const v=FurnishDraft.beamVertical(beam,roof),known=v&&!v.assumed;
+      selectedOpening=selectedWall=regionFocus=null;selectedWalls=[];
       selectedBeam=id;
       const panel=q('#trace-properties');
-      panel.innerHTML=`<strong>${esc(beam.name)}</strong><label>梁底离地（mm）<input id="trace-beam-bottom" type="number" min="0" max="${roof}" step="any" value="${known?v.bottom:''}"></label><label>梁顶离地（mm）<input id="trace-beam-top" type="number" min="1" max="${roof}" step="any" value="${known?v.top:''}"></label><button type="button" class="btn primary" id="trace-beam-apply">应用梁高</button><p class="trace-error" role="alert"></p>`;
+      panel.innerHTML=`<strong>${esc(beam.name)}</strong><label>梁底离地（mm）<input id="trace-beam-bottom" type="number" min="0" step="any" value="${known?v.bottom:''}"></label><label>梁顶离地（mm）<input id="trace-beam-top" type="number" min="1" step="any" value="${known?v.top:''}"></label><button type="button" class="btn primary" id="trace-beam-apply">应用梁高</button><p class="trace-error" role="alert"></p>`;
       q('#trace-beam-apply').onclick=()=>{
         try{
           const bottom=q('#trace-beam-bottom').valueAsNumber,top=q('#trace-beam-top').valueAsNumber;

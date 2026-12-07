@@ -19,11 +19,12 @@ function drawing(){
  lines.push(0,'LINE',8,'FURNISH_WINDOW_GUIDE',10,500,20,1200,11,1400,21,1200);
  return [0,'SECTION',2,'ENTITIES',...lines,0,'ENDSEC',0,'EOF',''].join('\n');
 }
-function outlineDrawing(){
+function outlineDrawing(withBeam=false){
  const rectangles=[
   ['隔墙',[0,0,200,4000]],['隔墙',[5800,0,6000,4000]],['隔墙',[200,0,5800,200]],
   ['隔墙',[200,3800,1500,4000]],['隔墙',[2700,3800,5800,4000]],['窗户',[1500,3800,2700,4000]]
  ];
+ if(withBeam)rectangles.push(['房梁',[900,2300,3300,2550]]);
  const entities=rectangles.flatMap(([layer,[x0,y0,x1,y1]])=>[
   0,'LWPOLYLINE',8,layer,70,1,10,x0,20,y0,10,x1,20,y0,10,x1,20,y1,10,x0,20,y1
  ]);
@@ -615,13 +616,30 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   await page.screenshot({animations:'disabled',path:path.join(job.dir,'desktop-new-project-location.png')});
  }
  await projectName.fill('   ');
- await chooseDXF();
+ await chooseDXF(outlineDrawing(true));
  await page.locator('#dxf-unit').selectOption('1');
+ await page.locator('#dxf-mode').selectOption('outlines');
+ assert.ok(await page.locator('#dxf-import').isEnabled());
  await page.locator('#dxf-import').click();
+ const importedBeam=page.locator('#trace-canvas [data-beam]');
+ await importedBeam.click();
+ const beamBottom=page.locator('#trace-beam-bottom'),beamTop=page.locator('#trace-beam-top');
+ assert.equal(await beamBottom.inputValue(),'');
+ await beamBottom.fill('2450');
+ await beamTop.fill('2850');
+ await page.locator('#trace-beam-apply').click();
+ assert.ok(await page.locator('#dlg').isHidden());
+ await page.locator('#trace-undo').click();
+ assert.equal(await beamBottom.inputValue(),'');
+ await page.locator('#trace-redo').click();
+ assert.equal(await beamTop.inputValue(),'2850');
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-drawing-beam-height.png')});
  await page.locator('#trace-finish').click();
  if(mode==='desktop')await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
  await page.locator('#trace-canvas').waitFor({state:'hidden'});
  assert.equal(await page.evaluate(()=>state.architecture.draft.name),expectedName);
+ assert.deepEqual(await page.evaluate(()=>FurnishDraft.beamVertical(state.architecture.draft.beams[0])),{bottom:2450,top:2850});
+ assert.ok(await page.evaluate(()=>!FurnishProject.surveyReview(PLAN,state).some(item=>item.kind==='beam')));
  assert.ok(await page.evaluate(name=>store.customPlans.some(plan=>plan.name===name),expectedName));
  if(mode==='desktop'){
   const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
