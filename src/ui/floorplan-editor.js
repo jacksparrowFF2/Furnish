@@ -87,10 +87,10 @@
       <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${guided?stepTitle:reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original&&!guided?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
       <div class="trace-toolbar trace-tools" role="group" aria-label="户型编辑工具">
         <button class="btn" data-trace-mode="select">${text('选择','Select')}</button>
-        <button class="btn" data-trace-mode="opening">${text('门窗选择／拖动','Select / drag openings')}</button><button class="btn" data-trace-mode="properties">${text('墙属性','Wall properties')}</button><details class="trace-menu trace-area-tools"><summary class="btn">新建功能区 ▾</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="zone">直线划分</button><button class="btn" data-trace-mode="zone-rect">绘制矩形</button><button class="btn" data-trace-mode="zone-poly">绘制多边形</button><small>已有区域的拆分、合并和改名，在右侧选择区域后操作。</small></div></details><button class="btn" data-trace-mode="zone-edit">调整功能区边界</button><button class="btn" data-trace-mode="wall">${text('描墙','Draw walls')}</button>
-        <details class="trace-menu"><summary class="btn">${text('添加门窗','Add opening')}</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="door">${text('添加门','Add door')}</button><button class="btn" data-trace-mode="window">${text('添加窗','Add window')}</button><button class="btn" data-trace-mode="bay">${text('添加飘窗','Add bay window')}</button></div></details>
+        <button class="btn" data-trace-mode="opening">${text('门窗选择／拖动','Select / drag openings')}</button><button class="btn" data-trace-mode="properties">${text('墙属性','Wall properties')}</button><details class="trace-menu trace-area-tools" data-trace-group="zones"><summary class="btn">新建功能区 ▾</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="zone">直线划分</button><button class="btn" data-trace-mode="zone-rect">绘制矩形</button><button class="btn" data-trace-mode="zone-poly">绘制多边形</button><small>已有区域的拆分、合并和改名，在右侧选择区域后操作。</small></div></details><button class="btn" data-trace-mode="zone-edit">调整功能区边界</button><button class="btn" data-trace-mode="wall">${text('描墙','Draw walls')}</button>
+        <details class="trace-menu" data-trace-group="openings"><summary class="btn">${text('添加门窗','Add opening')}</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="door">${text('添加门','Add door')}</button><button class="btn" data-trace-mode="window">${text('添加窗','Add window')}</button><button class="btn" data-trace-mode="bay">${text('添加飘窗','Add bay window')}</button></div></details>
         <button class="btn" data-trace-mode="erase">${text('删除','Erase')}</button><span class="trace-tool-spacer"></span><button class="btn" id="trace-undo">${text('撤销','Undo')}</button><button class="btn" id="trace-redo">${text('重做','Redo')}</button><button class="btn" id="trace-fit">${text('适应','Fit')}</button>
-        <details class="trace-menu"><summary class="btn">${text('导入与底图','Import / reference')}</summary><div class="trace-menu-content"><button class="btn primary" id="trace-dxf">${text('导入 DXF','Import DXF')}</button><input type="file" id="trace-dxf-file" accept=".dxf" hidden><button class="btn" id="trace-templates">${text('DXF 模板与规范','DXF templates & guide')}</button><button class="btn" id="trace-upload">${text('导入图片／PDF','Image / PDF reference')}</button><input type="file" id="trace-file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden><button class="btn" data-trace-mode="calibrate">${text('校准图片比例','Calibrate image')}</button><label id="trace-image-setting">底图透明度 <input id="trace-opacity" type="range" min="0" max="1" step=".1" value=".65"></label><small>替换图纸将重新录入墙体；已有户型通常直接选择门窗或墙体编辑。</small></div></details>
+        <details class="trace-menu" data-trace-group="import"><summary class="btn">${text('导入与底图','Import / reference')}</summary><div class="trace-menu-content"><button class="btn primary" id="trace-dxf">${text('导入 DXF','Import DXF')}</button><input type="file" id="trace-dxf-file" accept=".dxf" hidden><button class="btn" id="trace-templates">${text('DXF 模板与规范','DXF templates & guide')}</button><button class="btn" id="trace-upload">${text('导入图片／PDF','Image / PDF reference')}</button><input type="file" id="trace-file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden><button class="btn" data-trace-mode="calibrate">${text('校准图片比例','Calibrate image')}</button><label id="trace-image-setting">底图透明度 <input id="trace-opacity" type="range" min="0" max="1" step=".1" value=".65"></label><small>替换图纸将重新录入墙体；已有户型通常直接选择门窗或墙体编辑。</small></div></details>
       </div>
       </div>
       <div class="trace-work"><svg class="trace-canvas" id="trace-canvas" tabindex="0" aria-label="${text('户型编辑画布','Floor plan editing canvas')}"><g></g></svg><section class="trace-empty" id="trace-empty" aria-labelledby="trace-setup-title"><div class="trace-setup-card">
@@ -188,6 +188,30 @@
       box=[b.x,b.y,b.w,b.h];
     }
     const splitTool=document.createElement('button');splitTool.className='btn';splitTool.dataset.traceMode='zone-split-path';splitTool.textContent='折线拆分区域';q('[data-trace-mode="zone-edit"]').after(splitTool);splitTool.hidden=true;splitTool.style.display='none';
+    if(guided){
+      const tools=q('.trace-tools');
+      const select=q('[data-trace-mode="select"]'),imports=q('[data-trace-group="import"]');
+      const openings=q('[data-trace-group="openings"]'),zones=q('[data-trace-group="zones"]');
+      const zoneTools=zones.querySelector('.trace-menu-content');
+      const editBoundary=q('[data-trace-mode="zone-edit"]');
+      zoneTools.prepend(editBoundary,splitTool);
+      zones.querySelector('summary').textContent=text('功能区','Room zones');
+      const primary={
+        drawing:[imports,select,q('[data-trace-mode="wall"]')],
+        changes:[select,q('[data-trace-mode="properties"]'),q('[data-trace-mode="wall"]'),q('[data-trace-mode="erase"]')],
+        survey:[select,q('[data-trace-mode="opening"]'),openings],
+        beams:[select],
+        rooms:[select,zones]
+      }[preparation];
+      const history=[q('#trace-undo'),q('#trace-redo'),q('#trace-fit')];
+      const secondary=[...tools.children].filter(el=>!primary.includes(el)&&!history.includes(el)&&!el.classList.contains('trace-tool-spacer'));
+      const more=document.createElement('details');
+      more.className='trace-menu trace-more-tools';
+      more.innerHTML=`<summary class="btn">${text('其他工具','Other tools')}</summary><div class="trace-menu-content"></div>`;
+      more.lastElementChild.append(...secondary);
+      tools.replaceChildren(...primary,more,...history);
+      tools.classList.add('trace-step-tools');
+    }
     const areaHUD=document.createElement('div');areaHUD.id='area-live-hud';areaHUD.hidden=true;areaHUD.setAttribute('role','status');areaHUD.style.cssText='position:absolute;left:12px;top:12px;max-width:90%;padding:8px 12px;background:rgba(255,255,255,.94);border:1px solid #d2dbd5;border-radius:8px;color:#284139;font-size:13px;line-height:1.6;pointer-events:none;z-index:1';canvas.after(areaHUD);
     const report=(message,error=false)=>{
       for(const id of ['trace-status','trace-setup-status']){const status=q('#'+id);status.textContent=message;status.classList.toggle('trace-error',error);}
@@ -196,6 +220,7 @@
     const locked=()=>report(text('承重墙已锁定：不能删除、改型或新开／删除门窗。请点击“解锁并重新核对原始结构”，修改后重新确认。','Bearing walls are locked: no deletion, reclassification or opening changes. Create a new plan to re-enter the original structure.'),true);
     const checkpoint=()=>{past.push(copy(draft));if(past.length>60)past.shift();future=[];dirty=true;};
     const setMode=m=>{if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
+    let roomLabelCache;
     function render(){cancelMove();closeVertexMenu();
       const committedDraft=draft;if(pendingOpening)draft=pendingOpening.next;try{
       q('#trace-settings').hidden=!['wall','door','window','bay'].includes(mode);qa('[data-trace-setting]').forEach(el=>el.hidden=!el.dataset.traceSetting.split(' ').includes(mode));q('#trace-image-setting').hidden=!draft.image;q('#trace-finish').disabled=!!pendingOpening||!!boundaryBase||mode==='zone-split-path'&&areaPoints.length>0;
@@ -240,7 +265,25 @@
       if(mode==='zone-split-path')q('#trace-hint').textContent=splitTarget?(pathEndOnBoundary?'连线已选好，不再继续创建点。绿色端点可拖动重选；按 Enter 或点击“完成折线拆分”设置名称和用途。Esc 保留连线并停止预览。':'在所选区域外边界点击起点，依次点击折点，再点击外边界终点；直接连接两点时只需点击起点和终点。优先吸附已有控制点；绿色点可拖动重选。折线不能跨墙、孔洞或自交。Esc 取消。'):'先点击要拆分的区域，或在下方选择“折线拆分”；再从外边界绘制折线到另一处外边界。';
       const s=draft.scale||10, stroke=box[2]/900;
       let html=draft.image?`<image href="${draft.image}" x="0" y="0" width="${draft.width}" height="${draft.height}" opacity="${q('#trace-opacity').value}"/>`:'';
-      try{const zones=cachedBuild(boundaryBase||draft).rooms;for(const r of zones)if((mode==='select'||zoneModes.includes(mode)||r.zone)&&r.counted!==false)html+=`<path data-zone-room="${esc(r.id)}" ${r.areaId?'data-area="'+esc(r.areaId)+'"':''} d="${(r.rings||[r.poly]).map(p=>'M'+p.map(p=>p.map(v=>v/s).join(',')).join('L')+'Z').join(' ')}" fill-rule="evenodd" fill="${r.zone?'#a1cfba':'#dfe8ee'}" fill-opacity="${r.id===regionFocus?'.55':'.25'}" stroke="${r.id===regionFocus?'#1688cc':r.zone?'#139687':'none'}" stroke-dasharray="${stroke*6} ${stroke*4}" stroke-width="${stroke}"/><text pointer-events="none" x="${r.at[0]/s}" y="${r.at[1]/s}" text-anchor="middle" font-size="${stroke*12}">${esc(regionSetting(r).name)} · ${FurnishProject.area(r.poly).toFixed(2)} m²</text>`;}catch(e){}
+      try{
+        const plan=cachedBuild(boundaryBase||draft);
+        const rooms=plan.rooms.filter(r=>r.counted!==false&&(mode==='select'||zoneModes.includes(mode)||r.zone))
+          .map(r=>({...r,name:regionSetting(r).name}));
+        const labelKey=JSON.stringify([rotation,rooms.map(r=>[r.id,r.name])]);
+        if(roomLabelCache?.plan!==plan||roomLabelCache.key!==labelKey){
+          const labels=FurnishDrawing.roomLabels(rooms,[],{rotation,centered:true});
+          roomLabelCache={plan,key:labelKey,anchors:new Map(labels.map(label=>[label.id,label]))};
+        }
+        for(const room of rooms){
+          const path=(room.rings||[room.poly]).map(ring=>'M'+ring.map(p=>p.map(v=>v/s).join(',')).join('L')+'Z').join(' ');
+          const focused=room.id===regionFocus,edge=focused?'#1688cc':room.zone?'#139687':'none';
+          html+=`<path data-zone-room="${esc(room.id)}" ${room.areaId?'data-area="'+esc(room.areaId)+'"':''} d="${path}" fill-rule="evenodd" fill="${room.zone?'#a1cfba':'#dfe8ee'}" fill-opacity="${focused?'.55':'.25'}" stroke="${edge}" stroke-dasharray="${stroke*6} ${stroke*4}" stroke-width="${stroke}"/>`;
+          const label=roomLabelCache.anchors.get(room.id);
+          if(!label)continue;
+          const [x,y]=label.at.map(v=>v/s),font=stroke*12*label.size;
+          html+=`<g data-trace-room-label="${esc(room.id)}" transform="translate(${x} ${y}) rotate(${-rotation})" pointer-events="none" text-anchor="middle" dominant-baseline="central"><text y="${-font*.55}" font-size="${font}" font-weight="600">${esc(room.name)}</text><text y="${font*.55}" font-size="${font*.85}" fill="#5e584e">${FurnishProject.area(room.poly).toFixed(2)} m²</text></g>`;
+        }
+      }catch(error){}
       html+=draft.walls.map(w=>{const r=FurnishDraft.wallRect(w,s,draft.walls).slice(0,4).map(v=>v/s),color=w.kind==='b'?'#322e29':w.kind==='e'?'#736859':'#a17b54';return `<rect data-w="${esc(w.id)}" x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".65" stroke="${selectedWalls.includes(w.id)||selectedWall===w.id?'#ef5a24':color}" stroke-width="${stroke*2}"><title>${esc(w.id)} · ${w.kind==='b'?'承重':w.kind==='e'?'外墙':'非承重'} · ${w.thickness} mm</title></rect><line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`;}).join('');
       try{const preview=cachedBuild(boundaryBase||draft);for(const r of preview.rooms.filter(v=>v.bayId))html+=`<polygon data-bay="${esc(r.bayId)}" points="${r.poly.map(p=>p.map(v=>v/s).join(',')).join(' ')}" fill="#e2dacb" stroke="#267bba" stroke-width="${stroke*2}" pointer-events="none"/>`;for(const w of preview.wins.filter(v=>v.bayId))html+=`<rect x="${w.rect[0]/s}" y="${w.rect[1]/s}" width="${(w.rect[2]-w.rect[0])/s}" height="${(w.rect[3]-w.rect[1])/s}" fill="#267bba" pointer-events="none"/>`;}catch(e){}
       for(const o of draft.openings){const w=draft.walls.find(w=>w.id===o.wall);if(!w)continue;const h=w.a[1]===w.b[1],c=w.a.map((v,i)=>v+(w.b[i]-v)*o.t),l=o.length/s/2;
@@ -423,6 +466,7 @@
     canvas.addEventListener('pointerdown',e=>{
       closeVertexMenu();if(loading)return;if(pendingOpening){pendingOpening=null;render();} if(e.button===1||e.altKey){e.preventDefault();pan={p:FurnishDrawing.rotate(position(e),rotation),box:[...box]};canvas.setPointerCapture(e.pointerId);return;}
       if(e.button!==0||reviewOpening||focusRoom)return;e.preventDefault();canvas.focus();
+      if(guided)qa('.trace-menu[open]').forEach(menu=>menu.open=false);
       if(beamStep&&mode==='select'){
         const id=e.target.closest('[data-beam]')?.dataset.beam;
         if(id)beamProperties(id);
@@ -583,6 +627,10 @@
     let cancelDxfPreview=null;
     function key(e){if(!$('#dlg').hidden)return;e.stopImmediatePropagation();
       if(work.inert)return;
+      if(guided&&e.key==='Escape'){
+        const menu=e.target.closest?.('details[open]')||toolbar.querySelector('.trace-step-tools > details[open]');
+        if(menu&&toolbar.contains(menu)){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
+      }
       if(cancelDxfPreview){if(e.key==='Escape'){e.preventDefault();cancelDxfPreview();}return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary&&areaPoints.length>=2&&!e.target.matches('input,select,textarea')){if(e.key==='Escape'){e.preventDefault();pathDrag=null;cursor=null;areaSnap=null;render();report('连线已保留，可按 Enter 或点击“完成折线拆分”确认。');return;}if(e.key==='Enter'){e.preventDefault();completeRegionPath();return;}}
       if(choosingSource()){

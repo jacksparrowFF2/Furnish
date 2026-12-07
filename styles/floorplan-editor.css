@@ -214,3 +214,9 @@
 .app[data-preparation-editor="beams"] #trace-canvas [data-service]{pointer-events:none}
 #trace-step-progress{width:100%;margin:0;color:var(--muted)}
 #trace-step-progress:empty{display:none}
+.trace-step-tools{gap:6px}
+.trace-step-tools > .btn,.trace-step-tools > .trace-menu > summary{min-height:32px}
+.trace-step-tools #trace-undo{margin-inline-start:4px}
+.trace-more-tools > .trace-menu-content{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;width:240px}
+.trace-more-tools > .trace-menu-content :is(.btn,summary){width:100%;text-align:start;justify-content:flex-start}
+.trace-more-tools .trace-menu .trace-menu-content{position:static;width:auto;margin:4px 0 0;padding:6px;box-shadow:none}

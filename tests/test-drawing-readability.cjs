@@ -12,5 +12,12 @@ assert.equal(JSON.stringify(raw),original);assert(D.dimensionLayout(raw,{scale:.
 const room={id:'r',name:'卧室',at:[2000,2000],poly:[[0,0],[4000,0],[4000,4000],[0,4000]]},chair=[[1500,1500],[2500,1500],[2500,2500],[1500,2500]],before=JSON.stringify(room);
 for(const rotation of [0,90,180,270]){const r=D.roomLabels([room],[chair],{rotation})[0];assert.equal(r.hits,0);assert(!hit(r.box,[1500,1500,2500,2500]));assert.notDeepEqual(r.at,room.at);}
 const hole={...room,rings:[room.poly,[[1500,1500],[2500,1500],[2500,2500],[1500,2500]]]};assert.equal(D.roomLabels([hole])[0].hits,0);assert(!hit(D.roomLabels([hole])[0].box,[1500,1500,2500,2500]));
+const offsetAnchor={...room,at:[900,950]};
+for(const rotation of [0,90,180,270]){
+ const centered=D.roomLabels([offsetAnchor],[],{rotation,centered:true})[0];
+ assert.deepEqual(centered.at,[2000,2000]);
+ const aroundHole=D.roomLabels([{...hole,at:offsetAnchor.at}],[],{rotation,centered:true})[0];
+ assert.ok(aroundHole.box&&!hit(aroundHole.box,[1500,1500,2500,2500]));
+}
 assert.equal(JSON.stringify(room),before);
 console.log('PASS collision-free dimension labels, zoom-dependent detail, four rotations, furniture/hole avoidance and immutable drawing geometry');

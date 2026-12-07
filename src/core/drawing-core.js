@@ -136,9 +136,12 @@ function dimensionLayout(lines,{scale=0,rotation=0}={}){
 }
 function inRoom(p,room){let found=false;for(const ring of room.rings||room.polys||[room.poly]){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;}if(inside)found=!found;}return found;}
 function labelFits(box,room){if(![[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]]].every(p=>inRoom(p,room)))return false;for(const ring of room.rings||room.polys||[room.poly])for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(a[0]===b[0]&&a[0]>box[0]&&a[0]<box[2]&&Math.max(a[1],b[1])>box[1]&&Math.min(a[1],b[1])<box[3]||a[1]===b[1]&&a[1]>box[1]&&a[1]<box[3]&&Math.max(a[0],b[0])>box[0]&&Math.min(a[0],b[0])<box[2])return false;}return true;}
-function roomLabels(rooms,obstacles=[],{rotation=0}={}){
+function roomLabels(rooms,obstacles=[],{rotation=0,centered=false}={}){
  const used=[],boxes=obstacles.map(poly=>[Math.min(...poly.map(p=>p[0])),Math.min(...poly.map(p=>p[1])),Math.max(...poly.map(p=>p[0])),Math.max(...poly.map(p=>p[1]))]);
- return rooms.filter(r=>r.at).map(r=>{const xs=r.poly.map(p=>p[0]),ys=r.poly.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),near=boxes.filter(b=>boxHit(b,[x0,y0,x1,y1])),candidates=[r.at,...[.15,.3,.5,.7,.85].flatMap(x=>[.15,.3,.5,.7,.85].map(y=>[x0+(x1-x0)*x,y0+(y1-y0)*y]))].sort((a,b)=>Math.hypot(a[0]-r.at[0],a[1]-r.at[1])-Math.hypot(b[0]-r.at[0],b[1]-r.at[1]));
+ return rooms.filter(r=>r.at).map(r=>{const xs=r.poly.map(p=>p[0]),ys=r.poly.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),near=boxes.filter(b=>boxHit(b,[x0,y0,x1,y1]));
+  const anchor=centered?[(x0+x1)/2,(y0+y1)/2]:r.at;
+  const candidates=[r.at,...[.15,.3,.5,.7,.85].flatMap(x=>[.15,.3,.5,.7,.85].map(y=>[x0+(x1-x0)*x,y0+(y1-y0)*y]))]
+   .sort((a,b)=>Math.hypot(a[0]-anchor[0],a[1]-anchor[1])-Math.hypot(b[0]-anchor[0],b[1]-anchor[1]));
   const chars=[...String(r.name)].reduce((n,c)=>n+(/[\x00-\x7f]/.test(c)?.58:1),0);let best=null;
   for(const size of [1,.8,.65]){const width=Math.max(chars*250,1000)*size+90,height=530*size+90,w=[90,270].includes(rotation)?height:width,h=[90,270].includes(rotation)?width:height;
    for(const at of candidates){const box=[at[0]-w/2,at[1]-h/2,at[0]+w/2,at[1]+h/2];if(!labelFits(box,r))continue;const hits=near.filter(b=>boxHit(box,b)).length+used.filter(b=>boxHit(box,b)).length;if(!best||hits<best.hits)best={id:r.id,at:[...at],size,box,hits};if(!hits)break;}

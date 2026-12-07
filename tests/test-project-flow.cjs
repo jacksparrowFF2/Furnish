@@ -333,6 +333,25 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await stage(page,'drawing');
  await page.locator('#trace-canvas').waitFor();
  assert.equal(await page.locator('#trace-title').innerText(),'导入图纸');
+ const drawingTools=page.locator('.trace-step-tools');
+ assert.ok(await drawingTools.locator(':scope > [data-trace-group="import"] > summary').isVisible());
+ assert.ok(await drawingTools.locator('[data-trace-mode="opening"]').isHidden());
+ const otherTools=drawingTools.locator('.trace-more-tools > summary');
+ await otherTools.click();
+ assert.ok(await drawingTools.locator('[data-trace-mode="opening"]').isVisible());
+ await page.keyboard.press('Escape');
+ assert.ok(await drawingTools.locator('[data-trace-mode="opening"]').isHidden());
+ const roomLabel=page.locator('#trace-canvas [data-trace-room-label]').first();
+ assert.equal(await roomLabel.locator('text').count(),2);
+ assert.equal(await roomLabel.locator('text').first().textContent(),'房间 1');
+ assert.match(await roomLabel.locator('text').last().textContent(),/^\d+\.\d{2} m²$/);
+ assert.ok(await roomLabel.evaluate(label=>{
+  const anchors=label.transform.baseVal.getItem(0).matrix;
+  const room=label.previousElementSibling.getBBox();
+  return Math.abs(anchors.e-room.x-room.width/2)<.01&&Math.abs(anchors.f-room.y-room.height/2)<.01&&
+   Number(label.children[0].getAttribute('y'))<0&&Number(label.children[1].getAttribute('y'))>0;
+ }));
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-tools-and-labels.png')});
  await page.locator('#trace-step-next').click();
  await page.locator('#project-ceiling-height').fill('2750');
  await page.locator('#project-ceiling-save').click();
