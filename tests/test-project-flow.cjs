@@ -100,19 +100,6 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
  assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
- if(mode==='desktop'){
-  await page.locator('#project-identity').click();
-  await page.locator('#project-folder-open').click();
-  const folderPath=page.locator('#project-directory'),folderPicker=page.locator('#project-directory-choose');
-  await folderPath.waitFor();
-  if(await folderPicker.count()){
-   const [input,button]=await Promise.all([folderPath.boundingBox(),folderPicker.boundingBox()]);
-   assert.equal(input.height,button.height);
-   assert.equal(input.y,button.y);
-  }
-  assert.equal(await page.locator('#dlgTitle').innerText(),'打开项目文件夹');
-  await page.keyboard.press('Escape');
- }
  assert.ok(await page.locator('#project-home-current').isVisible());
  for(const selector of ['#designBar','#stage','aside.right','#project-stage-actions','#project-backup'])assert.ok(await page.locator(selector).isHidden(),selector);
  assert.equal(await page.locator('[data-project-action="next-survey"],[data-project-action="source-files"]').count(),0);
@@ -643,38 +630,43 @@ async function switchRegisteredProjects(desktop,page,job,first,second){
  await trigger.click();
  await menu.getByRole('button',{name:second.name,exact:true}).waitFor();
  assert.equal(await menu.getByRole('button',{name:first.name,exact:true}).count(),0);
- await menu.locator('#project-folder-open').click();
- const directory=page.locator('#project-directory');
- assert.equal(await directory.getAttribute('list'),null);
- const target=path.dirname(first.file),choose=page.locator('#project-directory-choose');
- if(await choose.count()){
-  await desktop.evaluate(({dialog,BrowserWindow},target)=>{
+ const openFolder=menu.locator('#project-folder-open'),target=path.dirname(first.file);
+ if(await page.evaluate(()=>!!window.FurnishProjectFolder)){
+  await desktop.evaluate(({dialog,BrowserWindow},{target,invalid})=>{
    const window=BrowserWindow.getAllWindows()[0];
    globalThis.projectPickerCalls=[];
-   dialog.showOpenDialog=async(owner,options)=>{
-    projectPickerCalls.push({owned:owner===window,properties:options.properties});
-    return projectPickerCalls.length===1?{canceled:true,filePaths:[]}:{canceled:false,filePaths:[target]};
-   };
-  },target);
+   globalThis.folderPickerShown=new Promise(resolve=>{
+    dialog.showOpenDialog=async(owner,options)=>{
+     projectPickerCalls.push({owned:owner===window,properties:options.properties,message:options.message});
+     if(projectPickerCalls.length===1)return new Promise(cancel=>{globalThis.cancelFolderPicker=cancel;resolve();});
+     return {canceled:false,filePaths:[projectPickerCalls.length===2?invalid:target]};
+    };
+   });
+  },{target,invalid:job.dir});
   const previousPlan=await page.evaluate(()=>PLAN.id);
-  await directory.fill('输入的路径');
-  await choose.click();
-  await page.waitForFunction(()=>document.activeElement?.id==='project-directory-choose');
-  assert.equal(await directory.inputValue(),'输入的路径');
-  await choose.click();
-  await page.waitForFunction(path=>document.querySelector('#project-directory')?.value===path,target);
+  await openFolder.click();
+  await desktop.evaluate(()=>folderPickerShown);
+  assert.ok(await page.locator('#dlg').isHidden());
+  assert.equal(await page.locator('#project-directory').count(),0);
+  await desktop.evaluate(()=>cancelFolderPicker({canceled:true,filePaths:[]}));
+  await trigger.click();
+  await openFolder.click();
+  await page.getByText('未能打开项目文件夹',{exact:true}).waitFor();
+  assert.match(await page.locator('#dlgBody [role="alert"]').innerText(),/project\.json/);
   assert.equal(await page.evaluate(()=>PLAN.id),previousPlan);
-  assert.deepEqual(await desktop.evaluate(()=>projectPickerCalls),[
-   {owned:true,properties:['openDirectory']},{owned:true,properties:['openDirectory']}
-  ]);
-  console.log('PASS desktop folder picker bridge handles cancellation and fills the chosen path before confirmation');
+  await page.getByRole('button',{name:'重新选择文件夹',exact:true}).click();
+  await waitForProject(first);
+  const expected={owned:true,properties:['openDirectory'],message:'选择包含 project.json 和 workspace.furnish.json 的项目文件夹'};
+  assert.deepEqual(await desktop.evaluate(()=>projectPickerCalls),[expected,expected,expected]);
+  console.log('PASS desktop chooses a project folder directly, handles cancellation and retries an invalid folder');
  }else{
-  assert.ok(!process.env.FURNISH_TEST_PROJECT_PICKER,'native picker must be available in the updated package');
+  await openFolder.click();
+  const directory=page.locator('#project-directory');
+  assert.equal(await directory.getAttribute('list'),null);
   await directory.fill(target);
+  await directory.press('Enter');
+  await waitForProject(first);
  }
- await page.screenshot({animations:'disabled',path:path.join(job.dir,'desktop-open-project-folder.png')});
- await directory.press('Enter');
- await waitForProject(first);
  await trigger.click();
  const current=menu.locator('[aria-current="true"]');
  assert.match(await current.innerText(),new RegExp(first.name));

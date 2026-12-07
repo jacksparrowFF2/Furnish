@@ -94,12 +94,24 @@
   identity.setAttribute('aria-expanded','false');
   if(restoreFocus)identity.focus({preventScroll:true});
  }
- function selectProject(project){
+ function showFolderOpenError(error){
+  openDialog({title:tr('未能打开项目文件夹','Could not open project folder'),body:`
+   <p class="project-error" role="alert">${esc(error.message)}</p>`,actions:[
+    {label:tr('关闭','Close')},
+    {label:tr('重新选择文件夹','Choose another folder'),cls:'primary',fn:()=>{
+     closeDialog();
+     void openProject();
+     return false;
+    }}
+   ]});
+ }
+ function selectProject(project,onError){
   closeProjectMenu(true);
   let pending=true;
   openDialog({title:tr('切换项目','Switch project'),body:`<p role="status">${tr('正在保存当前修改并打开','Saving changes and opening')}「${esc(project.name)}」…</p>`,beforeClose:()=>!pending});
   switchProject(project.directory).catch(error=>{
    pending=false;
+   if(onError){onError(error);return;}
    openDialog({title:tr('未能切换项目','Could not switch project'),body:`<p class="project-error" role="alert">${esc(error.message)}</p>`,actions:[{label:tr('关闭','Close')}]});
   });
  }
@@ -134,15 +146,25 @@
   if(e.key!=='Escape'||projectMenu.hidden)return;
   e.preventDefault();e.stopPropagation();closeProjectMenu(true);
  });
- $('#project-folder-open').onclick=()=>{closeProjectMenu(true);openProject();};
- function openProject(){
+ $('#project-folder-open').onclick=()=>{closeProjectMenu(true);void openProject();};
+ let choosingProjectFolder=false;
+ async function openProject(){
   const picker=window.FurnishProjectFolder;
+  if(picker){
+   if(choosingProjectFolder)return;
+   choosingProjectFolder=true;
+   try{
+    const directory=await picker.choose(LANG);
+    if(directory)selectProject({directory,name:directory.split(/[\\/]/).filter(Boolean).at(-1)||directory},showFolderOpenError);
+   }catch(error){showFolderOpenError(error);}
+   finally{choosingProjectFolder=false;}
+   return;
+  }
   let pending=false;
   openDialog({title:tr('打开项目文件夹','Open project folder'),body:`
    <label for="project-directory">${tr('项目文件夹路径','Project folder path')}</label>
    <div class="project-folder-field">
     <input id="project-directory" type="text" placeholder="${tr('输入或粘贴完整路径','Type or paste the full path')}" aria-describedby="project-directory-help" spellcheck="false">
-    ${picker?`<button type="button" class="btn" id="project-directory-choose">${tr('选择文件夹…','Choose folder…')}</button>`:''}
    </div>
    <p id="project-directory-help">${tr('已有 Furnish 项目的文件夹须包含 project.json 和 workspace.furnish.json。打开后，修改会保存在该文件夹。','Use an existing Furnish project folder containing project.json and workspace.furnish.json. Changes are saved in that folder.')}</p>
    <p id="project-open-status" role="status" class="project-error"></p>`,
@@ -152,24 +174,8 @@
    switchProject(directory.value.trim()).catch(error=>{pending=false;status.textContent=error.message;buttons.forEach(button=>button.disabled=false);});
    return false;
   }}]});
-  const directory=$('#project-directory'),choose=$('#project-directory-choose'),status=$('#project-open-status');
+  const directory=$('#project-directory'),status=$('#project-open-status');
   const buttons=[...$('#dlgActions').querySelectorAll('button')];
-  if(choose){
-   buttons.push(choose);
-   choose.focus();
-   choose.onclick=async()=>{
-    if(pending)return;
-    pending=true;buttons.forEach(button=>button.disabled=true);
-    try{
-     const path=await picker.choose();
-     if(path){directory.value=path;status.textContent='';}
-    }catch{status.textContent=tr('无法打开文件夹选择器。可直接输入路径。','Could not show the folder picker. Enter the path manually.');}
-    finally{
-     pending=false;buttons.forEach(button=>button.disabled=false);
-     choose.focus();
-    }
-   };
-  }
  }
  async function openStorage(){
   if(location.protocol==='file:'){toast('直接打开 HTML 时使用浏览器缓存。请导出备份；启动本地服务后可选择正式保存位置。');return;}

@@ -205,10 +205,15 @@ if(root){
   });
   app.whenReady().then(async()=>{
    backend=await connect({root,executable:process.execPath,port:Number(process.env.FURNISH_PORT||8765)});
-   ipcMain.handle('furnish:choose-project-folder',async event=>{
+   ipcMain.handle('furnish:choose-project-folder',async (event,language)=>{
     const win=projectPickerWindow(event);
-    const result=await dialog.showOpenDialog(win,{properties:['openDirectory']});
-    return result.canceled?null:result.filePaths[0]??null;
+    const title=language==='en'?'Open project folder':language==='zht'?'開啟專案資料夾':'打开项目文件夹';
+    const message=language==='en'?'Choose a project folder containing project.json and workspace.furnish.json':
+     language==='zht'?'選取包含 project.json 和 workspace.furnish.json 的專案資料夾':'选择包含 project.json 和 workspace.furnish.json 的项目文件夹';
+    const result=await dialog.showOpenDialog(win,{title,message,properties:['openDirectory']});
+    if(result.canceled)return null;
+    projectPickerWindow(event);
+    return result.filePaths[0]??null;
    });
    ipcMain.handle('furnish:choose-project-file',chooseProjectFile);
    Menu.setApplicationMenu(Menu.buildFromTemplate([
