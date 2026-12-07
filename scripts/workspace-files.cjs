@@ -561,7 +561,20 @@ function create(root,{now=Date.now}={}){
    return next===dir?open():locked(next,open);
   });
  }
- return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,openProject,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};
+ function renameProject(name,expectedName){
+  if(typeof name!=='string'||!name.trim()||name.trim().length>80||/[\u0000-\u001f\u007f]/.test(name))throw Error('请输入 1–80 个字符的项目名称');
+  name=name.trim();
+  return locked(dir,()=>{
+   check();
+   const project=models.locations(root).find(item=>item.directory===dir);
+   if(!project||!models.regular(dir,primary(dir)))throw conflict('当前文件夹不是已保存的登记项目');
+   if(project.label===name)return {name};
+   if(project.label!==expectedName)throw conflict('项目名称已变化，请重新打开菜单后再修改');
+   atomic(project.file,JSON.stringify({...project.data,displayName:name},null,2)+'\n',{mode:fs.statSync(project.file).mode&0o777});
+   return {name};
+  });
+ }
+ return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,openProject,renameProject,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};
 }
 module.exports={create,digest};
 if(require.main===module){

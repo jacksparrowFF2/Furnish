@@ -412,6 +412,22 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#trace-setup-cancel').click();
  console.log('PASS '+mode+' assigns a dated name to blank projects and advances the sequence after saving');
 
+ if(mode==='file'){
+  const identity=page.locator('#project-identity');
+  await identity.click();
+  await page.locator('#project-rename').click();
+  const rename=page.locator('#project-rename-name');
+  assert.equal(await rename.inputValue(),automaticName);
+  await rename.fill('离线项目改名');
+  await rename.press('Enter');
+  await page.locator('#dlg').waitFor({state:'hidden'});
+  await identity.getByText('离线项目改名',{exact:true}).waitFor();
+  await page.reload();
+  await ready(page);
+  await identity.getByText('离线项目改名',{exact:true}).waitFor();
+  await stage(page,'source');
+ }
+
  await chooseFile(copy);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
@@ -820,6 +836,23 @@ async function switchRegisteredProjects(desktop,page,job,first,second){
  await page.keyboard.press('Escape');
  assert.ok(await menu.isHidden());
  assert.ok(await trigger.evaluate(el=>el===document.activeElement));
+ const beforeRename=fs.readFileSync(first.file,'utf8');
+ await trigger.click();
+ await menu.getByRole('button',{name:'重命名项目',exact:true}).click();
+ const rename=page.locator('#project-rename-name'),previousName=first.name;
+ assert.equal(await rename.inputValue(),previousName);
+ await rename.fill('  ');
+ await rename.press('Enter');
+ assert.match(await page.locator('#project-rename-error').innerText(),/请输入项目名称/);
+ await rename.fill(' 外部项目 A · 改名 ');
+ assert.equal(await page.locator('#project-rename-error').innerText(),'');
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,'desktop-project-rename.png')});
+ await rename.press('Enter');
+ await page.locator('#dlg').waitFor({state:'hidden'});
+ first.name='外部项目 A · 改名';
+ await waitForProject(first);
+ assert.equal(fs.readFileSync(first.file,'utf8'),beforeRename);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(target,'project.json'),'utf8')),{format:1,planId:first.id,displayName:first.name});
  await page.evaluate(()=>mutate(()=>state.designNote='切换前保留的修改'));
  await trigger.click();
  await menu.getByRole('button',{name:second.name,exact:true}).click();
@@ -830,6 +863,10 @@ async function switchRegisteredProjects(desktop,page,job,first,second){
  await trigger.click();
  assert.match(await current.innerText(),new RegExp(second.name));
  await page.keyboard.press('Escape');
+ await trigger.click();
+ await menu.getByRole('button',{name:first.name,exact:true}).click();
+ await waitForProject(first);
+ console.log('PASS desktop renames the registered project and retains the name after switching away and back');
  console.log('PASS desktop opens the external project folder and saves pending edits before switching');
 }
 async function main(){

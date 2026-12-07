@@ -24,12 +24,13 @@ function withSettings(root,config,run){
  try{return run();}finally{if(previous)validationSettings.set(root,previous);else validationSettings.delete(root);}
 }
 function describe(directory){
- const real=fs.realpathSync(directory),label=path.basename(real),file=path.join(real,'project.json');
+ const real=fs.realpathSync(directory),folderName=path.basename(real),file=path.join(real,'project.json');
  if(!regular(real,file))throw Error('请选择含 project.json 的项目目录');
  const data=JSON.parse(fs.readFileSync(file,'utf8'));
  if(data.format!==1||typeof data.planId!=='string'||!data.planId||data.slug!==undefined&&
-  (typeof data.slug!=='string'||!projectName.test(data.slug)))throw Error('无效的项目登记文件：'+label);
- const name=data.slug??(projectName.test(label)?label:'project-'+createHash('sha256').update(data.planId).digest('hex').slice(0,16));
+  (typeof data.slug!=='string'||!projectName.test(data.slug)))throw Error('无效的项目登记文件：'+folderName);
+ const name=data.slug??(projectName.test(folderName)?folderName:'project-'+createHash('sha256').update(data.planId).digest('hex').slice(0,16));
+ const label=typeof data.displayName==='string'&&data.displayName.trim()||folderName;
  return {name,label,planId:data.planId,directory:real,file,data};
 }
 function locations(root,config=settings(root)){

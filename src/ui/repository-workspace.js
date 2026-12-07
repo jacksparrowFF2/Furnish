@@ -72,10 +72,7 @@
   if(projectListRequest)return projectListRequest;
   projectListRequest=request('/projects').then(entries=>{
    const name=entries.find(project=>project.directory===repositoryDirectory)?.name;
-   if(name!==activeProjectName){
-    activeProjectName=name;
-    updateHeader();window.FurnishDesignUI?.renderProjectFlow();
-   }
+   if(name!==activeProjectName)showProjectName(name);
    return entries;
   }).finally(()=>{projectListRequest=null;});
   return projectListRequest;
@@ -88,6 +85,76 @@
   location.reload();
  }
  const switcher=$('#project-switcher'),identity=$('#project-identity'),projectMenu=$('#project-switcher-panel');
+ const folderButton=$('#project-folder-open');
+ const renameButton=document.createElement('button'),libraryButton=document.createElement('button');
+ for(const button of [renameButton,libraryButton]){button.type='button';button.className='btn';folderButton.before(button);}
+ renameButton.id='project-rename';
+ function projectMenuAvailable(){return !!window.FurnishRepository||!!state.architecture;}
+ window.FurnishProjectMenu={available:projectMenuAvailable,toggle:toggleProjectMenu};
+ function showProjectName(name){
+  activeProjectName=name;
+  updateHeader();
+  window.FurnishDesignUI?.renderProjectFlow();
+ }
+ function renameCurrentProject(){
+  const registered=activeProjectName;
+  const planId=PLAN.id;
+  const previous=registered||state.architecture?.draft.name;
+  if(!previous)return;
+  closeProjectMenu(true);
+  let pending=false;
+  openDialog({
+   title:tr('重命名项目','Rename project'),
+   body:`<label for="project-rename-name">${tr('项目名称','Project name')}</label>
+    <div class="project-folder-field"><input id="project-rename-name" maxlength="80" value="${esc(previous)}"></div>
+    <p id="project-rename-error" class="project-error" role="alert"></p>`,
+   beforeClose:()=>!pending,
+   actions:[{label:tr('取消','Cancel')},{label:tr('保存名称','Save name'),cls:'primary',fn:()=>{
+    if(pending)return false;
+    const name=input.value.trim();
+    if(!name){feedback.textContent=tr('请输入项目名称。','Enter a project name.');input.focus();return false;}
+    if(name===previous)return true;
+    pending=true;
+    feedback.textContent='';
+    const buttons=[...$('#dlgActions').querySelectorAll('button')];
+    buttons.forEach(button=>button.disabled=true);
+    input.readOnly=true;
+    (async()=>{
+     try{
+      if(registered){
+       await ensureBackend();
+       const renamed=await request('/projects/rename','POST',{name,expectedName:registered});
+       showProjectName(renamed.name);
+      }else{
+       if(PLAN.id!==planId||!state.architecture)throw Error(tr('当前项目已切换，请重新打开菜单。','The project changed. Reopen the menu.'));
+       mutate(()=>{state.architecture={...state.architecture,draft:{...state.architecture.draft,name}};},{appearanceEdit:true});
+       buildPlanList();
+       if(window.FurnishRepository)await flushActive();
+       else if(!await cache(store))throw Error(tr('名称已更新，但未能写入本机缓存。','Name updated, but local storage could not save it.'));
+      }
+      pending=false;closeDialog();
+      toast(tr('项目名称已更新','Project name updated'));
+     }catch(error){
+      pending=false;input.readOnly=false;
+      feedback.textContent=error.message;
+      buttons.forEach(button=>button.disabled=false);
+      input.focus();
+     }
+    })();
+    return false;
+   }}]
+  });
+  const input=$('#project-rename-name'),feedback=$('#project-rename-error');
+  input.select();
+  input.oninput=()=>{feedback.textContent='';};
+  input.addEventListener('keydown',event=>{
+   if(event.key!=='Enter'||event.isComposing)return;
+   event.preventDefault();
+   $('#dlgActions .primary').click();
+  });
+ }
+ renameButton.onclick=renameCurrentProject;
+ libraryButton.onclick=()=>{closeProjectMenu(true);openPlans();};
  function closeProjectMenu(restoreFocus=false){
   if(projectMenu.hidden)return;
   projectMenu.hidden=true;
@@ -118,13 +185,22 @@
  async function toggleProjectMenu(){
   if(!projectMenu.hidden){closeProjectMenu();return;}
   const list=$('#registered-projects'),status=$('#registered-projects-status');
+  const connected=!!window.FurnishRepository;
   projectMenu.hidden=false;
   identity.setAttribute('aria-expanded','true');
   list.replaceChildren();
-  status.textContent=tr('正在读取已登记项目…','Loading registered projects…');
+  renameButton.textContent=tr('重命名项目','Rename project');
+  renameButton.hidden=connected||!state.architecture;
+  libraryButton.textContent=tr('户型库','Floor plans');
+  libraryButton.hidden=connected;
+  folderButton.hidden=!connected;
+  $('#project-switcher-label').textContent=connected?tr('切换项目','Switch project'):tr('项目','Project');
+  status.textContent=connected?tr('正在读取已登记项目…','Loading registered projects…'):'';
+  if(!connected)return;
   try{
    const entries=await listProjects();
    if(projectMenu.hidden)return;
+   renameButton.hidden=!activeProjectName&&!state.architecture;
    status.textContent=entries.length?'':tr('尚无已登记项目','No registered projects yet');
    for(const project of entries){
     const current=project.directory===repositoryDirectory;
@@ -240,7 +316,7 @@
    await showDrawing();
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository=cacheReceipt(repositoryClient.revision,await fingerprint(store));await cache(store);}
    else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
-   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,toggleProjectMenu,projectName:()=>activeProjectName,
+   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,projectName:()=>activeProjectName,
     caseHistory:(planId,caseId,id)=>request('/case-history/'+[planId,caseId,...(id?[id]:[])].map(encodeURIComponent).join('/')),
     async saveCaseVersion(planId,caseId){
      await autosave.flush();await repositoryClient.flush();

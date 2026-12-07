@@ -325,12 +325,12 @@ function updateHeader(){
   const projectName=window.FurnishRepository?.projectName();
   name.dataset.zh = projectName || PLAN.name; name.dataset.en = projectName || PLAN.en || PLAN.name;
   name.textContent = tr(name.dataset.zh, name.dataset.en);
-  identity.setAttribute('aria-label',window.FurnishRepository?.toggleProjectMenu?tr(`切换项目 · ${name.textContent}`,`Switch project · ${name.textContent}`):tr(`户型库 · ${name.textContent}`,`Floor plans · ${name.textContent}`));
+  identity.setAttribute('aria-label',window.FurnishProjectMenu?.available()?tr(`切换项目 · ${name.textContent}`,`Switch project · ${name.textContent}`):tr(`户型库 · ${name.textContent}`,`Floor plans · ${name.textContent}`));
   const stage = state.architecture?.phase === 'survey' ? tr('原始结构录入 · 未锁定', 'Survey · unlocked') :
     state.architecture ? tr('装修设计 · 结构已锁定', 'Design · structure locked') : tr('示例布局', 'Example layout');
   const areaText = tr(`套内使用面积约 ${fmt(tot)} m² · 尺寸单位 mm${PLAN.note ? ' · ' + PLAN.note : ''}`,
     `Net floor area ≈ ${fmt(tot)} m² · Units: mm${PLAN.noteEn ? ' · ' + PLAN.noteEn : ''}`);
-  identity.title = window.FurnishRepository?.toggleProjectMenu?identity.getAttribute('aria-label'):`${name.textContent} · ${stage} · ${areaText}`;
+  identity.title = window.FurnishProjectMenu?.available()?identity.getAttribute('aria-label'):`${name.textContent} · ${stage} · ${areaText}`;
   $('#undo').disabled = !undoStack.length; $('#redo').disabled = !redoStack.length;
   const n = selIds().length;
   $('#selInfo').innerHTML = n ? `<b>${tr(`已选 ${n} 件`, `${n} selected`)}</b>` : '';
@@ -920,7 +920,7 @@ const bathsOf = p => p.customDraft?p.rooms.filter(r=>FurnishDesign.inferUse(r,(p
 const netOf = p => p.rooms.filter(r => r.counted !== false).reduce((a, r) => a + area(r.poly), 0);
 let galleryF = 'all';
 function openProjectIdentity(){
-  if(window.FurnishRepository?.toggleProjectMenu)FurnishRepository.toggleProjectMenu();
+  if(window.FurnishProjectMenu?.available())FurnishProjectMenu.toggle();
   else openPlans();
 }
 function openPlans(){
@@ -932,7 +932,7 @@ function setProjectLibrary(open){
   if(library.hidden===!open)return;
   library.hidden=!open;
   $('[data-project-action="source-library"]')?.setAttribute('aria-expanded',String(open));
-  if(!window.FurnishRepository?.toggleProjectMenu)$('#project-identity').setAttribute('aria-expanded',String(open));
+  if(!window.FurnishProjectMenu?.available())$('#project-identity').setAttribute('aria-expanded',String(open));
   if(open)renderGallery($('#project-gallery'));
 }
 function renderGallery(el=$('#gallery')||$('#project-home-library:not([hidden]) #project-gallery')){

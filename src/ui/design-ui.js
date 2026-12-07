@@ -624,7 +624,7 @@
     if(focused)(currentProject.querySelector('button')||homeActions.querySelector('button'))?.focus({preventScroll:true});
    }
   }else setProjectLibrary(false);
-  const projectMenu=!!window.FurnishRepository?.toggleProjectMenu;
+  const projectMenu=window.FurnishProjectMenu?.available();
   if(projectMenu||atHome){
    projectIdentity.removeAttribute('aria-haspopup');
    const target=projectMenu?$('#project-switcher-panel'):homeLibrary;
