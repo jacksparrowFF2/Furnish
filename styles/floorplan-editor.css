@@ -107,3 +107,36 @@
 .app.trace-choosing-source{grid-template-rows:auto minmax(0,1fr)}
 .app.trace-choosing-source > #view-workspace{grid-area:2 / 1 / 3 / -1}
 .app.trace-choosing-source > :is(aside.right,footer),.app.trace-choosing-source :is(.trace-navigation,.trace-canvas){display:none}
+
+.app.trace-dxf-reviewing{grid-template-rows:auto minmax(0,1fr)}
+.trace-dxf-reviewing :is(.trace-top,.trace-tools,#trace-canvas,#trace-empty),
+.app.trace-dxf-reviewing > footer,
+.trace-dxf-reviewing .trace-sidebar:not(.dxf-sidebar)>:not(.dxf-sidebar){display:none!important}
+.dxf-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;width:100%}
+.dxf-toolbar h2{margin:0;font-size:14px}
+.dxf-toolbar .grp{padding:3px}
+.dxf-toolbar .grp .btn{background:transparent}
+.dxf-toolbar .grp .btn.on{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--line)}
+.dxf-canvas{height:100%;background:#f4f0e8;touch-action:none;cursor:grab}
+.dxf-canvas.dragging{cursor:grabbing}
+.dxf-canvas-view:not([hidden]){height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto}
+.dxf-canvas-view svg{width:100%;height:100%;min-height:0}
+.dxf-canvas-view small{padding:8px 14px;color:#5f5546;font-size:12px;line-height:1.5}
+.dxf-fields{display:grid;align-content:start;gap:8px}
+.dxf-fields :is(p,h3){margin:0}
+.dxf-fields p:empty,.dxf-summary p:empty{display:none}
+.dxf-fields h3{margin-top:6px}
+.dxf-filename{font-weight:650;overflow-wrap:anywhere}
+.dxf-fields>label,.dxf-layer .dxf-thickness{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.dxf-fields>label>select{flex:0 1 64%;width:64%}
+.dxf-fields label.opt{justify-content:flex-start}
+.dxf-fields :is(select,input[type=number]){padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;max-width:100%;min-width:0}
+.dxf-layer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px}
+.dxf-layer .opt{grid-column:1 / -1}
+.dxf-layer .opt span{min-width:0;overflow-wrap:anywhere}
+.dxf-fields .opt{min-height:0;padding:5px 8px;line-height:1.4}
+.dxf-fields #dxf-diagnostics{white-space:pre-line;color:var(--muted)}
+.dxf-summary{flex:none;max-height:7rem;overflow:auto;padding:0 16px}
+.dxf-summary p{margin:0 0 8px;padding:8px;background:var(--soft);border-radius:8px}
+.dxf-repair-options summary{cursor:pointer;font-size:12px;padding:8px 0}
+.dxf-sidebar .trace-bottom .primary{width:100%}

@@ -479,7 +479,9 @@
     q('#trace-fit').onclick=()=>{let fit=[0,0,draft.width,draft.height];try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}setCanvasView(fit);render();};q('#trace-opacity').oninput=render;
     linkWindowHeightInputs(q('#trace-window-sill'),q('#trace-window-height'),q('#trace-window-head'));
     linkWindowHeightInputs(q('#trace-bay-height'),q('#trace-bay-window-height'),q('#trace-bay-head'));
+    let cancelDxfPreview=null;
     function key(e){if(!$('#dlg').hidden)return;e.stopImmediatePropagation();
+      if(cancelDxfPreview){if(e.key==='Escape'){e.preventDefault();cancelDxfPreview();}return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary&&areaPoints.length>=2&&!e.target.matches('input,select,textarea')){if(e.key==='Escape'){e.preventDefault();pathDrag=null;cursor=null;areaSnap=null;render();report('连线已保留，可按 Enter 或点击“完成折线拆分”确认。');return;}if(e.key==='Enter'){e.preventDefault();completeRegionPath();return;}}
       if(choosingSource()){
         if(e.key==='Escape'){e.preventDefault();cancel();}
@@ -679,6 +681,7 @@
     supplementButton.onclick=()=>draft.sourceDXF?supplementDXF(draft.sourceDXF):supplementFile.click();
     supplementFile.onchange=async()=>{const f=supplementFile.files[0];supplementFile.value='';if(!f)return;if(f.size>20e6)return report('DXF 文件上限 20MB。',true);const bytes=await f.arrayBuffer();let raw=new TextDecoder('utf-8').decode(bytes);if(raw.includes('\ufffd'))raw=new TextDecoder('gb18030').decode(bytes);if(work.isConnected)await supplementDXF(raw);};
     async function importDXF(file){
+      if(cancelDxfPreview)return;
       if(file.size>20e6)return report(text('DXF 文件上限 20MB。','DXF size limit: 20 MB.'),true);
       if(hasBearing())return locked();
       if(draft.walls.length&&!confirm(text('导入 DXF 会替换本次墙体和门窗。继续？','Import DXF and replace the current walls and openings?')))return;
@@ -696,14 +699,14 @@
           if(w.code==='reference-as-wall')return text(`「${w.layer}」名称表示门窗或辅助参考。选为墙体不会生成门窗，需核对用途。`,`Layer ${w.layer} suggests openings/reference geometry. Selecting it as walls does not create openings.`);
           return text(`「${w.layer}」有 ${w.count} 个未转换的几何实体（圆、弧、块或填充等）。请确认其不属于需要导入的墙体。`,`Layer ${w.layer}: ${w.count} geometry entities will be omitted. Verify these are not required walls.`);
         };
+        const segments=parsed.records.flatMap(r=>r.segments.map(s=>({...s,layer:r.layer}))),limit=10000;
         function sourcePreview(layers){
-          const segments=parsed.records.flatMap(r=>r.segments.map(s=>({...s,layer:r.layer}))),limit=10000;
           if(!segments.length)return;
           let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
           for(const s of segments)for(const p of [s.a,s.b]){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
           const pad=Math.max(x1-x0,y1-y0)*.04+1;
           const paths=segments.slice(0,limit).map(s=>{const role=FurnishDXF.layerRole(s.layer),selected=layers.includes(s.layer),color=role.role==='window'||role.role==='bay'?'#1674c4':role.kind==='b'?'#222':'#a26b36';return `<line x1="${s.a[0]}" y1="${-s.a[1]}" x2="${s.b[0]}" y2="${-s.b[1]}" stroke="${color}" opacity="${selected?1:.35}" stroke-width="2" vector-effect="non-scaling-stroke"><title>${esc(s.layer)}</title></line>`;}).join('');
-          $('#dxf-source-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 原图图层预览','DXF source layers')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}" style="width:100%;height:260px;background:#f4f0e8;border-radius:10px">${paths}</svg><small>${text('原图可解析线条：蓝色门窗参考，黑色承重候选，棕色其他；未选层淡显。预览不代表已生成墙体或门窗。','Source lines: blue window references, black bearing candidates, brown others; unselected layers faded. This is not a converted plan.')}${segments.length>limit?text(' 预览仅显示前 10000 段。',' Preview limited to 10000 segments.'):''}</small>`;
+          dxf('#dxf-source-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 原图图层预览','DXF source layers')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}">${paths}</svg><small>${text('原图可解析线条：蓝色门窗参考，黑色承重候选，棕色其他；未选层淡显。预览不代表已生成墙体或门窗。','Source lines: blue window references, black bearing candidates, brown others; unselected layers faded. This is not a converted plan.')}${segments.length>limit?text(' 预览仅显示前 10000 段。',' Preview limited to 10000 segments.'):''}</small>`;
         }
         let candidate=null,repaired=null;
         const hasProfiles=FurnishDXF.inspect(parsed).layers.some(l=>l.role==='wall'&&l.profiles>0),suggestOutlines=hasProfiles&&parsed.layers.some(l=>FurnishDXF.layerRole(l.name).role==='window');
@@ -721,77 +724,199 @@
           return message;
         };
         function previewRepair(){
-          candidate=null;repaired=null;$('#dxf-error').textContent='';$('#dxf-report').textContent='';$('#dxf-preview').innerHTML='';
-          const downloadButton=$('#dlgActions [data-i="1"]'),importButton=$('#dlgActions [data-i="2"]');downloadButton.disabled=importButton.disabled=true;
+          candidate=null;repaired=null;dxf('#dxf-error').textContent='';dxf('#dxf-report').textContent='';dxf('#dxf-preview').innerHTML='';
+          downloadButton.disabled=importButton.disabled=true;
           try{
-            const layers=[...document.querySelectorAll('[data-dxf-layer]:checked')].map(el=>parsed.layers[Number(el.dataset.dxfLayer)].name),mmPerUnit=Number($('#dxf-unit').value);
-            const enabled=$('#dxf-auto-repair').checked;
-            const outlineMode=$('#dxf-mode').value==='outlines';
+            const layers=[...settings.querySelectorAll('[data-dxf-layer]:checked')].map(el=>parsed.layers[Number(el.dataset.dxfLayer)].name),mmPerUnit=Number(dxf('#dxf-unit').value);
+            const enabled=dxf('#dxf-auto-repair').checked;
+            const outlineMode=dxf('#dxf-mode').value==='outlines';
             sourcePreview(layers);
             const inspection=FurnishDXF.inspect(parsed,{layers,mmPerUnit});
-            $('#dxf-diagnostics').textContent=inspection.warnings.map(warningLabel).join('\n');
-            const needsReview=!outlineMode&&inspection.warnings.some(w=>w.code!=='wall-profiles'||!enabled||!$('#dxf-double').checked);
-            $('#dxf-source-review').hidden=!needsReview;
-            $('#dxf-source-review').style.display=needsReview?'':'none';
-            $('#dxf-gap').disabled=$('#dxf-angle').disabled=$('#dxf-double').disabled=!enabled||outlineMode;
-            $('#dxf-auto-repair').disabled=outlineMode;
-            $('#dxf-outline-options').hidden=!outlineMode;
-            $('#dxf-outline-options').style.display=outlineMode?'':'none';
-            if(outlineMode)$('#dxf-diagnostics').textContent=text('轮廓模式按实际填充区域处理共享边；墙厚由局部几何测得，不使用下方统一墙厚。请勾选完整墙层并核对类型。','Profile mode treats shared edges as boundaries and measures local thickness. Select all wall layers and verify types.');
-            const layerThicknesses=Object.fromEntries(layers.map(l=>{const i=parsed.layers.findIndex(v=>v.name===l);return [l,Number($('[data-dxf-thickness="'+i+'"]').value)];}));
-            const layerKinds=Object.fromEntries(layers.map(l=>{const i=parsed.layers.findIndex(v=>v.name===l);return [l,$('[data-dxf-kind="'+i+'"]').value];}));
-            document.querySelectorAll('[data-dxf-kind]').forEach(el=>{el.disabled=!document.querySelector('[data-dxf-layer="'+el.dataset.dxfKind+'"]').checked;});
+            dxf('#dxf-diagnostics').textContent=inspection.warnings.map(warningLabel).join('\n');
+            const needsReview=!outlineMode&&inspection.warnings.some(w=>w.code!=='wall-profiles'||!enabled||!dxf('#dxf-double').checked);
+            dxf('#dxf-source-review').hidden=!needsReview;
+            dxf('#dxf-source-review').style.display=needsReview?'':'none';
+            dxf('#dxf-gap').disabled=dxf('#dxf-angle').disabled=dxf('#dxf-double').disabled=!enabled||outlineMode;
+            dxf('#dxf-auto-repair').disabled=outlineMode;
+            dxf('#dxf-outline-options').hidden=!outlineMode;
+            dxf('#dxf-outline-options').style.display=outlineMode?'':'none';
+            if(outlineMode)dxf('#dxf-diagnostics').textContent=text('轮廓模式按实际填充区域处理共享边；墙厚由局部几何测得，不使用下方统一墙厚。请勾选完整墙层并核对类型。','Profile mode treats shared edges as boundaries and measures local thickness. Select all wall layers and verify types.');
+            const layerThicknesses=Object.fromEntries(layers.map(l=>{const i=parsed.layers.findIndex(v=>v.name===l);return [l,Number(dxf('[data-dxf-thickness="'+i+'"]').value)];}));
+            const layerKinds=Object.fromEntries(layers.map(l=>{const i=parsed.layers.findIndex(v=>v.name===l);return [l,dxf('[data-dxf-kind="'+i+'"]').value];}));
+            settings.querySelectorAll('[data-dxf-kind]').forEach(el=>{el.disabled=!settings.querySelector('[data-dxf-layer="'+el.dataset.dxfKind+'"]').checked;});
             if(layers.some(l=>!(outlineMode?['b','n','e','beam']:['b','n','e']).includes(layerKinds[l])))throw new Error(text('请为每个选中的图层指定墙体类型。','Assign a wall type to every selected layer.'));
-            if(needsReview&&!$('#dxf-source-confirm').checked)throw new Error(text('请先核对图层诊断。墙体轮廓应先转换中心线；确认后才能继续尝试当前线条。','Review source diagnostics first. Convert wall profiles to centerlines before proceeding with these lines.'));
+            if(needsReview&&!dxf('#dxf-source-confirm').checked)throw new Error(text('请先核对图层诊断。墙体轮廓应先转换中心线；确认后才能继续尝试当前线条。','Review source diagnostics first. Convert wall profiles to centerlines before proceeding with these lines.'));
             if(outlineMode){
-              const windowLayers=[...document.querySelectorAll('[data-dxf-window]:checked')].map(el=>parsed.layers[Number(el.dataset.dxfWindow)].name);
-              const serviceLayers=[...document.querySelectorAll('[data-dxf-service]:checked')].map(el=>parsed.inventory[Number(el.dataset.dxfService)].name);
-              $('#dxf-unconverted-layers').textContent=(parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${serviceLayers.includes(l.name)?text('保留点位','points preserved'):text('未转换','omitted')}`).join('；');
+              const windowLayers=[...settings.querySelectorAll('[data-dxf-window]:checked')].map(el=>parsed.layers[Number(el.dataset.dxfWindow)].name);
+              const serviceLayers=[...settings.querySelectorAll('[data-dxf-service]:checked')].map(el=>parsed.inventory[Number(el.dataset.dxfService)].name);
+              dxf('#dxf-unconverted-layers').textContent=(parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${serviceLayers.includes(l.name)?text('保留点位','points preserved'):text('未转换','omitted')}`).join('；');
               const beamLayers=layers.filter(l=>layerKinds[l]==='beam');
-              const result=FurnishDXFOutline.convert(parsed,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:$('#dxf-door-gaps').checked,windowSill:Number($('#dxf-window-sill').value),windowHead:Number($('#dxf-window-head').value),name:q('#trace-name').value.trim()||file.name.replace(/\.dxf$/i,''),id:draft.id});
+              const result=FurnishDXFOutline.convert(parsed,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:dxf('#dxf-door-gaps').checked,windowSill:Number(dxf('#dxf-window-sill').value),windowHead:Number(dxf('#dxf-window-head').value),name:q('#trace-name').value.trim()||file.name.replace(/\.dxf$/i,''),id:draft.id});
               const plan=cachedBuild(result.draft);candidate=result.draft;
               const t=candidate.sourceTransform,rectSVG=(r,color,opacity)=>`<rect x="${r[0]}" y="${-r[3]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity="${opacity}"/>`;
-              $('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('轮廓转换与窗洞预览','Outline conversion and opening preview')}" viewBox="${t.x0-t.pad} ${-t.y1-t.pad} ${candidate.width*candidate.scale} ${candidate.height*candidate.scale}" style="width:100%;height:300px;background:#f4f0e8;border-radius:10px">${result.rectangles.map(v=>rectSVG(v.rect,v.opening?(v.opening.kind==='window'?'#1674c4':'#139687'):v.kind==='b'?'#222':'#a26b36',.75)).join('')}${candidate.beams.map(b=>{const p=b.poly.map(p=>[p[0]*candidate.scale+t.x0-t.pad,-(t.y1+t.pad-p[1]*candidate.scale)].join(',')).join(' ');return `<polygon points="${p}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="8 5" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}${candidate.markers.map(m=>{const x=m.at[0]*candidate.scale+t.x0-t.pad,y=t.y1+t.pad-m.at[1]*candidate.scale;return `<circle cx="${x}" cy="${-y}" r="${m.radius}" fill="white" stroke="${m.kind==='gas'?'#c35b20':'#087c9c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}</svg>`;
-              const s=result.stats;$('#dxf-report').textContent=text(`轮廓转换通过：${s.polygons} 个墙轮廓 → ${candidate.walls.length} 段中心线（保留实际局部墙厚）；${s.beams} 个房梁（保留投影，不参与房间分割）、${s.windows} 个窗洞、${candidate.markers.length} 处水气点位、${plan.rooms.length} 个房间，净面积 ${plan.rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²。轻微倾斜最大调整 ${s.maxShift.toFixed(2)} mm。${s.doors} 个门洞由断口推导，位置和开启方向待核对；窗台／窗顶采用本次输入值，仍需核对实际高度。`,`Converted ${s.polygons} wall profiles into ${candidate.walls.length} bands with local thickness; ${s.windows} windows, ${candidate.markers.length} service points, ${plan.rooms.length} rooms. ${s.doors} inferred door gaps require review; verify entered window heights.`);
+              dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('轮廓转换与窗洞预览','Outline conversion and opening preview')}" viewBox="${t.x0-t.pad} ${-t.y1-t.pad} ${candidate.width*candidate.scale} ${candidate.height*candidate.scale}">${result.rectangles.map(v=>rectSVG(v.rect,v.opening?(v.opening.kind==='window'?'#1674c4':'#139687'):v.kind==='b'?'#222':'#a26b36',.75)).join('')}${candidate.beams.map(b=>{const p=b.poly.map(p=>[p[0]*candidate.scale+t.x0-t.pad,-(t.y1+t.pad-p[1]*candidate.scale)].join(',')).join(' ');return `<polygon points="${p}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="8 5" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}${candidate.markers.map(m=>{const x=m.at[0]*candidate.scale+t.x0-t.pad,y=t.y1+t.pad-m.at[1]*candidate.scale;return `<circle cx="${x}" cy="${-y}" r="${m.radius}" fill="white" stroke="${m.kind==='gas'?'#c35b20':'#087c9c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}</svg>`;
+              const s=result.stats;dxf('#dxf-report').textContent=text(`轮廓转换通过：${s.polygons} 个墙轮廓 → ${candidate.walls.length} 段中心线（保留实际局部墙厚）；${s.beams} 个房梁（保留投影，不参与房间分割）、${s.windows} 个窗洞、${candidate.markers.length} 处水气点位、${plan.rooms.length} 个房间，净面积 ${plan.rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²。轻微倾斜最大调整 ${s.maxShift.toFixed(2)} mm。${s.doors} 个门洞由断口推导，位置和开启方向待核对；窗台／窗顶采用本次输入值，仍需核对实际高度。`,`Converted ${s.polygons} wall profiles into ${candidate.walls.length} bands with local thickness; ${s.windows} windows, ${candidate.markers.length} service points, ${plan.rooms.length} rooms. ${s.doors} inferred door gaps require review; verify entered window heights.`);
               downloadButton.disabled=true;importButton.disabled=false;return;
             }
             let source=parsed,selected=layers;
-            if(enabled){repaired=FurnishDXFRepair.repair(parsed,{layers,mmPerUnit,thickness:Number(q('#trace-thickness').value),gapTolerance:Number($('#dxf-gap').value),angleTolerance:Number($('#dxf-angle').value),doubleLines:$('#dxf-double').checked,layerKinds,layerThicknesses});source=repaired.parsed;selected=source.layers.map(l=>l.name);}
+            if(enabled){repaired=FurnishDXFRepair.repair(parsed,{layers,mmPerUnit,thickness:Number(q('#trace-thickness').value),gapTolerance:Number(dxf('#dxf-gap').value),angleTolerance:Number(dxf('#dxf-angle').value),doubleLines:dxf('#dxf-double').checked,layerKinds,layerThicknesses});source=repaired.parsed;selected=source.layers.map(l=>l.name);}
             const next=FurnishDXF.draft(source,{layers:selected,mmPerUnit:enabled?1:mmPerUnit,name:q('#trace-name').value.trim()||file.name.replace(/\.dxf$/i,''),id:draft.id,thickness:Number(q('#trace-thickness').value),kind:q('#trace-kind').value,layerKinds,...(!enabled?{layerThicknesses}:{})});
             if(repaired){
               const s=repaired.stats;
-              $('#dxf-report').textContent=text(`墙线 ${s.input} → ${s.output} 段；合并重复/共线 ${s.merged} 次，扶正 ${s.axisAligned} 段，吸附 ${s.snapped} 个坐标；双线配对 ${s.pairs} 组，移除封口 ${s.caps} 段。小接缝最大坐标调整 ${s.maxShift.toFixed(2)} mm（双线转换另计）。`,`Wall lines ${s.input} → ${s.output}; ${s.merged} merges, ${s.axisAligned} aligned, ${s.snapped} coordinates snapped; ${s.pairs} wall pairs, ${s.caps} caps removed. Maximum cleanup coordinate shift ${s.maxShift.toFixed(2)} mm (centerline conversion separate).`);
+              dxf('#dxf-report').textContent=text(`墙线 ${s.input} → ${s.output} 段；合并重复/共线 ${s.merged} 次，扶正 ${s.axisAligned} 段，吸附 ${s.snapped} 个坐标；双线配对 ${s.pairs} 组，移除封口 ${s.caps} 段。小接缝最大坐标调整 ${s.maxShift.toFixed(2)} mm（双线转换另计）。`,`Wall lines ${s.input} → ${s.output}; ${s.merged} merges, ${s.axisAligned} aligned, ${s.snapped} coordinates snapped; ${s.pairs} wall pairs, ${s.caps} caps removed. Maximum cleanup coordinate shift ${s.maxShift.toFixed(2)} mm (centerline conversion separate).`);
               const all=repaired.original.concat(repaired.lines),xs=all.flatMap(s=>[s.a[0],s.b[0]]),ys=all.flatMap(s=>[s.a[1],s.b[1]]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),pad=Math.max(x1-x0,y1-y0)*.04+1;
               const paths=(lines,color)=>lines.map(s=>`<line x1="${s.a[0]}" y1="${-s.a[1]}" x2="${s.b[0]}" y2="${-s.b[1]}" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('');
-              $('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 修复前后对照','DXF repair comparison')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}" style="width:100%;height:220px;background:#f4f0e8;border-radius:10px">${paths(repaired.original,'#aaa')}${paths(repaired.lines,'#e45e2b')}</svg><small>${text('灰色：原线 · 橙色：修复后的墙中心线。请核对户型结构和尺寸。','Grey: original; orange: repaired centerlines. Verify layout and dimensions.')}</small>`;
+              dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 修复前后对照','DXF repair comparison')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}">${paths(repaired.original,'#aaa')}${paths(repaired.lines,'#e45e2b')}</svg><small>${text('灰色：原线 · 橙色：修复后的墙中心线。请核对户型结构和尺寸。','Grey: original; orange: repaired centerlines. Verify layout and dimensions.')}</small>`;
               if(repaired.warnings.some(w=>w.code==='ambiguous-pairs'))throw new Error(text('双线配对存在歧义，已停止导入。请缩小图层范围，或关闭双线转换并手工处理。','Ambiguous double-line pairing blocks import. Narrow the layers or edit manually.'));
-              if(repaired.warnings.some(w=>w.code==='no-pairs'))$('#dxf-report').textContent+=' '+text('未找到可确定的双线配对，墙线保持原样。','No unambiguous wall pairs found; lines retained.');
+              if(repaired.warnings.some(w=>w.code==='no-pairs'))dxf('#dxf-report').textContent+=' '+text('未找到可确定的双线配对，墙线保持原样。','No unambiguous wall pairs found; lines retained.');
             }
             const plan=cachedBuild(next);candidate=next;
-            $('#dxf-report').textContent+=' '+text(`校验通过：${plan.rooms.filter(r=>r.counted!==false).length} 个闭合房间，净面积 ${plan.rooms.filter(r=>r.counted!==false).reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²。下一步：导入后补录门窗并核对结构。`,`Validated: ${plan.rooms.filter(r=>r.counted!==false).length} closed rooms.`);
+            dxf('#dxf-report').textContent+=' '+text(`校验通过：${plan.rooms.filter(r=>r.counted!==false).length} 个闭合房间，净面积 ${plan.rooms.filter(r=>r.counted!==false).reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²。下一步：导入后补录门窗并核对结构。`,`Validated: ${plan.rooms.filter(r=>r.counted!==false).length} closed rooms.`);
             downloadButton.disabled=!repaired;importButton.disabled=false;
-          }catch(error){candidate=null;$('#dxf-error').textContent=text('尚不能导入：','Cannot import yet: ')+friendly(error);}
+          }catch(error){candidate=null;dxf('#dxf-error').textContent=text('尚不能导入：','Cannot import yet: ')+friendly(error);}finally{refreshPreview();}
         }
-        let imported=false;
-        openDialog({onClose:()=>{if(imported&&canvas.isConnected)canvas.focus();},title:text('DXF 检查与自动修复','DXF check & automatic repair'),wide:true,
-          body:`<p><b>① 文件检查通过 → ② 单位 → ③ 图层与类型 → ④ 修复预览 → ⑤ 导入后核对</b></p><p>${esc(file.name)} · ${(file.size/1024).toFixed(1)} KB · ASCII DXF</p><p>${text('请选择墙体图层，逐层指定墙厚（60–600 mm），不会按承重类型统一厚度。自动处理重复/共线碎段、小接缝和轻微倾斜；双线墙可按指定墙厚转换中心线。输出是所选墙线的兼容 DXF，不改写原文件。','Choose wall layers. Clean duplicates, fragments, small gaps and slight skew. Optionally convert double lines using wall thickness. Output is a compatible wall-only DXF; the original stays intact.')}</p>
-          <label>${text('图纸单位（请核对）','Drawing units (verify)')} <select id="dxf-unit">${!parsed.mmPerUnit?`<option value="">${text('请选择单位','Choose units')}</option>`:''}${options.map(([v,label])=>`<option value="${v}" ${parsed.mmPerUnit===v?'selected':''}>${label}</option>`).join('')}</select></label>
+        const settingsBody=`
+          <label>${text('图纸单位','Drawing units')} <select id="dxf-unit">${!parsed.mmPerUnit?`<option value="">${text('请选择单位','Choose units')}</option>`:''}${options.map(([v,label])=>`<option value="${v}" ${parsed.mmPerUnit===v?'selected':''}>${label}</option>`).join('')}</select></label>
           <p>${parsed.mmPerUnit?text(`检测到 INSUNITS=${parsed.unitCode}。`,`Detected INSUNITS=${parsed.unitCode}.`):text('未检测到支持的单位，请手动指定。','No supported units found. Specify manually.')}</p>
-          <label>${text('墙体表示方式','Wall geometry')} <select id="dxf-mode"><option value="centerlines" ${suggestOutlines?'':'selected'}>${text('墙中心线／简单双线','Centerlines / simple pairs')}</option><option value="outlines" ${suggestOutlines?'selected':''}>${text('墙轮廓 → 中心线与窗洞','Wall profiles → bands and openings')}</option></select></label>
-          <div id="dxf-outline-options"><p>${text('轮廓模式保留几何中的局部墙厚与端面。共享轮廓边不再作为独立墙；窗位矩形补齐基墙并创建窗洞。','Profile mode retains local thickness and end faces. Shared boundary edges are not separate walls; rectangular windows create base walls and openings.')}</p>${parsed.layers.map((l,i)=>FurnishDXF.layerRole(l.name).role==='window'?`<label class="opt"><input type="checkbox" data-dxf-window="${i}" checked><span>${esc(l.name)} · ${text('自动生成窗洞','Generate windows')}</span></label>`:'').join('')}${(parsed.inventory||[]).map((l,i)=>['drain','gas'].includes(FurnishDXF.layerRole(l.name).role)?`<label class="opt"><input type="checkbox" data-dxf-service="${i}" checked><span>${esc(l.name)} · ${text('保留点位与源图层','Preserve points and source layer')}</span></label>`:'').join('')}<label>${text('窗台高','Window sill')} <input id="dxf-window-sill" type="number" value="900" min="0" max="2400" style="width:75px"> mm</label> <label>${text('窗顶高','Window head')} <input id="dxf-window-head" type="number" value="2400" min="1" max="2800" style="width:75px"> mm</label><label class="opt"><input id="dxf-door-gaps" type="checkbox" checked><span>${text('将同线墙端间 600–1400 mm 的断口生成待核对门洞（不补成实墙）','Infer reviewed door openings between collinear faces, 600–1400 mm')}</span></label></div>
-          <div id="dxf-source-preview"></div>
-          <div class="opts">${parsed.layers.map((l,i)=>{const defaults=FurnishDXF.layerDefaults(l.name),role=FurnishDXF.layerRole(l.name),known=defaults.kind||role.kind,reference=['window','bay','door','reference'].includes(role.role);return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="opt" style="flex:1"><input type="checkbox" data-dxf-layer="${i}" ${!reference&&(parsed.layers.length===1||known)?'checked':''}><span><b>${esc(l.name)}</b><small>${l.count} ${text('段','segments')} · ${roleLabel(role.role)}${reference?text('（不自动生成门窗）',' (no automatic openings)'):''}${l.issues.length?' · '+esc(l.issues[0]):''}</small></span></label><select data-dxf-kind="${i}" aria-label="${esc(l.name)} ${text('墙类型','wall type')}">${[['',text('请选择类型','Choose type')],['b',text('承重（锁定）','Bearing (locked)')],['n',text('非承重（可修改）','Partition (editable)')],['e',text('外墙','Exterior')],['beam',text('房梁（不分割房间，仅轮廓模式）','Overhead beam (outline mode only)')]].map(([v,label])=>`<option value="${v}" ${known===v?'selected':''}>${label}</option>`).join('')}</select><label>墙厚 mm <input type="number" data-dxf-thickness="${i}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" style="width:75px" aria-label="${esc(l.name)} 墙厚 mm"></label></div>`;}).join('')}</div><p>${text('图层名称只预填用途建议，仍需按结构资料核对。「房屋」不默认等于非承重墙；不能仅凭墙厚判断承重。','Layer names only suggest intent; verify structural documents. A general house layer is not assumed to be non-bearing.')}</p>
-          <p id="dxf-diagnostics" role="status" style="white-space:pre-line;color:#a34b19"></p><label id="dxf-source-review" class="opt" hidden><input id="dxf-source-confirm" type="checkbox"><span>${text('我已核对：本次线条可作为墙中心线，未转换实体与参考层不属于需要导入的墙体。','I verified these lines are usable wall centerlines and omitted/reference entities are not required walls.')}</span></label>
+          <label>${text('墙体表示','Wall geometry')} <select id="dxf-mode"><option value="centerlines" ${suggestOutlines?'':'selected'}>${text('墙中心线／简单双线','Centerlines / simple pairs')}</option><option value="outlines" ${suggestOutlines?'selected':''}>${text('墙轮廓 → 中心线与窗洞','Wall profiles → bands and openings')}</option></select></label>
+          <h3>${text('图层与墙体类型','Layers and wall types')}</h3>
+          <div class="opts dxf-layers">${parsed.layers.map((l,i)=>{const defaults=FurnishDXF.layerDefaults(l.name),role=FurnishDXF.layerRole(l.name),known=defaults.kind||role.kind,reference=['window','bay','door','reference'].includes(role.role);return `<div class="dxf-layer"><label class="opt"><input type="checkbox" data-dxf-layer="${i}" ${!reference&&(parsed.layers.length===1||known)?'checked':''}><span><b>${esc(l.name)}</b><small>${l.count} ${text('段','segments')} · ${roleLabel(role.role)}${reference?text('（不自动生成门窗）',' (no automatic openings)'):''}${l.issues.length?' · '+esc(l.issues[0]):''}</small></span></label><select data-dxf-kind="${i}" aria-label="${esc(l.name)} ${text('墙类型','wall type')}">${[['',text('请选择类型','Choose type')],['b',text('承重（锁定）','Bearing (locked)')],['n',text('非承重（可修改）','Partition (editable)')],['e',text('外墙','Exterior')],['beam',text('房梁（不分割房间，仅轮廓模式）','Overhead beam (outline mode only)')]].map(([v,label])=>`<option value="${v}" ${known===v?'selected':''}>${label}</option>`).join('')}</select><label class="dxf-thickness">墙厚 mm <input type="number" data-dxf-thickness="${i}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" style="width:75px" aria-label="${esc(l.name)} 墙厚 mm"></label></div>`;}).join('')}</div><p>${text('图层名称只预填用途建议，仍需按结构资料核对。「房屋」不默认等于非承重墙；不能仅凭墙厚判断承重。','Layer names only suggest intent; verify structural documents. A general house layer is not assumed to be non-bearing.')}</p>
+          <p id="dxf-diagnostics" role="status"></p><label id="dxf-source-review" class="opt" hidden><input id="dxf-source-confirm" type="checkbox"><span>${text('我已核对：本次线条可作为墙中心线，未转换实体与参考层不属于需要导入的墙体。','I verified these lines are usable wall centerlines and omitted/reference entities are not required walls.')}</span></label>
           <p id="dxf-unconverted-layers">${esc((parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${text('仅参考，未转换','reference only, omitted')}`).join('；'))}</p>
+          <div id="dxf-outline-options"><p>${text('轮廓模式保留几何中的局部墙厚与端面。共享轮廓边不再作为独立墙；窗位矩形补齐基墙并创建窗洞。','Profile mode retains local thickness and end faces. Shared boundary edges are not separate walls; rectangular windows create base walls and openings.')}</p>${parsed.layers.map((l,i)=>FurnishDXF.layerRole(l.name).role==='window'?`<label class="opt"><input type="checkbox" data-dxf-window="${i}" checked><span>${esc(l.name)} · ${text('自动生成窗洞','Generate windows')}</span></label>`:'').join('')}${(parsed.inventory||[]).map((l,i)=>['drain','gas'].includes(FurnishDXF.layerRole(l.name).role)?`<label class="opt"><input type="checkbox" data-dxf-service="${i}" checked><span>${esc(l.name)} · ${text('保留点位与源图层','Preserve points and source layer')}</span></label>`:'').join('')}<label>${text('窗台高','Window sill')} <input id="dxf-window-sill" type="number" value="900" min="0" max="2400" style="width:75px"> mm</label> <label>${text('窗顶高','Window head')} <input id="dxf-window-head" type="number" value="2400" min="1" max="2800" style="width:75px"> mm</label><label class="opt"><input id="dxf-door-gaps" type="checkbox" checked><span>${text('将同线墙端间 600–1400 mm 的断口生成待核对门洞（不补成实墙）','Infer reviewed door openings between collinear faces, 600–1400 mm')}</span></label></div>
+          <details class="dxf-repair-options"><summary>${text('修复选项与未转换实体','Repair options and omitted entities')}</summary>
           <label class="opt" style="margin-top:12px"><input id="dxf-auto-repair" type="checkbox" checked><span><b>${text('自动修复兼容性','Automatically repair compatibility')}</b><small>${text('统一为 mm，清除重复、合并碎段、修复小接缝和轻微倾斜。','Normalize to mm, deduplicate, merge, close small gaps and align minor skew.')}</small></span></label>
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0"><label>${text('接缝容差','Gap tolerance')} <input id="dxf-gap" type="number" min="0" max="100" value="30" style="width:70px"> mm</label><label>${text('扶正角度','Alignment angle')} <input id="dxf-angle" type="number" min="0" max="2" step=".1" value="0.5" style="width:70px"> °</label></div>
           <label class="opt"><input id="dxf-double" type="checkbox"><span><b>${text('双线墙转中心线（可选）','Convert double-line walls (optional)')}</b><small>${text(`按墙厚 ${q('#trace-thickness').value} mm 配对，仅处理能确定的平行墙线；转换会改变轮廓表示，请核对预览。`,`Pair at ${q('#trace-thickness').value} mm wall thickness. Only unambiguous pairs; verify the preview.`)}</small></span></label>
           <p>${text('未转换的其他实体','Other entities not converted')}: ${esc(Object.entries(parsed.ignored).map(([k,v])=>`${k} × ${v}`).join(', ')||'0')}</p>
           <p>${text('块 INSERT、弧墙、三维墙和大断口当前需手工处理。墙体图层不要混入标注、家具或门窗符号。','Blocks, curved/3D walls and large gaps need manual editing. Exclude dimensions, furniture and opening symbols from wall layers.')}</p>
-          <p id="dxf-report" role="status" aria-live="polite"></p><div id="dxf-preview"></div><div class="trace-error" id="dxf-error" role="alert"></div>`,
-          onOpen:()=>{document.querySelectorAll('#dlgBody input,#dlgBody select').forEach(el=>el.addEventListener('change',()=>{if(el.id!=='dxf-source-confirm')$('#dxf-source-confirm').checked=false;previewRepair();}));previewRepair();},
-          actions:[{label:text('取消','Cancel')},{label:text('下载修复后 DXF','Download repaired DXF'),fn:()=>{if(candidate&&repaired)download(file.name.replace(/\.dxf$/i,'')+'-furnish-fixed.dxf',new Blob([FurnishDXFRepair.exportDXF(repaired)],{type:'application/dxf'}));return false;}},{label:text('导入校验后的户型','Import validated plan'),cls:'primary',fn:()=>{if(!candidate)return false;checkpoint();candidate.sourceDXF=raw;draft=candidate;phase='survey';baseline=null;setCanvasView([0,0,draft.width,draft.height],0);setMode('select');imported=true;return true;}}]});
-      }catch(error){report(text('DXF 读取失败：','DXF could not be read: ')+error.message,true);}finally{loading=false;q('#trace-finish').disabled=false;}
+          </details>`;
+        const preview=document.createElement('div'),controls=document.createElement('div'),settings=document.createElement('section');
+        preview.className='dxf-canvas';
+        preview.innerHTML='<div id="dxf-source-preview" class="dxf-canvas-view"></div><div id="dxf-preview" class="dxf-canvas-view" hidden></div>';
+        controls.className='dxf-toolbar';
+        controls.innerHTML=`<h2>${text('DXF 导入预览','DXF import preview')}</h2>
+          <div class="grp" role="group" aria-label="${text('预览内容','Preview content')}">
+            <button type="button" class="btn chip" id="dxf-view-source" aria-pressed="true">${text('原图','Source')}</button>
+            <button type="button" class="btn chip" id="dxf-view-repair" aria-pressed="false">${text('转换预览','Conversion preview')}</button>
+          </div>
+          <div class="grp" role="group" aria-label="${text('画布缩放','Canvas zoom')}">
+            <button type="button" class="btn" id="dxf-zoom-out" aria-label="${text('缩小','Zoom out')}">−</button>
+            <button type="button" class="btn" id="dxf-zoom-in" aria-label="${text('放大','Zoom in')}">+</button>
+            <button type="button" class="btn" id="dxf-fit">${text('适应画布','Fit drawing')}</button>
+          </div>`;
+        settings.className='trace-sidebar dxf-sidebar';
+        settings.setAttribute('aria-label',text('DXF 导入设置','DXF import settings'));
+        settings.innerHTML=`<div class="trace-sidebar-fields dxf-fields">
+          <p class="dxf-filename" title="${esc(file.name)}">${esc(file.name)}</p>${settingsBody}
+        </div>
+        <div class="dxf-summary">
+          <p id="dxf-report" role="status"></p>
+          <p class="trace-error" id="dxf-error" role="alert"></p>
+        </div>
+        <div class="trace-bottom">
+          <button type="button" class="btn primary" id="dxf-import">${text('导入校验后的户型','Import validated plan')}</button>
+          <button type="button" class="btn" id="dxf-download">${text('下载修复后 DXF','Download repaired DXF')}</button>
+          <button type="button" class="btn" id="dxf-cancel">${text('取消','Cancel')}</button>
+        </div>`;
+        const dxf=selector=>settings.querySelector(selector)||preview.querySelector(selector)||controls.querySelector(selector);
+        const downloadButton=dxf('#dxf-download'),importButton=dxf('#dxf-import');
+        const views=[dxf('#dxf-source-preview'),dxf('#dxf-preview')];
+        const viewButtons=[dxf('#dxf-view-source'),dxf('#dxf-view-repair')];
+        const viewState=views.map(()=>({fit:'',box:null}));
+        let viewIndex=0,drag=null;
+        function showView(index){
+          viewIndex=index;
+          views.forEach((element,i)=>{
+            element.hidden=i!==index;
+            viewButtons[i].setAttribute('aria-pressed',String(i===index));
+            viewButtons[i].classList.toggle('on',i===index);
+          });
+        }
+        function refreshPreview(){
+          views.forEach((element,index)=>{
+            const svg=element.querySelector('svg'),saved=viewState[index];
+            if(!svg)return;
+            const fit=svg.getAttribute('viewBox');
+            if(saved.fit!==fit){saved.fit=fit;saved.box=fit.split(/\s+/).map(Number);}
+            svg.setAttribute('viewBox',saved.box.join(' '));
+          });
+          viewButtons[1].disabled=!views[1].querySelector('svg');
+          showView(viewButtons[viewIndex].disabled?0:viewIndex);
+        }
+        viewButtons.forEach((button,index)=>button.onclick=()=>showView(index));
+        function setPreviewBox(svg,next){
+          viewState[viewIndex].box=next;
+          svg.setAttribute('viewBox',next.join(' '));
+        }
+        function zoomPreview(factor,event){
+          const svg=views[viewIndex].querySelector('svg'),current=viewState[viewIndex];
+          if(!svg)return;
+          const [x,y,w,h]=current.box,fitWidth=Number(current.fit.split(/\s+/)[2]);
+          const scale=Math.max(fitWidth/30,Math.min(fitWidth*5,w*factor))/w;
+          const matrix=event&&svg.getScreenCTM();
+          const {x:px,y:py}=matrix?new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()):{x:x+w/2,y:y+h/2};
+          setPreviewBox(svg,[px+(x-px)*scale,py+(y-py)*scale,w*scale,h*scale]);
+        }
+        dxf('#dxf-zoom-in').onclick=()=>zoomPreview(1/1.25);
+        dxf('#dxf-zoom-out').onclick=()=>zoomPreview(1.25);
+        dxf('#dxf-fit').onclick=()=>{
+          const svg=views[viewIndex].querySelector('svg');
+          if(svg)setPreviewBox(svg,viewState[viewIndex].fit.split(/\s+/).map(Number));
+        };
+        preview.addEventListener('wheel',event=>{
+          const svg=views[viewIndex].querySelector('svg');
+          if(!svg)return;
+          event.preventDefault();
+          const action=FurnishNavigation.wheel(event);
+          if(action.kind==='pan')setPreviewBox(svg,FurnishNavigation.panBox(viewState[viewIndex].box,svg,action.x,action.y));
+          else zoomPreview(1/action.factor,event);
+        },{passive:false});
+        preview.addEventListener('pointerdown',event=>{
+          if(event.button!==0||!views[viewIndex].querySelector('svg'))return;
+          drag={pointer:event.pointerId,x:event.clientX,y:event.clientY};
+          preview.setPointerCapture(event.pointerId);
+          preview.classList.add('dragging');
+        });
+        preview.addEventListener('pointermove',event=>{
+          if(!drag||drag.pointer!==event.pointerId)return;
+          const svg=views[viewIndex].querySelector('svg');
+          if(svg)setPreviewBox(svg,FurnishNavigation.panBox(viewState[viewIndex].box,svg,drag.x-event.clientX,drag.y-event.clientY));
+          drag.x=event.clientX;drag.y=event.clientY;
+        });
+        preview.addEventListener('lostpointercapture',()=>{drag=null;preview.classList.remove('dragging');});
+        function removePreview(){
+          controls.remove();preview.remove();settings.remove();
+          app.classList.remove('trace-dxf-reviewing');
+          cancelDxfPreview=null;
+        }
+        cancelDxfPreview=()=>{
+          removePreview();
+          render();
+          (choosingSource()?q('#trace-setup-dxf'):canvas).focus();
+        };
+        dxf('#dxf-cancel').onclick=cancelDxfPreview;
+        downloadButton.onclick=()=>{
+          if(candidate&&repaired)download(file.name.replace(/\.dxf$/i,'')+'-furnish-fixed.dxf',new Blob([FurnishDXFRepair.exportDXF(repaired)],{type:'application/dxf'}));
+        };
+        importButton.onclick=()=>{
+          if(!candidate)return;
+          checkpoint();candidate.sourceDXF=raw;draft=candidate;phase='survey';baseline=null;
+          removePreview();
+          setCanvasView([0,0,draft.width,draft.height],0);setMode('select');canvas.focus();
+        };
+        settings.addEventListener('change',event=>{
+          if(!event.target.matches('input,select'))return;
+          if(event.target.id!=='dxf-source-confirm')dxf('#dxf-source-confirm').checked=false;
+          previewRepair();
+        });
+        qa('.trace-menu').forEach(menu=>menu.open=false);
+        toolbar.append(controls);work.append(preview);inspector.append(settings);
+        app.classList.remove('trace-choosing-source');
+        app.classList.add('trace-dxf-reviewing');
+        previewRepair();
+        viewButtons[0].focus();
+      }catch(error){cancelDxfPreview?.();report(text('DXF 读取失败：','DXF could not be read: ')+error.message,true);}finally{loading=false;q('#trace-finish').disabled=false;}
     };
     q('#trace-finish').onclick=()=>finish(false);
     function finish(lock){
