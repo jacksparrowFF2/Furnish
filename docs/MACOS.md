@@ -41,6 +41,7 @@ open output/desktop/Furnish-darwin-arm64/Furnish.app
 - 工作区位于 `.app` **旁边**。本机包连接源码目录。`--portable` 包使用包外层目录的 `projects/workspace.furnish.json`，可加 `--with-project 1601` 随包复制已登记的私有模型。移动时一起保留包旁的程序资源和工作区。
 - 桌面缓存：`~/Library/Application Support/Furnish/desktop/<工作目录哈希>`；不同工作目录隔离，区分大小写的 Mac 文件系统不会混用仅大小写不同的路径。
 - Cmd+S 保存；Cmd+Z / Cmd+Shift+Z 撤销／重做。Mac“编辑”菜单在普通文本输入中调用原生编辑，在画布和编辑器中沿现有键盘／撤销链处理。关闭最后一个窗口后保留应用及其后台，点击 Dock 或再次启动可重开；Cmd+Q 才退出并关闭自己拥有的后台，借用后台保留。
+- 本机正式桌面版升级时，确认新包通过验收且连接原工作目录，更新 `~/Applications/Furnish.app` 后同步执行 `swift scripts/update-macos-dock.swift ~/Applications/Furnish.app`。Dock 会记录应用包的实际位置。脚本保留 Furnish 在 Dock 中的位置，并刷新 Dock。升级后用 Cmd+Q 退出旧实例，再从 Dock 打开。
 
 便携包命令（输出必须尚不存在）：
 
