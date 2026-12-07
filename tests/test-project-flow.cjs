@@ -376,6 +376,17 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('#project-stage-actions #trace-close').isVisible());
  assert.equal(await page.locator('#trace-finish').textContent(),'保存新户型');
  assert.ok(await page.locator('#trace-step-next').isHidden());
+ const reviewDXF=page.locator('#trace-dxf-review');
+ await reviewDXF.click();
+ assert.equal(await dxfSidebar.locator('.dxf-filename').textContent(),'workflow-test.dxf');
+ assert.equal(await page.locator('#dxf-unit').inputValue(),'1');
+ assert.equal(await page.locator('#dxf-mode').inputValue(),'centerlines');
+ assert.equal(await dxfSidebar.locator(`[data-dxf-kind="${wallIndex}"]`).inputValue(),'n');
+ await wallRow.locator('[data-dxf-layer-focus]').click();
+ await dxfSidebar.locator(`[data-dxf-kind="${wallIndex}"]`).selectOption('b');
+ await page.locator('#dxf-cancel').click();
+ assert.ok(await page.locator('#trace-canvas').isVisible());
+ assert.ok(await reviewDXF.evaluate(button=>button===document.activeElement));
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project-editor.png')});
  await page.locator('#trace-finish').click();
  if(mode==='desktop')await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
@@ -419,6 +430,13 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await sideTools.locator('#trace-replace-drawing').isVisible());
  assert.ok(await sideTools.locator('#trace-dxf-supplement').isVisible());
  assert.ok(await sideTools.locator('#trace-beams').isHidden());
+ await reviewDXF.click();
+ assert.equal(await dxfSidebar.locator(`[data-dxf-kind="${wallIndex}"]`).inputValue(),'n');
+ await page.locator('#dxf-view-repair').click();
+ assert.ok(await page.locator('#dxf-preview svg').isVisible());
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-reopen.png')});
+ await page.keyboard.press('Escape');
+ assert.ok(await page.locator('#trace-canvas').isVisible());
  assert.ok(await sideTools.locator('[data-trace-mode="properties"]').isVisible());
  assert.ok(await sideTools.locator('[data-trace-mode="opening"]').isVisible());
  const zoneTools=sideTools.locator('[data-trace-group="zones"] > summary');
@@ -577,6 +595,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  console.log('PASS '+mode+' DXF → survey → original structure → printable drawings');
 
  await stage(page,'source');
+ await stage(page,'drawing');
+ await reviewDXF.click();
+ assert.match(await page.locator('.dxf-summary').innerText(),/原始结构已锁定/);
+ assert.ok(await page.locator('#dxf-import').isHidden());
+ await page.locator('#dxf-cancel').click();
+ await page.locator('#project-stage-actions #trace-close').click();
  await action(page,'source-new');
  assert.equal(await projectName.getAttribute('placeholder'),automaticName,'canceling does not consume a sequence number');
  const expectedName=mode==='desktop'?automaticName.slice(0,-2)+'02':automaticName;
@@ -622,8 +646,19 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await chooseDXF(outlineDrawing(true));
  await page.locator('#dxf-unit').selectOption('1');
  await page.locator('#dxf-mode').selectOption('outlines');
+ await page.locator('#dxf-window-sill').fill('975');
+ await page.locator('#dxf-window-sill').press('Tab');
  assert.ok(await page.locator('#dxf-import').isEnabled());
  await page.locator('#dxf-import').click();
+ await reviewDXF.click();
+ assert.equal(await page.locator('#dxf-mode').inputValue(),'outlines');
+ assert.equal(await page.locator('#dxf-window-sill').inputValue(),'975');
+ await page.locator('#dxf-window-sill').fill('1025');
+ await page.locator('#dxf-window-sill').press('Tab');
+ const confirmReimport=page.waitForEvent('dialog');
+ await page.locator('#dxf-import').click();
+ assert.match((await confirmReimport).message(),/重新导入会替换/);
+ assert.ok(await page.locator('#trace-canvas').isVisible());
  const importedBeam=page.locator('#trace-canvas [data-beam]');
  await importedBeam.click();
  const beamBottom=page.locator('#trace-beam-bottom'),beamTop=page.locator('#trace-beam-top');
@@ -641,6 +676,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  if(mode==='desktop')await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
  await page.locator('#trace-canvas').waitFor({state:'hidden'});
  assert.equal(await page.evaluate(()=>state.architecture.draft.name),expectedName);
+ assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].sill),1025);
  assert.deepEqual(await page.evaluate(()=>FurnishDraft.beamVertical(state.architecture.draft.beams[0])),{bottom:2450,top:2850});
  assert.ok(await page.evaluate(()=>!FurnishProject.surveyReview(PLAN,state).some(item=>item.kind==='beam')));
  assert.ok(await page.evaluate(name=>store.customPlans.some(plan=>plan.name===name),expectedName));
@@ -654,6 +690,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   assert.equal(fs.readFileSync(occupiedMarker,'utf8'),'keep this folder');
   assert.ok(fs.existsSync(previousFile));
  }
+ await page.evaluate(()=>mutate(()=>{delete state.architecture.draft.sourceDXFSettings;}));
+ await page.locator('button[data-preparation-step="drawing"]').click();
+ await reviewDXF.click();
+ assert.equal(await page.locator('#dxf-mode').inputValue(),'outlines');
+ assert.equal(await page.locator('#dxf-window-sill').inputValue(),'1025');
+ assert.ok(await page.locator('#dxf-import').isEnabled());
+ await page.locator('#dxf-cancel').click();
+ await page.locator('#project-stage-actions #trace-close').click();
  await stage(page,'source');
  await action(page,'source-new');
  const nextName=automaticName.slice(0,-2)+(mode==='desktop'?'03':'02');

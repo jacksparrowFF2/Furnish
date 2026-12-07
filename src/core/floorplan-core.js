@@ -49,6 +49,14 @@
   }
   function validate(d) {
     if(d?.sourceDXF!==undefined&&(typeof d.sourceDXF!=='string'||d.sourceDXF.length>20000000))fail('Invalid saved DXF');
+    if(d?.sourceDXFSettings!==undefined){
+      const settings=d.sourceDXFSettings;
+      const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
+      const validKinds=value=>record(value)&&Object.entries(value).every(([key,kind])=>/^\d+(?::\d+)?$/.test(key)&&['b','e','n','beam'].includes(kind));
+      if(d.source!=='dxf'||!d.sourceDXF||!record(settings)||typeof settings.name!=='string'||settings.name.length>255||
+        !record(settings.fields)||Object.entries(settings.fields).some(([key,value])=>!/^dxf-[\w-]+$/.test(key)||!(typeof value==='boolean'||typeof value==='string'&&value.length<=100))||
+        !validKinds(settings.segmentKinds)||!validKinds(settings.outlineKinds))fail('Invalid saved DXF settings');
+    }
     if (!d || d.version !== 1 || !/^custom_[a-z0-9_]+$/.test(d.id) || typeof d.name !== 'string' || !d.name.trim() || d.name.length > 80) fail('Invalid plan identity');
     if (![d.width, d.height].every(v => finite(v) && v >= 1 && v <= 4096) || !finite(d.scale) || d.scale <= 0 || Math.max(d.width, d.height) * d.scale > 100000) fail('Invalid calibration');
     if (typeof d.image !== 'string' || d.image.length > 1000000 || !(d.source === 'dxf' && d.image === '') && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d.image)) fail('Invalid reference image');

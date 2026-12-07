@@ -259,6 +259,7 @@
       const isDXF=draft.source==='dxf';
       calibrate.hidden=imageSetting.hidden=!draft.image||isDXF;
       templateGuide.hidden=usePreparationTools&&isDXF;
+      reviewDXFButton.hidden=!isDXF||!draft.sourceDXF;
       supplementButton.disabled=!original||!isDXF;
       supplementButton.hidden=usePreparationTools&&supplementButton.disabled;
       q('#trace-finish').disabled=!!pendingOpening||!!boundaryBase||mode==='zone-split-path'&&areaPoints.length>0;
@@ -866,7 +867,7 @@
         const ratio=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(image.naturalWidth*ratio));cv.height=Math.max(1,Math.round(image.naturalHeight*ratio));
         const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(image,0,0,cv.width,cv.height);
         let data=cv.toDataURL('image/jpeg',.8);if(data.length>1000000)data=cv.toDataURL('image/jpeg',.5);if(data.length>1000000)throw new Error('Image too large');
-        checkpoint();Object.assign(draft,{width:cv.width,height:cv.height,image:data,source:'image',scale:0,walls:[],openings:[]});delete draft.calibration;setCanvasView([0,0,draft.width,draft.height],0);setMode('calibrate');
+        checkpoint();Object.assign(draft,{width:cv.width,height:cv.height,image:data,source:'image',scale:0,walls:[],openings:[]});delete draft.calibration;delete draft.sourceDXF;delete draft.sourceDXFSettings;setCanvasView([0,0,draft.width,draft.height],0);setMode('calibrate');
         if(replaceDrawing){replaceDrawing.open=false;fitDrawing();}
         canvas.focus();
       }catch(err){report(text('图片读取失败，请换用较小的有效图片。','Could not load image; try a smaller valid image.'),true);}finally{URL.revokeObjectURL(url);loading=false;q('#trace-finish').disabled=false;}
@@ -934,14 +935,31 @@
     const supplementFile=document.createElement('input');supplementFile.type='file';supplementFile.accept='.dxf';supplementFile.hidden=true;supplementFile.id='trace-dxf-supplement-file';supplementButton.after(supplementFile);
     supplementButton.onclick=()=>draft.sourceDXF?supplementDXF(draft.sourceDXF):supplementFile.click();
     supplementFile.onchange=async()=>{const f=supplementFile.files[0];supplementFile.value='';if(!f)return;if(f.size>20e6)return report('DXF 文件上限 20MB。',true);const bytes=await f.arrayBuffer();let raw=new TextDecoder('utf-8').decode(bytes);if(raw.includes('\ufffd'))raw=new TextDecoder('gb18030').decode(bytes);if(work.isConnected)await supplementDXF(raw);};
+    const reviewDXFButton=document.createElement('button');
+    reviewDXFButton.type='button';reviewDXFButton.className='btn';reviewDXFButton.id='trace-dxf-review';
+    reviewDXFButton.textContent=text('返回 DXF 预览','Return to DXF preview');
+    (replaceDrawing||dxfUpload).before(reviewDXFButton);
+    reviewDXFButton.onclick=()=>{if(!loading&&!boundaryBase&&!pendingOpening)void importDXF();};
     async function importDXF(file){
       if(cancelDxfPreview)return;
-      if(file.size>20e6)return report(text('DXF 文件上限 20MB。','DXF size limit: 20 MB.'),true);
-      if(hasBearing())return locked();
-      if(draft.walls.length&&!confirm(text('导入 DXF 会替换本次墙体和门窗。继续？','Import DXF and replace the current walls and openings?')))return;
+      const reopening=!file,saved=reopening?draft.sourceDXFSettings:null,previewOnly=reopening&&phase==='design';
+      if(reopening&&!draft.sourceDXF)return;
+      if(!reopening){
+        if(file.size>20e6)return report(text('DXF 文件上限 20MB。','DXF size limit: 20 MB.'),true);
+        if(hasBearing())return locked();
+        if(draft.walls.length&&!confirm(text('导入 DXF 会替换本次墙体和门窗。继续？','Import DXF and replace the current walls and openings?')))return;
+      }
+      const fileName=file?.name||saved?.name||`${draft.name}.dxf`;
+      const defaultThickness=saved?.fields['dxf-default-thickness']??q('#trace-thickness').value;
+      const defaultKind=saved?.fields['dxf-default-kind']??q('#trace-kind').value;
       loading=true;q('#trace-finish').disabled=true;
       try{
-        const bytes=await file.arrayBuffer();let raw=new TextDecoder('utf-8',{fatal:false}).decode(bytes);if(raw.includes('\ufffd'))raw=new TextDecoder('gb18030').decode(bytes);
+        let raw=draft.sourceDXF;
+        if(file){
+          const bytes=await file.arrayBuffer();
+          raw=new TextDecoder('utf-8').decode(bytes);
+          if(raw.includes('\ufffd'))raw=new TextDecoder('gb18030').decode(bytes);
+        }
         const parsed=FurnishDXF.parse(raw);if(!work.isConnected)return;
         if(!parsed.layers.length)throw new Error(text('未找到墙线。空白模板需先在 CAD 中绘制闭合墙中心线，再导出 ASCII DXF（LINE / LWPOLYLINE / POLYLINE）上传。','No wall lines found. Draw closed wall centerlines in the blank template before exporting ASCII DXF and uploading.'));
         const options=[[1,'mm'],[10,'cm'],[1000,'m'],[25.4,'inch'],[304.8,'ft']];
@@ -956,7 +974,7 @@
         const layerIndices=new Map(parsed.layers.map((layer,index)=>[layer.name,index]));
         const records=new Map(parsed.records.map(record=>[String(record.id),record]));
         const windowLayersByName=new Set(parsed.layers.filter(layer=>FurnishDXF.layerRole(layer.name).role==='window').map(layer=>layer.name));
-        const segmentKinds=new Map(),outlineKinds=new Map();
+        const segmentKinds=new Map(Object.entries(saved?.segmentKinds||{})),outlineKinds=new Map(Object.entries(saved?.outlineKinds||{}));
         const geometryLayers=names=>names.map(name=>layerIndices.get(name)).filter(index=>index!==undefined).join(' ');
         const lineSVG=(line,color,opacity=1)=>`<line data-dxf-geometry="${geometryLayers(line.sourceLayers)}" data-dxf-parts="${line.sourceParts.join(' ')}" x1="${line.a[0]}" y1="${-line.a[1]}" x2="${line.b[0]}" y2="${-line.b[1]}" stroke="${color}" opacity="${opacity}" stroke-width="2" vector-effect="non-scaling-stroke"><title>${esc(line.sourceLayers.join(' / '))}</title></line>`;
         const segments=parsed.records.flatMap(r=>r.segments.map((s,index)=>({...s,layer:r.layer,sourceLayers:[r.layer],sourceParts:[r.id+':'+index]}))),limit=10000;
@@ -974,7 +992,8 @@
           dxf('#dxf-source-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 原图图层预览','DXF source layers')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}">${paths}</svg><small>${text('原图可解析线条：蓝色门窗参考，黑色承重候选，棕色其他；未选层淡显。预览不代表已生成墙体或门窗。','Source lines: blue window references, black bearing candidates, brown others; unselected layers faded. This is not a converted plan.')}${segments.length>limit?text(' 预览仅显示前 10000 段。',' Preview limited to 10000 segments.'):''}</small>`;
         }
         let candidate=null,repaired=null;
-        const hasProfiles=FurnishDXF.inspect(parsed).layers.some(l=>l.role==='wall'&&l.profiles>0),suggestOutlines=hasProfiles&&parsed.layers.some(l=>FurnishDXF.layerRole(l.name).role==='window');
+        const hasProfiles=FurnishDXF.inspect(parsed).layers.some(l=>l.role==='wall'&&l.profiles>0);
+        const suggestOutlines=reopening?draft.importReport?.mode==='outlines':hasProfiles&&windowLayersByName.size>0;
         const friendly=error=>{
           const message=error.message;
           if(message.includes('thickness'))return text('请检查每个所选图层的墙厚（60–600 mm）；多墙厚双线转换暂不支持，请使用中心线模式。','Verify 60–600 mm layer thicknesses; mixed-thickness double lines are unsupported.');
@@ -1067,7 +1086,7 @@
               const serviceLayers=[...settings.querySelectorAll('[data-dxf-service]:checked')].map(el=>parsed.inventory[Number(el.dataset.dxfService)].name);
               dxf('#dxf-unconverted-layers').textContent=(parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${serviceLayers.includes(l.name)?text('保留点位','points preserved'):text('未转换','omitted')}`).join('；');
               const beamLayers=layers.filter(l=>layerKinds[l]==='beam');
-              const result=FurnishDXFOutline.convert(sourceWithKinds,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:dxf('#dxf-door-gaps').checked,windowSill:Number(dxf('#dxf-window-sill').value),windowHead:Number(dxf('#dxf-window-head').value),name:draftName()||file.name.replace(/\.dxf$/i,''),id:draft.id});
+              const result=FurnishDXFOutline.convert(sourceWithKinds,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:dxf('#dxf-door-gaps').checked,windowSill:Number(dxf('#dxf-window-sill').value),windowHead:Number(dxf('#dxf-window-head').value),name:draftName()||fileName.replace(/\.dxf$/i,''),id:draft.id});
               const plan=cachedBuild(result.draft);candidate=result.draft;
               const t=candidate.sourceTransform,rectSVG=(r,color,sourceLayers,sourceParts=[])=>`<rect data-dxf-geometry="${geometryLayers(sourceLayers)}" data-dxf-parts="${sourceParts.join(' ')}" vector-effect="non-scaling-stroke" x="${r[0]}" y="${-r[3]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".75"/>`;
               dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('轮廓转换与窗洞预览','Outline conversion and opening preview')}" viewBox="${t.x0-t.pad} ${-t.y1-t.pad} ${candidate.width*candidate.scale} ${candidate.height*candidate.scale}">${result.rectangles.map(v=>rectSVG(v.rect,v.opening?(v.opening.kind==='window'?'#1674c4':'#139687'):v.kind==='b'?'#222':'#a26b36',v.sourceLayers,v.sourceParts)).join('')}${candidate.beams.map(b=>{const p=b.poly.map(p=>[p[0]*candidate.scale+t.x0-t.pad,-(t.y1+t.pad-p[1]*candidate.scale)].join(',')).join(' ');return `<polygon data-dxf-geometry="${geometryLayers([b.sourceLayer])}" data-dxf-parts="${parsed.records.find(r=>r.layer===b.sourceLayer&&(r.handle||String(r.id))===b.sourceEntity)?.id??''}" points="${p}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="8 5" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}${candidate.markers.map(m=>{const x=m.at[0]*candidate.scale+t.x0-t.pad,y=t.y1+t.pad-m.at[1]*candidate.scale;return `<circle cx="${x}" cy="${-y}" r="${m.radius}" fill="white" stroke="${m.kind==='gas'?'#c35b20':'#087c9c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}</svg>`;
@@ -1075,8 +1094,8 @@
               downloadButton.disabled=true;importButton.disabled=false;return;
             }
             let source=sourceWithKinds,selected=layers;
-            if(enabled){repaired=FurnishDXFRepair.repair(sourceWithKinds,{layers,mmPerUnit,thickness:Number(q('#trace-thickness').value),gapTolerance:Number(dxf('#dxf-gap').value),angleTolerance:Number(dxf('#dxf-angle').value),doubleLines:dxf('#dxf-double').checked,layerKinds,layerThicknesses});source=repaired.parsed;selected=source.layers.map(l=>l.name);}
-            const next=FurnishDXF.draft(source,{layers:selected,mmPerUnit:enabled?1:mmPerUnit,name:draftName()||file.name.replace(/\.dxf$/i,''),id:draft.id,thickness:Number(q('#trace-thickness').value),kind:q('#trace-kind').value,layerKinds,...(!enabled?{layerThicknesses}:{})});
+            if(enabled){repaired=FurnishDXFRepair.repair(sourceWithKinds,{layers,mmPerUnit,thickness:Number(defaultThickness),gapTolerance:Number(dxf('#dxf-gap').value),angleTolerance:Number(dxf('#dxf-angle').value),doubleLines:dxf('#dxf-double').checked,layerKinds,layerThicknesses});source=repaired.parsed;selected=source.layers.map(l=>l.name);}
+            const next=FurnishDXF.draft(source,{layers:selected,mmPerUnit:enabled?1:mmPerUnit,name:draftName()||fileName.replace(/\.dxf$/i,''),id:draft.id,thickness:Number(defaultThickness),kind:defaultKind,layerKinds,...(!enabled?{layerThicknesses}:{})});
             if(repaired){
               const s=repaired.stats;
               dxf('#dxf-report').textContent=text(`墙线 ${s.input} → ${s.output} 段；合并重复/共线 ${s.merged} 次，扶正 ${s.axisAligned} 段，吸附 ${s.snapped} 个坐标；双线配对 ${s.pairs} 组，移除封口 ${s.caps} 段。小接缝最大坐标调整 ${s.maxShift.toFixed(2)} mm（双线转换另计）。`,`Wall lines ${s.input} → ${s.output}; ${s.merged} merges, ${s.axisAligned} aligned, ${s.snapped} coordinates snapped; ${s.pairs} wall pairs, ${s.caps} caps removed. Maximum cleanup coordinate shift ${s.maxShift.toFixed(2)} mm (centerline conversion separate).`);
@@ -1123,7 +1142,7 @@
               <select data-dxf-kind="${index}" aria-label="${name} ${text('墙类型','wall type')}">${kindOptions(defaults.kind||role.kind,text('请选择类型','Choose type'))}</select>
             </label>
             <label class="dxf-field dxf-thickness">${text('墙厚（mm）','Thickness (mm)')}
-              <input type="number" data-dxf-thickness="${index}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" aria-label="${name} ${text('墙厚 mm','thickness mm')}">
+              <input type="number" data-dxf-thickness="${index}" min="60" max="600" value="${esc(defaults.thickness??defaultThickness)}" aria-label="${name} ${text('墙厚 mm','thickness mm')}">
             </label>
             <p class="dxf-profile-thickness dxf-field-note">${text('墙厚由轮廓尺寸确定。','Thickness comes from the profile geometry.')}</p>
             ${role.role==='window'?`<p class="dxf-window-layer-note dxf-field-note">${text('勾选此图层可生成窗洞。眼睛控制画布显示。','Check this layer to generate windows. Use the eye to control visibility.')}</p>`:''}
@@ -1212,17 +1231,18 @@
         settings.setAttribute('aria-label',text('DXF 导入设置','DXF import settings'));
         settings.innerHTML=`<header class="dxf-properties-header">
           <h2>${text('属性','Properties')}</h2>
-          <p class="dxf-filename" title="${esc(file.name)}">${esc(file.name)}</p>
+          <p class="dxf-filename" title="${esc(fileName)}">${esc(fileName)}</p>
         </header>
         <div class="trace-sidebar-fields dxf-fields">${settingsBody}</div>
         <div class="dxf-summary">
+          ${previewOnly?`<p>${text('原始结构已锁定，可查看原图与转换预览。','The original structure is locked. Source and conversion previews are available.')}</p>`:''}
           <p id="dxf-report" role="status"></p>
           <div class="trace-error" id="dxf-error"></div>
         </div>
         <div class="trace-bottom">
-          <button type="button" class="btn primary" id="dxf-import">${text('导入校验后的户型','Import validated plan')}</button>
+          <button type="button" class="btn primary" id="dxf-import" ${previewOnly?'hidden':''}>${reopening?text('重新导入并替换户型','Reimport and replace plan'):text('导入校验后的户型','Import validated plan')}</button>
           <button type="button" class="btn" id="dxf-download">${text('下载修复后 DXF','Download repaired DXF')}</button>
-          <button type="button" class="btn" id="dxf-cancel">${text('取消','Cancel')}</button>
+          <button type="button" class="btn" id="dxf-cancel">${reopening?text('返回户型编辑','Return to plan editing'):text('取消','Cancel')}</button>
         </div>`;
         const dxf=selector=>settings.querySelector(selector)||layerPanel.querySelector(selector)||preview.querySelector(selector)||controls.querySelector(selector);
         const downloadButton=dxf('#dxf-download'),importButton=dxf('#dxf-import');
@@ -1244,7 +1264,64 @@
             check.layer.checked=outlineMode?check.option.checked:check.centerlineChecked;
           }
         }
-        if(suggestOutlines)setWindowLayerMode(true);
+        const fields=[...settings.querySelectorAll('input,select'),...layerPanel.querySelectorAll('[data-dxf-layer]')];
+        function fieldKey(field){
+          if(field.id)return field.id;
+          const [key,index]=Object.entries(field.dataset)[0];
+          return key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+'-'+index;
+        }
+        if(saved){
+          for(const field of fields){
+            const value=saved.fields[fieldKey(field)];
+            if(typeof value==='boolean'&&field.type==='checkbox')field.checked=value;
+            if(typeof value==='string'&&field.type!=='checkbox')field.value=value;
+          }
+        }else if(reopening){
+          const units=parsed.mmPerUnit??draft.sourceUnits;
+          if(options.some(([value])=>value===units))dxf('#dxf-unit').value=String(units);
+          if(draft.sourceLayers?.length){
+            const included=new Set(draft.sourceLayers);
+            parsed.layers.forEach(({name},i)=>{
+              dxf(`[data-dxf-layer="${i}"]`).checked=included.has(name);
+              const option=dxf(`[data-dxf-window="${i}"]`);
+              if(option)option.checked=included.has(name);
+            });
+            parsed.inventory.forEach(({name},i)=>{
+              const option=dxf(`[data-dxf-service="${i}"]`);
+              if(option)option.checked=included.has(name);
+            });
+          }
+          parsed.layers.forEach(({name},i)=>{
+            if(draft.layerKinds?.[name])dxf(`[data-dxf-kind="${i}"]`).value=draft.layerKinds[name];
+            if(draft.layerThicknesses?.[name])dxf(`[data-dxf-thickness="${i}"]`).value=draft.layerThicknesses[name];
+          });
+          if(suggestOutlines){
+            // Older outline imports kept the source identity on each converted wall band.
+            const sourceDraft=baseline||draft,sourceKinds=new Map();
+            const sourceKey=(layer,entity)=>JSON.stringify([layer,entity]);
+            for(const wall of sourceDraft.walls){
+              if(!wall.sourceLayer||windowLayersByName.has(wall.sourceLayer)||!wall.sourceEntity)continue;
+              const key=sourceKey(wall.sourceLayer,wall.sourceEntity);
+              if(!sourceKinds.has(key))sourceKinds.set(key,new Set());
+              sourceKinds.get(key).add(wall.kind);
+            }
+            for(const record of parsed.records){
+              const kinds=sourceKinds.get(sourceKey(record.layer,record.handle||String(record.id)));
+              if(kinds?.size!==1)continue;
+              const [kind]=kinds;
+              if(['b','e','n'].includes(kind))outlineKinds.set(String(record.id),kind);
+            }
+            const windows=sourceDraft.openings.filter(opening=>opening.kind==='window'&&windowLayersByName.has(opening.sourceLayer));
+            if(windows.length&&windows.every(o=>o.sill===windows[0].sill&&o.head===windows[0].head)){
+              dxf('#dxf-window-sill').value=windows[0].sill;
+              dxf('#dxf-window-head').value=windows[0].head;
+            }
+          }
+        }
+        setWindowLayerMode(dxf('#dxf-mode').value==='outlines');
+        if(windowOutlineMode&&saved){
+          for(const check of windowChecks)check.centerlineChecked=saved.fields[`dxf-window-centerline-${check.option.dataset.dxfWindow}`]===true;
+        }
         let viewIndex=0,drag=null,highlightedLayers=new Set(),picked=null;
         function showProperties(index){
           propertyRows.forEach((row,i)=>row.hidden=i!==index);
@@ -1435,15 +1512,26 @@
         cancelDxfPreview=()=>{
           removePreview();
           render();
-          (choosingSource()?q('#trace-setup-dxf'):canvas).focus();
+          (choosingSource()?q('#trace-setup-dxf'):reopening?reviewDXFButton:canvas).focus();
         };
         dxf('#dxf-cancel').onclick=cancelDxfPreview;
         downloadButton.onclick=()=>{
-          if(candidate&&repaired)download(file.name.replace(/\.dxf$/i,'')+'-furnish-fixed.dxf',new Blob([FurnishDXFRepair.exportDXF(repaired)],{type:'application/dxf'}));
+          if(candidate&&repaired)download(fileName.replace(/\.dxf$/i,'')+'-furnish-fixed.dxf',new Blob([FurnishDXFRepair.exportDXF(repaired)],{type:'application/dxf'}));
         };
         importButton.onclick=()=>{
-          if(!candidate)return;
-          checkpoint();candidate.sourceDXF=raw;draft=candidate;phase='survey';baseline=null;
+          if(!candidate||previewOnly)return;
+          if(reopening&&!confirm(text('重新导入会替换当前墙体、门窗、梁和房间设置。继续？','Reimporting replaces the current walls, openings, beams and room settings. Continue?')))return;
+          checkpoint();candidate.sourceDXF=raw;
+          candidate.sourceDXFSettings={
+            name:fileName.slice(0,255),
+            fields:Object.fromEntries([
+              ['dxf-default-thickness',defaultThickness],['dxf-default-kind',defaultKind],
+              ...fields.map(field=>[fieldKey(field),field.type==='checkbox'?field.checked:field.value]),
+              ...windowChecks.map(check=>[`dxf-window-centerline-${check.option.dataset.dxfWindow}`,windowOutlineMode?check.centerlineChecked:check.layer.checked])
+            ]),
+            segmentKinds:Object.fromEntries(segmentKinds),outlineKinds:Object.fromEntries(outlineKinds)
+          };
+          draft=candidate;phase='survey';baseline=null;
           removePreview();
           setCanvasView([0,0,draft.width,draft.height],0);setMode('select');
           if(replaceDrawing){replaceDrawing.open=false;fitDrawing();}

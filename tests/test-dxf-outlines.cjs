@@ -36,6 +36,14 @@ assert.deepEqual(cm.draft.markers,draft.markers);
 const packed=Project.pack({planId:draft.id,current:{furniture:[],architecture:{draft,phase:'survey'}},designs:[],catalog:[]});
 const restored=Project.unpack(packed).current.architecture.draft;
 assert.deepEqual(restored.markers,draft.markers);assert.deepEqual(restored.sourceGeometry,draft.sourceGeometry);assert.deepEqual(Core.build(restored).wins,plan.wins);
+const previewDraft={...draft,sourceDXF:source(),sourceDXFSettings:{
+ name:'户型.dxf',fields:{'dxf-mode':'outlines','dxf-unit':'1','dxf-layer-0':true},
+ segmentKinds:{},outlineKinds:{[profile.id]:'e'}
+}};
+const previewProject=Project.pack({planId:draft.id,current:{furniture:[],architecture:{draft:previewDraft,phase:'survey'}},designs:[],catalog:[]});
+const restoredPreview=Project.unpack(previewProject).current.architecture.draft;
+assert.deepEqual(restoredPreview.sourceDXFSettings,previewDraft.sourceDXFSettings);
+assert.throws(()=>Core.validate({...previewDraft,sourceDXFSettings:{...previewDraft.sourceDXFSettings,fields:{'dxf-layer-0':{checked:true}}}}),/Invalid saved DXF settings/);
 assert.ok(Project.readiness(plan,{furniture:[],architecture:{draft,phase:'survey'}}).items.some(i=>i.survey?.reason==='window-height'));
 const reviewed=Core.editOpening(draft,draft.openings[0].id,{sill:900,head:2400});assert.equal(reviewed.openings[0].review,undefined);
 assert.equal(Core.editOpening(draft,draft.openings[0].id,{side:-1}).openings[0].review,'window-height');
