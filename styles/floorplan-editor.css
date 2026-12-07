@@ -121,6 +121,10 @@
 .dxf-canvas.dragging{cursor:grabbing}
 .dxf-canvas-view:not([hidden]){height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto}
 .dxf-canvas-view svg{width:100%;height:100%;min-height:0}
+.dxf-canvas-view [data-dxf-geometry]{cursor:pointer}
+.dxf-canvas.dragging [data-dxf-geometry]{cursor:grabbing}
+.dxf-canvas-view .dxf-highlighted{stroke:#087f78;stroke-width:4;opacity:1}
+.dxf-canvas-view :is(rect,polygon).dxf-highlighted{fill:#71cab5;stroke-dasharray:none}
 .dxf-canvas-view small{padding:8px 14px;color:#5f5546;font-size:12px;line-height:1.5}
 .dxf-fields{display:grid;align-content:start;gap:8px}
 .dxf-fields :is(p,h3){margin:0}
@@ -132,8 +136,12 @@
 .dxf-fields label.opt{justify-content:flex-start}
 .dxf-fields :is(select,input[type=number]){padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;max-width:100%;min-width:0}
 .dxf-layer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px}
-.dxf-layer .opt{grid-column:1 / -1}
-.dxf-layer .opt span{min-width:0;overflow-wrap:anywhere}
+.dxf-layer-heading{grid-column:1 / -1;display:flex;align-items:center;gap:6px}
+.dxf-layer-heading input{flex:none}
+.dxf-layer-name{min-width:0;flex:1;display:grid;gap:2px;text-align:left;padding:4px;border:0;border-radius:5px;background:none;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.dxf-layer-name:hover{background:var(--hover)}
+.dxf-layer-name small{color:var(--muted)}
+.dxf-layer-active{border-color:#087f78;box-shadow:inset 3px 0 #087f78;background:var(--hover)}
 .dxf-fields .opt{min-height:0;padding:5px 8px;line-height:1.4}
 .dxf-fields #dxf-diagnostics{white-space:pre-line;color:var(--muted)}
 .dxf-summary{flex:none;max-height:7rem;overflow:auto;padding:0 16px}

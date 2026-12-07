@@ -9,6 +9,17 @@ const area=p=>Math.abs(p.reduce((n,a,i)=>{const b=p[(i+1)%p.length];return n+a[0
 const build=r=>core.build(dxf.draft(r.parsed,{layers:['FURNISH_WALL_CENTER'],mmPerUnit:1,id:'custom_repair',name:'修复测试'}));
 test('Compatible DXF is unchanged',()=>{const s=lines(),r=run(s);assert.equal(r.stats.output,4);assert.equal(r.stats.maxShift,0);assert.equal(area(build(r).rooms[0].poly),22.04);assert.deepEqual(s,lines());});
 test('Duplicates and overlapping fragments become one wall',()=>{const s=lines();s.push({a:[6000,0],b:[0,0]},{a:[1000,0],b:[3000,0]});const r=run(s);assert.equal(r.lines.length,4);assert.equal(r.stats.merged,2);assert.equal(build(r).rooms.length,1);});
+test('Merged and paired preview lines retain source layers without changing export records',()=>{
+ const joined=parsed(lines());
+ joined.records.push({layer:'JOIN',type:'LINE',segments:[{a:[1000,0],b:[3000,0]}]});
+ const merged=repair.repair(joined,{layers:['WALL','JOIN'],mmPerUnit:1});
+ assert.deepEqual(merged.lines.find(line=>line.a[1]===0&&line.b[1]===0).sourceLayers,['WALL','JOIN']);
+ assert.ok(merged.parsed.records.every(record=>record.segments[0].sourceLayers===undefined));
+ const double=parsed([{a:[0,0],b:[6000,0]},{a:[0,200],b:[6000,200]}]);
+ double.records[1].layer='PAIR';
+ const paired=repair.repair(double,{layers:['WALL','PAIR'],mmPerUnit:1,doubleLines:true});
+ assert.deepEqual(paired.lines[0].sourceLayers,['WALL','PAIR']);
+});
 test('A 20 mm endpoint gap closes, with bounded displacement',()=>{const s=lines();s[0].b=[5980,0];const r=run(s);assert(r.stats.snapped>0);assert(r.stats.maxShift<=30);assert.equal(build(r).rooms.length,1);});
 test('A large missing wall is not fabricated',()=>{const s=lines();s[0].b=[5500,0];const r=run(s);assert.throws(()=>build(r),/No enclosed/);});
 test('A slightly skewed wall snaps to an axis',()=>{const s=lines();s[0].b=[6000,10];s[0].issue='Diagonal walls are unsupported';const r=run(s);assert.equal(r.stats.axisAligned,1);assert.equal(build(r).rooms.length,1);});

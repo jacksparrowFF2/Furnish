@@ -13,7 +13,11 @@
     for(const group of groups.values()){
       const axis=horizontal(group[0])?0:1;group.sort((a,b)=>a.a[axis]-b.a[axis]);let current=copy(group[0]);
       for(const s of group.slice(1)){
-        if(s.a[axis]<=current.b[axis]+EPS){if(s.b[axis]>current.b[axis])current.b[axis]=s.b[axis];stats.merged++;}
+        if(s.a[axis]<=current.b[axis]+EPS){
+          if(s.b[axis]>current.b[axis])current.b[axis]=s.b[axis];
+          current.sourceLayers=[...new Set([...current.sourceLayers,...s.sourceLayers])];
+          stats.merged++;
+        }
         else{out.push(current);current=copy(s);}
       }
       out.push(current);
@@ -46,7 +50,7 @@
     for(let i=0;i<lines.length;i++){
       if(consumed.has(i)||candidates[i].length!==1)continue;const j=candidates[i][0];if(candidates[j].length!==1||candidates[j][0]!==i)continue;
       const a=ordered(lines[i]),b=ordered(lines[j]),axis=horizontal(a)?0:1,lane=1-axis,lo=Math.min(a.a[axis],b.a[axis]),hi=Math.max(a.b[axis],b.b[axis]),v=(a.a[lane]+b.a[lane])/2;
-      const start=[0,0],end=[0,0];start[axis]=lo;end[axis]=hi;start[lane]=end[lane]=v;output.push({a:start,b:end,...(a.kind?{kind:a.kind}:{})});
+      const start=[0,0],end=[0,0];start[axis]=lo;end[axis]=hi;start[lane]=end[lane]=v;output.push({a:start,b:end,sourceLayers:[...new Set([...a.sourceLayers,...b.sourceLayers])],...(a.kind?{kind:a.kind}:{})});
       bands.push({kind:a.kind,axis,lane,lo,hi,v,side0:Math.min(a.a[lane],b.a[lane]),side1:Math.max(a.a[lane],b.a[lane])});consumed.add(i);consumed.add(j);stats.pairs++;
     }
     // Remove short caps that connect the two sides of a successfully paired wall.
@@ -81,7 +85,7 @@
     if(layerKinds&&layers.some(l=>!['n','e','b'].includes(layerKinds[l])))fail('Assign a wall type to each selected layer');
     if(layerThicknesses&&layers.some(l=>!Number.isFinite(layerThicknesses[l])||layerThicknesses[l]<60||layerThicknesses[l]>600))fail('Layer wall thickness must be 60–600 mm');
     if(doubleLines&&layerThicknesses&&new Set(layers.map(l=>layerThicknesses[l])).size>1)fail('Mixed thickness double-line conversion is unsupported; use centerlines');
-    const original=records.flatMap(r=>r.segments.map(s=>({a:s.a.map(v=>v*mmPerUnit),b:s.b.map(v=>v*mmPerUnit),...(layerKinds?{kind:layerKinds[r.layer]}:{}),...(r.thickness!==undefined||layerThicknesses?{thickness:r.thickness??layerThicknesses[r.layer]}:{}),...(r.group?{group:r.group}:['LWPOLYLINE','POLYLINE'].includes(r.type)?{group:'dxf_entity_'+r.id}:{})})));
+    const original=records.flatMap(r=>r.segments.map(s=>({a:s.a.map(v=>v*mmPerUnit),b:s.b.map(v=>v*mmPerUnit),sourceLayers:[r.layer],...(layerKinds?{kind:layerKinds[r.layer]}:{}),...(r.thickness!==undefined||layerThicknesses?{thickness:r.thickness??layerThicknesses[r.layer]}:{}),...(r.group?{group:r.group}:['LWPOLYLINE','POLYLINE'].includes(r.type)?{group:'dxf_entity_'+r.id}:{})})));
     if(original.length>10000)fail('Too many wall segments (maximum 10000 before cleanup)');
     if(original.some(s=>[...s.a,...s.b].some(v=>!Number.isFinite(v))))fail('Invalid coordinates');
     const stats={input:original.length,output:0,axisAligned:0,merged:0,snapped:0,maxShift:0,removed:0,pairs:0,caps:0,centerJoins:0},warnings=[];
@@ -97,7 +101,7 @@
     lines=snapCoordinates(lines,gapTolerance,stats);
     lines=lines.filter(s=>{if(length(s)<EPS){stats.removed++;return false;}return true;});lines=merge(lines,stats);stats.output=lines.length;
     const layerFor=s=>s.kind?({b:'FURNISH_BEARING',e:'FURNISH_EXTERIOR',n:'FURNISH_PARTITION'}[s.kind]):'FURNISH_WALL_CENTER';
-    const clean={unitCode:4,mmPerUnit:1,ignored:{},layers:[...new Set(lines.map(layerFor))].map(name=>({name,count:lines.filter(s=>layerFor(s)===name).length,issues:[]})),records:lines.map((s,i)=>({id:i,layer:layerFor(s),type:'LINE',segments:[s],issue:'',...(s.kind?{kind:s.kind}:{}),...(s.thickness!==undefined?{thickness:s.thickness}:{}),...(s.group?{group:s.group}:{})}))};
+    const clean={unitCode:4,mmPerUnit:1,ignored:{},layers:[...new Set(lines.map(layerFor))].map(name=>({name,count:lines.filter(s=>layerFor(s)===name).length,issues:[]})),records:lines.map(({sourceLayers,...s},i)=>({id:i,layer:layerFor(s),type:'LINE',segments:[s],issue:'',...(s.kind?{kind:s.kind}:{}),...(s.thickness!==undefined?{thickness:s.thickness}:{}),...(s.group?{group:s.group}:{})}))};
     return {parsed:clean,original,lines,stats,warnings,doubleLines,gapTolerance,angleTolerance};
   }
   function exportDXF(result){

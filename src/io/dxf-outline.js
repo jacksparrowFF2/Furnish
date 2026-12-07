@@ -83,7 +83,9 @@
   for(const p of profiles)for(const rect of bands(p.poly)){
    if(rectangles.some(v=>v.kind!==p.kind&&overlap(v.rect,rect)))fail('Conflicting wall types on overlapping filled profiles');
    const duplicate=rectangles.find(v=>v.kind===p.kind&&v.rect.every((x,i)=>Math.abs(x-rect[i])<EPS));
-   if(!duplicate)rectangles.push({rect,kind:p.kind,source:p.source});
+   if(duplicate){
+    if(!duplicate.sourceLayers.includes(p.source.layer))duplicate.sourceLayers.push(p.source.layer);
+   }else rectangles.push({rect,kind:p.kind,source:p.source,sourceLayers:[p.source.layer]});
   }
   const windows=[];
   for(const r of parsed.records.filter(r=>windowLayers.includes(r.layer))){
@@ -96,7 +98,7 @@
    const neighbors=[...touch(false),...touch(true)];
    if(!touch(false).length||!touch(true).length)fail('Window #'+r.id+' has no wall at both ends; review its placement');
    const kinds=new Set(neighbors.map(n=>n.kind)),kind=kinds.has('b')?'b':kinds.has('e')?'e':'n';
-   const host={rect,kind,source:r,opening:{kind:'window',sill:windowSill,head:windowHead,review:'window-height'}};rectangles.push(host);windows.push(host);stats.windows++;
+   const host={rect,kind,source:r,sourceLayers:[r.layer],opening:{kind:'window',sill:windowSill,head:windowHead,review:'window-height'}};rectangles.push(host);windows.push(host);stats.windows++;
   }
   // Loose lines are accepted only when they retrace an existing profile boundary.
   // Their geometry remains in sourceGeometry; an unaccounted line blocks import.
@@ -117,7 +119,10 @@
     if(gap<600||gap>1400||hi-lo<60||hi-lo>600||Math.abs(a.rect[normal]-b.rect[normal])>2||Math.abs(a.rect[normal+2]-b.rect[normal+2])>2)continue;
     const rect=[];rect[axis]=a.rect[axis+2];rect[axis+2]=b.rect[axis];rect[normal]=lo;rect[normal+2]=hi;
     if(rectangles.some(v=>overlap(rect,v.rect)))continue;
-    if(!candidates.some(v=>v.rect.every((x,i)=>Math.abs(x-rect[i])<EPS)))candidates.push({rect,kind:a.kind===b.kind?a.kind:'n',source:a.source,opening:{kind:'door',review:'door-gap'}});
+    const sourceLayers=[...new Set([...a.sourceLayers,...b.sourceLayers])];
+    const existing=candidates.find(v=>v.rect.every((x,i)=>Math.abs(x-rect[i])<EPS));
+    if(existing)existing.sourceLayers=[...new Set([...existing.sourceLayers,...sourceLayers])];
+    else candidates.push({rect,kind:a.kind===b.kind?a.kind:'n',source:a.source,sourceLayers,opening:{kind:'door',review:'door-gap'}});
    }
    for(const c of candidates){if(rectangles.some(v=>overlap(v.rect,c.rect)))fail('Ambiguous door-gap candidates; turn off door gap detection');rectangles.push(c);stats.doors++;}
   }

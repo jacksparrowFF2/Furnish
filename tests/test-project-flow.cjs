@@ -16,6 +16,7 @@ function drawing(){
   const [a,b]=corners[(i+1)%corners.length];
   return [0,'LINE',8,'隔墙',10,x,20,y,11,a,21,b];
  });
+ lines.push(0,'LINE',8,'FURNISH_WINDOW_GUIDE',10,500,20,1200,11,1400,21,1200);
  return [0,'SECTION',2,'ENTITIES',...lines,0,'ENDSEC',0,'EOF',''].join('\n');
 }
 async function freePort(){
@@ -199,6 +200,22 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.notEqual(await rawDrawing.getAttribute('viewBox'),zoomBox);
  await page.locator('#dxf-fit').click();
  assert.equal(await rawDrawing.getAttribute('viewBox'),fitBox);
+ const guideRow=page.locator('[data-dxf-layer-row]').filter({hasText:'FURNISH_WINDOW_GUIDE'});
+ const wallRow=page.locator('[data-dxf-layer-row]').filter({hasText:'隔墙'});
+ const guideIndex=await guideRow.getAttribute('data-dxf-layer-row');
+ const guideLine=rawDrawing.locator(`line[data-dxf-geometry="${guideIndex}"]`);
+ const clickLine=async line=>{
+  const point=await line.evaluate(line=>new DOMPoint((line.x1.baseVal.value+line.x2.baseVal.value)/2,(line.y1.baseVal.value+line.y2.baseVal.value)/2).matrixTransform(line.getScreenCTM()).toJSON());
+  await page.mouse.click(point.x,point.y+4);
+ };
+ await clickLine(guideLine);
+ assert.equal(await guideRow.locator('button').getAttribute('aria-pressed'),'true');
+ assert.ok(await guideLine.evaluate(line=>line.classList.contains('dxf-highlighted')));
+ assert.equal(await guideRow.locator('input[type="checkbox"]').isChecked(),false);
+ await wallRow.locator('button').click();
+ assert.equal(await wallRow.locator('button').getAttribute('aria-pressed'),'true');
+ assert.equal(await guideLine.evaluate(line=>line.classList.contains('dxf-highlighted')),false);
+ assert.equal(await rawDrawing.locator('line.dxf-highlighted').count(),4);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-source-canvas.png')});
  await page.keyboard.press('Escape');
  assert.ok(await page.locator('#trace-setup-dxf').isVisible());
@@ -207,7 +224,16 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await chooseDXF();
  await page.locator('#dxf-unit').selectOption('1');
  await page.locator('#dxf-view-repair').click();
- assert.ok(await page.locator('#stage #dxf-preview svg').isVisible());
+ const converted=page.locator('#stage #dxf-preview svg');
+ assert.ok(await converted.isVisible());
+ await clickLine(converted.locator('line').first());
+ assert.equal(await wallRow.locator('button').getAttribute('aria-pressed'),'true');
+ assert.equal(await converted.locator('line.dxf-highlighted').count(),8);
+ await guideRow.locator('button').click();
+ assert.ok(await rawDrawing.isVisible());
+ assert.ok(await guideLine.evaluate(line=>line.classList.contains('dxf-highlighted')));
+ assert.equal(await guideRow.locator('input[type="checkbox"]').isChecked(),false);
+ await page.locator('#dxf-view-repair').click();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-converted-canvas.png')});
  await page.getByRole('button',{name:'导入校验后的户型',exact:true}).click();
  assert.ok(await page.locator('#trace-empty').isHidden());

@@ -699,13 +699,19 @@
           if(w.code==='reference-as-wall')return text(`「${w.layer}」名称表示门窗或辅助参考。选为墙体不会生成门窗，需核对用途。`,`Layer ${w.layer} suggests openings/reference geometry. Selecting it as walls does not create openings.`);
           return text(`「${w.layer}」有 ${w.count} 个未转换的几何实体（圆、弧、块或填充等）。请确认其不属于需要导入的墙体。`,`Layer ${w.layer}: ${w.count} geometry entities will be omitted. Verify these are not required walls.`);
         };
-        const segments=parsed.records.flatMap(r=>r.segments.map(s=>({...s,layer:r.layer}))),limit=10000;
+        const layerIndices=new Map(parsed.layers.map((layer,index)=>[layer.name,index]));
+        const geometryLayers=names=>names.map(name=>layerIndices.get(name)).filter(index=>index!==undefined).join(' ');
+        const lineSVG=(line,color,opacity=1)=>`<line data-dxf-geometry="${geometryLayers(line.sourceLayers)}" x1="${line.a[0]}" y1="${-line.a[1]}" x2="${line.b[0]}" y2="${-line.b[1]}" stroke="${color}" opacity="${opacity}" stroke-width="2" vector-effect="non-scaling-stroke"><title>${esc(line.sourceLayers.join(' / '))}</title></line>`;
+        const segments=parsed.records.flatMap(r=>r.segments.map(s=>({...s,layer:r.layer,sourceLayers:[r.layer]}))),limit=10000;
         function sourcePreview(layers){
           if(!segments.length)return;
           let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
           for(const s of segments)for(const p of [s.a,s.b]){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
           const pad=Math.max(x1-x0,y1-y0)*.04+1;
-          const paths=segments.slice(0,limit).map(s=>{const role=FurnishDXF.layerRole(s.layer),selected=layers.includes(s.layer),color=role.role==='window'||role.role==='bay'?'#1674c4':role.kind==='b'?'#222':'#a26b36';return `<line x1="${s.a[0]}" y1="${-s.a[1]}" x2="${s.b[0]}" y2="${-s.b[1]}" stroke="${color}" opacity="${selected?1:.35}" stroke-width="2" vector-effect="non-scaling-stroke"><title>${esc(s.layer)}</title></line>`;}).join('');
+          const paths=segments.slice(0,limit).map(s=>{
+            const role=FurnishDXF.layerRole(s.layer),color=['window','bay'].includes(role.role)?'#1674c4':role.kind==='b'?'#222':'#a26b36';
+            return lineSVG(s,color,layers.includes(s.layer)?1:.35);
+          }).join('');
           dxf('#dxf-source-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 原图图层预览','DXF source layers')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}">${paths}</svg><small>${text('原图可解析线条：蓝色门窗参考，黑色承重候选，棕色其他；未选层淡显。预览不代表已生成墙体或门窗。','Source lines: blue window references, black bearing candidates, brown others; unselected layers faded. This is not a converted plan.')}${segments.length>limit?text(' 预览仅显示前 10000 段。',' Preview limited to 10000 segments.'):''}</small>`;
         }
         let candidate=null,repaired=null;
@@ -753,8 +759,8 @@
               const beamLayers=layers.filter(l=>layerKinds[l]==='beam');
               const result=FurnishDXFOutline.convert(parsed,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:dxf('#dxf-door-gaps').checked,windowSill:Number(dxf('#dxf-window-sill').value),windowHead:Number(dxf('#dxf-window-head').value),name:q('#trace-name').value.trim()||file.name.replace(/\.dxf$/i,''),id:draft.id});
               const plan=cachedBuild(result.draft);candidate=result.draft;
-              const t=candidate.sourceTransform,rectSVG=(r,color,opacity)=>`<rect x="${r[0]}" y="${-r[3]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity="${opacity}"/>`;
-              dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('轮廓转换与窗洞预览','Outline conversion and opening preview')}" viewBox="${t.x0-t.pad} ${-t.y1-t.pad} ${candidate.width*candidate.scale} ${candidate.height*candidate.scale}">${result.rectangles.map(v=>rectSVG(v.rect,v.opening?(v.opening.kind==='window'?'#1674c4':'#139687'):v.kind==='b'?'#222':'#a26b36',.75)).join('')}${candidate.beams.map(b=>{const p=b.poly.map(p=>[p[0]*candidate.scale+t.x0-t.pad,-(t.y1+t.pad-p[1]*candidate.scale)].join(',')).join(' ');return `<polygon points="${p}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="8 5" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}${candidate.markers.map(m=>{const x=m.at[0]*candidate.scale+t.x0-t.pad,y=t.y1+t.pad-m.at[1]*candidate.scale;return `<circle cx="${x}" cy="${-y}" r="${m.radius}" fill="white" stroke="${m.kind==='gas'?'#c35b20':'#087c9c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}</svg>`;
+              const t=candidate.sourceTransform,rectSVG=(r,color,sourceLayers)=>`<rect data-dxf-geometry="${geometryLayers(sourceLayers)}" vector-effect="non-scaling-stroke" x="${r[0]}" y="${-r[3]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".75"/>`;
+              dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('轮廓转换与窗洞预览','Outline conversion and opening preview')}" viewBox="${t.x0-t.pad} ${-t.y1-t.pad} ${candidate.width*candidate.scale} ${candidate.height*candidate.scale}">${result.rectangles.map(v=>rectSVG(v.rect,v.opening?(v.opening.kind==='window'?'#1674c4':'#139687'):v.kind==='b'?'#222':'#a26b36',v.sourceLayers)).join('')}${candidate.beams.map(b=>{const p=b.poly.map(p=>[p[0]*candidate.scale+t.x0-t.pad,-(t.y1+t.pad-p[1]*candidate.scale)].join(',')).join(' ');return `<polygon data-dxf-geometry="${geometryLayers([b.sourceLayer])}" points="${p}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="8 5" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}${candidate.markers.map(m=>{const x=m.at[0]*candidate.scale+t.x0-t.pad,y=t.y1+t.pad-m.at[1]*candidate.scale;return `<circle cx="${x}" cy="${-y}" r="${m.radius}" fill="white" stroke="${m.kind==='gas'?'#c35b20':'#087c9c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}</svg>`;
               const s=result.stats;dxf('#dxf-report').textContent=text(`轮廓转换通过：${s.polygons} 个墙轮廓 → ${candidate.walls.length} 段中心线（保留实际局部墙厚）；${s.beams} 个房梁（保留投影，不参与房间分割）、${s.windows} 个窗洞、${candidate.markers.length} 处水气点位、${plan.rooms.length} 个房间，净面积 ${plan.rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²。轻微倾斜最大调整 ${s.maxShift.toFixed(2)} mm。${s.doors} 个门洞由断口推导，位置和开启方向待核对；窗台／窗顶采用本次输入值，仍需核对实际高度。`,`Converted ${s.polygons} wall profiles into ${candidate.walls.length} bands with local thickness; ${s.windows} windows, ${candidate.markers.length} service points, ${plan.rooms.length} rooms. ${s.doors} inferred door gaps require review; verify entered window heights.`);
               downloadButton.disabled=true;importButton.disabled=false;return;
             }
@@ -765,7 +771,7 @@
               const s=repaired.stats;
               dxf('#dxf-report').textContent=text(`墙线 ${s.input} → ${s.output} 段；合并重复/共线 ${s.merged} 次，扶正 ${s.axisAligned} 段，吸附 ${s.snapped} 个坐标；双线配对 ${s.pairs} 组，移除封口 ${s.caps} 段。小接缝最大坐标调整 ${s.maxShift.toFixed(2)} mm（双线转换另计）。`,`Wall lines ${s.input} → ${s.output}; ${s.merged} merges, ${s.axisAligned} aligned, ${s.snapped} coordinates snapped; ${s.pairs} wall pairs, ${s.caps} caps removed. Maximum cleanup coordinate shift ${s.maxShift.toFixed(2)} mm (centerline conversion separate).`);
               const all=repaired.original.concat(repaired.lines),xs=all.flatMap(s=>[s.a[0],s.b[0]]),ys=all.flatMap(s=>[s.a[1],s.b[1]]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),pad=Math.max(x1-x0,y1-y0)*.04+1;
-              const paths=(lines,color)=>lines.map(s=>`<line x1="${s.a[0]}" y1="${-s.a[1]}" x2="${s.b[0]}" y2="${-s.b[1]}" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('');
+              const paths=(lines,color)=>lines.map(line=>lineSVG(line,color)).join('');
               dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('DXF 修复前后对照','DXF repair comparison')}" viewBox="${x0-pad} ${-y1-pad} ${x1-x0+pad*2} ${y1-y0+pad*2}">${paths(repaired.original,'#aaa')}${paths(repaired.lines,'#e45e2b')}</svg><small>${text('灰色：原线 · 橙色：修复后的墙中心线。请核对户型结构和尺寸。','Grey: original; orange: repaired centerlines. Verify layout and dimensions.')}</small>`;
               if(repaired.warnings.some(w=>w.code==='ambiguous-pairs'))throw new Error(text('双线配对存在歧义，已停止导入。请缩小图层范围，或关闭双线转换并手工处理。','Ambiguous double-line pairing blocks import. Narrow the layers or edit manually.'));
               if(repaired.warnings.some(w=>w.code==='no-pairs'))dxf('#dxf-report').textContent+=' '+text('未找到可确定的双线配对，墙线保持原样。','No unambiguous wall pairs found; lines retained.');
@@ -780,7 +786,7 @@
           <p>${parsed.mmPerUnit?text(`检测到 INSUNITS=${parsed.unitCode}。`,`Detected INSUNITS=${parsed.unitCode}.`):text('未检测到支持的单位，请手动指定。','No supported units found. Specify manually.')}</p>
           <label>${text('墙体表示','Wall geometry')} <select id="dxf-mode"><option value="centerlines" ${suggestOutlines?'':'selected'}>${text('墙中心线／简单双线','Centerlines / simple pairs')}</option><option value="outlines" ${suggestOutlines?'selected':''}>${text('墙轮廓 → 中心线与窗洞','Wall profiles → bands and openings')}</option></select></label>
           <h3>${text('图层与墙体类型','Layers and wall types')}</h3>
-          <div class="opts dxf-layers">${parsed.layers.map((l,i)=>{const defaults=FurnishDXF.layerDefaults(l.name),role=FurnishDXF.layerRole(l.name),known=defaults.kind||role.kind,reference=['window','bay','door','reference'].includes(role.role);return `<div class="dxf-layer"><label class="opt"><input type="checkbox" data-dxf-layer="${i}" ${!reference&&(parsed.layers.length===1||known)?'checked':''}><span><b>${esc(l.name)}</b><small>${l.count} ${text('段','segments')} · ${roleLabel(role.role)}${reference?text('（不自动生成门窗）',' (no automatic openings)'):''}${l.issues.length?' · '+esc(l.issues[0]):''}</small></span></label><select data-dxf-kind="${i}" aria-label="${esc(l.name)} ${text('墙类型','wall type')}">${[['',text('请选择类型','Choose type')],['b',text('承重（锁定）','Bearing (locked)')],['n',text('非承重（可修改）','Partition (editable)')],['e',text('外墙','Exterior')],['beam',text('房梁（不分割房间，仅轮廓模式）','Overhead beam (outline mode only)')]].map(([v,label])=>`<option value="${v}" ${known===v?'selected':''}>${label}</option>`).join('')}</select><label class="dxf-thickness">墙厚 mm <input type="number" data-dxf-thickness="${i}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" style="width:75px" aria-label="${esc(l.name)} 墙厚 mm"></label></div>`;}).join('')}</div><p>${text('图层名称只预填用途建议，仍需按结构资料核对。「房屋」不默认等于非承重墙；不能仅凭墙厚判断承重。','Layer names only suggest intent; verify structural documents. A general house layer is not assumed to be non-bearing.')}</p>
+          <div class="opts dxf-layers">${parsed.layers.map((l,i)=>{const defaults=FurnishDXF.layerDefaults(l.name),role=FurnishDXF.layerRole(l.name),known=defaults.kind||role.kind,reference=['window','bay','door','reference'].includes(role.role);return `<div class="dxf-layer" data-dxf-layer-row="${i}"><div class="dxf-layer-heading"><input type="checkbox" data-dxf-layer="${i}" aria-label="${text('导入图层','Import layer')} ${esc(l.name)}" ${!reference&&(parsed.layers.length===1||known)?'checked':''}><button type="button" class="dxf-layer-name" data-dxf-layer-focus="${i}" aria-pressed="false"><b>${esc(l.name)}</b><small>${l.count} ${text('段','segments')} · ${roleLabel(role.role)}${reference?text('（不自动生成门窗）',' (no automatic openings)'):''}${l.issues.length?' · '+esc(l.issues[0]):''}</small></button></div><select data-dxf-kind="${i}" aria-label="${esc(l.name)} ${text('墙类型','wall type')}">${[['',text('请选择类型','Choose type')],['b',text('承重（锁定）','Bearing (locked)')],['n',text('非承重（可修改）','Partition (editable)')],['e',text('外墙','Exterior')],['beam',text('房梁（不分割房间，仅轮廓模式）','Overhead beam (outline mode only)')]].map(([v,label])=>`<option value="${v}" ${known===v?'selected':''}>${label}</option>`).join('')}</select><label class="dxf-thickness">墙厚 mm <input type="number" data-dxf-thickness="${i}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" style="width:75px" aria-label="${esc(l.name)} 墙厚 mm"></label></div>`;}).join('')}</div><p>${text('图层名称只预填用途建议，仍需按结构资料核对。「房屋」不默认等于非承重墙；不能仅凭墙厚判断承重。','Layer names only suggest intent; verify structural documents. A general house layer is not assumed to be non-bearing.')}</p>
           <p id="dxf-diagnostics" role="status"></p><label id="dxf-source-review" class="opt" hidden><input id="dxf-source-confirm" type="checkbox"><span>${text('我已核对：本次线条可作为墙中心线，未转换实体与参考层不属于需要导入的墙体。','I verified these lines are usable wall centerlines and omitted/reference entities are not required walls.')}</span></label>
           <p id="dxf-unconverted-layers">${esc((parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${text('仅参考，未转换','reference only, omitted')}`).join('；'))}</p>
           <div id="dxf-outline-options"><p>${text('轮廓模式保留几何中的局部墙厚与端面。共享轮廓边不再作为独立墙；窗位矩形补齐基墙并创建窗洞。','Profile mode retains local thickness and end faces. Shared boundary edges are not separate walls; rectangular windows create base walls and openings.')}</p>${parsed.layers.map((l,i)=>FurnishDXF.layerRole(l.name).role==='window'?`<label class="opt"><input type="checkbox" data-dxf-window="${i}" checked><span>${esc(l.name)} · ${text('自动生成窗洞','Generate windows')}</span></label>`:'').join('')}${(parsed.inventory||[]).map((l,i)=>['drain','gas'].includes(FurnishDXF.layerRole(l.name).role)?`<label class="opt"><input type="checkbox" data-dxf-service="${i}" checked><span>${esc(l.name)} · ${text('保留点位与源图层','Preserve points and source layer')}</span></label>`:'').join('')}<label>${text('窗台高','Window sill')} <input id="dxf-window-sill" type="number" value="900" min="0" max="2400" style="width:75px"> mm</label> <label>${text('窗顶高','Window head')} <input id="dxf-window-head" type="number" value="2400" min="1" max="2800" style="width:75px"> mm</label><label class="opt"><input id="dxf-door-gaps" type="checkbox" checked><span>${text('将同线墙端间 600–1400 mm 的断口生成待核对门洞（不补成实墙）','Infer reviewed door openings between collinear faces, 600–1400 mm')}</span></label></div>
@@ -824,7 +830,29 @@
         const views=[dxf('#dxf-source-preview'),dxf('#dxf-preview')];
         const viewButtons=[dxf('#dxf-view-source'),dxf('#dxf-view-repair')];
         const viewState=views.map(()=>({fit:'',box:null}));
-        let viewIndex=0,drag=null;
+        const layerRows=[...settings.querySelectorAll('[data-dxf-layer-row]')];
+        let viewIndex=0,drag=null,highlightedLayers=new Set();
+        const geometryIndices=element=>element.dataset.dxfGeometry.split(' ').filter(Boolean).map(Number);
+        function highlightGeometry(){
+          preview.querySelectorAll('[data-dxf-geometry]').forEach(element=>{
+            element.classList.toggle('dxf-highlighted',geometryIndices(element).some(index=>highlightedLayers.has(index)));
+          });
+        }
+        function highlightLayers(indices){
+          highlightedLayers=new Set(indices);
+          layerRows.forEach((row,index)=>{
+            const active=highlightedLayers.has(index);
+            row.classList.toggle('dxf-layer-active',active);
+            row.querySelector('[data-dxf-layer-focus]').setAttribute('aria-pressed',String(active));
+          });
+          highlightGeometry();
+        }
+        layerRows.forEach((row,index)=>{
+          row.querySelector('[data-dxf-layer-focus]').onclick=()=>{
+            highlightLayers([index]);
+            if(viewIndex===1&&!views[1].querySelector(`[data-dxf-geometry~="${index}"]`))showView(0);
+          };
+        });
         function showView(index){
           viewIndex=index;
           views.forEach((element,i)=>{
@@ -843,6 +871,7 @@
           });
           viewButtons[1].disabled=!views[1].querySelector('svg');
           showView(viewButtons[viewIndex].disabled?0:viewIndex);
+          highlightGeometry();
         }
         viewButtons.forEach((button,index)=>button.onclick=()=>showView(index));
         function setPreviewBox(svg,next){
@@ -872,17 +901,40 @@
           if(action.kind==='pan')setPreviewBox(svg,FurnishNavigation.panBox(viewState[viewIndex].box,svg,action.x,action.y));
           else zoomPreview(1/action.factor,event);
         },{passive:false});
+        function hitGeometry(event,svg,initialHit){
+          if(initialHit&&svg.contains(initialHit))return initialHit;
+          const matrix=svg.getScreenCTM();
+          if(!matrix)return null;
+          const {x,y}=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+          let closest=null,distance=7/Math.hypot(matrix.a,matrix.b);
+          for(const line of svg.querySelectorAll('line[data-dxf-geometry]')){
+            const ax=line.x1.baseVal.value,ay=line.y1.baseVal.value;
+            const dx=line.x2.baseVal.value-ax,dy=line.y2.baseVal.value-ay;
+            const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)||0));
+            const d=Math.hypot(x-ax-dx*t,y-ay-dy*t);
+            if(d<=distance){distance=d;closest=line;}
+          }
+          return closest;
+        }
         preview.addEventListener('pointerdown',event=>{
-          if(event.button!==0||!views[viewIndex].querySelector('svg'))return;
-          drag={pointer:event.pointerId,x:event.clientX,y:event.clientY};
+          if(drag||event.button!==0||!views[viewIndex].querySelector('svg'))return;
+          drag={pointer:event.pointerId,x:event.clientX,y:event.clientY,moved:false,hit:event.target.closest('[data-dxf-geometry]')};
           preview.setPointerCapture(event.pointerId);
-          preview.classList.add('dragging');
         });
         preview.addEventListener('pointermove',event=>{
           if(!drag||drag.pointer!==event.pointerId)return;
+          if(!drag.moved&&Math.hypot(drag.x-event.clientX,drag.y-event.clientY)<4)return;
+          drag.moved=true;preview.classList.add('dragging');
           const svg=views[viewIndex].querySelector('svg');
           if(svg)setPreviewBox(svg,FurnishNavigation.panBox(viewState[viewIndex].box,svg,drag.x-event.clientX,drag.y-event.clientY));
           drag.x=event.clientX;drag.y=event.clientY;
+        });
+        preview.addEventListener('pointerup',event=>{
+          if(!drag||drag.pointer!==event.pointerId||drag.moved)return;
+          const svg=views[viewIndex].querySelector('svg'),hit=svg&&hitGeometry(event,svg,drag.hit);
+          const indices=hit?geometryIndices(hit):[];
+          highlightLayers(indices);
+          layerRows[indices[0]]?.scrollIntoView({block:'nearest',inline:'nearest'});
         });
         preview.addEventListener('lostpointercapture',()=>{drag=null;preview.classList.remove('dragging');});
         function removePreview(){
