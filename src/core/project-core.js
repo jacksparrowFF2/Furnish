@@ -342,9 +342,9 @@
   const a=work.architecture,hasDrawing=!!plan.walls?.length,comparison=preparationComparison(a),review=surveyReview(plan,work);
   const legacy=hasDrawing&&(!a||a.preparationComparison===undefined&&
    (work.furniture?.length||work.ceilings?.items?.length||work.designNote));
-  const done={source:hasDrawing,drawing:hasDrawing&&!review.some(i=>i.kind==='beam'),height:work.ceilingHeight!==undefined,
-   changes:!!a?.baseline,compare:!!comparison&&comparison===a.preparationComparison,
-   survey:!review.some(i=>i.kind==='opening'),rooms:!review.some(i=>i.kind==='room')};
+  const done={source:hasDrawing,drawing:hasDrawing,survey:!review.some(i=>i.kind==='opening'),
+   height:work.ceilingHeight!==undefined&&!review.some(i=>i.kind==='beam'),
+   changes:!!a?.baseline,compare:!!comparison&&comparison===a.preparationComparison,rooms:!review.some(i=>i.kind==='room')};
   const next=Object.keys(done).find(step=>!done[step]);
   return {done,next,required:!legacy,ready:!!legacy||!next,comparison};
  }

@@ -258,8 +258,8 @@
  const homeActions=$('#project-home-actions'),currentProject=$('#project-home-current'),homeLibrary=$('#project-home-library'),projectIdentity=$('#project-identity');
  const preparationSteps=[
   ['source',tr('新建项目','New project')],['drawing',tr('导入图纸','Import drawing')],
-  ['height',tr('层高设定','Ceiling height')],['changes',tr('拆改方案','Structure changes')],
-  ['compare',tr('拆改对比','Compare changes')],['survey',tr('确定门窗','Confirm openings')],
+  ['survey',tr('定义门窗','Define doors and windows')],['height',tr('层高设定','Ceiling height')],
+  ['changes',tr('拆改方案','Structure changes')],['compare',tr('拆改对比','Compare changes')],
   ['rooms',tr('房间用途','Room uses')]
  ];
  const preparationLabels=Object.fromEntries(preparationSteps);
@@ -302,11 +302,10 @@
   if(is3D())await setView('2d');
   if(app.dataset.preparationStep!==step||app.classList.contains('canvas-inspector'))return;
   usePreparationCanvas();
-  const previous=preparationSteps[preparationSteps.findIndex(([id])=>id===step)-1][0];
-  FurnishEditor.open(false,{preparation:step,onClose:({advance})=>showStage(advance?preparationNext(step):previous)});
+  FurnishEditor.open(false,{preparation:step,onClose:({advance,step:editedStep})=>showStage(advance?preparationNext(editedStep):'source')});
  }
  function openPreparationPanel(step){
-  if(state.architecture&&['drawing','changes','survey','rooms'].includes(step))return void openPreparationEditor(step);
+  if(state.architecture&&['drawing','height','changes','survey','rooms'].includes(step))return void openPreparationEditor(step);
   usePreparationCanvas();
   if(reviewKinds[step]){
    openSurveyReview(undefined,step);
@@ -335,7 +334,7 @@
   if(step==='drawing'){
    content.innerHTML=`<p>${tr('图纸已载入。可以在画布编辑墙线、校准比例或核对图层。','The drawing is loaded. Edit walls, calibrate the scale or review layers on the canvas.')}</p>`;
    if(state.architecture)button(tr('编辑图纸','Edit drawing'),edit);
-   button(tr('继续设定层高','Set ceiling height'),next,true);
+   button(tr('继续定义门窗','Define doors and windows'),next,true);
   }else if(step==='height'){
    content.innerHTML=`<form class="project-grid"><label>${tr('项目净高（mm）','Clear ceiling height (mm)')}<input required type="number" min="1000" max="10000" step="1" value="${P.ceilingHeight(state)}"></label></form><p>${tr('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')}</p>`;
    const form=content.querySelector('form');
@@ -744,7 +743,8 @@
   const atHome=currentStage==='source'&&!editorStep;
   const blockedIndex=preparationSteps.findIndex(([id])=>id===preparation.next);
   const actionsHTML=preparing?`<nav class="preparation-steps" aria-label="${tr('项目前置步骤','Preparation steps')}">${preparationSteps.map(([id,label],index)=>{
-   const done=editorStep==='source'?false:editorStep==='drawing'?id==='source':preparation.done[id]&&(blockedIndex===-1||index<blockedIndex);
+   const done=app.hasAttribute('data-preparation-draft')?index<preparationSteps.findIndex(([key])=>key===editorStep)
+    :preparation.done[id]&&(blockedIndex===-1||index<blockedIndex);
    const locked=!!editorStep||reviewEditing||repositoryBooting||!preparation.ready&&index>blockedIndex;
    return `<button type="button" class="btn" data-preparation-step="${id}" aria-current="${id===currentStage?'step':'false'}" ${locked?'disabled':''}><span aria-hidden="true">${done?'✓':index+1}</span>${label}</button>`;
   }).join('')}</nav>`:`
@@ -832,7 +832,7 @@
   if(resume||action?.startsWith('next-')){showStage(resume||action.slice(5));flow.querySelector('[aria-current="step"]')?.focus({preventScroll:true});return;}
   if(!action)return;
   ({
-   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',onClose:renderProjectFlow,onSaved:()=>showStage(preparationNext('drawing'))}),
+   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',onClose:renderProjectFlow,onSaved:({step})=>showStage(preparationNext(step))}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'design-space':()=>FurnishWorkflowTools.openSpace(),

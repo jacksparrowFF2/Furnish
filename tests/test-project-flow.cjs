@@ -311,14 +311,11 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await missingLayers.count(),0);
  assert.ok(await dxfSidebar.locator('.dxf-profile-thickness:visible').count());
  assert.equal(await dxfSidebar.locator('[data-dxf-thickness]:visible').count(),0);
- const [sill,head]=await Promise.all([
-  page.locator('#dxf-window-sill').boundingBox(),page.locator('#dxf-window-head').boundingBox()
- ]);
- assert.equal(sill.y,head.y,'window height inputs share the same row');
- assert.ok(sill.x+sill.width<head.x,'window height inputs have a gap');
+ assert.ok(await page.locator('#dxf-window-sill').isHidden());
+ assert.ok(await page.locator('#dxf-window-head').isHidden());
  const propertiesHeader=await dxfSidebar.locator('.dxf-properties-header').boundingBox();
  const propertiesFooter=await dxfSidebar.locator('.trace-bottom').boundingBox();
- await page.locator('#dxf-window-head').scrollIntoViewIfNeeded();
+ await page.locator('#dxf-door-gaps').scrollIntoViewIfNeeded();
  assert.deepEqual(await dxfSidebar.locator('.dxf-properties-header').boundingBox(),propertiesHeader,'heading stays visible while settings scroll');
  assert.deepEqual(await dxfSidebar.locator('.trace-bottom').boundingBox(),propertiesFooter,'actions stay visible while settings scroll');
  await geometryMode.selectOption('centerlines');
@@ -360,22 +357,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.getByRole('button',{name:'导入校验后的户型',exact:true}).click();
  assert.ok(await page.locator('#trace-empty').isHidden());
  assert.ok(await page.locator('#project-stage-actions').isVisible());
- assert.equal(await page.locator('#trace-title').textContent(),'导入图纸');
- assert.ok(await page.locator('.trace-canvas-tools [data-trace-mode="wall"]').isVisible());
- assert.ok(await page.locator('.trace-navigation .trace-tools').isHidden());
- const replaceDrawing=page.locator('.trace-side-tools #trace-replace-drawing > summary');
- assert.ok(await replaceDrawing.isVisible());
- for(const selector of ['#trace-dxf','#trace-upload','#trace-templates','#trace-beams','#trace-dxf-supplement','[data-trace-mode="calibrate"]','#trace-image-setting']){
-  assert.ok(await page.locator(selector).isHidden(),selector);
- }
- await replaceDrawing.click();
- assert.ok(await page.locator('#trace-dxf').isVisible());
- assert.ok(await page.locator('#trace-upload').isVisible());
- await page.keyboard.press('Escape');
- assert.ok(await page.locator('#trace-upload').isHidden());
+ assert.equal(await page.locator('#trace-title').textContent(),'定义门窗');
+ assert.equal(await page.locator('button[data-preparation-step="survey"]').getAttribute('aria-current'),'step');
+ assert.ok(await page.locator('.trace-canvas-tools [data-trace-mode="opening"]').isVisible());
+ assert.ok(await page.locator('[data-trace-mode="wall"]').isHidden());
+ assert.ok(await page.locator('[data-trace-group="openings"]').isVisible());
+ assert.ok(await page.locator('[data-trace-group="import"]').isHidden());
  assert.ok(await page.locator('#project-stage-actions #trace-close').isVisible());
- assert.equal(await page.locator('#trace-finish').textContent(),'保存新户型');
- assert.ok(await page.locator('#trace-step-next').isHidden());
+ assert.equal(await page.locator('#trace-finish').textContent(),'保存并继续');
  const reviewDXF=page.locator('#trace-dxf-review');
  await reviewDXF.click();
  assert.equal(await dxfSidebar.locator('.dxf-filename').textContent(),'workflow-test.dxf');
@@ -390,7 +379,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project-editor.png')});
  await page.locator('#trace-finish').click();
  if(mode==='desktop')await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
- await page.locator('#trace-canvas').waitFor({state:'hidden'});
+ await page.locator('#project-ceiling-height').waitFor();
  assert.equal(await page.locator('button[data-preparation-step="height"]').getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>state.architecture.draft.source),'dxf');
  if(mode==='desktop'){
@@ -405,15 +394,17 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await designButton.getAttribute('aria-disabled'),'true');
  assert.equal(await page.locator('button[data-preparation-step="rooms"]').isDisabled(),true);
  assert.deepEqual(await page.locator('button[data-preparation-step]').evaluateAll(steps=>steps.map(step=>step.dataset.preparationStep)),
-  ['source','drawing','height','changes','compare','survey','rooms']);
+  ['source','drawing','survey','height','changes','compare','rooms']);
  await page.evaluate(()=>mutate(()=>{
   const draft=state.architecture.draft;
   const poly=[[.25,.3],[.45,.3],[.45,.36],[.25,.36]].map(([x,y])=>[x*draft.width,y*draft.height]);
   draft.beams=[{id:'beam-preparation',name:'次梁',poly,review:'beam-height'}];
+  const wall=draft.walls.find(w=>w.kind==='n');
+  draft.openings.push({id:'window-preparation',kind:'window',wall:wall.id,t:.5,length:900,side:1,entry:false,sill:900,head:2400,review:'window-height'});
  }));
- await page.locator('button[data-preparation-step="drawing"]').click();
- await page.locator('#trace-canvas').waitFor();
- assert.equal(await page.locator('#trace-title').innerText(),'导入图纸');
+ await page.locator('#project-stage-actions #trace-close').click();
+ await stage(page,'survey');
+ await page.waitForFunction(()=>$('#trace-title')?.textContent==='定义门窗');
  const editorExit=page.locator('#project-stage-actions #trace-close');
  assert.ok(await editorExit.isVisible());
  assert.ok(await page.locator('.trace-top #trace-close').isHidden());
@@ -425,11 +416,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const floating=page.locator('.trace-work .trace-canvas-tools');
  const sideTools=page.locator('aside.right .trace-side-tools');
  assert.ok(await page.locator('.trace-navigation .trace-tools').isHidden());
- assert.ok(await floating.locator('[data-trace-mode="wall"]').isVisible());
+ assert.ok(await floating.locator('[data-trace-mode="opening"]').isVisible());
  assert.ok(await floating.locator('#trace-fit').isVisible());
- assert.ok(await sideTools.locator('#trace-replace-drawing').isVisible());
- assert.ok(await sideTools.locator('#trace-dxf-supplement').isVisible());
- assert.ok(await sideTools.locator('#trace-beams').isHidden());
+ assert.ok(await sideTools.locator('[data-trace-mode="properties"]').isHidden());
  await reviewDXF.click();
  assert.equal(await dxfSidebar.locator(`[data-dxf-kind="${wallIndex}"]`).inputValue(),'n');
  await page.locator('#dxf-view-repair').click();
@@ -437,13 +426,6 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-reopen.png')});
  await page.keyboard.press('Escape');
  assert.ok(await page.locator('#trace-canvas').isVisible());
- assert.ok(await sideTools.locator('[data-trace-mode="properties"]').isVisible());
- assert.ok(await sideTools.locator('[data-trace-mode="opening"]').isVisible());
- const zoneTools=sideTools.locator('[data-trace-group="zones"] > summary');
- await zoneTools.click();
- assert.ok(await sideTools.locator('[data-trace-mode="zone-edit"]').isVisible());
- await page.keyboard.press('Escape');
- assert.ok(await sideTools.locator('[data-trace-mode="zone-edit"]').isHidden());
  assert.ok(await floating.evaluate(rail=>{
   const canvas=rail.parentElement.getBoundingClientRect(),bar=rail.getBoundingClientRect();
   const room=rail.parentElement.querySelector('[data-zone-room]').getBoundingClientRect();
@@ -460,6 +442,31 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
    Number(label.children[0].getAttribute('y'))<0&&Number(label.children[1].getAttribute('y'))>0;
  }));
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-tools-and-labels.png')});
+ const nextOpening=page.locator('#trace-step-next');
+ assert.equal(await nextOpening.isDisabled(),true);
+ const planName=await page.locator('#trace-name').inputValue();
+ await page.locator('#trace-name').fill('未保存的门窗编辑');
+ await editorExit.click();
+ assert.ok(await page.locator('#trace-exit-prompt').isVisible());
+ await page.locator('#trace-exit-continue').click();
+ assert.equal(await page.locator('#trace-name').inputValue(),'未保存的门窗编辑');
+ await editorExit.click();
+ await page.locator('#trace-exit-discard').click();
+ await stage(page,'drawing');
+ await page.locator('#dxf-continue').click();
+ await page.locator('#trace-canvas').waitFor();
+ assert.equal(await page.locator('#trace-name').inputValue(),planName);
+ await clickLine(page.locator('#trace-canvas line[data-o="window-preparation"]'));
+ await page.locator('#op-sill').fill('950');
+ await page.locator('#op-apply').click();
+ assert.equal(await nextOpening.isDisabled(),false);
+ await page.locator('#trace-finish').click();
+ assert.ok(await page.locator('#trace-canvas').isVisible());
+ assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].sill),950);
+ assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].review),undefined);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-openings.png')});
+ await nextOpening.click();
+ await page.locator('#project-ceiling-height').waitFor();
  assert.ok(await page.locator('#trace-step-next').isDisabled());
  assert.match(await page.locator('#trace-step-progress').innerText(),/还有 1 根梁待确认/);
  await page.locator('#trace-canvas [data-beam="beam-preparation"]').click();
@@ -467,10 +474,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#trace-beam-top').fill('2600');
  await page.locator('#trace-beam-apply').click();
  assert.ok(await page.locator('#dlg').isHidden());
+ await page.locator('#project-ceiling-height').fill('2750');
  await page.locator('#trace-step-next').click();
  assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].bottomHeight),2450);
- await page.locator('#project-ceiling-height').fill('2750');
- await page.locator('#project-ceiling-save').click();
  assert.equal(await page.evaluate(()=>state.ceilingHeight),2750);
  await page.locator('#trace-canvas').waitFor();
  assert.equal(await page.locator('#trace-title').innerText(),'拆改方案');
@@ -487,47 +493,16 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('#trace-canvas').isVisible());
  await page.locator('#trace-step-next').click();
  await page.locator('[data-compare-view="original"]').click();
- assert.equal(await page.locator('#gPreparation rect').count(),4);
+ assert.equal(await page.locator('#gPreparation .preparation-original-wall').count(),
+  await page.evaluate(()=>FurnishDraft.build(state.architecture.baseline).walls.length));
+ assert.ok(await page.locator('#gPreparation .preparation-original-opening').count());
  assert.ok(await page.locator('#gPreparation').evaluate(group=>{
   const plan=group.getBoundingClientRect(),canvas=group.ownerSVGElement.getBoundingClientRect();
   return plan.left>=canvas.left&&plan.right<=canvas.right&&plan.top>=canvas.top&&plan.bottom<=canvas.bottom;
  }),'the resized canvas fits the entire original plan beside its inspector');
  await page.locator('[data-compare-view="overlay"]').click();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-compare.png')});
- await page.evaluate(()=>mutate(()=>{
-  const draft=state.architecture.draft,wall=draft.walls.find(w=>w.kind==='n');
-  draft.openings.push({id:'window-preparation',kind:'window',wall:wall.id,t:.5,length:900,side:1,entry:false,sill:900,head:2400,review:'window-height'});
- }));
  await page.getByRole('button',{name:'确认对比并继续',exact:true}).click();
- await page.locator('#trace-canvas').waitFor();
- assert.equal(await page.locator('#trace-title').innerText(),'确定门窗');
- assert.ok(await page.locator('#survey-review-list').isHidden());
- assert.ok(await page.locator('#dlg').isHidden());
- const nextOpening=page.locator('#trace-step-next');
- assert.equal(await nextOpening.isDisabled(),true);
- const planName=await page.locator('#trace-name').inputValue();
- await page.locator('#trace-name').fill('未保存的门窗编辑');
- await editorExit.click();
- assert.ok(await page.locator('#trace-exit-prompt').isVisible());
- await page.locator('#trace-exit-continue').click();
- assert.equal(await page.locator('#trace-name').inputValue(),'未保存的门窗编辑');
- await editorExit.click();
- await page.locator('#trace-exit-discard').click();
- await page.locator('[data-compare-view="overlay"]').waitFor();
- assert.ok(await page.locator('#trace-close').isHidden());
- await stage(page,'survey');
- await page.locator('#trace-canvas').waitFor();
- assert.equal(await page.locator('#trace-name').inputValue(),planName);
- await clickLine(page.locator('#trace-canvas line[data-o="window-preparation"]'));
- await page.locator('#op-sill').fill('950');
- await page.locator('#op-apply').click();
- assert.equal(await nextOpening.isDisabled(),false);
- await page.locator('#trace-finish').click();
- assert.ok(await page.locator('#trace-canvas').isVisible());
- assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].sill),950);
- assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].review),undefined);
- await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-openings.png')});
- await nextOpening.click();
  await page.waitForFunction(()=>$('#trace-title')?.textContent==='房间用途');
  assert.ok(await page.locator('#survey-review-list').isHidden());
  await page.locator('#trace-canvas [data-zone-room]').first().click();
@@ -596,11 +571,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
 
  await stage(page,'source');
  await stage(page,'drawing');
- await reviewDXF.click();
  assert.match(await page.locator('.dxf-summary').innerText(),/原始结构已锁定/);
  assert.ok(await page.locator('#dxf-import').isHidden());
  await page.locator('#dxf-cancel').click();
- await page.locator('#project-stage-actions #trace-close').click();
  await action(page,'source-new');
  assert.equal(await projectName.getAttribute('placeholder'),automaticName,'canceling does not consume a sequence number');
  const expectedName=mode==='desktop'?automaticName.slice(0,-2)+'02':automaticName;
@@ -646,19 +619,21 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await chooseDXF(outlineDrawing(true));
  await page.locator('#dxf-unit').selectOption('1');
  await page.locator('#dxf-mode').selectOption('outlines');
- await page.locator('#dxf-window-sill').fill('975');
- await page.locator('#dxf-window-sill').press('Tab');
+ assert.ok(await page.locator('#dxf-window-sill').isHidden());
  assert.ok(await page.locator('#dxf-import').isEnabled());
  await page.locator('#dxf-import').click();
+ assert.ok(await page.locator('#trace-finish').isDisabled());
  await reviewDXF.click();
  assert.equal(await page.locator('#dxf-mode').inputValue(),'outlines');
- assert.equal(await page.locator('#dxf-window-sill').inputValue(),'975');
- await page.locator('#dxf-window-sill').fill('1025');
- await page.locator('#dxf-window-sill').press('Tab');
  const confirmReimport=page.waitForEvent('dialog');
  await page.locator('#dxf-import').click();
  assert.match((await confirmReimport).message(),/重新导入会替换/);
- assert.ok(await page.locator('#trace-canvas').isVisible());
+ await clickLine(page.locator('#trace-canvas line[data-o]').first());
+ await page.locator('#op-sill').fill('1025');
+ await page.locator('#op-apply').click();
+ await page.locator('#trace-finish').click();
+ if(mode==='desktop')await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
+ await page.locator('#project-ceiling-height').waitFor();
  const importedBeam=page.locator('#trace-canvas [data-beam]');
  await importedBeam.click();
  const beamBottom=page.locator('#trace-beam-bottom'),beamTop=page.locator('#trace-beam-top');
@@ -672,9 +647,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#trace-redo').click();
  assert.equal(await beamTop.inputValue(),'2850');
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-drawing-beam-height.png')});
+ await page.locator('#project-ceiling-height').fill('2900');
  await page.locator('#trace-finish').click();
- if(mode==='desktop')await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
- await page.locator('#trace-canvas').waitFor({state:'hidden'});
  assert.equal(await page.evaluate(()=>state.architecture.draft.name),expectedName);
  assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].sill),1025);
  assert.deepEqual(await page.evaluate(()=>FurnishDraft.beamVertical(state.architecture.draft.beams[0])),{bottom:2450,top:2850});
@@ -691,13 +665,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   assert.ok(fs.existsSync(previousFile));
  }
  await page.evaluate(()=>mutate(()=>{delete state.architecture.draft.sourceDXFSettings;}));
- await page.locator('button[data-preparation-step="drawing"]').click();
- await reviewDXF.click();
+ await page.locator('#project-stage-actions #trace-close').click();
+ await stage(page,'drawing');
  assert.equal(await page.locator('#dxf-mode').inputValue(),'outlines');
  assert.equal(await page.locator('#dxf-window-sill').inputValue(),'1025');
  assert.ok(await page.locator('#dxf-import').isEnabled());
  await page.locator('#dxf-cancel').click();
- await page.locator('#project-stage-actions #trace-close').click();
  await stage(page,'source');
  await action(page,'source-new');
  const nextName=automaticName.slice(0,-2)+(mode==='desktop'?'03':'02');
@@ -718,7 +691,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   await page.reload();
   await ready(page);
   await identity.getByText('离线项目改名',{exact:true}).waitFor();
-  await stage(page,'source');
+  await page.locator('#project-stage-actions #trace-close').click();
  }
 
  await chooseFile(copy);

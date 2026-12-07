@@ -13,7 +13,7 @@
 .trace-top input{width:122px}
 .trace-toolbar label,.beam-inspector label{display:flex;align-items:center;gap:5px;font-size:12px}
 .trace-toolbar input[type=number]{width:78px}
-.trace-top input,.trace-toolbar input,.trace-toolbar select,.beam-inspector input,.beam-inspector select{
+.trace-top input,.trace-toolbar input,.trace-toolbar select,.trace-project-height input,.beam-inspector input,.beam-inspector select{
  padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit
 }
 .trace-navigation .btn,.trace-sidebar .btn,.beam-inspector .btn{border:1px solid var(--line);background:var(--card)}
@@ -25,6 +25,8 @@
 .trace-sidebar-fields{flex:1;min-height:0;overflow:auto;padding:16px}
 .trace-sidebar h3,.beam-inspector h3{font-size:15px;margin:0 0 12px}
 .trace-sidebar .trace-hint{margin:0 0 12px;color:var(--muted)}
+.trace-project-height{display:grid;gap:6px;margin-bottom:16px}
+.trace-project-height input{width:100%;min-width:0;box-sizing:border-box}
 .trace-sidebar #trace-stage{padding:8px 10px;line-height:1.5;background:var(--soft);border-radius:8px}
 .trace-sidebar .trace-toolbar,.beam-inspector .project-grid{align-items:stretch;flex-direction:column;gap:12px}
 .trace-sidebar .trace-toolbar label,.beam-inspector label{flex-direction:column;align-items:stretch;gap:6px}
