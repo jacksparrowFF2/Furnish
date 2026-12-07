@@ -243,13 +243,17 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .app.project-home-open:not(.editing-floorplan) > :is(aside,#view-workspace,footer),
 .app.project-home-open #designBar,.app.editing-floorplan #project-home{display:none}
 .app.project-home-open:not(.editing-floorplan) .project-bar,.app.trace-choosing-source .project-bar{border-radius:var(--surface-radius)}
-.project-home-content{width:min(100% - 48px,760px);margin:clamp(28px,8vh,80px) auto}
+.project-home-content{width:min(100% - 48px,760px);margin:clamp(28px,8vh,80px) auto 0}
 .project-home-content h1,.trace-setup-card h1{margin:0 0 18px;font-size:26px;line-height:1.25}
 #project-home-actions{display:flex;flex-wrap:wrap;gap:8px}
 #project-home-actions .btn:not(.primary),#project-home-current .btn{background:var(--card);border-color:var(--line)}
 #project-home-current:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;margin-top:24px;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:var(--surface-radius)}
 #project-home-current h2{margin:4px 0;font-size:19px}
 #project-home-current :is(p,small){margin:0;color:var(--muted)}
+#project-home-actions .btn[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent-ink);color:var(--accent-ink)}
+#project-home-library{width:min(100% - 48px,1220px);margin:30px auto}
+#project-home-library h2{margin:0 0 12px;font-size:19px}
+
 #project-backup{margin-bottom:6px}
 @media print{#project-home{display:none!important}}
 #plan-display-note{margin:8px 0 0;color:var(--muted);font-size:11px}

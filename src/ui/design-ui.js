@@ -255,7 +255,7 @@
  function options(room,setting){const use=D.inferUse(room,setting);return Object.entries(D.uses).filter(([id])=>room.counted===false?id==='bay':id!=='bay').map(([id,n])=>`<option value="${id}" ${id===use?'selected':''}>${tr(...n)}</option>`).join('');}
  const deliveryTools=$('#fileMenu'),deliveryToolsHome=$('#delivery-tools-home');
  const flow=$('#project-flow'),stageActions=$('#project-stage-actions'),projectHome=$('#project-home');
- const homeActions=$('#project-home-actions'),currentProject=$('#project-home-current');
+ const homeActions=$('#project-home-actions'),currentProject=$('#project-home-current'),homeLibrary=$('#project-home-library'),projectIdentity=$('#project-identity');
  let flowPlan='',flowCase,flowStore,activeStage='',surveyPanel;
  function resumeProjectFlow(){
   activeStage='';renderProjectFlow();
@@ -599,7 +599,7 @@
   };
   const available=actions[currentStage],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
   const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
-  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
+  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
   const atHome=currentStage==='source';
   const actionsHTML=atHome?'':`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
@@ -610,7 +610,12 @@
   $('.app').classList.toggle('project-home-open',atHome);
   if(atHome){
    const homeHTML=available.map(actionButton).join('');
-   if(homeActions.renderedHTML!==homeHTML)homeActions.innerHTML=homeActions.renderedHTML=homeHTML;
+   if(homeActions.renderedHTML!==homeHTML){
+    const action=homeActions.contains(document.activeElement)&&document.activeElement.dataset.projectAction;
+    homeActions.innerHTML=homeActions.renderedHTML=homeHTML;
+    homeActions.querySelector('[data-project-action="source-library"]').setAttribute('aria-expanded',String(!homeLibrary.hidden));
+    if(action)homeActions.querySelector(`[data-project-action="${action}"]`)?.focus({preventScroll:true});
+   }
    const projectHTML=source.kind==='missing'?'':`<div><small>${tr('当前项目','Current project')}</small><h2>${esc(PLAN.name)}</h2><p>${esc(sourceLabel)}</p></div>
      ${resumeStage==='source'?'':`<button type="button" class="btn outline" data-project-resume="${resumeStage}">${tr('继续'+resumeLabel,'Continue to '+resumeLabel)}</button>`}`;
    if(currentProject.renderedHTML!==projectHTML){
@@ -619,6 +624,14 @@
     currentProject.hidden=!projectHTML;
     if(focused)(currentProject.querySelector('button')||homeActions.querySelector('button'))?.focus({preventScroll:true});
    }
+   projectIdentity.removeAttribute('aria-haspopup');
+   projectIdentity.setAttribute('aria-controls',homeLibrary.id);
+   projectIdentity.setAttribute('aria-expanded',String(!homeLibrary.hidden));
+  }else{
+   setProjectLibrary(false);
+   projectIdentity.removeAttribute('aria-controls');
+   projectIdentity.removeAttribute('aria-expanded');
+   projectIdentity.setAttribute('aria-haspopup','dialog');
   }
   const focus=document.activeElement;
   if(flow.renderedHTML!==stagesHTML){
@@ -650,6 +663,12 @@
  };
  stageActions.addEventListener('click',handleStageAction);
  projectHome.addEventListener('click',handleStageAction);
+ projectHome.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||homeLibrary.hidden||!$('#dlg').hidden||!e.target.closest('#project-home-library,[data-project-action="source-library"]'))return;
+  e.preventDefault();e.stopPropagation();
+  setProjectLibrary(false);
+  homeActions.querySelector('[data-project-action="source-library"]').focus({preventScroll:true});
+ });
  function handleStageAction(e){
   const resume=e.target.closest('[data-project-resume]')?.dataset.projectResume;
   const action=e.target.closest('[data-project-action]')?.dataset.projectAction;
@@ -659,7 +678,7 @@
   ({
    'source-new':()=>FurnishEditor.open(true,{onSaved:()=>showStage('survey')}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
-   'source-library':openPlans,
+   'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'source-directory':()=>FurnishRepository.openProject(),
    'survey-list':()=>openSurveyReview(),'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>state.architecture?FurnishEditor.open():roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),
    'changes-edit':edit,'changes-compare':()=>FurnishWorkspace.open('structure'),

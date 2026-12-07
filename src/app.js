@@ -918,26 +918,45 @@ const bedsOf = p => p.customDraft?p.rooms.filter(r=>FurnishDesign.inferUse(r,(p.
 const bathsOf = p => p.customDraft?p.rooms.filter(r=>FurnishDesign.inferUse(r,(p.id===PLAN.id?state:store.work[p.id])?.rooms?.[r.id])==='bathroom').length:CN_NUM[(p.name.match(/([一两二三])卫/)||[])[1]]??1;
 const netOf = p => p.rooms.filter(r => r.counted !== false).reduce((a, r) => a + area(r.poly), 0);
 let galleryF = 'all';
-function openPlans(){ openDialog({title:tr('户型库', 'Floor Plans'),wide:true,body:'<div id="gallery"></div>',onOpen:renderGallery}); }
-function renderGallery(){
-  const el = $('#gallery'); if (!el) return;
+function openPlans(){
+  if($('.app').classList.contains('project-home-open')){setProjectLibrary($('#project-home-library').hidden);return;}
+  openDialog({title:tr('户型库', 'Floor Plans'),wide:true,body:'<div id="gallery"></div>',onOpen:renderGallery});
+}
+function setProjectLibrary(open){
+  const library=$('#project-home-library');
+  if(library.hidden===!open)return;
+  library.hidden=!open;
+  $('[data-project-action="source-library"]')?.setAttribute('aria-expanded',String(open));
+  $('#project-identity').setAttribute('aria-expanded',String(open));
+  if(open)renderGallery($('#project-gallery'));
+}
+function renderGallery(el=$('#gallery')||$('#project-home-library:not([hidden]) #project-gallery')){
+  if(!el)return;
+  const inDialog=el.id==='gallery';
   const F = [['all', '全部', 'All'], ['1', '开间 · 一居', 'Studio · 1BR'], ['2', '两居', '2BR'], ['3', '三居', '3BR'], ['4', '四居及以上', '4BR+']];
   const ok = p => galleryF === 'all' || (galleryF === '1' ? bedsOf(p) <= 1 : galleryF === '4' ? bedsOf(p) >= 4 : bedsOf(p) === +galleryF);
   const list = PLANS.filter(ok).sort((a, b) => netOf(a) - netOf(b));
-  el.innerHTML = `<div class="chiprow gfil">${F.map(([k, zh, en]) => `<button class="btn chip ${galleryF === k ? 'on' : ''}" data-gf="${k}">${tr(zh, en)} <small>${PLANS.filter(p => k === 'all' || (k === '1' ? bedsOf(p) <= 1 : k === '4' ? bedsOf(p) >= 4 : bedsOf(p) === +k)).length}</small></button>`).join('')}</div>
+  el.innerHTML = `<div class="chiprow gfil">${F.map(([k, zh, en]) => `<button class="btn chip ${galleryF === k ? 'on' : ''}" data-gf="${k}" aria-pressed="${galleryF===k}">${tr(zh, en)} <small>${PLANS.filter(p => k === 'all' || (k === '1' ? bedsOf(p) <= 1 : k === '4' ? bedsOf(p) >= 4 : bedsOf(p) === +k)).length}</small></button>`).join('')}</div>
     <div class="ggrid">${list.map(p => { const n = store.work[p.id]?.furniture?.length, on = p.id === PLAN.id;
       return `<article class="gentry"><button class="gcard ${on ? 'on' : ''}" data-plan="${p.id}">
         <div class="gthumb">${planThumb(p)}${on ? `<i class="gcur">${tr('当前', 'Current')}</i>` : ''}</div>
         <b>${esc(nm(p.name))}</b>
         <div class="gtags"><span>${bedsOf(p) ? tr(`${bedsOf(p)} 室`, `${bedsOf(p)} BR`) : tr('开间', 'Studio')}</span><span>${tr(`${bathsOf(p)} 卫`, `${bathsOf(p)} BA`)}</span><span>${netOf(p).toFixed(1)} m²</span></div>
         <small>${n != null ? tr(`已布置 ${n} 件 · 自动保存`, `${n} items · autosaved`) : tr('默认布置', 'Default layout')}</small></button><div class="actions"><button class="btn" data-plan-export="${p.id}">导出</button>${p.id.startsWith('custom_')?`<button class="btn" data-plan-delete="${p.id}">删除</button>`:''}</div></article>`; }).join('')}</div>`;
-  el.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => { galleryF = b.dataset.gf; renderGallery(); });
+  el.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => {
+    galleryF=b.dataset.gf;
+    renderGallery(el);
+    el.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  });
   el.querySelectorAll('[data-plan-export]').forEach(b=>b.onclick=()=>window.FurnishWorkspace.exportPlan(b.dataset.planExport));
   el.querySelectorAll('[data-plan-delete]').forEach(b=>b.onclick=()=>confirmLibraryDelete(b.dataset.planDelete,b));
   el.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => {
-    closeDialog();
+    if(inDialog)closeDialog();
     setPlan(b.dataset.plan);
-    if($('.app').classList.contains('project-home-open'))FurnishDesignUI.resumeProjectFlow();
+    if(!inDialog){
+      FurnishDesignUI.resumeProjectFlow();
+      $('.project-stages [aria-current="step"]')?.focus({preventScroll:true});
+    }
   });
 }
 function confirmLibraryDelete(id,button){
