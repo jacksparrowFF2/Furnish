@@ -2,13 +2,13 @@
 (function(){
  'use strict';
  const C=FurnishRepositoryCore,clone=v=>JSON.parse(JSON.stringify(v));
- let repositoryFile;
+ let repositoryFile,repositoryDirectory,activeProjectName;
  const cacheReceipt=(revision,clean)=>({revision,clean,...(repositoryFile?{file:repositoryFile}:{})});
  const openingKey='furnish-opening-workspace';
  async function request(route,method='GET',body,extraHeaders={}){
   const timeout=method==='GET'&&(route==='/workspace'||route.startsWith('/case-history/'))?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
-  try{const response=await fetch('/api/furnish'+route,{method,cache:'no-store',signal:abort.signal,headers:{...(body?{'Content-Type':'application/json','X-Furnish-Request':'workspace-v1',...(repositoryFile?{'X-Furnish-Workspace':encodeURIComponent(repositoryFile)}:{})}:{}),...extraHeaders},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Object.assign(Error(value.error||'仓库服务不可用'),{status:response.status,...(value.code?{code:value.code}:{}),...(value.supportedWorkspaceVersions?{supportedWorkspaceVersions:value.supportedWorkspaceVersions}:{})});if(method==='GET'&&route==='/workspace')repositoryFile??=value.storage?.file;return value;}
+  try{const response=await fetch('/api/furnish'+route,{method,cache:'no-store',signal:abort.signal,headers:{...(body?{'Content-Type':'application/json','X-Furnish-Request':'workspace-v1',...(repositoryFile?{'X-Furnish-Workspace':encodeURIComponent(repositoryFile)}:{})}:{}),...extraHeaders},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Object.assign(Error(value.error||'仓库服务不可用'),{status:response.status,...(value.code?{code:value.code}:{}),...(value.supportedWorkspaceVersions?{supportedWorkspaceVersions:value.supportedWorkspaceVersions}:{})});if(method==='GET'&&route==='/workspace'){repositoryFile??=value.storage?.file;repositoryDirectory??=value.storage?.directory;}return value;}
   catch(e){if(e.name==='AbortError')throw Object.assign(Error('本地文件请求超时（'+timeout/1000+' 秒），请保留浏览器缓存并重试'),{code:'ETIMEDOUT'});throw e;}
   finally{clearTimeout(timer);}
  }
@@ -67,25 +67,87 @@
   await autosave.flush();await repositoryClient.flush();
   if(repositoryClient.pending||repositoryClient.blocked)throw Error('当前修改尚未保存，请先处理保存状态');
  }
+ let projectListRequest;
+ function listProjects(){
+  if(projectListRequest)return projectListRequest;
+  projectListRequest=request('/projects').then(entries=>{
+   const name=entries.find(project=>project.directory===repositoryDirectory)?.name;
+   if(name!==activeProjectName){
+    activeProjectName=name;
+    updateHeader();window.FurnishDesignUI?.renderProjectFlow();
+   }
+   return entries;
+  }).finally(()=>{projectListRequest=null;});
+  return projectListRequest;
+ }
+ async function switchProject(directory){
+  await flushActive();
+  const opened=await request('/projects/open','POST',{directory,baseRevision:repositoryClient.revision});
+  repositoryClient.stop();
+  try{window.sessionStorage.setItem(openingKey,opened.file);}catch{/* The cache also carries its source file. */}
+  location.reload();
+ }
+ const switcher=$('#project-switcher'),identity=$('#project-identity'),projectMenu=$('#project-switcher-panel');
+ function closeProjectMenu(restoreFocus=false){
+  if(projectMenu.hidden)return;
+  projectMenu.hidden=true;
+  identity.setAttribute('aria-expanded','false');
+  if(restoreFocus)identity.focus({preventScroll:true});
+ }
+ function selectProject(project){
+  closeProjectMenu(true);
+  let pending=true;
+  openDialog({title:tr('切换项目','Switch project'),body:`<p role="status">${tr('正在保存当前修改并打开','Saving changes and opening')}「${esc(project.name)}」…</p>`,beforeClose:()=>!pending});
+  switchProject(project.directory).catch(error=>{
+   pending=false;
+   openDialog({title:tr('未能切换项目','Could not switch project'),body:`<p class="project-error" role="alert">${esc(error.message)}</p>`,actions:[{label:tr('关闭','Close')}]});
+  });
+ }
+ async function toggleProjectMenu(){
+  if(!projectMenu.hidden){closeProjectMenu();return;}
+  const list=$('#registered-projects'),status=$('#registered-projects-status');
+  projectMenu.hidden=false;
+  identity.setAttribute('aria-expanded','true');
+  list.replaceChildren();
+  status.textContent=tr('正在读取已登记项目…','Loading registered projects…');
+  try{
+   const entries=await listProjects();
+   if(projectMenu.hidden)return;
+   status.textContent=entries.length?'':tr('尚无已登记项目','No registered projects yet');
+   for(const project of entries){
+    const current=project.directory===repositoryDirectory;
+    const button=document.createElement('button');
+    button.type='button';button.className='btn project-switch-option';
+    const label=document.createElement('span');label.textContent=project.name;button.append(label);
+    button.title=project.directory;
+    if(current){
+     button.setAttribute('aria-current','true');button.disabled=true;
+     const badge=document.createElement('small');badge.textContent=tr('当前','Current');button.append(badge);
+    }else button.onclick=()=>selectProject(project);
+    list.append(button);
+   }
+  }catch(error){if(!projectMenu.hidden)status.textContent=error.message;}
+ }
+ document.addEventListener('pointerdown',e=>{if(!switcher.contains(e.target))closeProjectMenu();});
+ switcher.addEventListener('focusout',e=>{if(e.relatedTarget&&!switcher.contains(e.relatedTarget))closeProjectMenu();});
+ switcher.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||projectMenu.hidden)return;
+  e.preventDefault();e.stopPropagation();closeProjectMenu(true);
+ });
+ $('#project-folder-open').onclick=()=>{closeProjectMenu(true);openProject();};
  async function openProject(){
   try{
-   const entries=await request('/projects');
+   const entries=await listProjects().catch(()=>[]);
    const options=entries.map(project=>`<option value="${esc(project.directory)}">${esc(project.name)}</option>`).join('');
-   openDialog({title:'打开项目文件夹',body:`<p>选择已登记的项目，或粘贴包含 project.json 和正式工作区的文件夹路径。打开后，修改会保存在该文件夹。</p><label>项目文件夹路径<input id="project-directory" list="project-directories" style="width:100%;box-sizing:border-box"></label><datalist id="project-directories">${options}</datalist><p id="project-open-status" role="status"></p>`,actions:[{label:'取消'},{label:'登记并打开',cls:'primary',fn:()=>{
+   let pending=false;
+   openDialog({title:tr('打开项目文件夹','Open project folder'),body:`<p>${tr('粘贴包含 project.json 和正式工作区的文件夹路径。打开后，修改会保存在该文件夹。','Enter the path to a folder containing project.json and a saved workspace. Changes are saved in that folder.')}</p><label>${tr('项目文件夹路径','Project folder path')}<input id="project-directory" list="project-directories" style="width:100%;box-sizing:border-box"></label><datalist id="project-directories">${options}</datalist><p id="project-open-status" role="status"></p>`,beforeClose:()=>!pending,actions:[{label:tr('取消','Cancel')},{label:tr('登记并打开','Register and open'),cls:'primary',fn:()=>{
+    if(pending)return false;
     const directory=$('#project-directory').value.trim(),status=$('#project-open-status'),buttons=[...$('#dlgActions').querySelectorAll('button')];
-    buttons.forEach(b=>b.disabled=true);
-    (async()=>{
-     try{
-      await flushActive();
-      const opened=await request('/projects/open','POST',{directory,baseRevision:repositoryClient.revision});
-      repositoryClient.stop();
-      try{window.sessionStorage.setItem(openingKey,opened.file);}catch{/* The cache also carries its source file. */}
-      location.reload();
-     }catch(error){status.textContent=error.message;buttons.forEach(b=>b.disabled=false);}
-    })();
+    pending=true;buttons.forEach(button=>button.disabled=true);
+    switchProject(directory).catch(error=>{pending=false;status.textContent=error.message;buttons.forEach(button=>button.disabled=false);});
     return false;
    }}]});
-  }catch(error){toast('无法打开项目文件夹：'+error.message);}
+  }catch(error){toast(tr('无法打开项目文件夹','Could not open project folder')+' · '+error.message);}
  }
  async function openStorage(){
   if(location.protocol==='file:'){toast('直接打开 HTML 时使用浏览器缓存。请导出备份；启动本地服务后可选择正式保存位置。');return;}
@@ -150,12 +212,13 @@
    await showDrawing();
    if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository=cacheReceipt(repositoryClient.revision,await fingerprint(store));await cache(store);}
    else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
-   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,openProject,
+   window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,toggleProjectMenu,projectName:()=>activeProjectName,
     caseHistory:(planId,caseId,id)=>request('/case-history/'+[planId,caseId,...(id?[id]:[])].map(encodeURIComponent).join('/')),
     async saveCaseVersion(planId,caseId){
      await autosave.flush();await repositoryClient.flush();
      return request('/case-history/'+[planId,caseId].map(encodeURIComponent).join('/'),'POST',{baseRevision:repositoryClient.revision});
     }};
+   listProjects().catch(()=>{});
   }catch(e){
    await showDrawing('正在打开可用的本机方案…','Opening the available local design…');
    // Do not mark a disconnected file store as saved, or overwrite any cache.

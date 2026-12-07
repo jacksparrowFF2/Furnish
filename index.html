@@ -98,9 +98,18 @@
 <div class="app">
   <header class="workspace-toolbar">
     <div class="project-bar">
-      <button type="button" id="project-identity" class="btn brand" aria-haspopup="dialog" onclick="openPlans()">
-        <span class="logo" aria-hidden="true"><svg class="i"><use href="#i-home"/></svg></span><b data-en="Floor plan">户型</b><span aria-hidden="true">▾</span>
-      </button>
+      <div id="project-switcher" class="menu">
+        <button type="button" id="project-identity" class="btn brand" aria-haspopup="dialog" onclick="openProjectIdentity()">
+          <span class="logo" aria-hidden="true"><svg class="i"><use href="#i-home"/></svg></span><b data-en="Floor plan">户型</b><span aria-hidden="true">▾</span>
+        </button>
+        <section id="project-switcher-panel" class="menu-pop" aria-labelledby="project-switcher-label" hidden>
+          <b class="menu-cap" id="project-switcher-label" data-en="Switch project">切换项目</b>
+          <div id="registered-projects"></div>
+          <p id="registered-projects-status" role="status"></p>
+          <div class="menu-sep"></div>
+          <button type="button" class="btn" id="project-folder-open" data-en="Open project folder">打开项目文件夹</button>
+        </section>
+      </div>
       <section id="project-flow"></section>
       <div class="project-utilities">
         <div class="grp" id="langSel" role="group" aria-label="Language / 语言">

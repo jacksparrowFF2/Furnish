@@ -54,7 +54,7 @@ async function toolbar(page,job,mode){
  assert.notEqual(layout.projectColor,layout.editColor);
  assert.deepEqual(layout.radii,Array(6).fill('8px'));
  await page.locator('#project-identity').click();
- await page.locator('#gallery').waitFor();
+ await page.locator(mode==='desktop'?'#project-switcher-panel:not([hidden])':'#gallery').waitFor();
  await page.keyboard.press('Escape');
  await page.locator('#showMenu>summary').click();
  await page.locator('#observationLayers').click();
@@ -91,14 +91,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目文件');
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
- const directory=page.locator('[data-project-action="source-directory"]');
+ assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
  if(mode==='desktop'){
-  assert.equal(await directory.innerText(),'打开项目文件夹');
-  await directory.click();
+  await page.locator('#project-identity').click();
+  await page.locator('#project-folder-open').click();
   await page.locator('#project-directory').waitFor();
   assert.equal(await page.locator('#dlgTitle').innerText(),'打开项目文件夹');
   await page.keyboard.press('Escape');
- }else assert.equal(await directory.count(),0);
+ }
  assert.ok(await page.locator('#project-home-current').isVisible());
  for(const selector of ['#designBar','#stage','aside.right','#project-stage-actions','#project-backup'])assert.ok(await page.locator(selector).isHidden(),selector);
  assert.equal(await page.locator('[data-project-action="next-survey"],[data-project-action="source-files"]').count(),0);
@@ -135,7 +135,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await page.keyboard.press('Escape');
  assert.ok(await library.isHidden());
  assert.ok(await libraryButton.evaluate(el=>el===document.activeElement));
- await page.locator('#project-identity').click();
+ if(mode==='desktop')await libraryButton.click();
+ else await page.locator('#project-identity').click();
  assert.ok(await library.isVisible());
  await library.locator('[data-gf="all"]').click();
  const current=library.locator('.gentry:has(.gcard.on)'),exported=path.join(job.dir,mode+'-library-export.furnish.json');
@@ -618,11 +619,49 @@ async function walkImpact(page,job,mode,{file,wall},download){
  await close();await page.locator('#undo').click();
  console.log('PASS '+mode+' renovation impact → beam, room, wall, opening and furniture → return, undo and reload');
 }
+function registeredProject(workspace,name,id){
+ const directory=path.join(workspace,'projects',name);
+ fs.mkdirSync(directory,{recursive:true});
+ const source=fs.readFileSync(path.join(root,'tests/fixtures/fictional-workspace.furnish.json'),'utf8');
+ fs.writeFileSync(path.join(directory,'project.json'),JSON.stringify({format:1,planId:id}));
+ const file=path.join(directory,'workspace.furnish.json');
+ fs.writeFileSync(file,source.replaceAll('custom_fixture_flat',id));
+ return {name,id,file};
+}
+async function switchRegisteredProjects(page,job,first,second){
+ const trigger=page.locator('#project-identity'),menu=page.locator('#project-switcher-panel');
+ const select=async project=>{
+  await menu.getByRole('button',{name:project.name,exact:true}).click();
+  await page.waitForFunction(id=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&PLAN.id===id,project.id);
+  await trigger.getByText(project.name,{exact:true}).waitFor();
+ };
+ await trigger.click();
+ await select(first);
+ await trigger.click();
+ const current=menu.locator('[aria-current="true"]');
+ assert.match(await current.innerText(),new RegExp(first.name));
+ assert.ok(await current.isDisabled());
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,'desktop-project-switcher.png')});
+ await page.keyboard.press('Escape');
+ assert.ok(await menu.isHidden());
+ assert.ok(await trigger.evaluate(el=>el===document.activeElement));
+ await page.evaluate(()=>mutate(()=>state.designNote='切换前保留的修改'));
+ await trigger.click();
+ await select(second);
+ assert.notEqual(await page.evaluate(()=>state.designNote),'切换前保留的修改');
+ const saved=JSON.parse(fs.readFileSync(first.file,'utf8')).workspace;
+ assert.equal(saved.work[first.id].designNote,'切换前保留的修改');
+ await trigger.click();
+ assert.match(await current.innerText(),new RegExp(second.name));
+ await page.keyboard.press('Escape');
+ console.log('PASS desktop registered project switch keeps pending edits in the outgoing project');
+}
 async function main(){
  const job=createRun({parent:path.join(root,'verification.noindex/project-flow'),prefix:'verification-'});
  let desktop,browser,passed=false;
  try{
   const workspace=job.workspace('workspace',root,{privateProjects:false,files:['index.html','manifest.webmanifest']});
+  const first=registeredProject(workspace,'项目切换-A','custom_switch_a'),second=registeredProject(workspace,'项目切换-B','custom_switch_b');
   const copy=job.copy(legacy,'legacy-input.furnish.json',{disposable:false}),surveyCopy=surveyFixture(job),impactCopy=impactFixture(job);
   const port=await freePort();
   const env={...process.env,FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};
@@ -640,6 +679,7 @@ async function main(){
    await click();
    assert.equal(await desktop.evaluate(()=>globalThis.testDownload),'completed');
   });
+  await switchRegisteredProjects(page,job,first,second);
   await desktop.close();desktop=null;
   browser=await chromium.launch({headless:true,channel:'chrome'});
   const offline=await browser.newPage({viewport:{width:1440,height:960},offline:true});

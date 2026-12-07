@@ -199,6 +199,17 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .project-bar .brand .logo{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:var(--surface-radius);background:var(--shell-3)}
 .project-bar .brand .logo .i{width:18px;height:18px}
 .project-bar .brand b{overflow:hidden;text-overflow:ellipsis;font-size:14px}
+#project-switcher{min-width:0}
+#project-switcher-panel{left:0;right:auto;width:min(320px,calc(100vw - 24px));max-height:min(360px,65vh);overflow:auto;padding:6px}
+#project-switcher-panel[hidden]{display:none}
+#project-switcher-panel .menu-cap{letter-spacing:0;text-transform:none}
+#registered-projects-status{margin:4px 8px;color:var(--muted);font-size:12px}
+#registered-projects-status:empty{display:none}
+#registered-projects .project-switch-option{display:flex;justify-content:space-between;gap:8px;width:100%}
+#registered-projects .project-switch-option span{overflow:hidden;text-overflow:ellipsis}
+#registered-projects .project-switch-option[aria-current="true"]{opacity:1;background:var(--accent-soft);color:var(--accent-ink)}
+#registered-projects .project-switch-option small{flex:none}
+
 .project-utilities{display:flex;align-items:center;flex:none;gap:6px;margin-inline-start:auto}
 .project-utilities #saveMenu>summary{border-color:transparent;background:transparent}
 .project-utilities #saveMenu>summary:hover,.project-utilities #saveMenu[open]>summary{background:var(--hover)}

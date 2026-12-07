@@ -591,7 +591,6 @@
    design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')]],
    delivery:[['delivery-check',tr('按图页核对','Review by sheet')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
-  if(window.FurnishRepository?.openProject)actions.source.splice(2,0,['source-directory',tr('打开项目文件夹','Open project folder'),false,tr('打开已有项目，在原文件夹继续保存','Open an existing project and keep saving in its folder')]);
   const nextLabels={
    'next-source':tr('创建或导入项目','Create or import a project'),
    'next-changes':tr('进入拆改方案','Continue to structure changes'),'next-design':tr('继续布置','Continue layout'),
@@ -616,7 +615,7 @@
     homeActions.querySelector('[data-project-action="source-library"]').setAttribute('aria-expanded',String(!homeLibrary.hidden));
     if(action)homeActions.querySelector(`[data-project-action="${action}"]`)?.focus({preventScroll:true});
    }
-   const projectHTML=source.kind==='missing'?'':`<div class="project-current-info"><small>${tr('当前项目','Current project')}</small><div class="project-current-name"><h2>${esc(PLAN.name)}</h2><span>${esc(sourceLabel)}</span></div></div>
+   const projectHTML=source.kind==='missing'?'':`<div class="project-current-info"><small>${tr('当前项目','Current project')}</small><div class="project-current-name"><h2>${esc(window.FurnishRepository?.projectName()||PLAN.name)}</h2><span>${esc(sourceLabel)}</span></div></div>
      ${resumeStage==='source'?'':`<button type="button" class="btn outline" data-project-resume="${resumeStage}">${tr('继续'+resumeLabel,'Continue to '+resumeLabel)}</button>`}`;
    if(currentProject.renderedHTML!==projectHTML){
     const focused=currentProject.contains(document.activeElement);
@@ -624,11 +623,14 @@
     currentProject.hidden=!projectHTML;
     if(focused)(currentProject.querySelector('button')||homeActions.querySelector('button'))?.focus({preventScroll:true});
    }
+  }else setProjectLibrary(false);
+  const projectMenu=!!window.FurnishRepository?.toggleProjectMenu;
+  if(projectMenu||atHome){
    projectIdentity.removeAttribute('aria-haspopup');
-   projectIdentity.setAttribute('aria-controls',homeLibrary.id);
-   projectIdentity.setAttribute('aria-expanded',String(!homeLibrary.hidden));
+   const target=projectMenu?$('#project-switcher-panel'):homeLibrary;
+   projectIdentity.setAttribute('aria-controls',target.id);
+   projectIdentity.setAttribute('aria-expanded',String(!target.hidden));
   }else{
-   setProjectLibrary(false);
    projectIdentity.removeAttribute('aria-controls');
    projectIdentity.removeAttribute('aria-expanded');
    projectIdentity.setAttribute('aria-haspopup','dialog');
@@ -679,7 +681,6 @@
    'source-new':()=>FurnishEditor.open(true,{onSaved:()=>showStage('survey')}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
-   'source-directory':()=>FurnishRepository.openProject(),
    'survey-list':()=>openSurveyReview(),'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>state.architecture?FurnishEditor.open():roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),
    'changes-edit':edit,'changes-compare':()=>FurnishWorkspace.open('structure'),
    'changes-impact':()=>openImpactReview(),
