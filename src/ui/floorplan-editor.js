@@ -127,7 +127,8 @@
     const [toolbar,work,inspector]=template.content.children;
     const surfaces=[toolbar,work,inspector],qa=selector=>surfaces.flatMap(el=>[...el.querySelectorAll(selector)]);
     const q=selector=>toolbar.querySelector(selector)||work.querySelector(selector)||inspector.querySelector(selector);
-    const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild;
+    const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild,closeButton=q('#trace-close');
+    if(guided)closeButton.dataset.preparationExit='';
     const nameInput=q('#trace-name'),nameHome=nameInput.parentElement,setupName=q('#trace-setup-name');
     const draftName=()=>nameInput.value.trim()||defaultName;
     const choosingSource=()=>!original&&!draft.image&&draft.source!=='dxf'&&!draft.walls.length;
@@ -789,7 +790,7 @@
     function close({advance=false}={}){
       delete app.dataset.preparationEditor;
       cancelMove();planCache.clear();document.removeEventListener('keydown',key,true);
-      toolbar.remove();work.remove();unmount();
+      closeButton.remove();toolbar.remove();work.remove();unmount();
       app.classList.remove('editing-floorplan','trace-opening-review','trace-room-review','trace-choosing-source');
       inactive.forEach(el=>el.inert=false);
       if(reopenLayers)FurnishObservationLayers.open();
@@ -808,7 +809,7 @@
       q('.trace-bottom').before(prompt);q('#trace-exit-continue').onclick=()=>{prompt.remove();exitPrompt=null;canvas.focus();};q('#trace-exit-discard').onclick=next;q('#trace-exit-continue').focus();
     }
     function cancel(){if(loading)return;if(reviewOpening||focusRoom||choosingSource())close();else requestExit(close);}
-    q('#trace-close').onclick=q('#trace-setup-cancel').onclick=cancel;
+    closeButton.onclick=q('#trace-setup-cancel').onclick=cancel;
     q('#trace-setup-dxf').onclick=()=>{if(!loading)q('#trace-dxf-file').click();};
     q('#trace-setup-image').onclick=()=>{if(!loading)q('#trace-file').click();};
     function showDrawingStep(){

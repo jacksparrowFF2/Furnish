@@ -794,8 +794,13 @@
   if(stageActions.renderedHTML!==actionsHTML){
    const actionKey=stageActions.contains(focus)&&focus.dataset.projectAction;
    const stepKey=stageActions.contains(focus)&&focus.dataset.preparationStep;
+   const editorExit=editorStep&&$('#trace-close[data-preparation-exit]');
    if(currentStage!=='delivery')deliveryTools.open=false;
    stageActions.innerHTML=stageActions.renderedHTML=actionsHTML;
+   if(editorExit){
+    stageActions.append(editorExit);
+    if(focus===editorExit)editorExit.focus({preventScroll:true});
+   }
    (currentStage==='delivery'?stageActions:deliveryToolsHome).append(deliveryTools);
    if(stepKey)(stageActions.querySelector(`[data-preparation-step="${stepKey}"]:not(:disabled)`)||stageActions.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});
    if(actionKey)(stageActions.querySelector(`[data-project-action="${actionKey}"]:not(:disabled)`)||flow.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});

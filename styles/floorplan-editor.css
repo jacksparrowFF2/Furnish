@@ -188,6 +188,9 @@
 
 .app[data-preparation-step] #project-stage-actions:not([hidden]){display:flex;visibility:visible}
 .preparation-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%}
+#project-stage-actions .preparation-steps:has(+ [data-preparation-exit]){flex:1;min-width:0;width:auto}
+#project-stage-actions [data-preparation-exit]{flex:none;margin-inline-start:auto;white-space:nowrap}
+.trace-dxf-reviewing #project-stage-actions [data-preparation-exit]{display:none}
 #project-stage-actions .preparation-steps .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .preparation-steps .btn span{min-width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:var(--soft);font-size:11px}
 #project-stage-actions .preparation-steps [aria-current="step"]{color:var(--accent-ink);background:var(--accent-soft);font-weight:650}

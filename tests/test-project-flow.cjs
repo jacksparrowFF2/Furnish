@@ -374,6 +374,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await stage(page,'drawing');
  await page.locator('#trace-canvas').waitFor();
  assert.equal(await page.locator('#trace-title').innerText(),'导入图纸');
+ const editorExit=page.locator('#project-stage-actions #trace-close');
+ assert.ok(await editorExit.isVisible());
+ assert.ok(await page.locator('.trace-top #trace-close').isHidden());
+ assert.ok(await editorExit.evaluate(button=>{
+  const row=button.parentElement.getBoundingClientRect(),exit=button.getBoundingClientRect();
+  const steps=button.previousElementSibling.getBoundingClientRect();
+  return row.right-exit.right<=16&&exit.left>=steps.right&&Math.abs(exit.top+exit.height/2-steps.top-steps.height/2)<2;
+ }));
  const floating=page.locator('.trace-work .trace-canvas-tools');
  const sideTools=page.locator('aside.right .trace-side-tools');
  assert.ok(await page.locator('.trace-navigation .trace-tools').isHidden());
@@ -442,10 +450,19 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('#dlg').isHidden());
  const nextOpening=page.locator('#trace-step-next');
  assert.equal(await nextOpening.isDisabled(),true);
- await page.locator('#trace-close').click();
+ const planName=await page.locator('#trace-name').inputValue();
+ await page.locator('#trace-name').fill('未保存的门窗编辑');
+ await editorExit.click();
+ assert.ok(await page.locator('#trace-exit-prompt').isVisible());
+ await page.locator('#trace-exit-continue').click();
+ assert.equal(await page.locator('#trace-name').inputValue(),'未保存的门窗编辑');
+ await editorExit.click();
+ await page.locator('#trace-exit-discard').click();
  await page.locator('[data-compare-view="overlay"]').waitFor();
+ assert.ok(await page.locator('#trace-close').isHidden());
  await stage(page,'survey');
  await page.locator('#trace-canvas').waitFor();
+ assert.equal(await page.locator('#trace-name').inputValue(),planName);
  await clickLine(page.locator('#trace-canvas line[data-o="window-preparation"]'));
  await page.locator('#op-sill').fill('950');
  await page.locator('#op-apply').click();
