@@ -190,6 +190,9 @@
       box=[b.x,b.y,b.w,b.h];
     }
     const splitTool=document.createElement('button');splitTool.className='btn';splitTool.dataset.traceMode='zone-split-path';splitTool.textContent='折线拆分区域';q('[data-trace-mode="zone-edit"]').after(splitTool);splitTool.hidden=true;splitTool.style.display='none';
+    const dxfUpload=q('#trace-dxf'),imageUpload=q('#trace-upload'),templateGuide=q('#trace-templates');
+    const calibrate=q('[data-trace-mode="calibrate"]'),imageSetting=q('#trace-image-setting');
+    let replaceDrawing;
     if(usePreparationTools){
       const tools=q('.trace-tools');
       const select=q('[data-trace-mode="select"]'),draw=q('[data-trace-mode="wall"]');
@@ -198,6 +201,13 @@
       zones.querySelector('.trace-menu-content').prepend(q('[data-trace-mode="zone-edit"]'),splitTool);
       zones.querySelector('summary').textContent=text('功能区','Room zones');
       imports.open=editorStep==='drawing';
+      replaceDrawing=document.createElement('details');
+      replaceDrawing.className='trace-menu';
+      replaceDrawing.id='trace-replace-drawing';
+      replaceDrawing.innerHTML=`<summary class="btn">${text('替换图纸','Replace drawing')}</summary><div class="trace-menu-content"></div>`;
+      dxfUpload.before(replaceDrawing);
+      replaceDrawing.lastElementChild.append(dxfUpload,imageUpload);
+      dxfUpload.classList.remove('primary');
       openings.open=openingStep;
       zones.open=roomStep;
       if(openingStep)openingMode.textContent=text('拖动门窗','Move opening');
@@ -243,7 +253,13 @@
     let roomLabelCache;
     function render(){cancelMove();closeVertexMenu();
       const committedDraft=draft;if(pendingOpening)draft=pendingOpening.next;try{
-      q('#trace-settings').hidden=!['wall','door','window','bay'].includes(mode);qa('[data-trace-setting]').forEach(el=>el.hidden=!el.dataset.traceSetting.split(' ').includes(mode));q('#trace-image-setting').hidden=!draft.image;q('#trace-finish').disabled=!!pendingOpening||!!boundaryBase||mode==='zone-split-path'&&areaPoints.length>0;
+      q('#trace-settings').hidden=!['wall','door','window','bay'].includes(mode);qa('[data-trace-setting]').forEach(el=>el.hidden=!el.dataset.traceSetting.split(' ').includes(mode));
+      const isDXF=draft.source==='dxf';
+      calibrate.hidden=imageSetting.hidden=!draft.image||isDXF;
+      templateGuide.hidden=usePreparationTools&&isDXF;
+      supplementButton.disabled=!original||!isDXF;
+      supplementButton.hidden=usePreparationTools&&supplementButton.disabled;
+      q('#trace-finish').disabled=!!pendingOpening||!!boundaryBase||mode==='zone-split-path'&&areaPoints.length>0;
       if(guided){
         const block=stepBlock(committedDraft);
         q('#trace-step-progress').textContent=block;
@@ -849,7 +865,7 @@
         const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(image,0,0,cv.width,cv.height);
         let data=cv.toDataURL('image/jpeg',.8);if(data.length>1000000)data=cv.toDataURL('image/jpeg',.5);if(data.length>1000000)throw new Error('Image too large');
         checkpoint();Object.assign(draft,{width:cv.width,height:cv.height,image:data,source:'image',scale:0,walls:[],openings:[]});delete draft.calibration;setCanvasView([0,0,draft.width,draft.height],0);setMode('calibrate');
-        if(usePreparationTools)fitDrawing();
+        if(replaceDrawing){replaceDrawing.open=false;fitDrawing();}
         canvas.focus();
       }catch(err){report(text('图片读取失败，请换用较小的有效图片。','Could not load image; try a smaller valid image.'),true);}finally{URL.revokeObjectURL(url);loading=false;q('#trace-finish').disabled=false;}
     };
@@ -904,15 +920,14 @@
       const update=()=>{$('#beam-editor-error').textContent='';const follow=$('#beam-follow-roof').checked;$('#beam-roof-top').disabled=follow;if(follow)$('#beam-roof-top').value=String(roof);const thickness=Number($('#beam-thickness').value),top=Number($('#beam-roof-top').value);$('#beam-bottom-distance').textContent=Number.isFinite(thickness)&&thickness>0&&Number.isFinite(top)&&top>=thickness?`梁底面距地面 ${top-thickness} mm`:'梁厚须为正数且不超过梁顶离地高度';};
       ['beam-thickness','beam-roof-top'].forEach(id=>$('#'+id).oninput=update);$('#beam-follow-roof').onchange=update;update();
     }
-    const beamButton=document.createElement('button');beamButton.className='btn';beamButton.id='trace-beams';beamButton.hidden=beamStep;beamButton.textContent='房梁高度';q('#trace-dxf').after(beamButton);
+    const beamButton=document.createElement('button');beamButton.className='btn';beamButton.id='trace-beams';beamButton.hidden=usePreparationTools;beamButton.textContent='房梁高度';q('#trace-dxf-file').after(beamButton);
     beamButton.onclick=()=>{openDialog({title:'编辑房梁',body:(draft.beams||[]).map(b=>{const v=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));return `<button class="btn" data-edit-beam="${esc(b.id)}">${esc(b.name)} · ${esc(b.id)} · ${v?`梁底离地 ${v.bottom} mm`:'待核对'}</button>`;}).join('')||'<p>尚未导入房梁，请使用 DXF 图层补导入。</p>',actions:[{label:'关闭'}]});document.querySelectorAll('[data-edit-beam]').forEach(button=>button.onclick=()=>beamDialog(button.dataset.editBeam));};
-    canvas.addEventListener('click',e=>{if(beamStep||openingStep||roomStep||reviewOpening||focusRoom)return;const id=e.target.closest('[data-beam]')?.dataset.beam;if(id)beamDialog(id);});
-    const serviceButton=document.createElement('button');serviceButton.className='btn';serviceButton.id='trace-services';serviceButton.textContent='水气管道';q('#trace-dxf').after(serviceButton);
+    canvas.addEventListener('click',e=>{if(usePreparationTools||reviewOpening||focusRoom)return;const id=e.target.closest('[data-beam]')?.dataset.beam;if(id)beamDialog(id);});
+    const serviceButton=document.createElement('button');serviceButton.className='btn';serviceButton.id='trace-services';serviceButton.textContent='水气管道';q('#trace-dxf-file').after(serviceButton);
     serviceButton.onclick=()=>{openDialog({title:'编辑水气管道',body:(draft.markers||[]).map(m=>`<button class="btn" data-edit-service="${esc(m.id)}">${esc(m.name)} · Ø${FurnishDraft.serviceDiameter(m)} mm</button>`).join('')||'<p>尚未导入水气点位。</p>',actions:[{label:'关闭'}]});document.querySelectorAll('[data-edit-service]').forEach(b=>b.onclick=()=>serviceDialog(b.dataset.editService));};
     canvas.addEventListener('click',e=>{if(beamStep||openingStep||roomStep||reviewOpening||focusRoom)return;const id=e.target.closest('[data-service]')?.dataset.service;if(id)serviceDialog(id);});
-    const supplementButton=document.createElement('button');supplementButton.className='btn';supplementButton.id='trace-dxf-supplement';supplementButton.textContent='DXF 图层补导入';q('#trace-dxf').after(supplementButton);
+    const supplementButton=document.createElement('button');supplementButton.className='btn';supplementButton.id='trace-dxf-supplement';supplementButton.textContent='DXF 图层补导入';q('#trace-dxf-file').after(supplementButton);
     const supplementFile=document.createElement('input');supplementFile.type='file';supplementFile.accept='.dxf';supplementFile.hidden=true;supplementFile.id='trace-dxf-supplement-file';supplementButton.after(supplementFile);
-    supplementButton.disabled=!original||draft.source!=='dxf';
     supplementButton.onclick=()=>draft.sourceDXF?supplementDXF(draft.sourceDXF):supplementFile.click();
     supplementFile.onchange=async()=>{const f=supplementFile.files[0];supplementFile.value='';if(!f)return;if(f.size>20e6)return report('DXF 文件上限 20MB。',true);const bytes=await f.arrayBuffer();let raw=new TextDecoder('utf-8').decode(bytes);if(raw.includes('\ufffd'))raw=new TextDecoder('gb18030').decode(bytes);if(work.isConnected)await supplementDXF(raw);};
     async function importDXF(file){
@@ -1427,7 +1442,7 @@
           checkpoint();candidate.sourceDXF=raw;draft=candidate;phase='survey';baseline=null;
           removePreview();
           setCanvasView([0,0,draft.width,draft.height],0);setMode('select');
-          if(usePreparationTools)fitDrawing();
+          if(replaceDrawing){replaceDrawing.open=false;fitDrawing();}
           canvas.focus();
         };
         function changeSettings(event){

@@ -187,6 +187,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('.trace-sidebar').isVisible());
  assert.match(await page.locator('#trace-hint').innerText(),/已知长度/);
  assert.ok(await page.locator('.trace-canvas-tools #trace-fit').isVisible());
+ assert.ok(await page.locator('.trace-side-tools [data-trace-mode="calibrate"]').isVisible());
+ assert.ok(await page.locator('#trace-image-setting').isVisible());
  await page.locator('#project-stage-actions #trace-close').click();
  await page.locator('#trace-exit-discard').click();
  assert.equal(await page.evaluate(()=>FurnishRepositoryCore.text(store)),untouched,'discarding a new project leaves current work intact');
@@ -360,7 +362,16 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await page.locator('#trace-title').textContent(),'导入图纸');
  assert.ok(await page.locator('.trace-canvas-tools [data-trace-mode="wall"]').isVisible());
  assert.ok(await page.locator('.trace-navigation .trace-tools').isHidden());
- assert.ok(await page.locator('.trace-side-tools #trace-dxf').isVisible());
+ const replaceDrawing=page.locator('.trace-side-tools #trace-replace-drawing > summary');
+ assert.ok(await replaceDrawing.isVisible());
+ for(const selector of ['#trace-dxf','#trace-upload','#trace-templates','#trace-beams','#trace-dxf-supplement','[data-trace-mode="calibrate"]','#trace-image-setting']){
+  assert.ok(await page.locator(selector).isHidden(),selector);
+ }
+ await replaceDrawing.click();
+ assert.ok(await page.locator('#trace-dxf').isVisible());
+ assert.ok(await page.locator('#trace-upload').isVisible());
+ await page.keyboard.press('Escape');
+ assert.ok(await page.locator('#trace-upload').isHidden());
  assert.ok(await page.locator('#project-stage-actions #trace-close').isVisible());
  assert.equal(await page.locator('#trace-finish').textContent(),'保存新户型');
  assert.ok(await page.locator('#trace-step-next').isHidden());
@@ -397,7 +408,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('.trace-navigation .trace-tools').isHidden());
  assert.ok(await floating.locator('[data-trace-mode="wall"]').isVisible());
  assert.ok(await floating.locator('#trace-fit').isVisible());
- assert.ok(await sideTools.locator('#trace-dxf').isVisible());
+ assert.ok(await sideTools.locator('#trace-replace-drawing').isVisible());
+ assert.ok(await sideTools.locator('#trace-dxf-supplement').isVisible());
+ assert.ok(await sideTools.locator('#trace-beams').isHidden());
  assert.ok(await sideTools.locator('[data-trace-mode="properties"]').isVisible());
  assert.ok(await sideTools.locator('[data-trace-mode="opening"]').isVisible());
  const zoneTools=sideTools.locator('[data-trace-group="zones"] > summary');
