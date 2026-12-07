@@ -298,7 +298,15 @@
   $('#gOpen').after(layer);
   return layer;
  }
+ async function openPreparationEditor(step){
+  if(is3D())await setView('2d');
+  if(app.dataset.preparationStep!==step||app.classList.contains('canvas-inspector'))return;
+  usePreparationCanvas();
+  const previous=preparationSteps[preparationSteps.findIndex(([id])=>id===step)-1][0];
+  FurnishEditor.open(false,{preparation:step,onClose:({advance})=>showStage(advance?preparationNext(step):previous)});
+ }
  function openPreparationPanel(step){
+  if(state.architecture&&['drawing','changes','survey','beams','rooms'].includes(step))return void openPreparationEditor(step);
   usePreparationCanvas();
   if(reviewKinds[step]){
    openSurveyReview(undefined,step);
@@ -476,13 +484,7 @@
     const records=(kind==='beam'?draft?.beams:kind==='opening'?draft?.openings:PLAN.rooms.filter(r=>r.counted!==false))||[];
     const pendingById=new Map(pending.filter(i=>i.kind===kind).map(i=>[i.id,i]));
     items=records.map(({id,name})=>pendingById.get(id)||{id,name:name||id,kind,confirmed:true});
-    if(layer)layer.innerHTML=kind==='opening'?records.map(o=>{
-     const wall=draft.walls.find(w=>w.id===o.wall);
-     if(!wall)return '';
-     const center=wall.a.map((v,i)=>(v+(wall.b[i]-v)*o.t)*draft.scale);
-     const horizontal=wall.a[1]===wall.b[1],dx=horizontal?o.length/2:0,dy=horizontal?0:o.length/2;
-     return `<line data-preparation-object="${esc(o.id)}" class="preparation-opening" x1="${center[0]-dx}" y1="${center[1]-dy}" x2="${center[0]+dx}" y2="${center[1]+dy}" stroke-width="${wall.thickness}" />`;
-    }).join(''):kind==='beam'?(PLAN.beams||[]).map(beam=>`<polygon data-preparation-object="${esc(beam.id)}" class="preparation-beam" points="${beam.poly.map(p=>p.join(',')).join(' ')}" />`).join(''):'';
+    if(layer)layer.innerHTML=kind==='beam'?(PLAN.beams||[]).map(beam=>`<polygon data-preparation-object="${esc(beam.id)}" class="preparation-beam" points="${beam.poly.map(p=>p.join(',')).join(' ')}" />`).join(''):'';
    }
    const beams=state.architecture?.draft.beams||[],roof=beams.filter(b=>b.ceilingThickness!==undefined).length,measured=beams.filter(b=>b.bottomHeight!==undefined&&b.topHeight!==undefined).length;
    const remaining=items.filter(item=>!item.confirmed).length;
@@ -493,7 +495,7 @@
      if(!group.length)return '';
      return `<section class="survey-review-group"><h4>${title} <small>${group.length}</small></h4><ul>${group.map(item=>`<li><button type="button" class="btn survey-review-item" data-survey-item="${items.indexOf(item)}" data-kind="${kind}" data-object-id="${esc(item.id)}"><strong>${esc(surveyLabel(PLAN,state,item))}</strong><small>${esc(item.confirmed?tr('已确认','Confirmed'):surveyDetail(item))}</small></button></li>`).join('')}</ul></section>`;
     }).join('')}
-    ${step?`<div class="preparation-panel-actions">${step==='survey'&&state.architecture?`<button type="button" class="btn" data-preparation-add-opening>${tr('在画布新增门窗','Add openings on canvas')}</button>`:''}<button type="button" class="btn primary" data-preparation-continue ${remaining?'disabled':''}>${step==='rooms'?tr('进入设计与校核','Enter design and review'):tr('继续下一步','Continue')}</button></div>`:''}`;
+    ${step?`<div class="preparation-panel-actions"><button type="button" class="btn primary" data-preparation-continue ${remaining?'disabled':''}>${step==='rooms'?tr('进入设计与校核','Enter design and review'):tr('继续下一步','Continue')}</button></div>`:''}`;
    if(html===lastHTML)return;
    const focused=list.contains(document.activeElement)?keyOf(document.activeElement):null,scroll=aside.scrollTop;
    list.innerHTML=lastHTML=html;aside.scrollTop=scroll;
@@ -517,11 +519,6 @@
   }
   list.onclick=e=>{
    if(e.target.closest('[data-preparation-continue]'))return showStage(preparationNext(step));
-   if(e.target.closest('[data-preparation-add-opening]')){
-    close();
-    FurnishEditor.open(false,{preparation:step,onClose:renderProjectFlow});
-    return;
-   }
    const row=e.target.closest('[data-survey-item]');
    if(row)choose(Number(row.dataset.surveyItem));
   };

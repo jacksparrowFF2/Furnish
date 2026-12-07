@@ -42,8 +42,15 @@
     if(focusWall&&!state.architecture?.draft.walls.some(w=>w.id===focusWall))return false;
     if(focusRoom&&(!state.architecture||!ROOMS.some(r=>r.id===focusRoom&&r.counted!==false)))return false;
     if(!forceNew&&!state.architecture&&!window.FurnishWorkspace.copyBuiltin())return;
-    const originalArch=!forceNew&&state.architecture?FurnishProject.architecture(state.architecture):null;
-    const original=originalArch?.draft,sourceWork=state,sourceDraft=state.architecture?.draft;
+    let originalArch=!forceNew&&state.architecture?FurnishProject.architecture(state.architecture):null;
+    const sourceWork=state,stepTitle={
+      drawing:text('导入图纸','Import drawing'),changes:text('拆改方案','Structure changes'),
+      survey:text('确定门窗','Confirm doors and windows'),beams:text('确定梁高','Confirm beam heights'),
+      rooms:text('房间用途','Room uses')
+    }[preparation];
+    const guided=!!originalArch&&!!stepTitle&&!reviewOpening&&!focusRoom&&!focusWall;
+    const openingStep=guided&&preparation==='survey',beamStep=guided&&preparation==='beams',roomStep=guided&&preparation==='rooms';
+    let original=originalArch?.draft,sourceDraft=state.architecture?.draft,selectedBeam=null;
     const sourceStore=store,sourcePlan=PLAN.id,sourceCase=FurnishDesign.activeDesign(store,PLAN.id)?.id;
     const sameWork=()=>store===sourceStore&&state===sourceWork&&PLAN.id===sourcePlan&&
       FurnishDesign.activeDesign(store,PLAN.id)?.id===sourceCase&&state.architecture?.draft===sourceDraft;
@@ -77,7 +84,7 @@
     let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null;
     const template=document.createElement('template');
     template.innerHTML=`
-      <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
+      <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${guided?stepTitle:reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original&&!guided?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
       <div class="trace-toolbar trace-tools" role="group" aria-label="户型编辑工具">
         <button class="btn" data-trace-mode="select">${text('选择','Select')}</button>
         <button class="btn" data-trace-mode="opening">${text('门窗选择／拖动','Select / drag openings')}</button><button class="btn" data-trace-mode="properties">${text('墙属性','Wall properties')}</button><details class="trace-menu trace-area-tools"><summary class="btn">新建功能区 ▾</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="zone">直线划分</button><button class="btn" data-trace-mode="zone-rect">绘制矩形</button><button class="btn" data-trace-mode="zone-poly">绘制多边形</button><small>已有区域的拆分、合并和改名，在右侧选择区域后操作。</small></div></details><button class="btn" data-trace-mode="zone-edit">调整功能区边界</button><button class="btn" data-trace-mode="wall">${text('描墙','Draw walls')}</button>
@@ -115,7 +122,7 @@
         <label data-trace-setting="door">门的类型 <select id="trace-door-type"><option value="single">单扇平开门</option><option value="double">对开门</option></select></label><label data-trace-setting="door"><input id="trace-entry" type="checkbox">入户门</label><label data-trace-setting="door">向内侧 <select id="trace-side"><option value="1">下／右</option><option value="-1">上／左</option></select></label><small data-trace-setting="door">保存户型后，选中门可切换向内开／向外开。</small>
       </div>
           <p id="trace-selection-empty">点击画布上的墙体、门窗或房间</p><div id="trace-properties" class="trace-toolbar" hidden></div></div>
-      <div id="trace-edit-destination"></div><div class="trace-bottom"><div class="trace-status" id="trace-status" role="status" aria-live="polite"></div><button class="btn" id="trace-confirm">${text('确认原始结构并锁定','Confirm original structure')}</button><button class="btn" id="trace-unlock">${text('解锁并重新核对','Unlock original for correction')}</button><button class="btn primary" id="trace-finish">${text('生成户型，开始布置','Build plan & furnish')}</button></div>
+      <div id="trace-edit-destination"></div><div class="trace-bottom"><div class="trace-status" id="trace-status" role="status" aria-live="polite"></div><button class="btn" id="trace-confirm">${text('确认原始结构并锁定','Confirm original structure')}</button><button class="btn" id="trace-unlock">${text('解锁并重新核对','Unlock original for correction')}</button><button class="btn primary" id="trace-finish">${text('生成户型，开始布置','Build plan & furnish')}</button>${guided?`<button type="button" class="btn primary" id="trace-step-next">${text('保存并继续','Save and continue')}</button><p id="trace-step-progress" role="status"></p>`:''}</div>
     </section>`;
     const [toolbar,work,inspector]=template.content.children;
     const surfaces=[toolbar,work,inspector],qa=selector=>surfaces.flatMap(el=>[...el.querySelectorAll(selector)]);
@@ -188,13 +195,22 @@
     const hasBearing=()=>phase==='design'&&draft.walls.some(w=>w.kind==='b'||w.kind==='e');
     const locked=()=>report(text('承重墙已锁定：不能删除、改型或新开／删除门窗。请点击“解锁并重新核对原始结构”，修改后重新确认。','Bearing walls are locked: no deletion, reclassification or opening changes. Create a new plan to re-enter the original structure.'),true);
     const checkpoint=()=>{past.push(copy(draft));if(past.length>60)past.shift();future=[];dirty=true;};
-    const setMode=m=>{if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
+    const setMode=m=>{if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
     function render(){cancelMove();closeVertexMenu();
       const committedDraft=draft;if(pendingOpening)draft=pendingOpening.next;try{
       q('#trace-settings').hidden=!['wall','door','window','bay'].includes(mode);qa('[data-trace-setting]').forEach(el=>el.hidden=!el.dataset.traceSetting.split(' ').includes(mode));q('#trace-image-setting').hidden=!draft.image;q('#trace-finish').disabled=!!pendingOpening||!!boundaryBase||mode==='zone-split-path'&&areaPoints.length>0;
-      q('#trace-confirm').hidden=!original||!!focusRoom||phase==='design';q('#trace-unlock').hidden=phase!=='design';qa('[data-window-field]').forEach(el=>el.hidden=mode!=='window');qa('[data-bay-field]').forEach(el=>el.hidden=mode!=='bay');
+      if(guided){
+        const block=stepBlock(committedDraft);
+        q('#trace-step-progress').textContent=block;
+        q('#trace-step-next').disabled=!!block||q('#trace-finish').disabled;
+        q('#trace-finish').classList.remove('primary');
+      }
+      const canLock=!guided||preparation==='changes';
+      q('#trace-confirm').hidden=!original||!!focusRoom||phase==='design'||!canLock;
+      q('#trace-unlock').hidden=phase!=='design'||!canLock;
+      qa('[data-window-field]').forEach(el=>el.hidden=mode!=='window');qa('[data-bay-field]').forEach(el=>el.hidden=mode!=='bay');
       q('#trace-stage').textContent=(phase==='design'?'结构已锁定':'原始结构 · 未锁定')+' · '+(boundaryBase?'边界预览未应用':pendingOpening?'尺寸预览未确认':dirty?'修改未保存':'已保存');
-      q('#trace-properties').hidden=!selectedWall&&!selectedOpening&&!(mode==='select'&&regionFocus);q('#trace-selection-empty').hidden=!!selectedWall||!!selectedOpening||mode==='select'&&!!regionFocus||['wall','door','window','bay','calibrate','erase'].includes(mode);q('#trace-sidebar-title').textContent=selectedWall?'墙体属性':selectedOpening?'门窗属性':mode==='select'&&regionFocus?'房间属性':['wall','door','window','bay'].includes(mode)?'新增设置':'属性与操作';
+      q('#trace-properties').hidden=!selectedBeam&&!selectedWall&&!selectedOpening&&!(mode==='select'&&regionFocus);q('#trace-selection-empty').hidden=!!selectedBeam||!!selectedWall||!!selectedOpening||mode==='select'&&!!regionFocus||['wall','door','window','bay','calibrate','erase'].includes(mode);q('#trace-sidebar-title').textContent=selectedBeam?'梁高属性':selectedWall?'墙体属性':selectedOpening?'门窗属性':mode==='select'&&regionFocus?'房间属性':['wall','door','window','bay'].includes(mode)?'新增设置':'属性与操作';
       q('#trace-finish').textContent=original?text('保存户型','Save floor plan'):text('保存新户型','Save new floor plan');
       canvas.setAttribute('viewBox',box.join(' '));drawing.setAttribute('transform',`rotate(${rotation})`);
       const needsSource=choosingSource();
@@ -213,7 +229,14 @@
       q('#trace-undo').disabled=boundaryBase?!boundaryPast.length:!past.length;q('#trace-redo').disabled=boundaryBase?!boundaryFuture.length:!future.length;
       qa('[data-trace-mode]').forEach(b=>b.classList.toggle('on',b.dataset.traceMode===mode));
       const hints={select:text('点击墙体、门窗或房间。拖动门窗可调整洞口位置。','Select a wall, opening or room. Drag openings to move them.'),'zone-rect':'在空间内按住鼠标拖出矩形，松开后设置名称和用途；区域不能重叠或越过实际墙体。','zone-poly':'依次点击多边形顶点，点击起点或“完成多边形”闭合；支持斜边和凹多边形。Esc 取消。','zone-edit':'先选区域，再拖动橙色控制点或边中点。自动吸附墙面，Shift 可暂时关闭吸附。',zone:'先在要划分的空间内点击分界起点，再点击第二点确定水平或垂直方向；分界自动延伸到区域边缘，不添加实际墙体。可继续细分，或在下方删除分界。',opening:'点击门窗查看位置与尺寸；拖动主体沿墙移动，拖动橙色端点调整宽度。',bay:text('选择飘窗类型并设置尺寸，再点击外围墙。正面窗类型沿已有墙段向室内生成台面，保留两侧实墙；已有窗请在门窗属性中转换。进深从窗所在墙内表面量到台面前沿，台面不计使用面积。','Set width, depth and heights, then click a perimeter wall. Bay platforms are excluded from floor area.'),properties:text('点击墙体修改属性，拖动墙体对齐实际墙角（蓝圈）；拖端点可贴合另一面墙的实际表面，最短 50 mm。Shift 暂停吸附。确认原始结构后，承重墙和外墙仅可查看。','Click a wall to edit its type, thickness, position and length. Bearing/exterior walls become read-only after confirmation.'),calibrate:text('在底图上点击一条已知长度的两端，再输入实际长度（mm）。','Click both ends of a known length, then enter its actual length in mm.'),wall:text('沿墙中心线连续点击描墙，最短 50 mm；自动保持水平／垂直，吸附端点、墙角及另一面墙的实际表面。Shift 暂停吸附，Esc 结束一段。','Click along wall centerlines; horizontal/vertical locking and endpoint snapping. Esc ends a chain. Close the outline, then add partitions.'),door:text('点击已有墙段放门。入户门最多一扇；开启侧可在生成后通过属性调整。','Click a wall to place a door. One entry door maximum; adjust its swing later.'),window:text('点击已有墙段放窗；门窗会自动切开墙体洞口。','Click a wall to place a window. Openings cut through the wall.'),erase:text('点击门窗或墙体删除；删除墙体也会移除其门窗。','Click an opening or wall to delete it. Deleting a wall removes its openings.')};
-      q('#trace-hint').textContent=reviewOpening?text('图中高亮当前洞口。','The current opening is highlighted on the plan.'):hints[mode];
+      const stepHint={
+        survey:text('点击画布上的门窗，在右侧核对位置、尺寸或开启方向。','Pick an opening on the canvas and review its properties in the sidebar.'),
+        beams:text('点击画布上的紫色梁，在右侧录入实测梁底和梁顶标高。','Select a purple beam on the canvas to record its bottom and top heights.'),
+        rooms:text('点击画布上的房间，在右侧设置名称和用途。','Select a room on the canvas to set its name and use.'),
+        changes:phase==='survey'?text('核对原始墙体后，点击右下方「确认原始结构并锁定」。','Verify the original walls, then confirm and lock the original structure.'):null
+      }[preparation];
+      q('#trace-hint').textContent=reviewOpening?text('图中高亮当前洞口。','The current opening is highlighted on the plan.'):guided&&mode==='select'&&stepHint||hints[mode];
+      if(guided&&stepHint)q('#trace-selection-empty').textContent=stepHint;
       if(mode==='zone-split-path')q('#trace-hint').textContent=splitTarget?(pathEndOnBoundary?'连线已选好，不再继续创建点。绿色端点可拖动重选；按 Enter 或点击“完成折线拆分”设置名称和用途。Esc 保留连线并停止预览。':'在所选区域外边界点击起点，依次点击折点，再点击外边界终点；直接连接两点时只需点击起点和终点。优先吸附已有控制点；绿色点可拖动重选。折线不能跨墙、孔洞或自交。Esc 取消。'):'先点击要拆分的区域，或在下方选择“折线拆分”；再从外边界绘制折线到另一处外边界。';
       const s=draft.scale||10, stroke=box[2]/900;
       let html=draft.image?`<image href="${draft.image}" x="0" y="0" width="${draft.width}" height="${draft.height}" opacity="${q('#trace-opacity').value}"/>`:'';
@@ -221,11 +244,11 @@
       html+=draft.walls.map(w=>{const r=FurnishDraft.wallRect(w,s,draft.walls).slice(0,4).map(v=>v/s),color=w.kind==='b'?'#322e29':w.kind==='e'?'#736859':'#a17b54';return `<rect data-w="${esc(w.id)}" x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".65" stroke="${selectedWalls.includes(w.id)||selectedWall===w.id?'#ef5a24':color}" stroke-width="${stroke*2}"><title>${esc(w.id)} · ${w.kind==='b'?'承重':w.kind==='e'?'外墙':'非承重'} · ${w.thickness} mm</title></rect><line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`;}).join('');
       try{const preview=cachedBuild(boundaryBase||draft);for(const r of preview.rooms.filter(v=>v.bayId))html+=`<polygon data-bay="${esc(r.bayId)}" points="${r.poly.map(p=>p.map(v=>v/s).join(',')).join(' ')}" fill="#e2dacb" stroke="#267bba" stroke-width="${stroke*2}" pointer-events="none"/>`;for(const w of preview.wins.filter(v=>v.bayId))html+=`<rect x="${w.rect[0]/s}" y="${w.rect[1]/s}" width="${(w.rect[2]-w.rect[0])/s}" height="${(w.rect[3]-w.rect[1])/s}" fill="#267bba" pointer-events="none"/>`;}catch(e){}
       for(const o of draft.openings){const w=draft.walls.find(w=>w.id===o.wall);if(!w)continue;const h=w.a[1]===w.b[1],c=w.a.map((v,i)=>v+(w.b[i]-v)*o.t),l=o.length/s/2;
-        html+=`<line data-o="${esc(o.id)}" x1="${c[0]-(h?l:0)}" y1="${c[1]-(h?0:l)}" x2="${c[0]+(h?l:0)}" y2="${c[1]+(h?0:l)}" stroke="${o.id===reviewOpening?'#ef5a24':o.kind==='window'?'#267bba':o.entry?'#e75d28':'#139687'}" stroke-width="${w.thickness/s+stroke*2}" style="cursor:${mode==='opening'?'ew-resize':'pointer'}"/>`;
-        html+=`<text pointer-events="none" x="${c[0]}" y="${c[1]-stroke*8}" text-anchor="middle" font-size="${stroke*12}" fill="#343029">${o.bay?text('飘窗','Bay window'):o.kind==='window'?text('窗','Window'):o.entry?text('入户','Entry'):text('门','Door')} ${o.length}</text>`;
+        html+=`<line data-o="${esc(o.id)}" x1="${c[0]-(h?l:0)}" y1="${c[1]-(h?0:l)}" x2="${c[0]+(h?l:0)}" y2="${c[1]+(h?0:l)}" stroke="${o.id===reviewOpening||openingStep&&o.id===selectedOpening?'#ef5a24':o.kind==='window'?'#267bba':o.entry?'#e75d28':'#139687'}" stroke-width="${w.thickness/s+stroke*2}" style="cursor:${mode==='opening'?'ew-resize':'pointer'}"/>`;
+        html+=`<text pointer-events="none" x="${c[0]}" y="${c[1]-stroke*8}" text-anchor="middle" font-size="${stroke*12}" fill="#343029">${o.bay?text('飘窗','Bay window'):o.kind==='window'?text('窗','Window'):o.entry?text('入户','Entry'):text('门','Door')} ${o.length}${openingStep&&o.review?text(' · 待确认',' · To review'):''}</text>`;
       }
       const chosen=draft.openings.find(o=>o.id===selectedOpening);
-      for(const b of draft.beams||[]){const v=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));html+=`<polygon data-beam="${esc(b.id)}" points="${b.poly.map(p=>p.join(',')).join(' ')}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="${stroke*8} ${stroke*5}" stroke-width="${stroke*2}" style="cursor:pointer"><title>${esc(b.name)} · 点击设置梁厚；${v?`梁底离地 ${v.bottom} mm / 梁厚 ${v.top-v.bottom} mm${v.assumed?' · 默认示意待核对':''}`:'高度待核对'}</title></polygon>`;}
+      for(const b of draft.beams||[]){const v=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));html+=`<polygon data-beam="${esc(b.id)}" points="${b.poly.map(p=>p.join(',')).join(' ')}" fill="#9467bd" fill-opacity="0.22" stroke="${selectedBeam===b.id?'#ef5a24':'#9467bd'}" stroke-dasharray="${stroke*8} ${stroke*5}" stroke-width="${stroke*2}" style="cursor:pointer"><title>${esc(b.name)} · 点击设置梁厚；${v?`梁底离地 ${v.bottom} mm / 梁厚 ${v.top-v.bottom} mm${v.assumed?' · 默认示意待核对':''}`:'高度待核对'}</title></polygon>`;}
       // Service points are references: keep zone fills and boundaries visible through them.
       for(const m of draft.markers||[]){const color=m.kind==='gas'?'#c35b20':'#087c9c';html+=`<g data-service="${esc(m.id)}"><title>${esc(m.name)} · ${esc(m.sourceLayer||'DXF')} · 竖管占位 Ø${FurnishDraft.serviceDiameter(m)} mm，不限制功能区边界</title><circle cx="${m.at[0]}" cy="${m.at[1]}" r="${FurnishDraft.serviceDiameter(m)/2/s}" fill="${zoneModes.includes(mode)?'none':'white'}" stroke="${color}" stroke-width="${stroke*2}"/><text x="${m.at[0]+FurnishDraft.serviceDiameter(m)/2/s+stroke*3}" y="${m.at[1]}" font-size="${stroke*12}" fill="${color}">${esc(m.name)}</text></g>`;}
       if(chosen){const w=draft.walls.find(w=>w.id===chosen.wall),axis=w.a[1]===w.b[1]?0:1,c=w.a.map((v,i)=>v+(w.b[i]-v)*chosen.t);if(!(phase==='design'&&w.kind!=='n'))html+=[-1,1].map(end=>{const p=[...c];p[axis]+=end*chosen.length/s/2;return `<circle data-o="${esc(chosen.id)}" data-opening-end="${end}" cx="${p[0]}" cy="${p[1]}" r="${stroke*6}" fill="#ef5a24" stroke="white" stroke-width="${stroke*2}"/>`;}).join('');}
@@ -400,6 +423,11 @@
     canvas.addEventListener('pointerdown',e=>{
       closeVertexMenu();if(loading)return;if(pendingOpening){pendingOpening=null;render();} if(e.button===1||e.altKey){e.preventDefault();pan={p:FurnishDrawing.rotate(position(e),rotation),box:[...box]};canvas.setPointerCapture(e.pointerId);return;}
       if(e.button!==0||reviewOpening||focusRoom)return;e.preventDefault();canvas.focus();
+      if(beamStep&&mode==='select'){
+        const id=e.target.closest('[data-beam]')?.dataset.beam;
+        if(id)beamProperties(id);
+        return;
+      }
       if(e.target.closest?.('[data-service],[data-beam]'))return;
       if(mode==='zone-edit'){
         const vertex=e.target.dataset.areaVertex,edge=e.target.dataset.areaEdge,split=e.target.dataset.zoneSplit;
@@ -413,6 +441,11 @@
         const roomId=e.target.dataset.zoneRoom;if(roomId){selectRegionBoundary(roomId);return;}const nextArea=e.target.dataset.area||null;if(nextArea!==selectedArea){selectedArea=nextArea;regionFocus=nextArea||regionFocus;render();}return;
       }
       const openingId=e.target.dataset.o;
+      if(roomStep&&mode==='select'){
+        regionFocus=e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
+        selectedOpening=selectedWall=null;selectedWalls=[];
+        render();return;
+      }
       if(mode==='select'&&!openingId){
         const wall=draft.walls.find(w=>w.id===e.target.closest('[data-w]')?.dataset.w);
         if(wall||e.target.dataset.end&&selectedWall){
@@ -432,7 +465,8 @@
       if(mode==='opening'||mode==='select'&&openingId){
         if(!openingId){selectedOpening=null;render();return;}
         selectedOpening=openingId;selectedWall=null;selectedWalls=[];regionFocus=null;openingProperties();
-        const o=draft.openings.find(v=>v.id===openingId),w=draft.walls.find(v=>v.id===o.wall);if(phase==='design'&&w.kind!=='n')return locked();
+        const o=draft.openings.find(v=>v.id===openingId),w=draft.walls.find(v=>v.id===o.wall);
+        if(phase==='design'&&w.kind!=='n'){if(!openingStep)locked();return;}
         openingDrag={id:o.id,before:copy(draft),start:position(e),end:Number(e.target.dataset.openingEnd)||0};canvas.setPointerCapture(e.pointerId);return;
       }
       const end=e.target.dataset.end;if(end&&selectedWall){const w=draft.walls.find(w=>w.id===selectedWall);if(phase==='design'&&['b','e'].includes(w.kind))return locked();wallDrag={end,id:w.id,before:copy(draft)};canvas.setPointerCapture(e.pointerId);return;}
@@ -576,7 +610,7 @@
       q('#region-inline-apply').onclick=()=>{
         try{
           const use=q('#region-inline-use').value;
-          if(focusRoom&&use==='unassigned')throw Error(text('请选择房间用途。','Choose a room use.'));
+          if((focusRoom||roomStep)&&use==='unassigned')throw Error(text('请选择房间用途。','Choose a room use.'));
           const next=FurnishDraft.setRegionSetting(draft,room.id,{name:q('#region-inline-name').value.trim(),use});
           checkpoint();draft=next;
           if(focusRoom){q('#trace-finish').click();return;}
@@ -628,8 +662,8 @@
         const confirmExisting=document.createElement('button');
         confirmExisting.type='button';confirmExisting.className='btn primary';
         confirmExisting.id='op-confirm-existing';
-        confirmExisting.textContent=text('确认现有尺寸并返回','Confirm existing dimensions and return');
-        confirmExisting.onclick=()=>{checkpoint();delete o.review;q('#trace-finish').click();};
+        confirmExisting.textContent=openingStep?text('确认现有尺寸','Confirm existing dimensions'):text('确认现有尺寸并返回','Confirm existing dimensions and return');
+        confirmExisting.onclick=()=>{checkpoint();delete o.review;if(openingStep)openingProperties();else q('#trace-finish').click();};
         q('#op-cancel').before(confirmExisting);
         properties.lastElementChild.textContent=text('可确认现有门窗尺寸。需要修改锁定洞口时，请回到拆改方案重新核对原始结构。','You can confirm the existing opening dimensions. To change a locked opening, revisit the original structure in Structure changes.');
       }
@@ -679,7 +713,7 @@
       report(text('更正原始结构时需重新锁定基线。保存后会清空旧撤销记录。','Corrections require confirming a new original baseline. Saving clears the undo history.'));
     };
     q('#trace-confirm').onclick=()=>{if(!original||dirty)return report(text('请先保存户型，再确认原始结构。','Save the floor plan before locking the original structure.'),true);if(boundaryBase)return report('请先应用或取消边界预览。',true);if(pendingOpening)return report('请先确认或取消门窗预览。',true);try{const checked=cachedBuild(draft);if(!preparation&&!confirm(text(`确认原始结构：${checked.rooms.filter(r=>r.counted!==false).length} 个房间，净面积 ${checked.rooms.filter(r=>r.counted!==false).reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²，${draft.walls.length} 段墙，${draft.openings.length} 处门窗。已核对尺寸、逐墙分类及已有门窗？确认后承重／外墙锁定；保存与确认是两个步骤。`, 'Verify dimensions, wall types and existing openings. Confirmation locks bearing/exterior walls; saving is a separate step.')))return;baseline=copy(draft);phase='design';past=[];future=[];finish(true);}catch(e){report(text('无法确认：','Cannot confirm: ')+e.message,true);}};
-    function close(){
+    function close({advance=false}={}){
       delete app.dataset.preparationEditor;
       cancelMove();planCache.clear();document.removeEventListener('keydown',key,true);
       toolbar.remove();work.remove();unmount();
@@ -688,7 +722,7 @@
       if(reopenLayers)FurnishObservationLayers.open();
       syncPaneBtns();editing=false;
       if(!is3D())applyView();
-      onClose?.();
+      onClose?.({advance});
       if(returnFocus?.getClientRects().length) returnFocus.focus({preventScroll:true});
       else if(!document.activeElement?.closest('aside.right'))$('.project-stages [aria-current="step"]')?.focus({preventScroll:true});
     }
@@ -770,18 +804,34 @@
       const m=draft.markers?.find(v=>v.id===id);if(!m)return;
       openDialog({title:'水气管道位置与直径',body:`<p>${esc(m.name)} · 坐标相对户型画布左上角，单位 mm。竖管从地面贯穿所在空间净高。</p><div class="project-grid"><label>X 坐标 mm <input id="service-x" type="number" value="${m.at[0]*draft.scale}"></label><label>Y 坐标 mm <input id="service-y" type="number" value="${m.at[1]*draft.scale}"></label><label>直径 mm <input id="service-diameter" type="number" min="10" max="2000" value="${FurnishDraft.serviceDiameter(m)}"></label></div><p id="service-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认修改',cls:'primary',fn:()=>{try{const inputs=['service-x','service-y','service-diameter'].map(id=>$('#'+id).value);if(inputs.some(v=>v.trim()===''))throw Error('请输入完整坐标与直径');const next=FurnishDraft.editService(draft,m.id,...inputs.map(Number));checkpoint();draft=next;render();return true;}catch(e){$('#service-error').textContent=e.message;return false;}}}]});
     }
+    function beamProperties(id){
+      const beam=draft.beams.find(b=>b.id===id),roof=FurnishProject.ceilingHeight(state);
+      const v=FurnishDraft.beamVertical(beam,roof),known=v&&!v.assumed;
+      selectedBeam=id;
+      const panel=q('#trace-properties');
+      panel.innerHTML=`<strong>${esc(beam.name)}</strong><label>梁底离地（mm）<input id="trace-beam-bottom" type="number" min="0" max="${roof}" step="any" value="${known?v.bottom:''}"></label><label>梁顶离地（mm）<input id="trace-beam-top" type="number" min="1" max="${roof}" step="any" value="${known?v.top:''}"></label><button type="button" class="btn primary" id="trace-beam-apply">应用梁高</button><p class="trace-error" role="alert"></p>`;
+      q('#trace-beam-apply').onclick=()=>{
+        try{
+          const bottom=q('#trace-beam-bottom').valueAsNumber,top=q('#trace-beam-top').valueAsNumber;
+          const next=FurnishDraft.editBeam(draft,id,bottom,top);
+          FurnishProject.validateBeamCeiling({...state,architecture:{draft:next}},roof);
+          checkpoint();draft=next;beamProperties(id);
+        }catch(error){panel.querySelector('[role="alert"]').textContent=error.message;}
+      };
+      render();
+    }
     function beamDialog(id){
       const b=draft.beams?.find(v=>v.id===id);if(!b)return;const roof=FurnishProject.ceilingHeight(state),v=FurnishDraft.beamVertical(b,roof),attached=b.ceilingThickness!==undefined||!FurnishDraft.beamVertical(b);
       openDialog({title:'房梁厚度与离地距离',body:`<p>${esc(b.name)} · ${esc(b.id)}</p><label><input id="beam-follow-roof" type="checkbox" ${attached?'checked':''}> 顶部贴房顶，跟随全屋层高 ${roof} mm</label><div class="project-grid"><label>梁厚 mm<input id="beam-thickness" type="number" min="1" max="20000" value="${v?v.top-v.bottom:FurnishDraft.beamDefaults.thickness}"></label><label>梁顶离地 mm<input id="beam-roof-top" type="number" min="1" max="20000" value="${v?.top??roof}"></label></div><p><output id="beam-bottom-distance"></output></p><p>未录入的梁默认厚度 ${FurnishDraft.beamDefaults.thickness} mm，仅为示意，需按实测调整。确认后还需保存户型。</p><p id="beam-editor-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认梁设置',cls:'primary',fn:()=>{try{const thickness=$('#beam-thickness').value.trim(),top=$('#beam-roof-top').value.trim();if(!thickness||!top)throw Error('请输入完整梁厚和梁顶高度');const next=$('#beam-follow-roof').checked?FurnishDraft.editCeilingBeam(draft,b.id,Number(thickness),roof):FurnishDraft.editBeam(draft,b.id,Number(top)-Number(thickness),Number(top));checkpoint();draft=next;render();return true;}catch(e){$('#beam-editor-error').textContent=e.message;return false;}}}]});
       const update=()=>{$('#beam-editor-error').textContent='';const follow=$('#beam-follow-roof').checked;$('#beam-roof-top').disabled=follow;if(follow)$('#beam-roof-top').value=String(roof);const thickness=Number($('#beam-thickness').value),top=Number($('#beam-roof-top').value);$('#beam-bottom-distance').textContent=Number.isFinite(thickness)&&thickness>0&&Number.isFinite(top)&&top>=thickness?`梁底面距地面 ${top-thickness} mm`:'梁厚须为正数且不超过梁顶离地高度';};
       ['beam-thickness','beam-roof-top'].forEach(id=>$('#'+id).oninput=update);$('#beam-follow-roof').onchange=update;update();
     }
-    const beamButton=document.createElement('button');beamButton.className='btn';beamButton.id='trace-beams';beamButton.textContent='房梁高度';q('#trace-dxf').after(beamButton);
+    const beamButton=document.createElement('button');beamButton.className='btn';beamButton.id='trace-beams';beamButton.hidden=beamStep;beamButton.textContent='房梁高度';q('#trace-dxf').after(beamButton);
     beamButton.onclick=()=>{openDialog({title:'编辑房梁',body:(draft.beams||[]).map(b=>{const v=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));return `<button class="btn" data-edit-beam="${esc(b.id)}">${esc(b.name)} · ${esc(b.id)} · ${v?`梁底离地 ${v.bottom} mm`:'待核对'}</button>`;}).join('')||'<p>尚未导入房梁，请使用 DXF 图层补导入。</p>',actions:[{label:'关闭'}]});document.querySelectorAll('[data-edit-beam]').forEach(button=>button.onclick=()=>beamDialog(button.dataset.editBeam));};
-    canvas.addEventListener('click',e=>{if(reviewOpening||focusRoom)return;const id=e.target.closest('[data-beam]')?.dataset.beam;if(id)beamDialog(id);});
+    canvas.addEventListener('click',e=>{if(beamStep||openingStep||roomStep||reviewOpening||focusRoom)return;const id=e.target.closest('[data-beam]')?.dataset.beam;if(id)beamDialog(id);});
     const serviceButton=document.createElement('button');serviceButton.className='btn';serviceButton.id='trace-services';serviceButton.textContent='水气管道';q('#trace-dxf').after(serviceButton);
     serviceButton.onclick=()=>{openDialog({title:'编辑水气管道',body:(draft.markers||[]).map(m=>`<button class="btn" data-edit-service="${esc(m.id)}">${esc(m.name)} · Ø${FurnishDraft.serviceDiameter(m)} mm</button>`).join('')||'<p>尚未导入水气点位。</p>',actions:[{label:'关闭'}]});document.querySelectorAll('[data-edit-service]').forEach(b=>b.onclick=()=>serviceDialog(b.dataset.editService));};
-    canvas.addEventListener('click',e=>{if(reviewOpening||focusRoom)return;const id=e.target.closest('[data-service]')?.dataset.service;if(id)serviceDialog(id);});
+    canvas.addEventListener('click',e=>{if(beamStep||openingStep||roomStep||reviewOpening||focusRoom)return;const id=e.target.closest('[data-service]')?.dataset.service;if(id)serviceDialog(id);});
     const supplementButton=document.createElement('button');supplementButton.className='btn';supplementButton.id='trace-dxf-supplement';supplementButton.textContent='DXF 图层补导入';q('#trace-dxf').after(supplementButton);
     const supplementFile=document.createElement('input');supplementFile.type='file';supplementFile.accept='.dxf';supplementFile.hidden=true;supplementFile.id='trace-dxf-supplement-file';supplementButton.after(supplementFile);
     supplementButton.disabled=!original||draft.source!=='dxf';
@@ -1302,10 +1352,30 @@
       }catch(error){cancelDxfPreview?.();report(text('DXF 读取失败：','DXF could not be read: ')+error.message,true);}finally{loading=false;q('#trace-finish').disabled=false;}
     };
     q('#trace-finish').onclick=()=>finish(false);
-    function finish(lock){
+    function stepBlock(input){
+      if(preparation==='changes'&&phase!=='design')return text('请先确认原始结构并锁定。','Confirm and lock the original structure first.');
+      let remaining=0;
+      if(openingStep)remaining=input.openings.filter(o=>o.review).length;
+      if(beamStep)remaining=(input.beams||[]).filter(b=>{
+        const height=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));
+        return !height||height.assumed;
+      }).length;
+      if(roomStep){
+        try{remaining=cachedBuild(input).rooms.filter(r=>r.counted!==false&&FurnishDesign.inferUse(r,regionSetting(r))==='unassigned').length;}
+        catch(error){return error.message;}
+      }
+      return remaining?text(`还有 ${remaining} 项待确认`,`${remaining} still to confirm`):'';
+    }
+    if(guided)q('#trace-step-next').onclick=()=>finish(false,true);
+    function finish(lock,advance=false){
       if(loading||choosingLocation)return;
       if(!sameWork())return report(text('方案已变化，请退出户型编辑后重新打开。','The design changed. Reopen the floor plan editor.'),true);
-      if(original&&!dirty&&!lock){close();return;}
+      const block=advance&&stepBlock(draft);
+      if(block)return report(block,true);
+      if(original&&!dirty&&!lock){
+        if(guided&&!advance)return;
+        close({advance});return;
+      }
       if(boundaryBase)return report('请先应用或取消边界预览。',true);
       if(pendingOpening)return report('请先确认或取消门窗预览。',true);
       draft.name=draftName();
@@ -1340,7 +1410,17 @@
         store.customPlans=store.customPlans||[];store.customPlans.push(copy(draft));PLANS.push(plan);
         store.work[plan.id]=freshWork(plan);store.work[plan.id].architecture=architecture;setPlan(plan.id);
       }
-      buildPlanList();close();
+      buildPlanList();
+      if(guided&&!advance){
+        originalArch=state.architecture;original=originalArch.draft;sourceDraft=original;
+        revisingOriginal=false;dirty=false;past=[];future=[];
+        if(selectedOpening)openingProperties();
+        else if(selectedBeam)beamProperties(selectedBeam);
+        else render();
+        report(lock?text('原始结构已确认并锁定。','Original structure confirmed and locked.'):text('户型修改已保存。','Floor plan changes saved.'));
+        return;
+      }
+      close({advance});
       if(!original&&!is3D())fitView();
       onSaved?.({phase,locked:!!lock});
       if(lock)toast(text('原始结构已确认并锁定。','Original structure confirmed and locked.'));
@@ -1362,7 +1442,7 @@
       const room=cachedBuild(draft).rooms.find(r=>r.id===focusRoom&&r.counted!==false);
       if(room){const [x0,y0,x1,y1]=bbox(room.poly).map(v=>v/draft.scale),pad=500/draft.scale;setCanvasView([x0-pad,y0-pad,x1-x0+2*pad,y1-y0+2*pad]);regionFocus=room.id;}
       render();q('#region-inline-use')?.focus();
-    }else{render();q(original?'#trace-canvas':'#trace-name').focus();}
+    }else{if(guided)q('#trace-fit').click();else render();q(original?'#trace-canvas':'#trace-name').focus();}
     return true;
   }
 })();
