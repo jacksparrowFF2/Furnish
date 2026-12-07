@@ -144,7 +144,7 @@
 .dxf-fields{display:grid;align-content:start;gap:0;padding:0 16px;scrollbar-gutter:stable}
 .dxf-layer-sidebar p{margin:5px 0 12px;font-size:12px;color:var(--muted)}
 .dxf-layers{display:grid;gap:6px}
-.dxf-fields p:empty,.dxf-summary p:empty{display:none}
+.dxf-fields p:empty,.dxf-summary > :empty{display:none}
 .dxf-property-group{min-width:0;display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
 .dxf-property-group h3{font-size:13px}
 .dxf-property-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -171,7 +171,10 @@
 .dxf-layer-active{border-color:#087f78;box-shadow:inset 3px 0 #087f78;background:var(--hover)}
 .dxf-fields #dxf-diagnostics{white-space:pre-line}
 .dxf-summary{flex:none;max-height:7rem;overflow:auto;padding:0 16px}
-.dxf-summary:not(:has(p:not(:empty))){display:none}
-.dxf-summary p{margin:6px 0;padding:8px;background:var(--soft);border-radius:8px}
+.dxf-summary:not(:has(> :not(:empty))){display:none}
+.dxf-summary > :not(:empty){margin:6px 0;padding:8px;background:var(--soft);border-radius:8px}
+#dxf-error p{margin:0}
+.dxf-error-layers{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.dxf-error-layers .btn{min-width:0;text-align:left;overflow-wrap:anywhere}
 .dxf-sidebar .trace-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .dxf-sidebar .trace-bottom .primary{grid-column:1 / -1}

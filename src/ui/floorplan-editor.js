@@ -734,6 +734,33 @@
           if(message.includes('4–100'))return text('转换后需有 4–100 段墙中心线。轮廓边线可能超限，孤立承重墙也不能构成整套户型。请先整理中心线。','Conversion requires 4–100 wall centerlines. Profile edges may exceed the limit; isolated bearing walls do not form a complete plan.');
           return message;
         };
+        function showImportError(error){
+          const box=dxf('#dxf-error'),message=document.createElement('p');
+          const missing=error.untypedLayers||[];
+          message.setAttribute('role','alert');
+          message.textContent=text('尚不能导入：','Cannot import yet: ')+(missing.length?
+            text('以下图层还有未设置类型的对象。','These layers still have objects without a type.'):friendly(error));
+          box.replaceChildren(message);
+          if(!missing.length)return;
+          const actions=document.createElement('div');
+          actions.className='dxf-error-layers';
+          for(const name of missing){
+            const index=layerIndices.get(name);
+            if(index===undefined)continue;
+            const button=document.createElement('button');
+            button.type='button';
+            button.className='btn';
+            button.textContent=name;
+            button.onclick=()=>{
+              selectDxfLayer(index);
+              layerRows[index].scrollIntoView({block:'nearest'});
+              propertyRows[index].scrollIntoView({block:'nearest'});
+              propertyRows[index].querySelector('[data-dxf-kind]').focus({preventScroll:true});
+            };
+            actions.append(button);
+          }
+          if(actions.childElementCount)box.append(actions);
+        }
         function previewRepair(){
           candidate=null;repaired=null;dxf('#dxf-error').textContent='';dxf('#dxf-report').textContent='';dxf('#dxf-preview').innerHTML='';
           downloadButton.disabled=importButton.disabled=true;
@@ -790,7 +817,7 @@
             const plan=cachedBuild(next);candidate=next;
             dxf('#dxf-report').textContent+=' '+text(`校验通过：${plan.rooms.filter(r=>r.counted!==false).length} 个闭合房间，净面积 ${plan.rooms.filter(r=>r.counted!==false).reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²。下一步：导入后补录门窗并核对结构。`,`Validated: ${plan.rooms.filter(r=>r.counted!==false).length} closed rooms.`);
             downloadButton.disabled=!repaired;importButton.disabled=false;
-          }catch(error){candidate=null;dxf('#dxf-error').textContent=text('尚不能导入：','Cannot import yet: ')+friendly(error);}finally{refreshPreview();}
+          }catch(error){candidate=null;showImportError(error);}finally{refreshPreview();}
         }
         const typeOptions=[
           ['b',text('承重（锁定）','Bearing (locked)')],
@@ -917,7 +944,7 @@
         <div class="trace-sidebar-fields dxf-fields">${settingsBody}</div>
         <div class="dxf-summary">
           <p id="dxf-report" role="status"></p>
-          <p class="trace-error" id="dxf-error" role="alert"></p>
+          <div class="trace-error" id="dxf-error"></div>
         </div>
         <div class="trace-bottom">
           <button type="button" class="btn primary" id="dxf-import">${text('导入校验后的户型','Import validated plan')}</button>
@@ -956,12 +983,13 @@
           });
           highlightGeometry();
         }
+        function selectDxfLayer(index){
+          closeQuickType();
+          highlightLayers([index]);
+          if(viewIndex===1&&!views[1].querySelector(`[data-dxf-geometry~="${index}"]`))showView(0);
+        }
         layerRows.forEach((row,index)=>{
-          row.querySelector('[data-dxf-layer-focus]').onclick=()=>{
-            closeQuickType();
-            highlightLayers([index]);
-            if(viewIndex===1&&!views[1].querySelector(`[data-dxf-geometry~="${index}"]`))showView(0);
-          };
+          row.querySelector('[data-dxf-layer-focus]').onclick=()=>selectDxfLayer(index);
           const eye=row.querySelector('[data-dxf-layer-eye]');
           eye.onclick=()=>{
             const visible=hiddenLayers.has(index),name=parsed.layers[index].name;

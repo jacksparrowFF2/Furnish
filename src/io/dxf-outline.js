@@ -66,7 +66,7 @@
   serviceLayers=serviceLayers||parsed.inventory?.filter(l=>['drain','gas'].includes(DXF.layerRole(l.name).role)).map(l=>l.name)||[];
   const records=parsed.records.filter(r=>layers.includes(r.layer)||beamLayers.includes(r.layer));
   const kindOf=r=>r.kind??(beamLayers.includes(r.layer)?'beam':layerKinds?.[r.layer]);
-  if(records.some(r=>!['n','b','e','beam'].includes(kindOf(r))))fail('Assign a wall type to each selected layer');
+  DXF.assertLayerKinds(records,r=>!['n','b','e','beam'].includes(kindOf(r)));
   if(!records.some(r=>kindOf(r)!=='beam'))fail('Select wall outline layers');
   const stats={polygons:0,aligned:0,maxShift:0,boundaryLines:0,windows:0,doors:0},profiles=[],boundary=[];
   const beamProfiles=[];

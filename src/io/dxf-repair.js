@@ -1,6 +1,7 @@
 /* Conservative DXF cleanup. Original file is never overwritten. Coordinates below are mm. */
 (function(root){
   'use strict';
+  const DXF=typeof module!=='undefined'?require('./dxf-import.js'):root.FurnishDXF;
   const EPS=1e-6, copy=v=>JSON.parse(JSON.stringify(v));
   const fail=m=>{throw new Error(m);};
   const horizontal=s=>Math.abs(s.a[1]-s.b[1])<EPS;
@@ -84,7 +85,7 @@
     const records=parsed.records.filter(r=>layers.includes(r.layer));
     const unsupported=records.filter(r=>r.issue && r.issue!=='Diagonal walls are unsupported');
     if(unsupported.length)fail('Cannot safely repair selected entities: '+unsupported[0].issue);
-    if(layerKinds&&records.some(r=>r.segments.some(s=>!['n','e','b'].includes(s.kind??layerKinds[r.layer]))))fail('Assign a wall type to each selected layer');
+    if(layerKinds)DXF.assertLayerKinds(records,r=>r.segments.some(s=>!['n','e','b'].includes(s.kind??layerKinds[r.layer])));
     if(layerThicknesses&&layers.some(l=>!Number.isFinite(layerThicknesses[l])||layerThicknesses[l]<60||layerThicknesses[l]>600))fail('Layer wall thickness must be 60–600 mm');
     if(doubleLines&&layerThicknesses&&new Set(layers.map(l=>layerThicknesses[l])).size>1)fail('Mixed thickness double-line conversion is unsupported; use centerlines');
     const original=records.flatMap(r=>r.segments.map((s,index)=>{

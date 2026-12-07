@@ -132,13 +132,17 @@
     return {layers:summaries,warnings,mmPerUnit:factor};
   }
   function layerDefaults(name){const match=/^FURNISH_(BEARING|EXTERIOR|PARTITION)(?:_(\d+(?:\.\d+)?))?$/i.exec(name);return match?{kind:{BEARING:'b',EXTERIOR:'e',PARTITION:'n'}[match[1].toUpperCase()],thickness:match[2]?Number(match[2]):null}:{kind:'',thickness:null};}
+  function assertLayerKinds(records,isUntyped){
+    const untypedLayers=[...new Set(records.filter(isUntyped).map(record=>record.layer))];
+    if(untypedLayers.length)throw Object.assign(new Error('Assign a wall type to each selected layer'),{untypedLayers});
+  }
   function draft(parsed,{layers,mmPerUnit,name,id,thickness=200,kind='n',layerKinds,layerThicknesses}){
     if(!Array.isArray(layers)||!layers.length)error('Select at least one wall centerline layer');
     if(!Number.isFinite(mmPerUnit)||mmPerUnit<=0)error('Choose the DXF drawing units');
     if(!Number.isFinite(thickness)||thickness<60||thickness>600)error('Wall thickness must be 60–600 mm');
     const records=parsed.records.filter(r=>layers.includes(r.layer));
     if(layerThicknesses&&layers.some(l=>!Number.isFinite(layerThicknesses[l])||layerThicknesses[l]<60||layerThicknesses[l]>600))error('Layer wall thickness must be 60–600 mm');
-    if(layerKinds&&records.some(r=>r.segments.some(s=>!['n','e','b'].includes(s.kind??r.kind??layerKinds[r.layer]))))error('Assign a wall type to each selected layer');
+    if(layerKinds)assertLayerKinds(records,r=>r.segments.some(s=>!['n','e','b'].includes(s.kind??r.kind??layerKinds[r.layer])));
     if(records.some(r=>r.issue))error(records.find(r=>r.issue).issue);
     const seen=new Map(),segments=[];
     for(const s of records.flatMap(r=>r.segments.map(s=>({...s,kind:s.kind??r.kind??layerKinds?.[r.layer]??kind,thickness:r.thickness??layerThicknesses?.[r.layer]??thickness,group:r.group??(['LWPOLYLINE','POLYLINE'].includes(r.type)?'dxf_entity_'+r.id:undefined)})))){
@@ -156,5 +160,5 @@
     const convert=p=>[(p[0]-x0+pad)/scale,(y1-p[1]+pad)/scale];
     return {version:1,id,name,source:'dxf',sourceUnits:mmPerUnit,sourceLayers:[...layers],width:(x1-x0+pad*2)/scale,height:(y1-y0+pad*2)/scale,image:'',scale,walls:segments.map((s,i)=>({id:'dxf_'+i,a:convert(s.a),b:convert(s.b),thickness:s.thickness,kind:s.kind,...(s.group?{group:s.group}:{})})),openings:[],...(layerKinds?{layerKinds:{...layerKinds}}:{}),...(layerThicknesses?{layerThicknesses:{...layerThicknesses}}:{})};
   }
-  root.FurnishDXF={parse,draft,layerDefaults,layerRole,inspect};if(typeof module!=='undefined')module.exports=root.FurnishDXF;
+  root.FurnishDXF={parse,draft,layerDefaults,layerRole,inspect,assertLayerKinds};if(typeof module!=='undefined')module.exports=root.FurnishDXF;
 })(typeof window==='undefined'?globalThis:window);

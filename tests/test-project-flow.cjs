@@ -238,6 +238,22 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const geometryMode=page.locator('#dxf-mode');
  await geometryMode.selectOption('outlines');
  await wallRow.locator('[data-dxf-layer-focus]').click();
+ const layerType=dxfSidebar.locator('[data-dxf-kind]:visible');
+ await layerType.selectOption('');
+ const missingLayers=page.locator('#dxf-error button');
+ assert.deepEqual(await missingLayers.allTextContents(),['隔墙']);
+ await guideRow.locator('input').check();
+ assert.deepEqual(await missingLayers.allTextContents(),['隔墙','FURNISH_WINDOW_GUIDE']);
+ await missingLayers.getByText('FURNISH_WINDOW_GUIDE',{exact:true}).click();
+ assert.equal(await guideRow.locator('[data-dxf-layer-focus]').getAttribute('aria-pressed'),'true');
+ assert.ok(await layerType.evaluate(el=>el===document.activeElement));
+ assert.match(await layerType.getAttribute('aria-label'),/FURNISH_WINDOW_GUIDE/);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-missing-layer-types.png')});
+ await missingLayers.getByText('隔墙',{exact:true}).click();
+ await layerType.selectOption('n');
+ assert.deepEqual(await missingLayers.allTextContents(),['FURNISH_WINDOW_GUIDE']);
+ await guideRow.locator('input').uncheck();
+ assert.equal(await missingLayers.count(),0);
  assert.ok(await dxfSidebar.locator('.dxf-profile-thickness:visible').count());
  assert.equal(await dxfSidebar.locator('[data-dxf-thickness]:visible').count(),0);
  const [sill,head]=await Promise.all([
@@ -252,6 +268,11 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.deepEqual(await dxfSidebar.locator('.trace-bottom').boundingBox(),propertiesFooter,'actions stay visible while settings scroll');
  await geometryMode.selectOption('centerlines');
  assert.equal(await dxfSidebar.locator('[data-dxf-thickness]:visible').inputValue(),'200');
+ await layerType.selectOption('');
+ assert.deepEqual(await missingLayers.allTextContents(),['隔墙']);
+ await missingLayers.first().click();
+ await layerType.selectOption('n');
+ assert.equal(await missingLayers.count(),0);
  await page.locator('#dxf-view-repair').click();
  const converted=page.locator('#stage #dxf-preview svg');
  assert.ok(await converted.isVisible());
