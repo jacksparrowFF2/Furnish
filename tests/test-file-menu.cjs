@@ -29,7 +29,7 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   }else{assert.equal(await page.locator('#storage-directory').count(),0);assert.equal(requests,0);}
   const stage=async id=>{
    const button=page.locator(`[data-project-stage="${id}"]`);
-   if(await button.getAttribute('aria-expanded')!=='true')await button.click();
+   if(await button.getAttribute('aria-current')!=='step')await button.click();
   };
   const action=id=>page.locator(`[data-project-action="${id}"]`).click();
   await stage('delivery');

@@ -27,7 +27,7 @@ async function freePort(){
 }
 async function stage(page,id){
  const button=page.locator(`[data-project-stage="${id}"]`);
- if(await button.getAttribute('aria-expanded')!=='true')await button.click();
+ if(await button.getAttribute('aria-current')!=='step')await button.click();
 }
 const action=(page,id)=>page.locator(`[data-project-action="${id}"]`).click();
 async function ready(page){
@@ -39,16 +39,17 @@ async function toolbar(page,job,mode){
   const bounds=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
   const color=selector=>getComputedStyle(document.querySelector(selector)).backgroundColor;
   return {
-   frame:bounds('.workspace-toolbar'),project:bounds('.project-bar'),edit:bounds('#designBar'),stage:bounds('#stage'),
+   frame:bounds('.workspace-toolbar'),project:bounds('.project-bar'),actions:bounds('#project-stage-actions'),edit:bounds('#designBar'),stage:bounds('#stage'),
    projectColor:color('.project-bar'),editColor:color('#designBar'),
    radii:['.workspace-toolbar','#stage','aside.lib','aside.right','.canvas-rail','#electrical-list-dock'].map(selector=>getComputedStyle(document.querySelector(selector)).borderRadius),
   };
  });
- for(const row of [layout.project,layout.edit]){
+ for(const row of [layout.project,layout.actions,layout.edit]){
   assert.equal(row.left,layout.frame.left);
   assert.equal(row.right,layout.frame.right);
  }
- assert.equal(layout.project.bottom,layout.edit.top);
+ assert.equal(layout.project.bottom,layout.actions.top);
+ assert.equal(layout.actions.bottom,layout.edit.top);
  assert.ok(layout.edit.bottom<layout.stage.top);
  assert.notEqual(layout.projectColor,layout.editColor);
  assert.deepEqual(layout.radii,Array(6).fill('8px'));
@@ -86,6 +87,15 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  const untouched=await page.evaluate(()=>FurnishRepositoryCore.text(store));
  await toolbar(page,job,mode);
  await stage(page,'source');
+ assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目');
+ assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目');
+ assert.equal(await page.locator('#project-stage-actions .primary').innerText(),'新建项目');
+ assert.equal(await page.locator('[data-project-action="next-survey"]').count(),0);
+ await page.locator('[data-project-stage="source"]').click();
+ await page.locator('#saveMenu>summary').click();
+ assert.ok(await page.locator('#project-stage-actions').isVisible());
+ await page.locator('#saveMenu>summary').click();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-project-actions.png')});
  assert.equal(await page.evaluate(()=>FurnishRepositoryCore.text(store)),untouched,'navigation writes no design state');
  await action(page,'source-library');
  await page.locator('#gallery').waitFor({state:'visible'});

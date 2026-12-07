@@ -94,4 +94,4 @@
 .trace-opening-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish,#trace-close),
 .trace-room-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish,#trace-close){display:none!important}
 
-.app.canvas-inspector #project-stage-actions{display:none}
+.app.canvas-inspector #project-stage-actions{visibility:hidden}

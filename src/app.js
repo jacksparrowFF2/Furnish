@@ -1195,7 +1195,7 @@ $('#fileIn').onchange = e => {
       const target=s.architecture?FurnishDraft.build(s.architecture.draft):s.plan?PLANS.find(p=>p.id===s.plan):PLAN;if(!target)throw Error('文件引用了不存在的户型');
       const total=s.furniture.length,prepared=fixWork(s,target);if(total&&!prepared.furniture.length)throw Error('文件没有可加载的有效家具');
       const checked=FurnishProject.validateWork(prepared);FurnishProject.validatePlanWork(target,checked);
-      snapshot(true,state,'加载旧方案前');registerCustomWork(checked);if(target.id!==PLAN.id)setPlan(target.id);
+      snapshot(true,state,'导入布置前');registerCustomWork(checked);if(target.id!==PLAN.id)setPlan(target.id);
       const b=snap();state=checked;ui.sel=null;commit(b);renderAll();
       const skipped = total - state.furniture.length;
       toast(tr(`方案已导入：${state.furniture.length} 件家具`, `Imported ${state.furniture.length} items`)
