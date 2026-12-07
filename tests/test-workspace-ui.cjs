@@ -163,7 +163,7 @@ async function main(){
   await local.context().setOffline(true);await local.goto(pathToFileURL(path.join(isolated,'index.html')).href);await local.waitForFunction(()=>!!window.FurnishWorkflowTools&&!repositoryBooting);
   await local.locator('#tgLayers').click();assert.equal(await local.locator('#tgLib').getAttribute('aria-expanded'),'false');
   await local.locator('#space-status').click();assert.ok(await local.locator('[data-space-filter]').count());pass('offline file:// entry retains shared panels and Space checks');
-  await local.locator('[data-project-stage="source"]').click();await local.locator('[data-project-action="source-files"]').click();
+  await local.locator('#moreMenu>summary').click();await local.locator('#project-backup').click();
  assert.ok(await local.locator('#pr-export').isVisible());pass('offline file:// workspace opens the existing backup tools');
   assert.deepEqual(errors,[]);assert.equal(hash(source),before);
   fs.writeFileSync(path.join(run,'results.json'),JSON.stringify({checks,errors,widths,sourceUnchanged:true},null,2));console.log('RESULTS '+run);passed=true;

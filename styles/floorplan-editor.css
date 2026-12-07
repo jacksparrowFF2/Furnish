@@ -42,7 +42,15 @@
 #trace-selection-empty{padding:16px 12px;border-radius:8px;background:var(--soft);color:var(--muted)}
 .trace-canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 .trace-canvas:focus-visible{outline-offset:-2px}
-.trace-empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:var(--muted)}
+.trace-empty:not([hidden]){position:absolute;inset:0;display:grid;justify-items:center;align-items:start;overflow:auto;padding:clamp(24px,8vh,76px) 20px}
+.trace-setup-card{width:min(100%,640px);padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:var(--surface-radius)}
+#trace-setup-name{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+#trace-setup-name input{padding:8px 10px;border:1px solid var(--line);border-radius:var(--surface-radius);background:var(--card);color:var(--ink);font:inherit;max-width:320px}
+.trace-source-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;margin:16px 0}
+.trace-source-options>div{padding:14px;border:1px solid var(--line);border-radius:var(--surface-radius)}
+.trace-source-options p{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+.trace-setup-footer{display:flex;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.trace-setup-card .btn:not(.primary){background:var(--card);border-color:var(--line)}
 .trace-exit-prompt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;background:var(--soft);border-radius:8px;margin:8px 16px}
 .trace-exit-prompt p{margin:4px 0 0;color:var(--muted)}
 .trace-menu{position:relative}
@@ -95,3 +103,7 @@
 .trace-room-review :is(.trace-tools,#trace-new,#trace-name,#trace-confirm,#trace-unlock,#trace-finish,#trace-close){display:none!important}
 
 .app.canvas-inspector #project-stage-actions{visibility:hidden}
+.app.editing-floorplan #project-stage-actions{display:none}
+.app.trace-choosing-source{grid-template-rows:auto minmax(0,1fr)}
+.app.trace-choosing-source > #view-workspace{grid-area:2 / 1 / 3 / -1}
+.app.trace-choosing-source > :is(aside.right,footer),.app.trace-choosing-source :is(.trace-navigation,.trace-canvas){display:none}

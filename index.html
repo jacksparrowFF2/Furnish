@@ -136,6 +136,7 @@
         <div id="more-actions" hidden>
           <section class="file-recovery-region" aria-labelledby="file-recovery-heading">
             <h3 id="file-recovery-heading" data-en="Data recovery">数据恢复</h3>
+            <button type="button" class="btn" id="project-backup" data-en="Project backup and attachments">项目备份与附件</button>
             <div id="file-recovery-actions" class="file-actions"></div>
           </section>
           <details class="file-fold file-maintenance"><summary data-en="Reset & clear">重置与清理</summary>
@@ -312,6 +313,14 @@
     </div>
     <div id="lib" role="tabpanel" aria-labelledby="catalog-add-tab"></div>
   </aside>
+
+  <main id="project-home" aria-labelledby="project-home-title" hidden>
+    <div class="project-home-content">
+      <h1 id="project-home-title" data-en="Projects">项目</h1>
+      <div id="project-home-actions"></div>
+      <section id="project-home-current" aria-label="当前项目" data-en-aria="Current project"></section>
+    </div>
+  </main>
 
   <div id="view-workspace">
   <main id="stage">

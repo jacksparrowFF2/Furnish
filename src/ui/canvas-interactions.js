@@ -2,7 +2,7 @@
 /* ======================= 视图 ======================= */
 // 滚轮 / 平移 / 双指缩放每帧可能触发多次事件，合并到下一帧只刷新一次
 let viewRaf = 0, lastCanvasScale, lastCanvasRotation;
-let stageEl;
+let stageEl,fitViewPending=false;
 const drawingRotation=()=>globalThis.FurnishDrawing?FurnishDrawing.settings(state.drawing).rotation:0;
 function drawingPoint(p,inverse=false){return globalThis.FurnishDrawing?FurnishDrawing.rotate(p,(inverse?-1:1)*drawingRotation()):p;}
 function drawingCenter(){const p=drawingPoint([view.x0+svg.clientWidth/2/view.s,view.y0+svg.clientHeight/2/view.s],true);return {x:p[0],y:p[1]};}
@@ -55,7 +55,10 @@ function applyCanvasView({navigation=false}={}){
 }
 function fitView({redraw=true}={}){
   const inset=globalThis.FurnishWorkflowTools?80:0;
-  const W = Math.max(100,svg.clientWidth-inset), H = svg.clientHeight,b=displayBounds();
+  const width=svg.clientWidth,H=svg.clientHeight;
+  if(!width||!H){fitViewPending=true;return;}
+  fitViewPending=false;
+  const W=Math.max(100,width-inset),b=displayBounds();
   view.s = Math.min(W/b.w, H/b.h);
   view.x0 = b.x - (W/view.s - b.w)/2-inset/view.s; view.y0 = b.y - (H/view.s - b.h)/2;
   if(redraw)applyView();else applyCanvasViewport();

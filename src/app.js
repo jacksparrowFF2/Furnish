@@ -508,6 +508,7 @@ document.addEventListener('keydown', e => {
     if(e.target.matches('input,select,textarea')&&!e.target.closest('#dlg'))e.target.blur();
     saveNow();return;
   }
+  if ($('#dlg').hidden&&$('.app').classList.contains('project-home-open')) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); $('#cmd').hidden ? openCmd() : closeCmd(); return; }
   if (!$('#cmd').hidden) return;                                                  // 命令面板自己处理按键
   if (!$('#dlg').hidden){ if (e.key === 'Escape'){closeDialog();return;}if(!$('#dlg').classList.contains('floating')||e.target.closest?.('#dlg'))return; }        // 模态窗口拦截快捷键；浮动窗口允许画布操作
@@ -933,7 +934,11 @@ function renderGallery(){
   el.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => { galleryF = b.dataset.gf; renderGallery(); });
   el.querySelectorAll('[data-plan-export]').forEach(b=>b.onclick=()=>window.FurnishWorkspace.exportPlan(b.dataset.planExport));
   el.querySelectorAll('[data-plan-delete]').forEach(b=>b.onclick=()=>confirmLibraryDelete(b.dataset.planDelete,b));
-  el.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { closeDialog(); setPlan(b.dataset.plan); });
+  el.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => {
+    closeDialog();
+    setPlan(b.dataset.plan);
+    if($('.app').classList.contains('project-home-open'))FurnishDesignUI.resumeProjectFlow();
+  });
 }
 function confirmLibraryDelete(id,button){
  const p=PLANS.find(p=>p.id===id);if(!p||!id.startsWith('custom_'))return;
@@ -1212,7 +1217,7 @@ let lastW = 0, lastH = 0;
 new ResizeObserver(() => {
   const w = svg.clientWidth, h = svg.clientHeight; if (!w) return;
   if (repositoryBooting){lastW=w;lastH=h;return;}
-  if (!lastW) fitView();
+  if (!lastW||fitViewPending) fitView();
   else {
     view.x0 -= (w - lastW)/2/view.s; view.y0 -= (h - lastH)/2/view.s;
     if(is3D()){

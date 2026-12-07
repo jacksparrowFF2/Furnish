@@ -39,7 +39,7 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   const download=page.waitForEvent('download');await page.locator('#exportCsv').click();await download;assert.equal(await page.locator('#fileMenu').getAttribute('open'),null);
   // Move a real full-project download through the visible import entry, including named designs.
   await page.evaluate(()=>{store.designs=store.designs.filter(d=>d.planId!==PLAN.id);for(const [id,name,editable] of [['transfer-a','迁移方案 A',true],['transfer-b','迁移方案 B',true],['transfer-history','迁移前历史',false]])store.designs.push({id,name,planId:PLAN.id,editable,ts:Date.now(),work:JSON.parse(snap())});renderDesigns();});
-  await stage('source');await action('source-files');assert.match(await page.locator('#file-project-scope').innerText(),/2 个设计方案/);
+  await page.locator('#moreMenu>summary').click();await page.locator('#project-backup').click();assert.match(await page.locator('#file-project-scope').innerText(),/2 个设计方案/);
   const projectDownload=page.waitForEvent('download');await page.locator('#pr-export').click();const projectFile=await projectDownload;await page.locator('#dlgClose').click();
   const projectPath=await projectFile.path(),packed=JSON.parse(fs.readFileSync(projectPath,'utf8'));assert.equal(packed.format,'furnish-project');assert.equal(packed.payload.designs.length,3);
   const choose=async file=>{await stage('source');const chooser=page.waitForEvent('filechooser');await action('source-import');await (await chooser).setFiles(file);};
@@ -62,7 +62,7 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   await page.evaluate(()=>{hist=[{planId:PLAN.id,ts:Date.now(),n:state.furniture.length,reason:'入口验收',data:{...JSON.parse(snap()),designNote:'snapshot restored'}}];renderHist();});
   const note=await page.evaluate(()=>state.designNote);await page.locator('#moreMenu>summary').click();await page.locator('#recoveryPoints').click();await page.locator('[data-recovery-preview]').click();
   await page.locator('#dlgActions').getByRole('button',{name:'恢复当前布置',exact:true}).click();assert.equal(await page.evaluate(()=>state.designNote),'snapshot restored');await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.designNote),note);
-  await page.locator('#bar-manage-designs').click();await page.locator('#design-manager-tab-history').click();assert(await page.locator('#design-history').isVisible());await page.locator('#dlgClose').click();
+  await stage('design');await page.locator('#bar-manage-designs').click();await page.locator('#design-manager-tab-history').click();assert(await page.locator('#design-history').isVisible());await page.locator('#dlgClose').click();
   const viewports=[{width:1440,height:1000}];
   if(process.argv.includes('--narrow'))viewports.push({width:932,height:900},{width:390,height:844});
   for(const viewport of viewports){
