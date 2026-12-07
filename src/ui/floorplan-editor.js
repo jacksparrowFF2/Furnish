@@ -746,12 +746,12 @@
             dxf('#dxf-diagnostics').textContent=inspection.warnings.map(warningLabel).join('\n');
             const needsReview=!outlineMode&&inspection.warnings.some(w=>w.code!=='wall-profiles'||!enabled||!dxf('#dxf-double').checked);
             dxf('#dxf-source-review').hidden=!needsReview;
-            dxf('#dxf-source-review').style.display=needsReview?'':'none';
             dxf('#dxf-gap').disabled=dxf('#dxf-angle').disabled=dxf('#dxf-double').disabled=!enabled||outlineMode;
             dxf('#dxf-auto-repair').disabled=outlineMode;
             dxf('#dxf-outline-options').hidden=!outlineMode;
-            dxf('#dxf-outline-options').style.display=outlineMode?'':'none';
-            if(outlineMode)dxf('#dxf-diagnostics').textContent=text('轮廓模式按实际填充区域处理共享边；墙厚由局部几何测得，不使用下方统一墙厚。请勾选完整墙层并核对类型。','Profile mode treats shared edges as boundaries and measures local thickness. Select all wall layers and verify types.');
+            dxf('.dxf-repair-options').hidden=outlineMode;
+            settings.classList.toggle('dxf-outline-mode',outlineMode);
+            if(outlineMode)dxf('#dxf-diagnostics').textContent=text('轮廓模式按实际填充区域处理共享边，保留局部墙厚与端面。矩形窗位用于补齐基墙并生成窗洞。','Profile mode handles shared edges using the filled regions and retains local thickness and end faces. Rectangular window references create base walls and openings.');
             const layerThicknesses=Object.fromEntries(layers.map(l=>{const i=parsed.layers.findIndex(v=>v.name===l);return [l,Number(dxf('[data-dxf-thickness="'+i+'"]').value)];}));
             const layerKinds=Object.fromEntries(layers.map(l=>{const i=parsed.layers.findIndex(v=>v.name===l);return [l,dxf('[data-dxf-kind="'+i+'"]').value];}));
             const mapped=outlineMode?outlineKinds:segmentKinds;
@@ -819,32 +819,70 @@
           const defaults=FurnishDXF.layerDefaults(layer.name),role=FurnishDXF.layerRole(layer.name),name=esc(layer.name);
           return `<div class="dxf-layer-properties" data-dxf-layer-properties="${index}" hidden>
             <b>${name}</b>
-            ${layer.issues.length?`<small>${esc(layer.issues[0])}</small>`:''}
-            <label>${text('图层默认类型','Default layer type')}
+            ${layer.issues.length?`<small class="dxf-field-note">${esc(layer.issues[0]==='Diagonal walls are unsupported'?text('含斜线，请核对图纸。','Contains diagonal lines. Check the drawing.'):friendly({message:layer.issues[0]}))}</small>`:''}
+            <label class="dxf-field">${text('图层默认类型','Default layer type')}
               <select data-dxf-kind="${index}" aria-label="${name} ${text('墙类型','wall type')}">${kindOptions(defaults.kind||role.kind,text('请选择类型','Choose type'))}</select>
             </label>
-            <label class="dxf-thickness">${text('墙厚（mm）','Thickness (mm)')}
+            <label class="dxf-field dxf-thickness">${text('墙厚（mm）','Thickness (mm)')}
               <input type="number" data-dxf-thickness="${index}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" aria-label="${name} ${text('墙厚 mm','thickness mm')}">
             </label>
+            <p class="dxf-profile-thickness dxf-field-note">${text('墙厚由轮廓尺寸确定。','Thickness comes from the profile geometry.')}</p>
           </div>`;
         }).join('');
+        const windowOptions=parsed.layers.map((layer,index)=>FurnishDXF.layerRole(layer.name).role==='window'?
+          `<label class="dxf-check"><input type="checkbox" data-dxf-window="${index}" checked><span>${esc(layer.name)} · ${text('自动生成窗洞','Generate windows')}</span></label>`:'').join('');
+        const serviceOptions=(parsed.inventory||[]).map((layer,index)=>['drain','gas'].includes(FurnishDXF.layerRole(layer.name).role)?
+          `<label class="dxf-check"><input type="checkbox" data-dxf-service="${index}" checked><span>${esc(layer.name)} · ${text('保留点位与源图层','Preserve points and source layer')}</span></label>`:'').join('');
         const settingsBody=`
-          <label>${text('图纸单位','Drawing units')} <select id="dxf-unit">${!parsed.mmPerUnit?`<option value="">${text('请选择单位','Choose units')}</option>`:''}${options.map(([v,label])=>`<option value="${v}" ${parsed.mmPerUnit===v?'selected':''}>${label}</option>`).join('')}</select></label>
-          <p>${parsed.mmPerUnit?text(`检测到 INSUNITS=${parsed.unitCode}。`,`Detected INSUNITS=${parsed.unitCode}.`):text('未检测到支持的单位，请手动指定。','No supported units found. Specify manually.')}</p>
-          <label>${text('墙体表示','Wall geometry')} <select id="dxf-mode"><option value="centerlines" ${suggestOutlines?'':'selected'}>${text('墙中心线／简单双线','Centerlines / simple pairs')}</option><option value="outlines" ${suggestOutlines?'selected':''}>${text('墙轮廓 → 中心线与窗洞','Wall profiles → bands and openings')}</option></select></label>
-          <h3>${text('图层属性','Layer properties')}</h3>
-          <p id="dxf-layer-prompt">${text('选择左侧图层或画布上的线段。','Select a layer or click a line in the drawing.')}</p>
-          ${layerProperties}
-          <p>${text('图层名称只预填用途建议，仍需按结构资料核对。','Layer names only suggest use. Verify against structural documents.')}</p>
-          <p id="dxf-diagnostics" role="status"></p><label id="dxf-source-review" class="opt" hidden><input id="dxf-source-confirm" type="checkbox"><span>${text('我已核对：本次线条可作为墙中心线，未转换实体与参考层不属于需要导入的墙体。','I verified these lines are usable wall centerlines and omitted/reference entities are not required walls.')}</span></label>
-          <p id="dxf-unconverted-layers">${esc((parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${text('仅参考，未转换','reference only, omitted')}`).join('；'))}</p>
-          <div id="dxf-outline-options"><p>${text('轮廓模式保留几何中的局部墙厚与端面。共享轮廓边不再作为独立墙；窗位矩形补齐基墙并创建窗洞。','Profile mode retains local thickness and end faces. Shared boundary edges are not separate walls; rectangular windows create base walls and openings.')}</p>${parsed.layers.map((l,i)=>FurnishDXF.layerRole(l.name).role==='window'?`<label class="opt"><input type="checkbox" data-dxf-window="${i}" checked><span>${esc(l.name)} · ${text('自动生成窗洞','Generate windows')}</span></label>`:'').join('')}${(parsed.inventory||[]).map((l,i)=>['drain','gas'].includes(FurnishDXF.layerRole(l.name).role)?`<label class="opt"><input type="checkbox" data-dxf-service="${i}" checked><span>${esc(l.name)} · ${text('保留点位与源图层','Preserve points and source layer')}</span></label>`:'').join('')}<label>${text('窗台高','Window sill')} <input id="dxf-window-sill" type="number" value="900" min="0" max="2400" style="width:75px"> mm</label> <label>${text('窗顶高','Window head')} <input id="dxf-window-head" type="number" value="2400" min="1" max="2800" style="width:75px"> mm</label><label class="opt"><input id="dxf-door-gaps" type="checkbox" checked><span>${text('将同线墙端间 600–1400 mm 的断口生成待核对门洞（不补成实墙）','Infer reviewed door openings between collinear faces, 600–1400 mm')}</span></label></div>
-          <details class="dxf-repair-options"><summary>${text('修复选项与未转换实体','Repair options and omitted entities')}</summary>
-          <label class="opt" style="margin-top:12px"><input id="dxf-auto-repair" type="checkbox" checked><span><b>${text('自动修复兼容性','Automatically repair compatibility')}</b><small>${text('统一为 mm，清除重复、合并碎段、修复小接缝和轻微倾斜。','Normalize to mm, deduplicate, merge, close small gaps and align minor skew.')}</small></span></label>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0"><label>${text('接缝容差','Gap tolerance')} <input id="dxf-gap" type="number" min="0" max="100" value="30" style="width:70px"> mm</label><label>${text('扶正角度','Alignment angle')} <input id="dxf-angle" type="number" min="0" max="2" step=".1" value="0.5" style="width:70px"> °</label></div>
-          <label class="opt"><input id="dxf-double" type="checkbox"><span><b>${text('双线墙转中心线（可选）','Convert double-line walls (optional)')}</b><small>${text(`按墙厚 ${q('#trace-thickness').value} mm 配对，仅处理能确定的平行墙线；转换会改变轮廓表示，请核对预览。`,`Pair at ${q('#trace-thickness').value} mm wall thickness. Only unambiguous pairs; verify the preview.`)}</small></span></label>
-          <p>${text('未转换的其他实体','Other entities not converted')}: ${esc(Object.entries(parsed.ignored).map(([k,v])=>`${k} × ${v}`).join(', ')||'0')}</p>
-          <p>${text('块 INSERT、弧墙、三维墙和大断口当前需手工处理。墙体图层不要混入标注、家具或门窗符号。','Blocks, curved/3D walls and large gaps need manual editing. Exclude dimensions, furniture and opening symbols from wall layers.')}</p>
+          <section class="dxf-property-group">
+            <h3>${text('图层属性','Layer properties')}</h3>
+            <p id="dxf-layer-prompt" class="dxf-field-note">${text('选择左侧图层或画布上的线段。','Select a layer or click a line in the drawing.')}</p>
+            ${layerProperties}
+          </section>
+          <section class="dxf-property-group">
+            <h3>${text('图纸设置','Drawing settings')}</h3>
+            <div class="dxf-property-grid">
+              <label class="dxf-field">${text('图纸单位','Drawing units')}
+                <select id="dxf-unit">${!parsed.mmPerUnit?`<option value="">${text('请选择单位','Choose units')}</option>`:''}${options.map(([v,label])=>`<option value="${v}" ${parsed.mmPerUnit===v?'selected':''}>${label}</option>`).join('')}</select>
+              </label>
+              <label class="dxf-field">${text('墙体表示','Wall geometry')}
+                <select id="dxf-mode"><option value="centerlines" ${suggestOutlines?'':'selected'}>${text('中心线／双线','Centerlines / pairs')}</option><option value="outlines" ${suggestOutlines?'selected':''}>${text('墙体轮廓','Wall profiles')}</option></select>
+              </label>
+            </div>
+            <p class="dxf-field-note">${parsed.mmPerUnit?text(`检测到 INSUNITS=${parsed.unitCode}。`,`Detected INSUNITS=${parsed.unitCode}.`):text('未检测到图纸单位，请手动指定。','Drawing units could not be detected. Select a unit.')}</p>
+          </section>
+          <div id="dxf-outline-options">
+            <section class="dxf-property-group">
+              <h3>${text('门窗','Openings')}</h3>
+              ${windowOptions}
+              <div class="dxf-property-grid">
+                <label class="dxf-field">${text('窗台高（mm）','Sill height (mm)')} <input id="dxf-window-sill" type="number" value="900" min="0" max="2400"></label>
+                <label class="dxf-field">${text('窗顶高（mm）','Head height (mm)')} <input id="dxf-window-head" type="number" value="2400" min="1" max="2800"></label>
+              </div>
+              <label class="dxf-check"><input id="dxf-door-gaps" type="checkbox" checked><span>${text('从 600–1400 mm 的墙体断口推断门洞','Infer doors from 600–1400 mm gaps')}</span></label>
+            </section>
+            ${serviceOptions?`<section class="dxf-property-group"><h3>${text('水气点位','Service points')}</h3>${serviceOptions}</section>`:''}
+          </div>
+          <label id="dxf-source-review" class="dxf-check" hidden><input id="dxf-source-confirm" type="checkbox"><span>${text('我已核对：本次线条可作为墙中心线，未转换实体与参考层不属于需要导入的墙体。','I verified these lines are usable wall centerlines and omitted/reference entities are not required walls.')}</span></label>
+          <details class="dxf-property-group dxf-repair-options">
+            <summary>${text('中心线修复','Centerline repair')}</summary>
+            <div class="dxf-detail-body">
+              <label class="dxf-check"><input id="dxf-auto-repair" type="checkbox" checked><span>${text('自动修复兼容性','Automatically repair compatibility')}</span></label>
+              <div class="dxf-property-grid">
+                <label class="dxf-field">${text('接缝容差（mm）','Gap tolerance (mm)')} <input id="dxf-gap" type="number" min="0" max="100" value="30"></label>
+                <label class="dxf-field">${text('扶正角度（°）','Alignment (°)')} <input id="dxf-angle" type="number" min="0" max="2" step=".1" value="0.5"></label>
+              </div>
+              <label class="dxf-check"><input id="dxf-double" type="checkbox"><span>${text('双线墙转中心线','Convert double lines to centerlines')}</span></label>
+            </div>
+          </details>
+          <details class="dxf-property-group">
+            <summary>${text('诊断与未转换实体','Diagnostics and omitted entities')}</summary>
+            <div class="dxf-detail-body dxf-field-note">
+              <p>${text('图层名称只提供用途建议，仍需按结构资料核对。','Verify suggested layer roles against structural documents.')}</p>
+              <p id="dxf-diagnostics" role="status"></p>
+              <p id="dxf-unconverted-layers">${esc((parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${text('仅参考，未转换','reference only, omitted')}`).join('；'))}</p>
+              <p>${text('未转换的其他实体','Other entities not converted')}: ${esc(Object.entries(parsed.ignored).map(([k,v])=>`${k} × ${v}`).join(', ')||'0')}</p>
+            </div>
           </details>`;
         const preview=document.createElement('div'),controls=document.createElement('div'),settings=document.createElement('section'),layerPanel=document.createElement('aside');
         preview.className='dxf-canvas';
@@ -872,10 +910,11 @@
           </div>`;
         settings.className='trace-sidebar dxf-sidebar';
         settings.setAttribute('aria-label',text('DXF 导入设置','DXF import settings'));
-        settings.innerHTML=`<div class="trace-sidebar-fields dxf-fields">
+        settings.innerHTML=`<header class="dxf-properties-header">
           <h2>${text('属性','Properties')}</h2>
-          <p class="dxf-filename" title="${esc(file.name)}">${esc(file.name)}</p>${settingsBody}
-        </div>
+          <p class="dxf-filename" title="${esc(file.name)}">${esc(file.name)}</p>
+        </header>
+        <div class="trace-sidebar-fields dxf-fields">${settingsBody}</div>
         <div class="dxf-summary">
           <p id="dxf-report" role="status"></p>
           <p class="trace-error" id="dxf-error" role="alert"></p>

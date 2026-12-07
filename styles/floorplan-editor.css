@@ -137,18 +137,27 @@
 .dxf-quick-type:not([hidden]){position:absolute;z-index:2;display:grid;gap:5px;width:max-content;max-width:calc(100% - 12px);padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 8px 24px #0003;cursor:auto}
 .dxf-quick-type label{font-weight:650}
 .dxf-quick-type small{color:var(--muted)}
-.dxf-fields{display:grid;align-content:start;gap:8px}
-.dxf-fields :is(p,h2,h3),.dxf-layer-sidebar h2{margin:0}
-.dxf-fields h2,.dxf-layer-sidebar h2{font-size:15px}
+.dxf-properties-header{flex:none;display:grid;gap:3px;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.dxf-properties-header :is(h2,p),.dxf-fields :is(p,h3),.dxf-layer-sidebar h2{margin:0}
+.dxf-properties-header h2,.dxf-layer-sidebar h2{font-size:15px}
+.dxf-filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.dxf-fields{display:grid;align-content:start;gap:0;padding:0 16px;scrollbar-gutter:stable}
 .dxf-layer-sidebar p{margin:5px 0 12px;font-size:12px;color:var(--muted)}
 .dxf-layers{display:grid;gap:6px}
 .dxf-fields p:empty,.dxf-summary p:empty{display:none}
-.dxf-fields h3{margin-top:6px}
-.dxf-filename{font-weight:650;overflow-wrap:anywhere}
-.dxf-fields>label,.dxf-layer-properties .dxf-thickness{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.dxf-fields>label>select{flex:0 1 64%;width:64%}
-.dxf-fields label.opt{justify-content:flex-start}
-.dxf-fields :is(select,input[type=number]),.dxf-quick-type select{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;max-width:100%;min-width:0}
+.dxf-property-group{min-width:0;display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.dxf-property-group h3{font-size:13px}
+.dxf-property-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dxf-field{min-width:0;display:grid;gap:4px;align-content:start;font-size:12px;color:var(--muted)}
+.dxf-fields :is(select,input[type=number]),.dxf-quick-type select{width:100%;min-width:0;min-height:32px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.dxf-fields :is(select,input[type=number]){font-size:13px}
+.dxf-fields select{text-overflow:ellipsis}
+.dxf-field-note{color:var(--muted);overflow-wrap:anywhere}
+.dxf-check{display:flex;align-items:flex-start;gap:7px;padding:4px 0;font-size:12px;line-height:1.4;cursor:pointer}
+.dxf-check input{flex:none;margin:2px 0 0;accent-color:var(--accent)}
+.dxf-fields #dxf-source-review{padding-block:10px}
+.dxf-detail-body{display:grid;gap:8px;padding-top:8px}
+.dxf-property-group summary{cursor:pointer;font-size:12px}
 .dxf-layer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:5px;border:1px solid var(--line);border-radius:8px}
 .dxf-layer-name{min-width:0;display:grid;gap:2px;text-align:left;padding:4px;border:0;border-radius:5px;background:none;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}
 .dxf-layer-name:hover,.dxf-layer-eye:hover{background:var(--hover)}
@@ -157,13 +166,12 @@
 .dxf-layer-eye .i{width:16px;height:16px}
 .dxf-layer-eye[aria-pressed=false]{color:var(--muted)}
 .dxf-layer-eye[aria-pressed=true] .dxf-eye-slash{display:none}
-.dxf-layer-properties{display:grid;gap:7px;padding:9px;border:1px solid var(--line);border-radius:8px}
-.dxf-layer-properties>label{display:grid;gap:4px}
-.dxf-layer-properties .dxf-thickness input{width:75px}
+.dxf-layer-properties{display:grid;gap:7px;padding:9px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.dxf-sidebar:not(.dxf-outline-mode) .dxf-profile-thickness,.dxf-outline-mode .dxf-thickness{display:none}
 .dxf-layer-active{border-color:#087f78;box-shadow:inset 3px 0 #087f78;background:var(--hover)}
-.dxf-fields .opt{min-height:0;padding:5px 8px;line-height:1.4}
-.dxf-fields #dxf-diagnostics{white-space:pre-line;color:var(--muted)}
+.dxf-fields #dxf-diagnostics{white-space:pre-line}
 .dxf-summary{flex:none;max-height:7rem;overflow:auto;padding:0 16px}
-.dxf-summary p{margin:0 0 8px;padding:8px;background:var(--soft);border-radius:8px}
-.dxf-repair-options summary{cursor:pointer;font-size:12px;padding:8px 0}
-.dxf-sidebar .trace-bottom .primary{width:100%}
+.dxf-summary:not(:has(p:not(:empty))){display:none}
+.dxf-summary p{margin:6px 0;padding:8px;background:var(--soft);border-radius:8px}
+.dxf-sidebar .trace-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.dxf-sidebar .trace-bottom .primary{grid-column:1 / -1}

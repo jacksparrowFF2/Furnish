@@ -235,6 +235,23 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await page.evaluate(()=>FurnishRepositoryCore.text(store)),untouched);
  await chooseDXF();
  await page.locator('#dxf-unit').selectOption('1');
+ const geometryMode=page.locator('#dxf-mode');
+ await geometryMode.selectOption('outlines');
+ await wallRow.locator('[data-dxf-layer-focus]').click();
+ assert.ok(await dxfSidebar.locator('.dxf-profile-thickness:visible').count());
+ assert.equal(await dxfSidebar.locator('[data-dxf-thickness]:visible').count(),0);
+ const [sill,head]=await Promise.all([
+  page.locator('#dxf-window-sill').boundingBox(),page.locator('#dxf-window-head').boundingBox()
+ ]);
+ assert.equal(sill.y,head.y,'window height inputs share the same row');
+ assert.ok(sill.x+sill.width<head.x,'window height inputs have a gap');
+ const propertiesHeader=await dxfSidebar.locator('.dxf-properties-header').boundingBox();
+ const propertiesFooter=await dxfSidebar.locator('.trace-bottom').boundingBox();
+ await page.locator('#dxf-window-head').scrollIntoViewIfNeeded();
+ assert.deepEqual(await dxfSidebar.locator('.dxf-properties-header').boundingBox(),propertiesHeader,'heading stays visible while settings scroll');
+ assert.deepEqual(await dxfSidebar.locator('.trace-bottom').boundingBox(),propertiesFooter,'actions stay visible while settings scroll');
+ await geometryMode.selectOption('centerlines');
+ assert.equal(await dxfSidebar.locator('[data-dxf-thickness]:visible').inputValue(),'200');
  await page.locator('#dxf-view-repair').click();
  const converted=page.locator('#stage #dxf-preview svg');
  assert.ok(await converted.isVisible());
