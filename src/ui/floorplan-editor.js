@@ -9,7 +9,7 @@
   button.id='tracePlan'; button.className='btn outline'; button.dataset.en='Edit floor plan'; button.textContent='编辑户型';
   $('header .brand').before(button);
   button.onclick=()=>openEditor();
-  let editing=false;
+  let editing=false,switchPreparation;
   function mountInspector(content){
     const app=$('.app'),aside=$('aside.right'),previousInert=aside.inert,previousScroll=aside.scrollTop;
     if(app.classList.contains('canvas-inspector'))return;
@@ -23,7 +23,8 @@
       aside.inert=previousInert;aside.scrollTop=previousScroll;
     };
   }
-  window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options),mountInspector};
+  window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options),mountInspector,
+    switchPreparationStep:step=>switchPreparation?.(step)};
   function localProjectDate(){
     const now=new Date();
     return [now.getFullYear(),now.getMonth()+1,now.getDate()].map(value=>String(value).padStart(2,'0')).join('-');
@@ -272,7 +273,7 @@
       const isDXF=draft.source==='dxf';
       calibrate.hidden=imageSetting.hidden=!draft.image||isDXF;
       templateGuide.hidden=usePreparationTools&&isDXF;
-      reviewDXFButton.hidden=!isDXF||!draft.sourceDXF||usePreparationTools&&!['drawing','survey'].includes(editorStep);
+      reviewDXFButton.hidden=usePreparationTools||!isDXF||!draft.sourceDXF;
       supplementButton.disabled=!original||!isDXF;
       supplementButton.hidden=usePreparationTools&&supplementButton.disabled;
       q('#trace-finish').disabled=!!pendingOpening||!!boundaryBase||mode==='zone-split-path'&&areaPoints.length>0||heightStep&&enteredHeight()===undefined;
@@ -295,6 +296,13 @@
       q('#trace-finish').textContent=original?text('保存户型','Save floor plan'):openingStep?text('保存并继续','Save and continue'):text('保存新户型','Save new floor plan');
       canvas.setAttribute('viewBox',box.join(' '));drawing.setAttribute('transform',`rotate(${rotation})`);
       const needsSource=choosingSource();
+      if(preparation==='new'){
+        const hasDrawing=hasEditableDrawing();
+        if(app.hasAttribute('data-preparation-drawing')!==hasDrawing){
+          app.toggleAttribute('data-preparation-drawing',hasDrawing);
+          window.FurnishDesignUI?.renderProjectFlow();
+        }
+      }
       app.classList.toggle('trace-choosing-source',needsSource);
       q('#trace-empty').hidden=!needsSource;
       if(repository){
@@ -692,7 +700,7 @@
     q('#trace-fit').onclick=fitDrawing;q('#trace-opacity').oninput=render;
     linkWindowHeightInputs(q('#trace-window-sill'),q('#trace-window-height'),q('#trace-window-head'));
     linkWindowHeightInputs(q('#trace-bay-height'),q('#trace-bay-window-height'),q('#trace-bay-head'));
-    let cancelDxfPreview=null,dismissDxfPreview=null,dxfReturnStep;
+    let cancelDxfPreview=null,dismissDxfPreview=null,readDxfPreview=null,dxfReturnStep,parkedDxfPreview;
     function key(e){if(!$('#dlg').hidden)return;e.stopImmediatePropagation();
       if(work.inert)return;
       if(usePreparationTools&&e.key==='Escape'){
@@ -722,7 +730,7 @@
         <button class="btn primary" id="region-inline-apply">${text('应用房间属性','Apply room properties')}</button>
         ${focusRoom?`<button class="btn" id="region-inline-back">${text('返回清单','Back to checklist')}</button>`:''}
         <p id="region-inline-error" class="trace-error" role="alert"></p>`;
-      if(focusRoom)q('#region-inline-back').onclick=close;
+      if(focusRoom)q('#region-inline-back').onclick=()=>close();
       q('#region-inline-apply').onclick=()=>{
         try{
           const use=q('#region-inline-use').value;
@@ -829,27 +837,45 @@
       report(text('更正原始结构时需重新锁定基线。保存后会清空旧撤销记录。','Corrections require confirming a new original baseline. Saving clears the undo history.'));
     };
     q('#trace-confirm').onclick=()=>{if(!original||dirty)return report(text('请先保存户型，再确认原始结构。','Save the floor plan before locking the original structure.'),true);if(boundaryBase)return report('请先应用或取消边界预览。',true);if(pendingOpening)return report('请先确认或取消门窗预览。',true);try{const checked=cachedBuild(draft);if(!preparation&&!confirm(text(`确认原始结构：${checked.rooms.filter(r=>r.counted!==false).length} 个房间，净面积 ${checked.rooms.filter(r=>r.counted!==false).reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)} m²，${draft.walls.length} 段墙，${draft.openings.length} 处门窗。已核对尺寸、逐墙分类及已有门窗？确认后承重／外墙锁定；保存与确认是两个步骤。`, 'Verify dimensions, wall types and existing openings. Confirmation locks bearing/exterior walls; saving is a separate step.')))return;baseline=copy(draft);phase='design';past=[];future=[];finish(true);}catch(e){report(text('无法确认：','Cannot confirm: ')+e.message,true);}};
-    function close({advance=false}={}){
+    function close({advance=false,target}={}){
+      dismissDxfPreview?.();
       delete app.dataset.preparationEditor;
       delete app.dataset.preparationDraft;
+      delete app.dataset.preparationDrawing;
       cancelMove();planCache.clear();document.removeEventListener('keydown',key,true);
       closeButton.remove();toolbar.remove();work.remove();unmount();
       app.classList.remove('editing-floorplan','trace-opening-review','trace-room-review','trace-choosing-source');
       inactive.forEach(el=>el.inert=false);
       if(reopenLayers)FurnishObservationLayers.open();
-      syncPaneBtns();editing=false;
+      syncPaneBtns();editing=false;switchPreparation=undefined;
       if(!is3D())applyView();
-      onClose?.({advance,step:editorStep});
+      onClose?.({advance,target,step:editorStep});
       if(returnFocus?.getClientRects().length) returnFocus.focus({preventScroll:true});
       else if(!document.activeElement?.closest('aside.right'))$('.project-stages [aria-current="step"]')?.focus({preventScroll:true});
     }
     let exitPrompt=null;
-    function requestExit(next){
+    function requestExit(next,{switchingStep=false,resume}={}){
       cancelMove();if(!dirty&&!boundaryBase&&!pendingOpening&&!areaPoints.length){next();return;}
       if(exitPrompt)return;
       const prompt=exitPrompt=document.createElement('section');prompt.id='trace-exit-prompt';prompt.className='trace-exit-prompt';prompt.setAttribute('role','region');prompt.setAttribute('aria-label','退出编辑');
       prompt.innerHTML='<div><b>还有未保存的修改</b><p>继续编辑可保留当前修改；放弃后返回上次保存的布局。</p></div><button class="btn primary" id="trace-exit-continue">继续编辑</button><button class="btn danger" id="trace-exit-discard">放弃修改并退出</button>';
-      q('.trace-bottom').before(prompt);q('#trace-exit-continue').onclick=()=>{prompt.remove();exitPrompt=null;canvas.focus();};q('#trace-exit-discard').onclick=next;q('#trace-exit-continue').focus();
+      q('.trace-bottom').before(prompt);
+      const continueEditing=q('#trace-exit-continue'),discard=q('#trace-exit-discard');
+      const removePrompt=()=>{prompt.remove();exitPrompt=null;};
+      continueEditing.onclick=()=>{removePrompt();if(resume)resume();else canvas.focus();};
+      discard.onclick=()=>next();
+      if(switchingStep){
+        prompt.setAttribute('aria-label',text('切换步骤','Switch steps'));
+        discard.textContent=text('放弃修改并切换','Discard changes and switch');
+        if(guided&&!boundaryBase&&!pendingOpening&&!areaPoints.length){
+          const saveButton=document.createElement('button');
+          saveButton.type='button';saveButton.id='trace-exit-save';saveButton.className='btn';
+          saveButton.textContent=text('保存并切换','Save and switch');
+          saveButton.onclick=()=>{removePrompt();if(finish(false))next();};
+          discard.before(saveButton);
+        }
+      }
+      continueEditing.focus();
     }
     function cancel(){if(loading)return;if(reviewOpening||focusRoom||choosingSource())close();else requestExit(close);}
     closeButton.onclick=q('#trace-setup-cancel').onclick=cancel;
@@ -863,6 +889,36 @@
       configurePreparationTools();
       window.FurnishDesignUI?.renderProjectFlow();
     }
+    function hasEditableDrawing(){
+      if(!draft.scale||draft.walls.length<4)return false;
+      try{return !!cachedBuild(draft).walls.length;}catch{return false;}
+    }
+    if(usePreparationTools)switchPreparation=step=>{
+      if(loading||choosingLocation||exitPrompt||!$('#dlg').hidden||step===app.dataset.preparationEditor)return;
+      const inDrawingEditor=['drawing','survey'].includes(editorStep);
+      if(step==='survey'&&inDrawingEditor&&hasEditableDrawing()){
+        const restoreDoorEditor=dxfReturnStep==='survey';
+        if(readDxfPreview)parkedDxfPreview=readDxfPreview();
+        dismissDxfPreview?.();
+        setPreparationEditorStep('survey');
+        if(restoreDoorEditor)render();
+        else setMode('select');
+        return;
+      }
+      if(step==='drawing'&&inDrawingEditor){
+        if(parkedDxfPreview||draft.source==='dxf'&&draft.sourceDXF){void importDXF();return;}
+        setPreparationEditorStep('drawing');
+        setMode(choosingSource()||!draft.scale?'calibrate':'select');
+        return;
+      }
+      const resumePreview=!!dismissDxfPreview;
+      const previousStep=dxfReturnStep;
+      if(readDxfPreview)parkedDxfPreview=readDxfPreview();
+      dismissDxfPreview?.();
+      if(previousStep&&previousStep!==editorStep)setPreparationEditorStep(previousStep);
+      render();
+      requestExit(()=>close({target:step}),{switchingStep:true,resume:resumePreview?()=>void importDXF():null});
+    };
     q('#trace-setup-help').onclick=()=>q('#trace-templates').click();
     q('#trace-new').onclick=()=>requestExit(()=>{close();openEditor(true);});
     q('#trace-name').oninput=()=>{dirty=true;render();};
@@ -892,6 +948,7 @@
         const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(image,0,0,cv.width,cv.height);
         let data=cv.toDataURL('image/jpeg',.8);if(data.length>1000000)data=cv.toDataURL('image/jpeg',.5);if(data.length>1000000)throw new Error('Image too large');
         dismissDxfPreview?.();
+        parkedDxfPreview=undefined;
         checkpoint();Object.assign(draft,{width:cv.width,height:cv.height,image:data,source:'image',scale:0,walls:[],openings:[]});delete draft.calibration;delete draft.sourceDXF;delete draft.sourceDXFSettings;setCanvasView([0,0,draft.width,draft.height],0);setMode('calibrate');
         if(replaceDrawing){replaceDrawing.open=false;fitDrawing();}
         canvas.focus();
@@ -968,10 +1025,10 @@
     async function importDXF(file){
       if(cancelDxfPreview&&!file)return;
       const previousPreview=dismissDxfPreview;
-      const reopening=!file,saved=reopening?draft.sourceDXFSettings:null,previewOnly=reopening&&phase==='design';
+      const reopening=!file,saved=reopening?(parkedDxfPreview?.settings||draft.sourceDXFSettings):null,previewOnly=reopening&&phase==='design';
       const returnStep=dxfReturnStep??editorStep,previewStage=usePreparationTools&&['drawing','survey'].includes(editorStep);
       const savedDrawing=reopening&&guided&&returnStep==='drawing';
-      if(reopening&&!draft.sourceDXF)return;
+      if(reopening&&!parkedDxfPreview&&!draft.sourceDXF)return;
       if(!reopening){
         if(file.size>20e6)return report(text('DXF 文件上限 20MB。','DXF size limit: 20 MB.'),true);
         if(hasBearing())return locked();
@@ -982,7 +1039,7 @@
       const defaultKind=saved?.fields['dxf-default-kind']??q('#trace-kind').value;
       loading=true;q('#trace-finish').disabled=true;
       try{
-        let raw=draft.sourceDXF;
+        let raw=parkedDxfPreview?.raw||draft.sourceDXF;
         if(file){
           const bytes=await file.arrayBuffer();
           raw=new TextDecoder('utf-8').decode(bytes);
@@ -1540,17 +1597,30 @@
         function removePreview(){
           controls.remove();preview.remove();settings.remove();layerPanel.remove();
           app.classList.remove('trace-dxf-reviewing');
-          cancelDxfPreview=null;dismissDxfPreview=null;dxfReturnStep=undefined;
+          cancelDxfPreview=null;dismissDxfPreview=null;readDxfPreview=null;dxfReturnStep=undefined;
+        }
+        function previewSettings(){
+          return {
+            name:fileName.slice(0,255),
+            fields:Object.fromEntries([
+              ['dxf-default-thickness',defaultThickness],['dxf-default-kind',defaultKind],
+              ...fields.map(field=>[fieldKey(field),field.type==='checkbox'?field.checked:field.value]),
+              ...windowChecks.map(check=>[`dxf-window-centerline-${check.option.dataset.dxfWindow}`,windowOutlineMode?check.centerlineChecked:check.layer.checked])
+            ]),
+            segmentKinds:Object.fromEntries(segmentKinds),outlineKinds:Object.fromEntries(outlineKinds)
+          };
         }
         previousPreview?.();
         dismissDxfPreview=removePreview;dxfReturnStep=returnStep;
+        readDxfPreview=()=>({raw,settings:previewSettings()});
         cancelDxfPreview=()=>{
+          parkedDxfPreview=undefined;
           removePreview();
           if(savedDrawing){close();return;}
           if(previousPreview&&guided&&returnStep==='drawing'&&draft.sourceDXF){void importDXF();return;}
           if(previewStage&&editorStep!==returnStep)setPreparationEditorStep(returnStep);
           render();
-          (choosingSource()?q('#trace-setup-dxf'):reopening?reviewDXFButton:canvas).focus();
+          (choosingSource()?q('#trace-setup-dxf'):canvas).focus();
         };
         dxf('#dxf-cancel').onclick=cancelDxfPreview;
         if(savedDrawing)dxf('#dxf-continue').onclick=()=>{removePreview();close({advance:true});};
@@ -1565,15 +1635,8 @@
           if(!candidate||previewOnly)return;
           if(reopening&&!confirm(text('重新导入会替换当前墙体、门窗、梁和房间设置。继续？','Reimporting replaces the current walls, openings, beams and room settings. Continue?')))return;
           checkpoint();candidate.sourceDXF=raw;
-          candidate.sourceDXFSettings={
-            name:fileName.slice(0,255),
-            fields:Object.fromEntries([
-              ['dxf-default-thickness',defaultThickness],['dxf-default-kind',defaultKind],
-              ...fields.map(field=>[fieldKey(field),field.type==='checkbox'?field.checked:field.value]),
-              ...windowChecks.map(check=>[`dxf-window-centerline-${check.option.dataset.dxfWindow}`,windowOutlineMode?check.centerlineChecked:check.layer.checked])
-            ]),
-            segmentKinds:Object.fromEntries(segmentKinds),outlineKinds:Object.fromEntries(outlineKinds)
-          };
+          candidate.sourceDXFSettings=previewSettings();
+          parkedDxfPreview=undefined;
           draft=candidate;phase='survey';baseline=null;
           removePreview();
           if(previewStage)setPreparationEditorStep('survey');
@@ -1634,7 +1697,7 @@
       const nextHeight=heightStep?enteredHeight():undefined;
       if(heightStep&&nextHeight===undefined)return report(text('请输入有效的项目净高。','Enter a valid clear ceiling height.'),true);
       if(original&&!dirty&&!lock&&(!heightStep||state.ceilingHeight===nextHeight)){
-        if(guided&&!advance)return;
+        if(guided&&!advance)return true;
         close({advance});return;
       }
       if(boundaryBase)return report('请先应用或取消边界预览。',true);
@@ -1684,7 +1747,7 @@
         else if(selectedBeam)beamProperties(selectedBeam);
         else render();
         report(lock?text('原始结构已确认并锁定。','Original structure confirmed and locked.'):text('户型修改已保存。','Floor plan changes saved.'));
-        return;
+        return true;
       }
       close({advance});
       if(!original&&!is3D())fitView();

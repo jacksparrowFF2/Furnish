@@ -272,13 +272,23 @@
  }
  function showStage(stage){
   if(switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return;
-  if(app.classList.contains('editing-floorplan')||reviewEditing)return;
   const progress=P.projectPreparation(PLAN,state);
-  if(!progress.ready&&Object.hasOwn(preparationLabels,stage)&&
-     preparationSteps.findIndex(([id])=>id===stage)>preparationSteps.findIndex(([id])=>id===progress.next))return;
+  const preparing=Object.hasOwn(preparationLabels,stage);
+  if(reviewEditing||preparing&&!preparationStepAvailable(stage,progress))return;
+  if(app.classList.contains('editing-floorplan')){
+   if(preparing)FurnishEditor.switchPreparationStep(stage);
+   return;
+  }
   preparationPanel?.close();surveyPanel?.close();
   activeStage=(stage==='design'||stage==='delivery')&&!progress.ready?progress.next:stage;
   renderProjectFlow();
+ }
+ function preparationStepAvailable(step,progress){
+  if(step==='source')return true;
+  if(app.hasAttribute('data-preparation-draft')){
+   return step==='drawing'||step==='survey'&&app.hasAttribute('data-preparation-drawing');
+  }
+  return progress.done.drawing;
  }
  function preparationNext(step){
   const progress=P.projectPreparation(PLAN,state),index=preparationSteps.findIndex(([id])=>id===step);
@@ -302,7 +312,7 @@
   if(is3D())await setView('2d');
   if(app.dataset.preparationStep!==step||app.classList.contains('canvas-inspector'))return;
   usePreparationCanvas();
-  FurnishEditor.open(false,{preparation:step,onClose:({advance,step:editedStep})=>showStage(advance?preparationNext(editedStep):'source')});
+  FurnishEditor.open(false,{preparation:step,onClose:({advance,target,step:editedStep})=>showStage(target||(advance?preparationNext(editedStep):'source'))});
  }
  function openPreparationPanel(step){
   if(state.architecture&&['drawing','height','changes','survey','rooms'].includes(step))return void openPreparationEditor(step);
@@ -377,7 +387,9 @@
       [...base.doors,...base.slides,...base.wins].map(o=>rect(o.rect,'preparation-original-opening')).join('');
     }
     layer.innerHTML=a?.baseline&&mode==='original'?originalDrawing:'';
-    content.querySelector('[data-compare-count]').textContent=changes.removed.length||changes.added.length
+    content.querySelector('[data-compare-count]').textContent=a&&!a.baseline
+     ?tr('请先在「拆改方案」确认原始结构。','Confirm the original structure in Structure changes first.')
+     :changes.removed.length||changes.added.length
      ?tr(`原位置变更 ${changes.removed.length} 段 · 新位置变更 ${changes.added.length} 段`,`${changes.removed.length} previous segments · ${changes.added.length} new segments`)
      :tr('墙体与原始结构一致。','The walls match the original structure.');
     content.querySelectorAll('[data-compare-view]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.compareView===mode)));
@@ -745,7 +757,7 @@
   const actionsHTML=preparing?`<nav class="preparation-steps" aria-label="${tr('项目前置步骤','Preparation steps')}">${preparationSteps.map(([id,label],index)=>{
    const done=app.hasAttribute('data-preparation-draft')?index<preparationSteps.findIndex(([key])=>key===editorStep)
     :preparation.done[id]&&(blockedIndex===-1||index<blockedIndex);
-   const locked=!!editorStep||reviewEditing||repositoryBooting||!preparation.ready&&index>blockedIndex;
+   const locked=reviewEditing||repositoryBooting||!preparationStepAvailable(id,preparation);
    return `<button type="button" class="btn" data-preparation-step="${id}" aria-current="${id===currentStage?'step':'false'}" ${locked?'disabled':''}><span aria-hidden="true">${done?'✓':index+1}</span>${label}</button>`;
   }).join('')}</nav>`:`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
@@ -789,10 +801,10 @@
    flow.innerHTML=flow.renderedHTML=stagesHTML;
    if(stageKey)flow.querySelector(`[data-project-stage="${stageKey}"]`)?.focus({preventScroll:true});
   }
+  const editorExit=editorStep&&editorStep!=='source'&&$('#trace-close[data-preparation-exit]');
   if(stageActions.renderedHTML!==actionsHTML){
    const actionKey=stageActions.contains(focus)&&focus.dataset.projectAction;
    const stepKey=stageActions.contains(focus)&&focus.dataset.preparationStep;
-   const editorExit=editorStep&&editorStep!=='source'&&$('#trace-close[data-preparation-exit]');
    if(currentStage!=='delivery')deliveryTools.open=false;
    stageActions.innerHTML=stageActions.renderedHTML=actionsHTML;
    if(editorExit){
@@ -803,7 +815,7 @@
    if(stepKey)(stageActions.querySelector(`[data-preparation-step="${stepKey}"]:not(:disabled)`)||stageActions.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});
    if(actionKey)(stageActions.querySelector(`[data-project-action="${actionKey}"]:not(:disabled)`)||flow.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});
    if(deliveryTools.contains(focus)&&deliveryTools.open)focus.focus({preventScroll:true});
-  }
+  }else if(editorExit&&editorExit.parentElement!==stageActions)stageActions.append(editorExit);
  }
  flow.addEventListener('click',e=>{
   const stage=e.target.closest('[data-project-stage]')?.dataset.projectStage;
@@ -832,7 +844,8 @@
   if(resume||action?.startsWith('next-')){showStage(resume||action.slice(5));flow.querySelector('[aria-current="step"]')?.focus({preventScroll:true});return;}
   if(!action)return;
   ({
-   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',onClose:renderProjectFlow,onSaved:({step})=>showStage(preparationNext(step))}),
+   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',
+    onClose:({target})=>target?showStage(target):renderProjectFlow(),onSaved:({step})=>showStage(preparationNext(step))}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'design-space':()=>FurnishWorkflowTools.openSpace(),
