@@ -16,7 +16,7 @@ function switchDesign(id,{throwOnError=false}={}){
     (store.activeDesigns||={})[PLAN.id]=id;state=next;
     undoStack.length=redoStack.length=0;ui.sel=null;ui.mA=null;ui.mCur=null;hoverRoom='';
     renderDesignBar();
-    save();renderAll({replan:true});renderHist();$('#fileMenu').open=false;
+    save();renderAll({replan:true});$('#fileMenu').open=false;
     toast(tr(`已切换到「${d.name}」`,`Switched to "${d.name}"`));
     return true;
   }catch(e){if(throwOnError)throw e;toast(e.message);}
@@ -40,7 +40,7 @@ function renderDesignBar(){
   document.querySelectorAll('[data-design-command]').forEach(b=>b.disabled=repositoryBooting);
 }
 /* Classic declarations; initialize storage and browser handlers after app state exists. */
-function renderDesigns(){renderDesignBar();renderHist();}
+function renderDesigns(){renderDesignBar();}
 function restoreDesignHistory(id){
   const d=store.designs.find(d=>d.id===id&&d.planId===PLAN.id&&d.editable!==true);
   if(!d)return;
@@ -58,13 +58,7 @@ function snapshot(force,data=state,reason='自动快照',planId=PLAN.id,{owned=f
   if(!force&&now-(lastSnapshots.get(scope)||0)<30000)return;
   lastSnapshots.set(scope,now);
   hist=FurnishProject.recoveryEntry(hist,planId,data,reason,now,{owned,caseId});
-  const saved=persistHistory();
-  renderHist();
-  return saved;
-}
-function renderHist(){
-  const button=$('#recoveryPoints');if(!button)return;
-  button.textContent=tr('版本历史','Version history');
+  return persistHistory();
 }
 
 const HIST_KEY='huxing-history';
@@ -99,7 +93,7 @@ function initializeHistorySharing(){
     isCurrent:entries=>!storageWiping&&hist===entries,onChange:error=>historySaveErr=error,
   });
   window.FurnishStorage?.historyReady.then(saved=>{
-    if(storageWiping)return;hist=FurnishRecoveryStorage.merge(hist,saved);renderHist();
+    if(storageWiping)return;hist=FurnishRecoveryStorage.merge(hist,saved);
   }).catch(()=>{});
   shareCodec=FurnishShare.create();
   shareLoader=FurnishShare.createLoader({decode:shareCodec.decode,prepare:prepareSharedWork,apply:applySharedWork,

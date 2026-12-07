@@ -55,14 +55,19 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   // Legacy layout files remain accepted and explicitly disclose that no named designs are included.
   await choose({name:'old-layout.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...packed.payload.current,plan:packed.payload.planId}))});
   await page.locator('#project-import-preview').waitFor();assert((await page.locator('#project-import-preview').innerText()).includes('仅包含当前布置'));await page.locator('#dlgClose').click();
-  await page.locator('#moreMenu>summary').click();assert(await page.locator('#moreMenu #recoveryPoints').isVisible());assert.equal(await page.locator('#moreMenu #importJson').count(),0);
+  await page.locator('#moreMenu>summary').click();assert(await page.locator('#moreMenu #project-backup').isVisible());assert.equal(await page.locator('#moreMenu #recoveryPoints,#moreMenu #importJson').count(),0);
   assert.equal(await page.locator('#moreMenu #repository-recovery').count(),protocol==='http'?1:0);
-  await page.locator('#recoveryPoints').click();assert(await page.locator('#recovery-create').isVisible());await page.locator('#dlgClose').click();
-  await page.locator('#moreMenu>summary').click();await page.locator('.file-maintenance>summary').click();await page.locator('#resetMenu').click();assert(await page.locator('#dlg').isVisible());await page.locator('#dlgClose').click();
-  await page.evaluate(()=>{hist=[{planId:PLAN.id,ts:Date.now(),n:state.furniture.length,reason:'入口验收',data:{...JSON.parse(snap()),designNote:'snapshot restored'}}];renderHist();});
-  const note=await page.evaluate(()=>state.designNote);await page.locator('#moreMenu>summary').click();await page.locator('#recoveryPoints').click();await page.locator('[data-recovery-preview]').click();
+  await page.locator('.file-maintenance>summary').click();await page.locator('#resetMenu').click();assert(await page.locator('#dlg').isVisible());await page.locator('#dlgClose').click();
+  await stage('design');
+  const manage=page.locator('#bar-manage-designs');
+  await manage.click();
+  await page.locator('#design-manager-tab-designs').click();
+  await page.getByRole('article').filter({hasText:'迁移方案 A'}).getByRole('button',{name:'版本历史',exact:true}).click();
+  assert.match(await page.locator('#dlgTitle').innerText(),/迁移方案 A · 版本历史/);
+  assert(await page.locator('#recovery-create').isVisible());await page.locator('#dlgClose').click();
+  await page.evaluate(()=>{hist=[{planId:PLAN.id,ts:Date.now(),n:state.furniture.length,reason:'入口验收',data:{...JSON.parse(snap()),designNote:'snapshot restored'}}];});
+  const note=await page.evaluate(()=>state.designNote);await manage.click();await page.locator('#design-manager-tab-history').click();await page.locator('#design-history').click();await page.locator('[data-recovery-preview]').click();
   await page.locator('#dlgActions').getByRole('button',{name:'恢复当前布置',exact:true}).click();assert.equal(await page.evaluate(()=>state.designNote),'snapshot restored');await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.designNote),note);
-  await stage('design');await page.locator('#bar-manage-designs').click();await page.locator('#design-manager-tab-history').click();assert(await page.locator('#design-history').isVisible());await page.locator('#dlgClose').click();
   const viewports=[{width:1440,height:1000}];
   if(process.argv.includes('--narrow'))viewports.push({width:932,height:900},{width:390,height:844});
   for(const viewport of viewports){

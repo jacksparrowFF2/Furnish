@@ -954,7 +954,7 @@ function confirmLibraryDelete(id,button){
 function deleteLibraryPlan(id){
  const p=PLANS.find(p=>p.id===id);if(!p||!id.startsWith('custom_'))return;
  if(PLAN.id===id)setPlan(PLANS.find(p=>p.id!==id).id);
- PLANS.splice(PLANS.findIndex(p=>p.id===id),1);store.customPlans=store.customPlans.filter(p=>p.id!==id);delete store.work[id];if(store.activeDesigns)delete store.activeDesigns[id];store.designs=store.designs.filter(d=>d.planId!==id);hist=hist.filter(h=>h.planId!==id);persistHistory();save();buildPlanList();renderDesigns();renderHist();
+ PLANS.splice(PLANS.findIndex(p=>p.id===id),1);store.customPlans=store.customPlans.filter(p=>p.id!==id);delete store.work[id];if(store.activeDesigns)delete store.activeDesigns[id];store.designs=store.designs.filter(d=>d.planId!==id);hist=hist.filter(h=>h.planId!==id);persistHistory();save();buildPlanList();renderDesigns();
 }
 
 /* ======================= 主题 ======================= */
@@ -1231,7 +1231,7 @@ new ResizeObserver(() => {
 function setLang(l){
   LANG = l; try { localStorage.setItem(LANG_KEY, l); } catch(e) {}
   applyStaticLang(); syncFullscreen(); syncModeHint(); syncPaneBtns();
-  buildCats(); buildLib(); buildPlanList(); renderDesigns(); renderHist(); renderOpenings(); renderAll(); syncSaved();
+  buildCats(); buildLib(); buildPlanList(); renderDesigns(); renderOpenings(); renderAll(); syncSaved();
   setTheme(curTheme());
   $('#tip').textContent = TIPS()[viewMode];
   window.View3D?.relang();
