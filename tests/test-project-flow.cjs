@@ -393,7 +393,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const designButton=page.locator('[data-project-stage="design"]');
  assert.equal(await designButton.getAttribute('aria-disabled'),'true');
  assert.equal(await page.locator('button[data-preparation-step="rooms"]').isDisabled(),true);
- await stage(page,'drawing');
+ assert.deepEqual(await page.locator('button[data-preparation-step]').evaluateAll(steps=>steps.map(step=>step.dataset.preparationStep)),
+  ['source','drawing','height','changes','compare','survey','rooms']);
+ await page.evaluate(()=>mutate(()=>{
+  const draft=state.architecture.draft;
+  const poly=[[.25,.3],[.45,.3],[.45,.36],[.25,.36]].map(([x,y])=>[x*draft.width,y*draft.height]);
+  draft.beams=[{id:'beam-preparation',name:'次梁',poly,review:'beam-height'}];
+ }));
+ await page.locator('button[data-preparation-step="drawing"]').click();
  await page.locator('#trace-canvas').waitFor();
  assert.equal(await page.locator('#trace-title').innerText(),'导入图纸');
  const editorExit=page.locator('#project-stage-actions #trace-close');
@@ -435,7 +442,15 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
    Number(label.children[0].getAttribute('y'))<0&&Number(label.children[1].getAttribute('y'))>0;
  }));
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-tools-and-labels.png')});
+ assert.ok(await page.locator('#trace-step-next').isDisabled());
+ assert.match(await page.locator('#trace-step-progress').innerText(),/还有 1 根梁待确认/);
+ await page.locator('#trace-canvas [data-beam="beam-preparation"]').click();
+ await page.locator('#trace-beam-bottom').fill('2450');
+ await page.locator('#trace-beam-top').fill('2600');
+ await page.locator('#trace-beam-apply').click();
+ assert.ok(await page.locator('#dlg').isHidden());
  await page.locator('#trace-step-next').click();
+ assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].bottomHeight),2450);
  await page.locator('#project-ceiling-height').fill('2750');
  await page.locator('#project-ceiling-save').click();
  assert.equal(await page.evaluate(()=>state.ceilingHeight),2750);
@@ -464,8 +479,6 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.evaluate(()=>mutate(()=>{
   const draft=state.architecture.draft,wall=draft.walls.find(w=>w.kind==='n');
   draft.openings.push({id:'window-preparation',kind:'window',wall:wall.id,t:.5,length:900,side:1,entry:false,sill:900,head:2400,review:'window-height'});
-  const [x,y]=wall.a.map((value,i)=>(value+wall.b[i])/2),r=120/draft.scale;
-  draft.beams=[{id:'beam-at-opening',name:'窗上梁',poly:[[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]],review:'beam-height'}];
  }));
  await page.getByRole('button',{name:'确认对比并继续',exact:true}).click();
  await page.locator('#trace-canvas').waitFor();
@@ -497,16 +510,6 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await page.evaluate(()=>state.architecture.draft.openings[0].review),undefined);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-openings.png')});
  await nextOpening.click();
- await page.waitForFunction(()=>$('#trace-title')?.textContent==='确定梁高');
- assert.ok(await page.locator('#survey-review-list').isHidden());
- assert.ok(await page.locator('#trace-step-next').isDisabled());
- await page.locator('#trace-canvas [data-beam="beam-at-opening"]').click();
- await page.locator('#trace-beam-bottom').fill('2450');
- await page.locator('#trace-beam-top').fill('2600');
- await page.locator('#trace-beam-apply').click();
- assert.ok(await page.locator('#dlg').isHidden());
- await page.locator('#trace-step-next').click();
- assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].bottomHeight),2450);
  await page.waitForFunction(()=>$('#trace-title')?.textContent==='房间用途');
  assert.ok(await page.locator('#survey-review-list').isHidden());
  await page.locator('#trace-canvas [data-zone-room]').first().click();

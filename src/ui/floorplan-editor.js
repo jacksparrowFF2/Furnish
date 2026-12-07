@@ -45,12 +45,12 @@
     let originalArch=!forceNew&&state.architecture?FurnishProject.architecture(state.architecture):null;
     const sourceWork=state,editorStep=preparation==='new'?'drawing':preparation,stepTitle={
       drawing:text('导入图纸','Import drawing'),changes:text('拆改方案','Structure changes'),
-      survey:text('确定门窗','Confirm doors and windows'),beams:text('确定梁高','Confirm beam heights'),
+      survey:text('确定门窗','Confirm doors and windows'),
       rooms:text('房间用途','Room uses')
     }[editorStep];
     const guided=!!originalArch&&!!stepTitle&&!reviewOpening&&!focusRoom&&!focusWall;
     const usePreparationTools=guided||preparation==='new';
-    const openingStep=guided&&preparation==='survey',beamStep=guided&&preparation==='beams',roomStep=guided&&preparation==='rooms';
+    const openingStep=guided&&preparation==='survey',roomStep=guided&&preparation==='rooms';
     const drawingStep=usePreparationTools&&editorStep==='drawing';
     const ceilingWork=originalArch?state:undefined;
     let original=originalArch?.draft,sourceDraft=state.architecture?.draft,selectedBeam=null;
@@ -214,7 +214,7 @@
       zones.open=roomStep;
       if(openingStep)openingMode.textContent=text('拖动门窗','Move opening');
 
-      const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode],beams:[select],rooms:[select]}[editorStep];
+      const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode],rooms:[select]}[editorStep];
       const history=[q('#trace-undo'),q('#trace-redo'),q('#trace-fit')];
       const railButtons=[...modes,...history];
       const sideTools=document.createElement('section');
@@ -294,7 +294,6 @@
       const hints={select:text('点击墙体、门窗或房间。拖动门窗可调整洞口位置。','Select a wall, opening or room. Drag openings to move them.'),'zone-rect':'在空间内按住鼠标拖出矩形，松开后设置名称和用途；区域不能重叠或越过实际墙体。','zone-poly':'依次点击多边形顶点，点击起点或“完成多边形”闭合；支持斜边和凹多边形。Esc 取消。','zone-edit':'先选区域，再拖动橙色控制点或边中点。自动吸附墙面，Shift 可暂时关闭吸附。',zone:'先在要划分的空间内点击分界起点，再点击第二点确定水平或垂直方向；分界自动延伸到区域边缘，不添加实际墙体。可继续细分，或在下方删除分界。',opening:'点击门窗查看位置与尺寸；拖动主体沿墙移动，拖动橙色端点调整宽度。',bay:text('选择飘窗类型并设置尺寸，再点击外围墙。正面窗类型沿已有墙段向室内生成台面，保留两侧实墙；已有窗请在门窗属性中转换。进深从窗所在墙内表面量到台面前沿，台面不计使用面积。','Set width, depth and heights, then click a perimeter wall. Bay platforms are excluded from floor area.'),properties:text('点击墙体修改属性，拖动墙体对齐实际墙角（蓝圈）；拖端点可贴合另一面墙的实际表面，最短 50 mm。Shift 暂停吸附。确认原始结构后，承重墙和外墙仅可查看。','Click a wall to edit its type, thickness, position and length. Bearing/exterior walls become read-only after confirmation.'),calibrate:text('在底图上点击一条已知长度的两端，再输入实际长度（mm）。','Click both ends of a known length, then enter its actual length in mm.'),wall:text('沿墙中心线连续点击描墙，最短 50 mm；自动保持水平／垂直，吸附端点、墙角及另一面墙的实际表面。Shift 暂停吸附，Esc 结束一段。','Click along wall centerlines; horizontal/vertical locking and endpoint snapping. Esc ends a chain. Close the outline, then add partitions.'),door:text('点击已有墙段放门。入户门最多一扇；开启侧可在生成后通过属性调整。','Click a wall to place a door. One entry door maximum; adjust its swing later.'),window:text('点击已有墙段放窗；门窗会自动切开墙体洞口。','Click a wall to place a window. Openings cut through the wall.'),erase:text('点击门窗或墙体删除；删除墙体也会移除其门窗。','Click an opening or wall to delete it. Deleting a wall removes its openings.')};
       const stepHint={
         survey:text('点击画布上的门窗，在右侧核对位置、尺寸或开启方向。','Pick an opening on the canvas and review its properties in the sidebar.'),
-        beams:text('点击画布上的紫色梁，在右侧录入实测梁底和梁顶标高。','Select a purple beam on the canvas to record its bottom and top heights.'),
         rooms:text('点击画布上的房间，在右侧设置名称和用途。','Select a room on the canvas to set its name and use.'),
         changes:phase==='survey'?text('核对原始墙体后，点击右下方「确认原始结构并锁定」。','Verify the original walls, then confirm and lock the original structure.'):null
       }[preparation];
@@ -506,10 +505,9 @@
       closeVertexMenu();if(loading)return;if(pendingOpening){pendingOpening=null;render();} if(e.button===1||e.altKey){e.preventDefault();pan={p:FurnishDrawing.rotate(position(e),rotation),box:[...box]};canvas.setPointerCapture(e.pointerId);return;}
       if(e.button!==0||reviewOpening||focusRoom)return;e.preventDefault();canvas.focus();
       const beamId=e.target.closest('[data-beam]')?.dataset.beam;
-      if(mode==='select'&&(drawingStep||beamStep)){
+      if(mode==='select'&&drawingStep){
         if(beamId){beamProperties(beamId);return;}
         selectedBeam=null;
-        if(beamStep){render();return;}
       }
       if(beamId||e.target.closest('[data-service]'))return;
       if(mode==='zone-edit'){
@@ -931,7 +929,7 @@
     canvas.addEventListener('click',e=>{if(usePreparationTools||reviewOpening||focusRoom)return;const id=e.target.closest('[data-beam]')?.dataset.beam;if(id)beamDialog(id);});
     const serviceButton=document.createElement('button');serviceButton.className='btn';serviceButton.id='trace-services';serviceButton.textContent='水气管道';q('#trace-dxf-file').after(serviceButton);
     serviceButton.onclick=()=>{openDialog({title:'编辑水气管道',body:(draft.markers||[]).map(m=>`<button class="btn" data-edit-service="${esc(m.id)}">${esc(m.name)} · Ø${FurnishDraft.serviceDiameter(m)} mm</button>`).join('')||'<p>尚未导入水气点位。</p>',actions:[{label:'关闭'}]});document.querySelectorAll('[data-edit-service]').forEach(b=>b.onclick=()=>serviceDialog(b.dataset.editService));};
-    canvas.addEventListener('click',e=>{if(beamStep||openingStep||roomStep||reviewOpening||focusRoom)return;const id=e.target.closest('[data-service]')?.dataset.service;if(id)serviceDialog(id);});
+    canvas.addEventListener('click',e=>{if(openingStep||roomStep||reviewOpening||focusRoom)return;const id=e.target.closest('[data-service]')?.dataset.service;if(id)serviceDialog(id);});
     const supplementButton=document.createElement('button');supplementButton.className='btn';supplementButton.id='trace-dxf-supplement';supplementButton.textContent='DXF 图层补导入';q('#trace-dxf-file').after(supplementButton);
     const supplementFile=document.createElement('input');supplementFile.type='file';supplementFile.accept='.dxf';supplementFile.hidden=true;supplementFile.id='trace-dxf-supplement-file';supplementButton.after(supplementFile);
     supplementButton.onclick=()=>draft.sourceDXF?supplementDXF(draft.sourceDXF):supplementFile.click();
@@ -1478,10 +1476,10 @@
       if(preparation==='changes'&&phase!=='design')return text('请先确认原始结构并锁定。','Confirm and lock the original structure first.');
       let remaining=0;
       if(openingStep)remaining=input.openings.filter(o=>o.review).length;
-      if(beamStep)remaining=(input.beams||[]).filter(b=>{
-        const height=FurnishDraft.beamVertical(b,FurnishProject.ceilingHeight(state));
-        return !height||height.assumed;
-      }).length;
+      if(drawingStep){
+        const count=FurnishProject.pendingBeams(input,FurnishProject.ceilingHeight(ceilingWork)).length;
+        if(count)return text(`还有 ${count} 根梁待确认高度，请点击画布上的紫色梁。`,`${count} beams need heights. Select the purple beams on the canvas.`);
+      }
       if(roomStep){
         try{remaining=cachedBuild(input).rooms.filter(r=>r.counted!==false&&FurnishDesign.inferUse(r,regionSetting(r))==='unassigned').length;}
         catch(error){return error.message;}

@@ -260,10 +260,10 @@
   ['source',tr('新建项目','New project')],['drawing',tr('导入图纸','Import drawing')],
   ['height',tr('层高设定','Ceiling height')],['changes',tr('拆改方案','Structure changes')],
   ['compare',tr('拆改对比','Compare changes')],['survey',tr('确定门窗','Confirm openings')],
-  ['beams',tr('确定梁高','Confirm beams')],['rooms',tr('房间用途','Room uses')]
+  ['rooms',tr('房间用途','Room uses')]
  ];
  const preparationLabels=Object.fromEntries(preparationSteps);
- const reviewKinds={survey:'opening',beams:'beam',rooms:'room'};
+ const reviewKinds={survey:'opening',rooms:'room'};
  const app=$('.app');
  let flowPlan='',flowCase,flowStore,activeStage='',surveyPanel,preparationPanel,queuedPanel,reviewEditing=false;
  function resumeProjectFlow(){
@@ -306,7 +306,7 @@
   FurnishEditor.open(false,{preparation:step,onClose:({advance})=>showStage(advance?preparationNext(step):previous)});
  }
  function openPreparationPanel(step){
-  if(state.architecture&&['drawing','changes','survey','beams','rooms'].includes(step))return void openPreparationEditor(step);
+  if(state.architecture&&['drawing','changes','survey','rooms'].includes(step))return void openPreparationEditor(step);
   usePreparationCanvas();
   if(reviewKinds[step]){
    openSurveyReview(undefined,step);
@@ -456,22 +456,21 @@
   app.classList.add('survey-reviewing');
   const list=element.querySelector('#survey-review-list');
   const groups=[['beam',tr('梁高','Beam heights')],['opening',tr('门窗','Doors and windows')],['room',tr('房间用途','Room uses')]];
-  const layer=step&&preparationOverlay();
   let items=[],lastHTML='';
   function canvasItem(e){
-   const id=step==='rooms'?e.target.closest('[data-room]')?.dataset.room:e.target.closest('[data-preparation-object]')?.dataset.preparationObject;
+   const id=e.target.closest('[data-room]')?.dataset.room;
    return items.findIndex(i=>i.id===id);
   }
   const pointerDown=e=>{if(e.button===0&&!spaceDown&&canvasItem(e)>=0)e.stopImmediatePropagation();};
   const canvasClick=e=>{if(!spaceDown)choose(canvasItem(e));};
-  if(step){
+  if(step==='rooms'){
    svg.addEventListener('pointerdown',pointerDown,true);
    svg.addEventListener('click',canvasClick);
   }
 
   const close=(focus=false)=>{
    if(surveyPanel?.element!==element)return;
-   surveyPanel=null;layer?.remove();svg.removeEventListener('pointerdown',pointerDown,true);svg.removeEventListener('click',canvasClick);unmount();app.classList.remove('survey-reviewing');syncPaneBtns();
+   surveyPanel=null;svg.removeEventListener('pointerdown',pointerDown,true);svg.removeEventListener('click',canvasClick);unmount();app.classList.remove('survey-reviewing');syncPaneBtns();
    if(focus)(originFocus?.isConnected&&originFocus.getClientRects().length?originFocus:$('[data-project-stage="survey"]'))?.focus({preventScroll:true});
   };
   const keyOf=row=>row&&JSON.stringify([row.dataset.kind,row.dataset.objectId]);
@@ -481,15 +480,14 @@
    items=pending;
    if(step){
     const kind=reviewKinds[step],draft=state.architecture?.draft;
-    const records=(kind==='beam'?draft?.beams:kind==='opening'?draft?.openings:PLAN.rooms.filter(r=>r.counted!==false))||[];
+    const records=(kind==='opening'?draft?.openings:PLAN.rooms.filter(r=>r.counted!==false))||[];
     const pendingById=new Map(pending.filter(i=>i.kind===kind).map(i=>[i.id,i]));
     items=records.map(({id,name})=>pendingById.get(id)||{id,name:name||id,kind,confirmed:true});
-    if(layer)layer.innerHTML=kind==='beam'?(PLAN.beams||[]).map(beam=>`<polygon data-preparation-object="${esc(beam.id)}" class="preparation-beam" points="${beam.poly.map(p=>p.join(',')).join(' ')}" />`).join(''):'';
    }
    const beams=state.architecture?.draft.beams||[],roof=beams.filter(b=>b.ceilingThickness!==undefined).length,measured=beams.filter(b=>b.bottomHeight!==undefined&&b.topHeight!==undefined).length;
    const remaining=items.filter(item=>!item.confirmed).length;
    const html=`<p class="survey-count" role="status">${remaining?tr(`${remaining} 项待确认`,`${remaining} to review`):tr('当前事项已处理','No open review items')}</p>
-    ${beams.length&&(!step||step==='beams')?`<p class="project-note">${tr(`梁高 · ${measured} 根已录标高 · ${roof} 根按贴顶厚度换算`,`Beams · ${measured} recorded heights · ${roof} derived from the ceiling`)}</p>`:''}
+    ${beams.length&&!step?`<p class="project-note">${tr(`梁高 · ${measured} 根已录标高 · ${roof} 根按贴顶厚度换算`,`Beams · ${measured} recorded heights · ${roof} derived from the ceiling`)}</p>`:''}
     ${groups.map(([kind,title])=>{
      const group=items.filter(item=>item.kind===kind);
      if(!group.length)return '';
@@ -834,7 +832,7 @@
   if(resume||action?.startsWith('next-')){showStage(resume||action.slice(5));flow.querySelector('[aria-current="step"]')?.focus({preventScroll:true});return;}
   if(!action)return;
   ({
-   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',onClose:renderProjectFlow,onSaved:()=>showStage('height')}),
+   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',onClose:renderProjectFlow,onSaved:()=>showStage(preparationNext('drawing'))}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'design-space':()=>FurnishWorkflowTools.openSpace(),

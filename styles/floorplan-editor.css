@@ -212,8 +212,6 @@
 .app[data-preparation-comparison="original"] :is(#gWalls,#gRooms,#gOpen,#gDims,#gLabels,#gSel){visibility:hidden}
 [data-preparation-comparison="original"] #gPreparation rect{fill:#82796b;stroke:#4e4539;stroke-width:1;vector-effect:non-scaling-stroke}
 .preparation-original-opening{fill:#cedee6!important;stroke:#46758e!important}
-.preparation-beam{fill:#8868b848;stroke:#624988;stroke-width:1.5;vector-effect:non-scaling-stroke;cursor:pointer}
-.preparation-beam:hover{fill:#8868b888}
 .app:is([data-preparation-editor="survey"],[data-preparation-editor="rooms"]) #trace-canvas :is([data-beam],[data-service]),
 .app[data-preparation-editor="beams"] #trace-canvas [data-service]{pointer-events:none}
 #trace-step-progress{width:100%;margin:0;color:var(--muted)}
