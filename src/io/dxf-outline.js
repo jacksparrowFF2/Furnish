@@ -97,7 +97,11 @@
    if(found.polys.length!==1)fail('Window #'+r.id+' must be a closed rectangular outline');
    const poly=found.polys[0],xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),rect=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],w=rect[2]-rect[0],h=rect[3]-rect[1];
    if(Math.abs(area(poly)-w*h)>EPS||Math.min(w,h)<60||Math.min(w,h)>600||Math.max(w,h)<300||Math.max(w,h)>6000)fail('Window #'+r.id+' is not a supported rectangular opening');
-   if(rectangles.some(v=>overlap(rect,v.rect)))fail('Window #'+r.id+' overlaps a filled wall profile');
+   if(rectangles.some(v=>overlap(rect,v.rect))){
+    const error=Error('Window #'+r.id+' overlaps a filled wall profile');
+    error.overlappingWindow={id:r.id,layer:r.layer};
+    throw error;
+   }
    const axis=w>=h?0:1,normal=1-axis,touch=end=>rectangles.filter(v=>{const q=v.rect,edge=end?rect[axis+2]:rect[axis];return Math.abs((end?q[axis]:q[axis+2])-edge)<2&&Math.min(rect[normal+2],q[normal+2])-Math.max(rect[normal],q[normal])>Math.min(w,h)*.5;});
    const neighbors=[...touch(false),...touch(true)];
    if(!touch(false).length||!touch(true).length)fail('Window #'+r.id+' has no wall at both ends; review its placement');

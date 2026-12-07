@@ -184,3 +184,31 @@
 .dxf-error-layers .btn{min-width:0;text-align:left;overflow-wrap:anywhere}
 .dxf-sidebar .trace-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .dxf-sidebar .trace-bottom .primary{grid-column:1 / -1}
+
+.app[data-preparation-step] #project-stage-actions:not([hidden]){display:flex;visibility:visible}
+.preparation-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%}
+#project-stage-actions .preparation-steps .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.preparation-steps .btn span{min-width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:var(--soft);font-size:11px}
+#project-stage-actions .preparation-steps [aria-current="step"]{color:var(--accent-ink);background:var(--accent-soft);font-weight:650}
+.project-stages [aria-disabled="true"]{opacity:.55;cursor:default}
+.app[data-preparation-step]:not([data-preparation-step="source"]) #designBar{display:none}
+@media(min-width:1101px){
+ .app[data-preparation-step]:is(.survey-reviewing,.beam-reviewing){grid-template-columns:0 minmax(0,1fr) var(--panel-w)}
+ .app[data-preparation-step]:is(.survey-reviewing,.beam-reviewing) > #view-workspace{grid-area:2 / 2}
+ .app[data-preparation-step]:is(.survey-reviewing,.beam-reviewing) > aside.right{grid-area:2 / 3}
+}
+.app[data-preparation-step]:not(.trace-dxf-reviewing) > aside.lib{display:none}
+.app[data-preparation-step] :is(#space-status,.canvas-rail,#gFurn,#gNotes,#gMeasure,#fab,#property-peek,.canvas-workflow-entry){visibility:hidden}
+.preparation-panel-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.preparation-panel-actions .btn{min-height:34px}
+.preparation-inspector .project-grid{grid-template-columns:minmax(0,1fr)}
+.preparation-compare-modes{display:flex;gap:6px;flex-wrap:wrap}
+.preparation-compare-modes [aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink)}
+.app:is([data-preparation-comparison="original"],[data-preparation-comparison="current"]) #gRenovation{display:none}
+.app[data-preparation-comparison="original"] :is(#gWalls,#gRooms,#gOpen,#gDims,#gLabels,#gSel){visibility:hidden}
+[data-preparation-comparison="original"] #gPreparation rect{fill:#82796b;stroke:#4e4539;stroke-width:1;vector-effect:non-scaling-stroke}
+.preparation-original-opening{fill:#cedee6!important;stroke:#46758e!important}
+.preparation-opening{stroke:transparent;pointer-events:stroke;cursor:pointer}
+.preparation-opening:hover{stroke:#13a49b88}
+.preparation-beam{fill:#8868b848;stroke:#624988;stroke-width:1.5;vector-effect:non-scaling-stroke;cursor:pointer}
+.preparation-beam:hover{fill:#8868b888}

@@ -54,6 +54,13 @@ assert.equal(Core.editOpening(doorResult.draft,inferredDoor.id,{t:.5,length:1000
 assert.throws(()=>Core.build(Outline.convert(DXF.parse(doorSource),{...opts,closeDoorGaps:false}).draft),/No enclosed room/);
 const missingWindow=source().replace(rect('窗户',[1500,3800,2700,4000]),rect('窗户',[1600,3800,2700,4000]));
 assert.throws(()=>Outline.convert(DXF.parse(missingWindow),opts),/both ends/);
+const overlappingWindow=DXF.parse(source().replace(rect('窗户',[1500,3800,2700,4000]),rect('窗户',[1400,3800,2600,4000])));
+const conflict=overlappingWindow.records.find(r=>r.layer==='窗户');
+assert.throws(()=>Outline.convert(overlappingWindow,opts),error=>{
+ assert.match(error.message,/overlaps a filled wall profile/);
+ assert.deepEqual(error.overlappingWindow,{id:conflict.id,layer:'窗户'});
+ return true;
+});
 console.log('PASS exact outline regions, window holes, local bearing type, marker coordinates/radius, cm conversion, project roundtrip, review state and invalid geometry rejection');
 
 // A beam crosses the entire room and a window: it must neither divide the

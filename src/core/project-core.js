@@ -32,6 +32,7 @@
  }
  function architecture(input){
   const a=upgradeArchitecture(input);buildDraft(a.draft);if(a.originalRevisions)a.originalRevisions.forEach(d=>buildDraft(d));
+  if(a.preparationComparison!=null&&(typeof a.preparationComparison!=='string'||!/^[a-f0-9]{8}$/.test(a.preparationComparison)))fail('Invalid structure comparison');
   a.phase=a.phase==='survey'?'survey':'design';
   if(a.phase==='design'){a.baseline=a.baseline||clone(a.draft);buildDraft(a.baseline);if(a.baseline.id!==a.draft.id)fail('Original structure identity mismatch');assertStructure(a.baseline,a.draft);}
   else delete a.baseline;
@@ -329,6 +330,20 @@
    items.push({kind:'room',id:r.id,name:work.rooms?.[r.id]?.name||r.name});
   }
   return items;
+ }
+ function preparationComparison(a){
+  if(!a?.baseline)return null;
+  return checksum([a.baseline,a.draft].map(d=>[d.scale,d.walls.map(w=>[w.id,w.a,w.b,w.kind,w.thickness,w.caps])]));
+ }
+ function projectPreparation(plan,work){
+  const a=work.architecture,hasDrawing=!!plan.walls?.length,comparison=preparationComparison(a),review=surveyReview(plan,work);
+  const legacy=hasDrawing&&(!a||a.preparationComparison===undefined&&
+   (work.furniture?.length||work.ceilings?.items?.length||work.designNote));
+  const done={source:hasDrawing,drawing:hasDrawing,height:work.ceilingHeight!==undefined,
+   changes:!!a?.baseline,compare:!!comparison&&comparison===a.preparationComparison,
+   survey:!review.some(i=>i.kind==='opening'),beams:!review.some(i=>i.kind==='beam'),rooms:!review.some(i=>i.kind==='room')};
+  const next=Object.keys(done).find(step=>!done[step]);
+  return {done,next,required:!legacy,ready:!!legacy||!next,comparison};
  }
  function workflowProgress(plan,work,{changes=0,space,delivery}={}){
   const architecture=work.architecture,draft=architecture?.draft;
@@ -876,7 +891,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,workflowProgress,readiness,deliveryReviewScope,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,surveyReview,projectPreparation,workflowProgress,readiness,deliveryReviewScope,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

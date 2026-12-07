@@ -584,7 +584,7 @@
       const next=after.walls.find(v=>v.id===w.id);
       const physical=(v,d)=>[...v.a.map(x=>x*d.scale),...v.b.map(x=>x*d.scale),v.thickness,...(v.caps||[-1,-1])];
       if(!next||next.kind!=='b'||physical(w,before).some((v,i)=>Math.abs(v-physical(next,after)[i])>1e-6))fail('Bearing wall is locked');
-      const openings=d=>JSON.stringify(d.openings.filter(o=>o.wall===w.id).sort((a,b)=>a.id.localeCompare(b.id)));
+      const openings=d=>JSON.stringify(d.openings.filter(o=>o.wall===w.id).sort((a,b)=>a.id.localeCompare(b.id)).map(({review,...geometry})=>geometry));
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }

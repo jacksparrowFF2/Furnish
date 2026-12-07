@@ -27,8 +27,11 @@ async function freePort(){
  return port;
 }
 async function stage(page,id){
- const button=page.locator(`[data-project-stage="${id}"]`);
- if(await button.getAttribute('aria-current')!=='step')await button.click();
+ const top=['source','design','delivery'].includes(id);
+ if(!top&&await page.locator('.preparation-steps').count()===0)await stage(page,'source');
+ const button=page.locator(top?`[data-project-stage="${id}"]`:`button[data-preparation-step="${id}"]`);
+ const atHome=id==='source'&&!(await page.locator('#project-home').isVisible());
+ if(atHome||await button.getAttribute('aria-current')!=='step')await button.click();
 }
 const action=(page,id)=>page.locator(`[data-project-action="${id}"]`).click();
 async function chooseProjectFile(page,file){
@@ -88,21 +91,21 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
  await ready(page);
- assert.equal(await page.locator('[data-project-stage]').count(),5);
+ assert.equal(await page.locator('[data-project-stage]').count(),3);
  assert.equal(await page.locator('#projectWorkspace,#tgSpace,#planBtn').count(),0);
  assert.ok(await page.locator('#fileMenu').isHidden());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-workflow-header.png')});
  const untouched=await page.evaluate(()=>FurnishRepositoryCore.text(store));
  await toolbar(page,job,mode);
  await stage(page,'source');
- assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目');
+ assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目前置');
  assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目文件');
  assert.equal(await page.locator('#project-import-formats').count(),0);
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
  assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
  assert.ok(await page.locator('#project-home-current').isVisible());
- for(const selector of ['#designBar','#stage','aside.right','#project-stage-actions','#project-backup'])assert.ok(await page.locator(selector).isHidden(),selector);
+ for(const selector of ['#designBar','#stage','aside.right','#project-backup'])assert.ok(await page.locator(selector).isHidden(),selector);
  assert.equal(await page.locator('[data-project-action="next-survey"],[data-project-action="source-files"]').count(),0);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-project-home.png')});
  await page.locator('#project-home-current [data-project-resume="design"]').click();
@@ -309,12 +312,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-converted-canvas.png')});
  await page.getByRole('button',{name:'导入校验后的户型',exact:true}).click();
  assert.ok(await page.locator('#trace-empty').isHidden());
- assert.ok(await page.locator('#project-stage-actions').isHidden());
+ assert.ok(await page.locator('#project-stage-actions').isVisible());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project-editor.png')});
  await page.locator('#trace-finish').click();
  if(mode==='desktop')await page.waitForFunction(()=>!repositoryBooting&&state.architecture?.draft.name==='工作流 DXF 验收');
  await page.locator('#trace-canvas').waitFor({state:'hidden'});
- assert.equal(await page.locator('[data-project-stage="survey"]').getAttribute('aria-current'),'step');
+ assert.equal(await page.locator('button[data-preparation-step="height"]').getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>state.architecture.draft.source),'dxf');
  if(mode==='desktop'){
   const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
@@ -324,27 +327,38 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  }
  assert.deepEqual(await page.evaluate(()=>state.architecture.draft.walls.map(wall=>wall.kind).sort()),['e','n','n','n']);
  assert.equal(await page.evaluate(()=>ROOMS.filter(r=>r.counted!==false).length),1);
- assert.match(await page.locator('.project-stage-facts').innerText(),/1 个空间，其中 1 个待设用途/);
- assert.equal(await page.locator('#project-stage-actions .primary').getAttribute('data-project-action'),'survey-list');
- await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-survey-progress.png')});
- await action(page,'survey-rooms');
- assert.equal(await page.locator('#stage > .trace-work #trace-canvas').count(),1);
+ const designButton=page.locator('[data-project-stage="design"]');
+ assert.equal(await designButton.getAttribute('aria-disabled'),'true');
+ assert.equal(await page.locator('button[data-preparation-step="rooms"]').isDisabled(),true);
+ await page.locator('#project-ceiling-height').fill('2750');
+ await page.locator('#project-ceiling-save').click();
+ assert.equal(await page.evaluate(()=>state.ceilingHeight),2750);
+ await page.getByRole('button',{name:'核对原始结构',exact:true}).click();
  assert.ok(await page.locator('#dlg').isHidden());
- await page.locator('#trace-canvas [data-zone-room]').first().click();
- await page.locator('aside.right #region-inline-use').selectOption('living');
- await page.locator('#region-inline-apply').click();
- await page.locator('#trace-finish').click();
- assert.equal(await page.evaluate(()=>state.architecture.phase),'survey','saving the plan does not lock the baseline');
- await stage(page,'survey');
- assert.equal(await page.locator('#project-stage-actions .primary').getAttribute('data-project-action'),'next-changes');
- await action(page,'next-changes');
- await action(page,'changes-edit');
  await page.locator('#trace-confirm').click();
  await page.locator('#trace-canvas').waitFor({state:'hidden'});
  assert.ok(await page.evaluate(()=>state.architecture.phase==='design'&&!!state.architecture.baseline));
- assert.equal(await page.locator('#project-stage-actions .primary').getAttribute('data-project-action'),'next-design');
- await action(page,'next-design');
- assert.equal(await page.locator('[data-project-action="survey-beam"]').count(),0);
+ await page.getByRole('button',{name:'继续拆改对比',exact:true}).click();
+ await page.locator('[data-compare-view="original"]').click();
+ assert.equal(await page.locator('#gPreparation rect').count(),4);
+ assert.ok(await page.locator('#gPreparation').evaluate(group=>{
+  const plan=group.getBoundingClientRect(),canvas=group.ownerSVGElement.getBoundingClientRect();
+  return plan.left>=canvas.left&&plan.right<=canvas.right&&plan.top>=canvas.top&&plan.bottom<=canvas.bottom;
+ }),'the resized canvas fits the entire original plan beside its inspector');
+ await page.locator('[data-compare-view="overlay"]').click();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-compare.png')});
+ await page.getByRole('button',{name:'确认对比并继续',exact:true}).click();
+ await page.locator('[data-preparation-continue]').click();
+ await page.waitForFunction(()=>$('.app').dataset.preparationStep==='beams'&&$('#survey-review-list'));
+ await page.locator('[data-preparation-continue]').click();
+ await page.waitForFunction(()=>$('.app').dataset.preparationStep==='rooms'&&$('#survey-review-list'));
+ await page.locator('#plan [data-room]').first().click();
+ await page.locator('#region-inline-use').selectOption('living');
+ await page.locator('#region-inline-apply').click();
+ assert.ok(await page.locator('#dlg').isHidden());
+ await page.locator('[data-preparation-continue]').click();
+ assert.equal(await designButton.getAttribute('aria-current'),'step');
+ assert.equal(await page.evaluate(()=>FurnishProject.projectPreparation(PLAN,state).ready),true);
  await action(page,'design-space');
  assert.ok(await page.locator('[data-space-filter]').first().isVisible());
  await stage(page,'delivery');
@@ -514,14 +528,13 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const camera=()=>page.evaluate(async()=>({camera:await View3D.automationCamera(),selection:ui.sel,lens:FurnishNavigation.cameraFov(),calibration:FurnishNavigation.cameraCalibration()}));
  const before=await camera();
  const layout=await page.evaluate(()=>({baseline:state.architecture.baseline,furniture:state.furniture,version:FurnishProject.formatVersion([state],store.custom)}));
- await stage(page,'survey');
- await action(page,'survey-beam');
+ await page.evaluate(()=>FurnishWorkspace.reviewBeam());
  await page.locator('#beam-review-bottom').fill('1850');
  await page.getByRole('button',{name:'应用梁高',exact:true}).click();
  assert.match(await page.locator('#beam-review-error').innerText(),/同时录入/);
  await page.locator('#beam-review-cancel').click();
  assert.deepEqual(await camera(),before,'discarded entry returns with original 3D context');
- await action(page,'survey-beam');
+ await page.evaluate(()=>FurnishWorkspace.reviewBeam());
  assert.equal(await page.locator('#beam-review-bottom').inputValue(),'');
  await page.locator('#beam-review-bottom').fill('1850');
  await page.locator('#beam-review-top').fill('2200');
@@ -574,7 +587,7 @@ function surveyFixture(job){
 async function walkSurvey(page,job,mode,{file,locked},chooseFile){
  const item=(kind,id)=>page.locator(`[data-survey-item][data-kind="${kind}"][data-object-id="${id}"]`);
  const list=async()=>{
-  await stage(page,'survey');await action(page,'survey-list');
+  await page.evaluate(()=>FurnishDesignUI.openSurveyReview());
   await page.locator('aside.right #survey-review-list').waitFor({state:'visible'});
   assert.ok(await page.locator('#dlg').isHidden());
  };
@@ -685,7 +698,7 @@ function impactFixture(job){
 async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  const list=page.locator('#renovation-impact-list'),close=()=>page.locator('#dlgClose').click();
  const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
- const open=async()=>{await stage(page,'changes');await action(page,'changes-impact');await list.waitFor();};
+ const open=async()=>{await stage(page,'design');await action(page,'design-impact');await list.waitFor();};
  await stage(page,'source');
  await chooseFile(file);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
@@ -741,8 +754,7 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  assert.equal(await sheet('PL-07').getAttribute('aria-pressed'),'true');
  assert.equal(await pageRows.locator('[data-kind="structure"][data-object-id="survey-beam"]').count(),0);
  await close();
- const count=()=>page.locator('[data-project-stage="changes"] small').innerText();
- assert.match(await count(),/1 项结构变化/);
+ assert.equal(await page.evaluate(()=>FurnishProject.renovationImpact(PLAN,state,{structuresOnly:true}).items.length),1);
  await page.evaluate(()=>{drawer('panel',true);selectIds(['far']);});
  const context=()=>page.evaluate(()=>({selection:ui.sel,viewport:{...view}}));
  const origin=await context();

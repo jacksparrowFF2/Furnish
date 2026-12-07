@@ -256,16 +256,132 @@
  const deliveryTools=$('#fileMenu'),deliveryToolsHome=$('#delivery-tools-home');
  const flow=$('#project-flow'),stageActions=$('#project-stage-actions'),projectHome=$('#project-home');
  const homeActions=$('#project-home-actions'),currentProject=$('#project-home-current'),homeLibrary=$('#project-home-library'),projectIdentity=$('#project-identity');
- let flowPlan='',flowCase,flowStore,activeStage='',surveyPanel;
+ const preparationSteps=[
+  ['source',tr('新建项目','New project')],['drawing',tr('导入图纸','Import drawing')],
+  ['height',tr('层高设定','Ceiling height')],['changes',tr('拆改方案','Structure changes')],
+  ['compare',tr('拆改对比','Compare changes')],['survey',tr('确定门窗','Confirm openings')],
+  ['beams',tr('确定梁高','Confirm beams')],['rooms',tr('房间用途','Room uses')]
+ ];
+ const preparationLabels=Object.fromEntries(preparationSteps);
+ const reviewKinds={survey:'opening',beams:'beam',rooms:'room'};
+ const app=$('.app');
+ let flowPlan='',flowCase,flowStore,activeStage='',surveyPanel,preparationPanel,queuedPanel,reviewEditing=false;
  function resumeProjectFlow(){
+  preparationPanel?.close();surveyPanel?.close();
   activeStage='';renderProjectFlow();
  }
  function showStage(stage){
-  renderProjectFlow();
-  activeStage=stage;
+  if(switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return;
+  if(app.classList.contains('editing-floorplan')||reviewEditing)return;
+  const progress=P.projectPreparation(PLAN,state);
+  if(!progress.ready&&Object.hasOwn(preparationLabels,stage)&&
+     preparationSteps.findIndex(([id])=>id===stage)>preparationSteps.findIndex(([id])=>id===progress.next))return;
+  preparationPanel?.close();surveyPanel?.close();
+  activeStage=(stage==='design'||stage==='delivery')&&!progress.ready?progress.next:stage;
   renderProjectFlow();
  }
- async function reviewSurveyItem(item,done){
+ function preparationNext(step){
+  const progress=P.projectPreparation(PLAN,state),index=preparationSteps.findIndex(([id])=>id===step);
+  return !progress.ready&&progress.next&&preparationSteps.findIndex(([id])=>id===progress.next)<=index
+   ?progress.next:preparationSteps[index+1]?.[0]||'design';
+ }
+ function usePreparationCanvas(){
+  if(is3D())$('[data-view="2d"]').click();
+  if(ui.planMode!=='furniture')FurnishElectricalUI.setMode('furniture');
+  if($('#layer-sidebar')?.hidden===false)FurnishObservationLayers.close();
+  if(ui.tool!=='select')setTool('select');
+ }
+ function preparationOverlay(){
+  const layer=document.createElementNS(svg.namespaceURI,'g');
+  layer.id='gPreparation';
+  layer.setAttribute('transform',`rotate(${drawingRotation()})`);
+  $('#gOpen').after(layer);
+  return layer;
+ }
+ function openPreparationPanel(step){
+  usePreparationCanvas();
+  if(reviewKinds[step]){
+   openSurveyReview(undefined,step);
+   fitView();
+   return;
+  }
+  const host=document.createElement('section');
+  host.className='survey-inspector preparation-inspector';
+  host.innerHTML=`<header><h3>${preparationLabels[step]}</h3></header><div data-preparation-content></div><p class="project-error" role="alert"></p><div class="preparation-panel-actions"></div>`;
+  const unmount=FurnishEditor.mountInspector(host);
+  if(!unmount)return;
+  app.classList.add('survey-reviewing');
+  const content=host.querySelector('[data-preparation-content]'),actions=host.querySelector('.preparation-panel-actions');
+  const button=(label,activate,primary=false)=>{
+   const el=document.createElement('button');
+   el.type='button';el.className='btn'+(primary?' primary':'');el.textContent=label;el.onclick=activate;actions.append(el);
+   return el;
+  };
+  const layer=step==='compare'?preparationOverlay():null;
+  const close=()=>{preparationPanel=null;layer?.remove();app.removeAttribute('data-preparation-comparison');app.classList.remove('survey-reviewing');unmount();syncPaneBtns();};
+  const edit=()=>{close();FurnishEditor.open(false,{preparation:step,onClose:renderProjectFlow,
+   onSaved:({phase,locked})=>{if(step==='changes'&&phase==='design'&&!locked)showStage('compare');}});};
+  const next=()=>showStage(preparationNext(step));
+  let refresh=()=>{};
+  preparationPanel={step,close,refresh:()=>refresh()};
+  if(step==='drawing'){
+   content.innerHTML=`<p>${tr('图纸已载入。可以在画布编辑墙线、校准比例或核对图层。','The drawing is loaded. Edit walls, calibrate the scale or review layers on the canvas.')}</p>`;
+   if(state.architecture)button(tr('编辑图纸','Edit drawing'),edit);
+   button(tr('继续设定层高','Set ceiling height'),next,true);
+  }else if(step==='height'){
+   content.innerHTML=`<form class="project-grid"><label>${tr('项目净高（mm）','Clear ceiling height (mm)')}<input required type="number" min="1000" max="10000" step="1" value="${P.ceilingHeight(state)}"></label></form><p>${tr('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')}</p>`;
+   const form=content.querySelector('form');
+   const save=button(tr('保存层高并继续','Save height and continue'),()=>form.requestSubmit(),true);
+   save.id='project-ceiling-save';
+   form.querySelector('input').id='project-ceiling-height';
+   form.onsubmit=e=>{
+    e.preventDefault();
+    try{
+     const height=P.ceilingHeight({ceilingHeight:form.querySelector('input').valueAsNumber});
+     P.validateBeamCeiling(state,height);
+     mutate(()=>state.ceilingHeight=Math.round(height));
+     next();
+    }catch(error){host.querySelector('[role="alert"]').textContent=error.message;}
+   };
+  }else if(step==='changes'){
+   content.innerHTML=`<p>${esc(state.architecture?.baseline
+    ?tr('在画布选择墙段，编辑拆除和新建方案。无需拆改时可直接进入对比。','Select walls on the canvas to edit the proposed changes. Continue to comparison if no work is needed.')
+    :tr('先在画布核对原始墙体并锁定承重墙和外墙，再进行拆改。','Verify the original plan and lock bearing and exterior walls before editing changes.'))}</p>`;
+   button(state.architecture?.baseline?tr('在画布编辑拆改','Edit changes on canvas'):tr('核对原始结构','Review original structure'),edit,!state.architecture?.baseline);
+   if(state.architecture?.baseline)button(tr('继续拆改对比','Compare changes'),next,true);
+  }else{
+   content.innerHTML=`<div class="preparation-compare-modes" role="group" aria-label="${tr('对比视图','Comparison views')}">${[['original',tr('原始','Original')],['current',tr('当前','Current')],['overlay',tr('叠加','Overlay')]].map(([mode,label])=>`<button type="button" class="btn" data-compare-view="${mode}">${label}</button>`).join('')}</div><p data-compare-count role="status"></p><p class="project-note">${tr('叠加视图用红色虚线标出原有或拆除墙段，绿色标出新增或改动后的墙段。','The overlay shows previous or removed wall segments in dashed red and new or changed segments in green.')}</p>`;
+   let mode='overlay',originalStructure,originalDrawing='';
+   const confirm=button(tr('确认对比并继续','Confirm comparison and continue'),()=>{
+    const {comparison,required}=P.projectPreparation(PLAN,state);
+    if(required&&comparison)mutate(()=>state.architecture.preparationComparison=comparison);
+    next();
+   },true);
+   refresh=()=>{
+    const a=state.architecture;
+    const changes=a?.baseline?P.changes(a.baseline,a.draft):{removed:[],added:[]};
+    confirm.disabled=!!a&&!a.baseline;
+    app.dataset.preparationComparison=mode;
+    if(a?.baseline&&mode==='original'&&originalStructure!==a.baseline){
+     originalStructure=a.baseline;
+     const base=FurnishDraft.build(a.baseline);
+     const rect=([x,y,right,bottom],kind)=>`<rect class="${kind}" x="${x}" y="${y}" width="${right-x}" height="${bottom-y}" />`;
+     originalDrawing=base.walls.map(w=>rect(w,'preparation-original-wall')).join('')+
+      [...base.doors,...base.slides,...base.wins].map(o=>rect(o.rect,'preparation-original-opening')).join('');
+    }
+    layer.innerHTML=a?.baseline&&mode==='original'?originalDrawing:'';
+    content.querySelector('[data-compare-count]').textContent=changes.removed.length||changes.added.length
+     ?tr(`原位置变更 ${changes.removed.length} 段 · 新位置变更 ${changes.added.length} 段`,`${changes.removed.length} previous segments · ${changes.added.length} new segments`)
+     :tr('墙体与原始结构一致。','The walls match the original structure.');
+    content.querySelectorAll('[data-compare-view]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.compareView===mode)));
+   };
+   content.onclick=e=>{const target=e.target.closest('[data-compare-view]');if(target){mode=target.dataset.compareView;refresh();}};
+   refresh();
+  }
+  syncPaneBtns();
+  fitView();
+ }
+ async function reviewSurveyItem(item,done,preparation){
   const source={store,work:state,planId:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
   const isCurrent=()=>store===source.store&&state===source.work&&PLAN.id===source.planId&&D.activeDesign(store,PLAN.id)?.id===source.caseId;
   const viewport={...view};
@@ -281,12 +397,12 @@
   else if(item.kind==='opening'){
    if(is3D())scene=await View3D.captureInspectionView();
    if(!isCurrent()||!$('#dlg').hidden)return;
-   if(!FurnishEditor.open(false,{reviewOpening:item.id,onClose:back}))back();
+   if(!FurnishEditor.open(false,{reviewOpening:item.id,onClose:back,preparation}))back();
   }
   else {
    if(is3D())scene=await View3D.captureInspectionView();
    if(!isCurrent()||!$('#dlg').hidden)return;
-   const opened=state.architecture?FurnishEditor.open(false,{focusRoom:item.id,onClose:back}):editSurveyRoom(item.id,back);
+   const opened=state.architecture?FurnishEditor.open(false,{focusRoom:item.id,onClose:back,preparation}):editSurveyRoom(item.id,back);
    if(!opened)back();
   }
  }
@@ -318,53 +434,96 @@
   const note=item.reason==='window-height'?tr('导入候选 · 待复尺窗台和窗顶','Imported candidate · verify sill and head'):tr('断口推导 · 待确认洞口和开启方向','Inferred from a gap · verify opening and swing');
   return item.locked?note+' · '+tr('已锁定','Locked'):note;
  }
- function openSurveyReview(resume){
+ function openSurveyReview(resume,step){
   if(surveyPanel){surveyPanel.element.querySelector('h3').focus({preventScroll:true});return;}
   const source={store,planId:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
   const isCurrent=()=>store===source.store&&PLAN.id===source.planId&&D.activeDesign(store,PLAN.id)?.id===source.caseId;
   const originFocus=document.activeElement,element=document.createElement('section'),app=$('.app');
   element.className='survey-inspector';
   element.setAttribute('aria-labelledby','survey-review-title');
-  element.innerHTML=`<header><h3 id="survey-review-title" tabindex="-1">${tr('现状复核','Survey review')}</h3><button class="btn" id="survey-review-close">${tr('关闭复核','Close review')}</button></header><div id="survey-review-list"></div>`;
+  element.innerHTML=`<header><h3 id="survey-review-title" tabindex="-1">${step?preparationLabels[step]:tr('现状复核','Survey review')}</h3><button class="btn" id="survey-review-close" ${step?'hidden':''}>${tr('关闭复核','Close review')}</button></header><div id="survey-review-list"></div>`;
   const unmount=FurnishEditor.mountInspector(element);
   if(!unmount)return;
   const aside=element.parentElement;
   app.classList.add('survey-reviewing');
   const list=element.querySelector('#survey-review-list');
   const groups=[['beam',tr('梁高','Beam heights')],['opening',tr('门窗','Doors and windows')],['room',tr('房间用途','Room uses')]];
+  const layer=step&&preparationOverlay();
   let items=[],lastHTML='';
+  function canvasItem(e){
+   const id=step==='rooms'?e.target.closest('[data-room]')?.dataset.room:e.target.closest('[data-preparation-object]')?.dataset.preparationObject;
+   return items.findIndex(i=>i.id===id);
+  }
+  const pointerDown=e=>{if(e.button===0&&!spaceDown&&canvasItem(e)>=0)e.stopImmediatePropagation();};
+  const canvasClick=e=>{if(!spaceDown)choose(canvasItem(e));};
+  if(step){
+   svg.addEventListener('pointerdown',pointerDown,true);
+   svg.addEventListener('click',canvasClick);
+  }
+
   const close=(focus=false)=>{
    if(surveyPanel?.element!==element)return;
-   surveyPanel=null;unmount();app.classList.remove('survey-reviewing');syncPaneBtns();
+   surveyPanel=null;layer?.remove();svg.removeEventListener('pointerdown',pointerDown,true);svg.removeEventListener('click',canvasClick);unmount();app.classList.remove('survey-reviewing');syncPaneBtns();
    if(focus)(originFocus?.isConnected&&originFocus.getClientRects().length?originFocus:$('[data-project-stage="survey"]'))?.focus({preventScroll:true});
   };
   const keyOf=row=>row&&JSON.stringify([row.dataset.kind,row.dataset.objectId]);
   function refresh(){
    if(!isCurrent()){close();return;}
-   items=P.surveyReview(PLAN,state);
+   const pending=P.surveyReview(PLAN,state);
+   items=pending;
+   if(step){
+    const kind=reviewKinds[step],draft=state.architecture?.draft;
+    const records=(kind==='beam'?draft?.beams:kind==='opening'?draft?.openings:PLAN.rooms.filter(r=>r.counted!==false))||[];
+    const pendingById=new Map(pending.filter(i=>i.kind===kind).map(i=>[i.id,i]));
+    items=records.map(({id,name})=>pendingById.get(id)||{id,name:name||id,kind,confirmed:true});
+    if(layer)layer.innerHTML=kind==='opening'?records.map(o=>{
+     const wall=draft.walls.find(w=>w.id===o.wall);
+     if(!wall)return '';
+     const center=wall.a.map((v,i)=>(v+(wall.b[i]-v)*o.t)*draft.scale);
+     const horizontal=wall.a[1]===wall.b[1],dx=horizontal?o.length/2:0,dy=horizontal?0:o.length/2;
+     return `<line data-preparation-object="${esc(o.id)}" class="preparation-opening" x1="${center[0]-dx}" y1="${center[1]-dy}" x2="${center[0]+dx}" y2="${center[1]+dy}" stroke-width="${wall.thickness}" />`;
+    }).join(''):kind==='beam'?(PLAN.beams||[]).map(beam=>`<polygon data-preparation-object="${esc(beam.id)}" class="preparation-beam" points="${beam.poly.map(p=>p.join(',')).join(' ')}" />`).join(''):'';
+   }
    const beams=state.architecture?.draft.beams||[],roof=beams.filter(b=>b.ceilingThickness!==undefined).length,measured=beams.filter(b=>b.bottomHeight!==undefined&&b.topHeight!==undefined).length;
-   const html=`<p class="survey-count" role="status">${items.length?tr(`${items.length} 项待确认`,`${items.length} to review`):tr('当前事项已处理','No open review items')}</p>
-    ${beams.length?`<p class="project-note">${tr(`梁高 · ${measured} 根已录标高 · ${roof} 根按贴顶厚度换算`,`Beams · ${measured} recorded heights · ${roof} derived from the ceiling`)}</p>`:''}
+   const remaining=items.filter(item=>!item.confirmed).length;
+   const html=`<p class="survey-count" role="status">${remaining?tr(`${remaining} 项待确认`,`${remaining} to review`):tr('当前事项已处理','No open review items')}</p>
+    ${beams.length&&(!step||step==='beams')?`<p class="project-note">${tr(`梁高 · ${measured} 根已录标高 · ${roof} 根按贴顶厚度换算`,`Beams · ${measured} recorded heights · ${roof} derived from the ceiling`)}</p>`:''}
     ${groups.map(([kind,title])=>{
      const group=items.filter(item=>item.kind===kind);
      if(!group.length)return '';
-     return `<section class="survey-review-group"><h4>${title} <small>${group.length}</small></h4><ul>${group.map(item=>`<li><button type="button" class="btn survey-review-item" data-survey-item="${items.indexOf(item)}" data-kind="${kind}" data-object-id="${esc(item.id)}"><strong>${esc(surveyLabel(PLAN,state,item))}</strong><small>${esc(surveyDetail(item))}</small></button></li>`).join('')}</ul></section>`;
-    }).join('')}`;
+     return `<section class="survey-review-group"><h4>${title} <small>${group.length}</small></h4><ul>${group.map(item=>`<li><button type="button" class="btn survey-review-item" data-survey-item="${items.indexOf(item)}" data-kind="${kind}" data-object-id="${esc(item.id)}"><strong>${esc(surveyLabel(PLAN,state,item))}</strong><small>${esc(item.confirmed?tr('已确认','Confirmed'):surveyDetail(item))}</small></button></li>`).join('')}</ul></section>`;
+    }).join('')}
+    ${step?`<div class="preparation-panel-actions">${step==='survey'&&state.architecture?`<button type="button" class="btn" data-preparation-add-opening>${tr('在画布新增门窗','Add openings on canvas')}</button>`:''}<button type="button" class="btn primary" data-preparation-continue ${remaining?'disabled':''}>${step==='rooms'?tr('进入设计与校核','Enter design and review'):tr('继续下一步','Continue')}</button></div>`:''}`;
    if(html===lastHTML)return;
    const focused=list.contains(document.activeElement)?keyOf(document.activeElement):null,scroll=aside.scrollTop;
    list.innerHTML=lastHTML=html;aside.scrollTop=scroll;
    if(focused)([...list.querySelectorAll('[data-survey-item]')].find(row=>keyOf(row)===focused)||element.querySelector('h3')).focus({preventScroll:true});
   }
-  surveyPanel={element,refresh,close};
+  surveyPanel={element,refresh,close,step};
   element.querySelector('#survey-review-close').onclick=()=>close(true);
   element.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}};
-  list.onclick=e=>{
-   const row=e.target.closest('[data-survey-item]');
-   if(!row)return;
-   if(!isCurrent()){close();return;}
-   const index=Number(row.dataset.surveyItem),item=items[index],position={key:keyOf(row),index,scroll:aside.scrollTop};
+  function choose(index){
+   const item=items[index];
+   if(!item||!isCurrent())return;
+   const row=list.querySelector(`[data-survey-item="${index}"]`),position={key:keyOf(row),index,scroll:aside.scrollTop};
+   const work=state;
+   if(step)reviewEditing=true;
    close();
-   reviewSurveyItem(item,()=>openSurveyReview(position));
+   void reviewSurveyItem(item,()=>{
+    reviewEditing=false;
+    if(isCurrent()&&state===work)openSurveyReview(position,step);
+    renderProjectFlow();
+   },step).catch(error=>{reviewEditing=false;toast(error.message);renderProjectFlow();});
+  }
+  list.onclick=e=>{
+   if(e.target.closest('[data-preparation-continue]'))return showStage(preparationNext(step));
+   if(e.target.closest('[data-preparation-add-opening]')){
+    close();
+    FurnishEditor.open(false,{preparation:step,onClose:renderProjectFlow});
+    return;
+   }
+   const row=e.target.closest('[data-survey-item]');
+   if(row)choose(Number(row.dataset.surveyItem));
   };
   refresh();
   const rows=[...list.querySelectorAll('[data-survey-item]')];
@@ -518,38 +677,40 @@
    (rows.find(row=>row.dataset.kind===resume.kind&&row.dataset.objectId===resume.id)||rows[Math.min(resume.index,rows.length-1)]||$('#dlgActions button')).focus();
   }
  }
- let previousImpact;
- function structureChangeCount(){
-  const a=state.architecture;
-  if(a&&!a.baseline)return 0;
-  const key=JSON.stringify([state.open,state.demolished,a?.draft.scale,a?.draft.walls,a?.draft.openings,a?.draft.beams]);
-  if(previousImpact?.plan!==PLAN||previousImpact.key!==key||previousImpact.baseline!==a?.baseline){
-   previousImpact={plan:PLAN,key,baseline:a?.baseline,count:P.renovationImpact(PLAN,state,{structuresOnly:true}).items.length};
-  }
-  return previousImpact.count;
- }
  function renderProjectFlow(){
-  surveyPanel?.refresh();
+  surveyPanel?.refresh();preparationPanel?.refresh();
   if(returnFromImpact&&!returnFromImpact.isCurrent()){returnFromImpact=null;impactReturn.hidden=true;}
   const planId=PLAN.id,caseId=D.activeDesign(store,planId)?.id;
   if(flowPlan!==planId||flowCase!==caseId||flowStore!==store){
+   preparationPanel?.close();surveyPanel?.close();
    flowPlan=planId;flowCase=caseId;flowStore=store;
    activeStage='';
   }
   const progress=P.workflowProgress(PLAN,state,{
-   changes:structureChangeCount(),
    space:window.FurnishWorkflowTools?.reviewProgress(),
    delivery:window.FurnishPresentationUI?.deliveryProgress()
   });
-  const currentStage=activeStage||progress.resume,{source,survey,structure,design,delivery}=progress;
+  const preparation=P.projectPreparation(PLAN,state);
+  const editorStep=app.dataset.preparationEditor;
+  if(!preparation.ready&&['design','delivery'].includes(activeStage))activeStage=preparation.next;
+  const currentStage=editorStep||activeStage||(preparation.ready&&progress.resume==='delivery'?'delivery':preparation.ready?'design':preparation.next);
+  const preparing=Object.hasOwn(preparationLabels,currentStage);
+  const {source,design,delivery}=progress;
+  if(preparing&&currentStage!=='source'&&!editorStep&&!reviewEditing&&!repositoryBooting&&
+     preparationPanel?.step!==currentStage&&surveyPanel?.step!==currentStage&&queuedPanel!==currentStage){
+   queuedPanel=currentStage;
+   requestAnimationFrame(()=>{
+    if(queuedPanel!==currentStage)return;
+    queuedPanel=null;
+    if(app.dataset.preparationStep===currentStage&&!app.classList.contains('canvas-inspector')&&!reviewEditing)openPreparationPanel(currentStage);
+   });
+  }
+  if(preparing)app.dataset.preparationStep=currentStage;
+  else app.removeAttribute('data-preparation-step');
   const sourceLabel={
    dxf:tr('DXF 户型','DXF plan'),image:tr('图片描图','Image tracing'),editable:tr('可编辑户型','Editable plan'),
    builtin:tr('内置户型','Built-in plan'),missing:tr('等待导入','Waiting for a plan')
   }[source.kind];
-  const structureLabel=structure.changes?tr(`${structure.changes} 项结构变化`,`${structure.changes} structure changes`):{
-   locked:tr('原始结构已锁定','Original structure locked'),preset:tr('内置原始户型','Built-in original plan'),
-   unverified:tr('原始基线未确认','Original baseline unconfirmed'),missing:tr('等待项目创建或导入','Waiting for project setup')
-  }[structure.status];
   const designStatus={
    checking:tr('空间核对更新中','Updating space checks'),error:tr('空间核对需重试','Restart space checks'),
    ready:tr(`${design.pending} 项待核对 · ${design.accepted} 项已有核对记录`,`${design.pending} open · ${design.accepted} previously accepted`)
@@ -561,54 +722,46 @@
     ?tr(`已记录 ${delivery.release.label}`,`Recorded: ${delivery.release.label}`):delivery.generated
      ?tr(`本机已生成 ${delivery.generated} 种成果`,`${delivery.generated} outputs generated locally`):tr('待预览并生成','Preview and generate');
   const stages=[
-   ['source',tr('项目','Project'),sourceLabel],
-   ['survey',tr('现状复核','Survey review'),survey.pending?tr(`${survey.pending} 项待复核`,`${survey.pending} to review`):tr('现有资料当前无待复核项','No open survey items in available data'),survey.pending||''],
-   ['changes',tr('拆改方案','Structure changes'),structureLabel,structure.status==='unverified'?'!':structure.changes||''],
+   ['source',tr('项目前置','Project preparation'),preparation.ready?sourceLabel:preparationLabels[preparation.next]],
    ['design',tr('设计与校核','Design & review'),designStatus,design.pending||''],
    ['delivery',tr('出图交付','Deliver drawings'),deliveryStatus,delivery.changed||'']
   ];
   const facts={
-   survey:[
-    tr(`${survey.beams} 根梁，其中 ${survey.modelBeams} 根用模型示意`,`${survey.beams} beams, ${survey.modelBeams} modelled without measured heights`),
-    tr(`${survey.openings} 处门窗，其中 ${survey.candidateOpenings} 处待确认`,`${survey.openings} openings, ${survey.candidateOpenings} to confirm`),
-    tr(`${survey.rooms} 个空间，其中 ${survey.unassignedRooms} 个待设用途`,`${survey.rooms} rooms, ${survey.unassignedRooms} unassigned`)
-   ],
-   changes:[structureLabel,...(structure.changes?[tr('复核受影响的空间、布置和图页','Review affected rooms, layouts and drawing sheets')]:[])],
    design:[tr(`${design.furniture} 件家具及设备 · ${design.ceiling} 个吊顶构件`,`${design.furniture} furniture and equipment items · ${design.ceiling} ceiling components`),designStatus],
    delivery:[deliveryStatus,pendingLabel]
   };
   const next={
    source:'source-new',
-   survey:survey.pending?'survey-list':'next-changes',
-   changes:structure.status==='missing'?'next-source':structure.status==='unverified'?'changes-edit':structure.changes?'changes-impact':'next-design',
    design:!design.hasLayout?'design-canvas':design.status==='ready'&&!design.pending?'next-delivery':'design-space',
    delivery:delivery.changed?(delivery.changedDrawings?'delivery-draw':'delivery-report'):delivery.pending?'delivery-check':'delivery-draw'
   }[currentStage];
   const actions={
    source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file')],['source-library',tr('户型库','Floor plans')]],
-   survey:[['survey-list',tr('打开复核清单','Open review checklist')],['survey-beam',tr('核对梁高','Review beam heights'),!survey.beams],['survey-rooms',tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
-   changes:[['changes-edit',structure.status==='locked'?tr('编辑拆改','Edit structure changes'):tr('编辑户型','Edit floor plan')],['changes-impact',tr('复核拆改影响','Review renovation impact')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
-   design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')]],
+   design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')],...(state.architecture?.baseline?[['design-impact',tr('查看拆改影响','Review renovation impact')]]:[])],
    delivery:[['delivery-check',tr('按图页核对','Review by sheet')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
   const nextLabels={
-   'next-source':tr('创建或导入项目','Create or import a project'),
-   'next-changes':tr('进入拆改方案','Continue to structure changes'),'next-design':tr('继续布置','Continue layout'),
    'next-delivery':tr('进入出图交付','Continue to delivery'),'design-canvas':tr('打开家具库布置','Open the furniture library')
   };
-  const available=actions[currentStage],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
-  const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
+  const available=actions[currentStage]||[],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
+  const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===(preparing?'source':currentStage)?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" aria-disabled="${id!=='source'&&!preparation.ready}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
   const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
-  const atHome=currentStage==='source';
-  const actionsHTML=atHome?'':`
+  const atHome=currentStage==='source'&&!editorStep;
+  const blockedIndex=preparationSteps.findIndex(([id])=>id===preparation.next);
+  const actionsHTML=preparing?`<nav class="preparation-steps" aria-label="${tr('项目前置步骤','Preparation steps')}">${preparationSteps.map(([id,label],index)=>{
+   const done=editorStep==='source'?false:editorStep==='drawing'?id==='source':preparation.done[id]&&(blockedIndex===-1||index<blockedIndex);
+   const locked=!!editorStep||reviewEditing||repositoryBooting||!preparation.ready&&index>blockedIndex;
+   return `<button type="button" class="btn" data-preparation-step="${id}" aria-current="${id===currentStage?'step':'false'}" ${locked?'disabled':''}><span aria-hidden="true">${done?'✓':index+1}</span>${label}</button>`;
+  }).join('')}</nav>`:`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
     <p class="project-stage-facts">${esc(facts[currentStage].join(' · '))}</p>`;
-  const [resumeStage,resumeLabel]=stages.find(([id])=>id===progress.resume);
+  const resumeStage=preparation.ready?'design':preparation.next;
+  const resumeLabel=preparationLabels[resumeStage]||tr('设计与校核','Design & review');
   projectHome.hidden=!atHome;
-  stageActions.hidden=atHome;
-  $('.app').classList.toggle('project-home-open',atHome);
+  stageActions.hidden=false;
+  app.classList.toggle('project-home-open',atHome);
   if(atHome){
-   const homeHTML=available.map(actionButton).join('');
+   const homeHTML=actions.source.map(actionButton).join('');
    if(homeActions.renderedHTML!==homeHTML){
     const action=homeActions.contains(document.activeElement)&&document.activeElement.dataset.projectAction;
     homeActions.innerHTML=homeActions.renderedHTML=homeHTML;
@@ -643,9 +796,11 @@
   }
   if(stageActions.renderedHTML!==actionsHTML){
    const actionKey=stageActions.contains(focus)&&focus.dataset.projectAction;
+   const stepKey=stageActions.contains(focus)&&focus.dataset.preparationStep;
    if(currentStage!=='delivery')deliveryTools.open=false;
    stageActions.innerHTML=stageActions.renderedHTML=actionsHTML;
    (currentStage==='delivery'?stageActions:deliveryToolsHome).append(deliveryTools);
+   if(stepKey)(stageActions.querySelector(`[data-preparation-step="${stepKey}"]:not(:disabled)`)||stageActions.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});
    if(actionKey)(stageActions.querySelector(`[data-project-action="${actionKey}"]:not(:disabled)`)||flow.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});
    if(deliveryTools.contains(focus)&&deliveryTools.open)focus.focus({preventScroll:true});
   }
@@ -654,8 +809,6 @@
   const stage=e.target.closest('[data-project-stage]')?.dataset.projectStage;
   if(!stage)return;
   if(stage==='source'&&(switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty()))return;
-  if(stage==='survey'&&surveyPanel)return;
-  surveyPanel?.close();
   showStage(stage);
  });
  $('#project-backup').onclick=()=>{
@@ -672,20 +825,19 @@
   homeActions.querySelector('[data-project-action="source-library"]').focus({preventScroll:true});
  });
  function handleStageAction(e){
+  const step=e.target.closest('button[data-preparation-step]')?.dataset.preparationStep;
+  if(step){showStage(step);return;}
   const resume=e.target.closest('[data-project-resume]')?.dataset.projectResume;
   const action=e.target.closest('[data-project-action]')?.dataset.projectAction;
   if(resume||action?.startsWith('next-')){showStage(resume||action.slice(5));flow.querySelector('[aria-current="step"]')?.focus({preventScroll:true});return;}
   if(!action)return;
-  const edit=()=>FurnishEditor.open(false,{onSaved:({phase})=>showStage(phase==='design'?'changes':'survey')});
   ({
-   'source-new':()=>FurnishEditor.open(true,{createProject:true,onSaved:()=>showStage('survey')}),
+   'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',onClose:renderProjectFlow,onSaved:()=>showStage('height')}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
-   'survey-list':()=>openSurveyReview(),'survey-beam':()=>FurnishWorkspace.reviewBeam(),'survey-rooms':()=>state.architecture?FurnishEditor.open():roomUses(),'survey-height':()=>FurnishWorkspace.open('settings'),
-   'changes-edit':edit,'changes-compare':()=>FurnishWorkspace.open('structure'),
-   'changes-impact':()=>openImpactReview(),
    'design-space':()=>FurnishWorkflowTools.openSpace(),
    'design-canvas':()=>{if(ui.planMode!=='furniture')FurnishElectricalUI.setMode('furniture');drawer('lib',true);},
+   'design-impact':()=>openImpactReview(),
    'design-compare':()=>FurnishWorkspace.open('compare'),'design-budget':()=>FurnishWorkspace.open('budget'),
    'design-purchases':()=>FurnishPurchases.open(),'design-orders':()=>FurnishPurchasingUI.open(),
    'delivery-check':()=>FurnishContractorExport.open({reviewFirst:true}),'delivery-draw':()=>FurnishContractorExport.open(),'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery
@@ -758,7 +910,7 @@
     updateStatus();
    }});
  }
- window.FurnishDesignUI={renderProjectFlow,resumeProjectFlow,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
+ window.FurnishDesignUI={renderProjectFlow,resumeProjectFlow,openSurveyReview,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
  renderProjectFlow();
  const originalOpen=FurnishWorkspace.open;FurnishWorkspace.open=(tab,options)=>{originalOpen(tab,options);if(tab==='compare'){$('#project-content').insertAdjacentHTML('afterbegin',`<p><button class="btn" id="cmp-manage">${tr('管理方案与历史','Manage designs and history')}</button></p>`);$('#cmp-manage').onclick=designs;}};
  $('#vSelection').onclick=()=>window.View3D?.focusSelection();
