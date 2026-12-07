@@ -608,14 +608,12 @@
   stageActions.hidden=atHome;
   $('.app').classList.toggle('project-home-open',atHome);
   if(atHome){
-   const homeHTML=available.map(action=>action[0]==='source-import'?`
-    <div class="project-home-import">
-     ${actionButton(action)}
-     <small id="project-import-formats">
-      <span>${tr('完整项目','Full project')} <code>.furnish.json</code></span>
-      <span>${tr('当前布置','Current layout')} <code>.json</code></span>
-     </small>
-    </div>`:actionButton(action)).join('');
+   const homeHTML=`
+    ${available.map(actionButton).join('')}
+    <small id="project-import-formats">
+     <span>${tr('完整项目','Full project')} <code>.furnish.json</code></span> ·
+     <span>${tr('当前布置','Current layout')} <code>.json</code></span>
+    </small>`;
    if(homeActions.renderedHTML!==homeHTML){
     const action=homeActions.contains(document.activeElement)&&document.activeElement.dataset.projectAction;
     homeActions.innerHTML=homeActions.renderedHTML=homeHTML;

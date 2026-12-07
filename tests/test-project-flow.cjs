@@ -93,8 +93,18 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.equal(await importAction.getAttribute('aria-describedby'),'project-import-formats');
  assert.ok(await importFormats.isVisible());
  assert.deepEqual(await importFormats.locator('span').allTextContents(),['完整项目 .furnish.json','当前布置 .json']);
- const importButtonBounds=await importAction.boundingBox(),importFormatBounds=await importFormats.boundingBox();
+ const [newButtonBounds,importButtonBounds,libraryButtonBounds,importFormatBounds]=await Promise.all([
+  page.locator('[data-project-action="source-new"]').boundingBox(),importAction.boundingBox(),
+  page.locator('[data-project-action="source-library"]').boundingBox(),importFormats.boundingBox()
+ ]);
+ assert.equal(newButtonBounds.y,importButtonBounds.y);
+ assert.equal(libraryButtonBounds.y,importButtonBounds.y);
+ assert.equal(importButtonBounds.x-newButtonBounds.x-newButtonBounds.width,
+  libraryButtonBounds.x-importButtonBounds.x-importButtonBounds.width);
  assert.ok(importFormatBounds.y>=importButtonBounds.y+importButtonBounds.height);
+ assert.equal(await importFormats.innerText(),'完整项目 .furnish.json · 当前布置 .json');
+ const [fullFormat,layoutFormat]=await Promise.all((await importFormats.locator('span').all()).map(span=>span.boundingBox()));
+ assert.equal(fullFormat.y,layoutFormat.y);
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
  assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
