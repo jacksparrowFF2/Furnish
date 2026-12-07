@@ -11,7 +11,7 @@
 | 文件或目录 | 用途 |
 | --- | --- |
 | `project.json` | 登记户型 ID，可选运行模型清单和项目光照配置 |
-| `workspace.furnish.json` | 正式工作区，保存户型、方案和项目设置 |
+| `<项目名称>.furnish.json` 或旧版 `workspace.furnish.json` | 正式工作区，保存户型、方案和项目设置 |
 | `cases/<方案名称>/` | 当前方案文件与按 case 保存的历史 |
 | `assets/models/` | 建模源、参考图和模型资料索引 |
 | `assets/previews/` | 随项目留存的独立模型预览 |
@@ -19,6 +19,8 @@
 | `assets/lighting.json` | 可选的项目光照配置 |
 | `archives/`、`deliverables/` | 历史归档和可分发成果 |
 | `deliverables/mcp/` | 通过 Furnish MCP 导出的项目、图纸、报价与场景等成果 |
+
+通过左上角项目菜单重命名已登记项目时，项目文件夹和正式工作区文件同步改名。`project.json` 记录正式文件名和原有资源标识，完成后应用重新打开新路径。相同目录中已有目标文件夹，或项目内已存在同名文件时，需要选择其他名称。
 
 程序将登记位置和当前工作区路径保存在本机 `.local/storage.json`。原有 `projects/<项目>/` 布局继续可读。直接打开离线页面时，先在程序根目录运行 `node scripts/project-models.cjs` 刷新本机索引，再打开浏览器的本地设计或导入已有项目文件。正式写盘及磁盘历史请使用本地服务。
 

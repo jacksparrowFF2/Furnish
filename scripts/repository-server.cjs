@@ -47,7 +47,7 @@ function create(root){
    else if(route==='/api/furnish/projects/open'&&req.method==='POST')reply(200,files.openProject(body.directory,body.baseRevision));
    else if(route==='/api/furnish/projects/rename'&&req.method==='POST'){
     if(!req.headers['x-furnish-workspace'])throw Object.assign(Error('当前工作区尚未就绪，请刷新后重试'),{status:409});
-    reply(200,files.renameProject(body.name,body.expectedName));
+    reply(200,files.renameProject(body.name,body.expectedName,body.baseRevision));
    }
    else if(route==='/api/furnish/restore'&&req.method==='POST')reply(200,files.restore(body.id,body.baseRevision));
    else reply(404,{error:'接口不存在'});

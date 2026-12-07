@@ -80,8 +80,11 @@
  async function switchProject(directory){
   await flushActive();
   const opened=await request('/projects/open','POST',{directory,baseRevision:repositoryClient.revision});
+  reopenWorkspace(opened.file);
+ }
+ function reopenWorkspace(file){
   repositoryClient.stop();
-  try{window.sessionStorage.setItem(openingKey,opened.file);}catch{/* The cache also carries its source file. */}
+  try{window.sessionStorage.setItem(openingKey,file);}catch{/* The cache also carries its source file. */}
   location.reload();
  }
  const switcher=$('#project-switcher'),identity=$('#project-identity'),projectMenu=$('#project-switcher-panel');
@@ -107,13 +110,14 @@
    title:tr('重命名项目','Rename project'),
    body:`<label for="project-rename-name">${tr('项目名称','Project name')}</label>
     <div class="project-folder-field"><input id="project-rename-name" maxlength="80" value="${esc(previous)}"></div>
+    ${registered?`<p>${tr('保存后将同时改名项目文件夹和正式工作区文件。','Saving renames both the project folder and the workspace file.')}</p>`:''}
     <p id="project-rename-error" class="project-error" role="alert"></p>`,
    beforeClose:()=>!pending,
    actions:[{label:tr('取消','Cancel')},{label:tr('保存名称','Save name'),cls:'primary',fn:()=>{
     if(pending)return false;
     const name=input.value.trim();
     if(!name){feedback.textContent=tr('请输入项目名称。','Enter a project name.');input.focus();return false;}
-    if(name===previous)return true;
+    if(!registered&&name===previous)return true;
     pending=true;
     feedback.textContent='';
     const buttons=[...$('#dlgActions').querySelectorAll('button')];
@@ -123,7 +127,12 @@
      try{
       if(registered){
        await ensureBackend();
-       const renamed=await request('/projects/rename','POST',{name,expectedName:registered});
+       await flushActive();
+       const renamed=await request('/projects/rename','POST',{name,expectedName:registered,baseRevision:repositoryClient.revision});
+       if(renamed.file!==repositoryFile){
+        reopenWorkspace(renamed.file);
+        return;
+       }
        showProjectName(renamed.name);
       }else{
        if(PLAN.id!==planId||!state.architecture)throw Error(tr('当前项目已切换，请重新打开菜单。','The project changed. Reopen the menu.'));
@@ -242,7 +251,7 @@
    <div class="project-folder-field">
     <input id="project-directory" type="text" placeholder="${tr('输入或粘贴完整路径','Type or paste the full path')}" aria-describedby="project-directory-help" spellcheck="false">
    </div>
-   <p id="project-directory-help">${tr('已有 Furnish 项目的文件夹须包含 project.json 和 workspace.furnish.json。打开后，修改会保存在该文件夹。','Use an existing Furnish project folder containing project.json and workspace.furnish.json. Changes are saved in that folder.')}</p>
+   <p id="project-directory-help">${tr('已有 Furnish 项目的文件夹须包含 project.json 和正式工作区文件。打开后，修改会保存在该文件夹。','Use an existing Furnish project folder containing project.json and its workspace file. Changes are saved in that folder.')}</p>
    <p id="project-open-status" role="status" class="project-error"></p>`,
    beforeClose:()=>!pending,actions:[{label:tr('取消','Cancel')},{label:tr('登记并打开','Register and open'),cls:'primary',fn:()=>{
    if(pending)return false;

@@ -19,8 +19,9 @@ function ownerExited(name){
 }
 function unlinkIfPresent(file){try{fs.unlinkSync(file);}catch(e){if(e.code!=='ENOENT')throw e;}}
 function lockWorkspace(base,fn){
- const lock=path.join(base,'.workspace.lock');
- const name='.workspace-owner-'+lockHost+'-'+process.pid+'-'+crypto.randomUUID(),claim=path.join(base,name);
+ let lock=path.join(base,'.workspace.lock');
+ const name='.workspace-owner-'+lockHost+'-'+process.pid+'-'+crypto.randomUUID();
+ let claim=path.join(base,name);
  // Publish before inspecting other owners. Each contender can remove only its
  // own claim or those of exited processes, so only one writer can enter.
  const fd=fs.openSync(claim,'wx',0o600);
@@ -50,7 +51,7 @@ function lockWorkspace(base,fn){
    try{legacyFd=fs.openSync(lock,'wx');}
    catch(error){if(error.code==='EEXIST')throw busy();throw error;}
   }
-  try{return fn();}finally{
+  try{return fn(directory=>{lock=path.join(directory,'.workspace.lock');claim=path.join(directory,name);});}finally{
    if(legacyFd!==undefined)fs.closeSync(legacyFd);
    fs.unlinkSync(lock);
   }
@@ -72,7 +73,53 @@ function create(root,{now=Date.now}={}){
   fs.mkdirSync(base,{recursive:true,mode});noLink(base);const target=path.join(base,child);fs.mkdirSync(target,{recursive:true,mode});noLink(target);
   const real=fs.realpathSync(target),realBase=fs.realpathSync(base);if(real!==realBase&&!real.startsWith(realBase+path.sep))throw Error('存档路径越界');return target;
  }
- const primary=base=>path.join(base,'workspace.furnish.json');
+ const primary=models.workspaceFile;
+ const renameJournal=path.join(path.dirname(config),'project-rename.json');
+ const offlineIndex=path.join(legacy,'offline-models.js');
+ function refreshOfflineIndex(settings){
+  if(models.regular(root,offlineIndex))models.offline(root,{config:settings,write:atomic});
+ }
+ function recoverProjectRename(){
+  noLink(renameJournal);
+  if(!fs.existsSync(renameJournal))return;
+  const move=JSON.parse(fs.readFileSync(renameJournal,'utf8'));
+  const {previous,next,planId,oldFile,newFile,manifest,mode}=move;
+  if([previous,next,planId,oldFile,newFile,manifest].some(value=>typeof value!=='string')||
+   !path.isAbsolute(previous)||path.dirname(previous)!==path.dirname(next)||
+   !models.diskName(path.basename(next))||!models.diskName(oldFile)||!models.diskName(newFile)||
+   !oldFile.endsWith('.furnish.json')||newFile!==path.basename(next)+'.furnish.json'||
+   JSON.parse(manifest).planId!==planId||!Number.isInteger(mode))throw conflict('项目改名恢复记录无效');
+  const current=configured();
+  if(current!==previous&&current!==next)throw conflict('保存位置已变化，无法自动恢复中断的项目改名');
+  const found=fs.lstatSync(previous,{throwIfNoEntry:false})?previous:next;
+  if(!fs.lstatSync(found,{throwIfNoEntry:false})?.isDirectory())throw conflict('未找到待恢复的项目目录');
+  lockWorkspace(found,relocateLock=>{
+   if(!fs.existsSync(renameJournal))return;
+   const project=models.describe(found);
+   if(project.planId!==planId)throw conflict('待恢复的项目身份已变化');
+   const settings=models.settings(root);
+   if(settings.directory===next&&settings.projects?.[planId]===next&&
+    project.data.workspaceFile===newFile&&models.regular(found,project.workspace)){
+    unlinkIfPresent(renameJournal);
+    return;
+   }
+   if(configured()!==previous)throw conflict('保存位置已变化，无法自动恢复中断的项目改名');
+   const original=path.join(found,oldFile),renamed=path.join(found,newFile);
+   if(!models.regular(found,original)){
+    if(!models.regular(found,renamed)||fs.lstatSync(original,{throwIfNoEntry:false}))throw conflict('未找到可恢复的正式工作区');
+    fs.renameSync(renamed,original);
+   }
+   atomic(project.file,manifest,{mode});
+   if(found!==previous){
+    if(fs.lstatSync(previous,{throwIfNoEntry:false}))throw conflict('原项目目录已被占用');
+    fs.renameSync(found,previous);relocateLock(previous);
+   }
+   refreshOfflineIndex(settings);
+   unlinkIfPresent(renameJournal);
+  });
+ }
+ recoverProjectRename();
+ dir=configured();
  function readAt(base){
   const registered=Object.values(models.settings(root).projects??{}).includes(base);
   if(registered&&(!models.regular(base,path.join(base,'project.json'))||!models.regular(base,primary(base))))throw conflict('已登记的项目目录或正式文件当前不可用，请检查原位置');
@@ -542,7 +589,7 @@ function create(root,{now=Date.now}={}){
  function openProject(directory,baseRevision){
   if(typeof directory!=='string'||!path.isAbsolute(directory.trim()))throw Error('请输入外部项目的完整文件夹路径');
   const project=models.describe(directory.trim()),next=project.directory;
-  if(!models.regular(next,primary(next)))throw Error('项目目录中缺少正式工作区 workspace.furnish.json');
+  if(!models.regular(next,primary(next)))throw Error('项目目录中缺少正式工作区 '+path.basename(primary(next)));
   return locked(dir,()=>{
    check();
    if(readAt(dir).revision!==baseRevision)throw conflict('当前工作区已变化，请刷新后再打开项目');
@@ -561,17 +608,60 @@ function create(root,{now=Date.now}={}){
    return next===dir?open():locked(next,open);
   });
  }
- function renameProject(name,expectedName){
-  if(typeof name!=='string'||!name.trim()||name.trim().length>80||/[\u0000-\u001f\u007f]/.test(name))throw Error('请输入 1–80 个字符的项目名称');
+ function renameProject(name,expectedName,baseRevision){
+  if(typeof name!=='string'||name.trim().length>80||!models.diskName(name.trim()))throw Error('请输入 1–80 个字符的项目名称，名称须可用作文件夹名');
   name=name.trim();
-  return locked(dir,()=>{
+  return locked(dir,relocateLock=>{
    check();
    const project=models.locations(root).find(item=>item.directory===dir);
-   if(!project||!models.regular(dir,primary(dir)))throw conflict('当前文件夹不是已保存的登记项目');
-   if(project.label===name)return {name};
+   if(!project||!models.regular(dir,project.workspace))throw conflict('当前文件夹不是已保存的登记项目');
+   const current=readAt(dir);
+   if(current.revision!==baseRevision)throw conflict('正式文件已变化，请刷新后再改名');
    if(project.label!==expectedName)throw conflict('项目名称已变化，请重新打开菜单后再修改');
-   atomic(project.file,JSON.stringify({...project.data,displayName:name},null,2)+'\n',{mode:fs.statSync(project.file).mode&0o777});
-   return {name};
+   if(root===dir||root.startsWith(dir+path.sep))throw conflict('项目目录包含 Furnish 应用目录，不能移动');
+   const previous=dir,parent=path.dirname(previous),next=path.join(parent,name),filename=name+'.furnish.json';
+   const originalName=path.basename(project.workspace);
+   if(next===previous&&filename===originalName&&project.label===name)return {name,directory:dir,file:project.workspace};
+   function nameInUse(target,original){
+    if(target===original)return false;
+    const existing=fs.lstatSync(target,{throwIfNoEntry:false});
+    return existing&&(existing.isSymbolicLink()||fs.realpathSync(target)!==original);
+   }
+   if(nameInUse(next,previous))throw conflict('已存在同名项目文件夹，请使用其他名称');
+   const workspaceNext=path.join(previous,filename);
+   if(nameInUse(workspaceNext,project.workspace))throw conflict('项目中已有同名文件，请使用其他名称');
+   const manifest=fs.readFileSync(project.file),manifestMode=fs.statSync(project.file).mode&0o777;
+   const settings=models.settings(root),updated={...settings,version:1,directory:next,projects:{...settings.projects,[project.planId]:next}};
+   if(fs.lstatSync(renameJournal,{throwIfNoEntry:false}))throw conflict('上次项目改名尚待恢复，请重新启动 Furnish');
+   folder(path.dirname(config));
+   atomic(renameJournal,JSON.stringify({previous,next,planId:project.planId,oldFile:originalName,newFile:filename,manifest:manifest.toString('utf8'),mode:manifestMode})+'\n',{mode:0o600});
+   const rollback=[];
+   try{
+    if(workspaceNext!==project.workspace){
+     fs.renameSync(project.workspace,workspaceNext);
+     rollback.push(()=>fs.renameSync(workspaceNext,project.workspace));
+    }
+    atomic(project.file,JSON.stringify({...project.data,slug:project.name,displayName:name,workspaceFile:filename},null,2)+'\n',{mode:manifestMode});
+    rollback.push(()=>atomic(project.file,manifest,{mode:manifestMode}));
+    if(next!==previous){
+     fs.renameSync(previous,next);
+     relocateLock(next);
+     rollback.push(()=>{fs.renameSync(next,previous);relocateLock(previous);});
+    }
+    if(models.regular(root,offlineIndex)){
+     const source=fs.readFileSync(offlineIndex);
+     rollback.push(()=>atomic(offlineIndex,source));
+     refreshOfflineIndex(updated);
+    }
+    atomic(config,JSON.stringify(updated,null,2)+'\n',{mode:0o600});
+   }catch(error){
+    try{while(rollback.length)rollback.pop()();unlinkIfPresent(renameJournal);}
+    catch(rollbackError){throw Error('项目改名中断，无法恢复原路径。请检查 '+previous+' 和 '+next+'。'+rollbackError.message,{cause:error});}
+    throw error;
+   }
+   dir=next;validatedFile=null;syncedCaseRevision=null;
+   unlinkIfPresent(renameJournal);
+   return {name,directory:dir,file:path.join(dir,filename)};
   });
  }
  return {read,write,recover,recoveries,info,backups,getBackup,restore,setLocation,openProject,renameProject,compactBackups,caseVersions,caseVersion,saveCaseVersion,migrateCaseHistory,migrateCaseNames,organizeCase};

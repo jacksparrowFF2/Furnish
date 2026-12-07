@@ -23,6 +23,12 @@ function withSettings(root,config,run){
  validationSettings.set(root,config);
  try{return run();}finally{if(previous)validationSettings.set(root,previous);else validationSettings.delete(root);}
 }
+const diskName=value=>typeof value==='string'&&value.length>0&&!/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(value)&&
+ !/^[.]|[ .]$|^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:[.]|$)/i.test(value);
+function workspaceFile(directory){
+ const manifest=path.join(directory,'project.json');
+ return fs.existsSync(manifest)?describe(directory).workspace:path.join(directory,'workspace.furnish.json');
+}
 function describe(directory){
  const real=fs.realpathSync(directory),folderName=path.basename(real),file=path.join(real,'project.json');
  if(!regular(real,file))throw Error('请选择含 project.json 的项目目录');
@@ -30,8 +36,10 @@ function describe(directory){
  if(data.format!==1||typeof data.planId!=='string'||!data.planId||data.slug!==undefined&&
   (typeof data.slug!=='string'||!projectName.test(data.slug)))throw Error('无效的项目登记文件：'+folderName);
  const name=data.slug??(projectName.test(folderName)?folderName:'project-'+createHash('sha256').update(data.planId).digest('hex').slice(0,16));
+ const workspaceName=data.workspaceFile??'workspace.furnish.json';
+ if(!diskName(workspaceName)||!workspaceName.endsWith('.furnish.json'))throw Error('无效的项目工作区文件名：'+folderName);
  const label=typeof data.displayName==='string'&&data.displayName.trim()||folderName;
- return {name,label,planId:data.planId,directory:real,file,data};
+ return {name,label,planId:data.planId,directory:real,file,data,workspace:path.join(real,workspaceName)};
 }
 function locations(root,config=settings(root)){
  const projects=path.join(root,'projects');
@@ -150,14 +158,14 @@ function resource(root,request){
  return regular(project.directory,file)?file:null;
 }
 
-function offline(root){
- const data=registered(root).filter(p=>p.manifest||p.lighting).map(project=>{
+function offline(root,{config,write=fs.writeFileSync}={}){
+ const data=registered(root,config).filter(p=>p.manifest||p.lighting).map(project=>{
   const fileUrl=resource=>pathToFileURL(localPath(project,resource)).href;
   const entry={planId:project.planId,assets:project.assets.map(asset=>({...asset,url:fileUrl(asset.path)})),
    references:project.references,referencesOffline:Object.fromEntries(project.references.map(resource=>[resource,fileUrl(resource)]))};
   if(project.lighting){
    const script=path.join(project.directory,'assets/lighting.offline.js');
-   fs.writeFileSync(script,'globalThis.FurnishOfflineLighting = '+JSON.stringify(project.lighting.data)+';\n');
+   write(script,'globalThis.FurnishOfflineLighting = '+JSON.stringify(project.lighting.data)+';\n');
    entry.lightingOffline=pathToFileURL(script).href;
   }
   return entry;
@@ -165,7 +173,7 @@ function offline(root){
  if(!data.length)return null;
  fs.mkdirSync(path.dirname(file),{recursive:true});
  const source='globalThis.FurnishOfflineModelProjects = '+JSON.stringify(data,null,2)+';\n';
- fs.writeFileSync(file,source);
+ write(file,source);
  return file;
 }
 
@@ -184,4 +192,4 @@ if(require.main===module){
  if(file)console.log(file);
 }
 
-module.exports={settings,withSettings,configPath,describe,locations,registered,browser,offline,regular,readLocal,localPath,projectPath,logicalPath,documentPath,resource};
+module.exports={diskName,workspaceFile,settings,withSettings,configPath,describe,locations,registered,browser,offline,regular,readLocal,localPath,projectPath,logicalPath,documentPath,resource};

@@ -208,8 +208,8 @@ if(root){
    ipcMain.handle('furnish:choose-project-folder',async (event,language)=>{
     const win=projectPickerWindow(event);
     const title=language==='en'?'Open project folder':language==='zht'?'開啟專案資料夾':'打开项目文件夹';
-    const message=language==='en'?'Choose a project folder containing project.json and workspace.furnish.json':
-     language==='zht'?'選取包含 project.json 和 workspace.furnish.json 的專案資料夾':'选择包含 project.json 和 workspace.furnish.json 的项目文件夹';
+    const message=language==='en'?'Choose a folder containing project.json and its workspace file':
+     language==='zht'?'選取包含 project.json 和正式工作區檔案的專案資料夾':'选择包含 project.json 和正式工作区文件的项目文件夹';
     const result=await dialog.showOpenDialog(win,{title,message,properties:['openDirectory']});
     if(result.canceled)return null;
     projectPickerWindow(event);

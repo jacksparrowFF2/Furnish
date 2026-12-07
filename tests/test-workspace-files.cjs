@@ -47,6 +47,40 @@ fs.writeFileSync(path.join(third,'backups','user-file.txt'),'keep');let revision
 for(let day=0;day<35;day++){time+=86400000;const edited=JSON.parse(JSON.stringify(a));edited.work[plan.id].furniture[0].cx+=day+1;revision=api.write(edited,revision).revision;}
 for(let i=0;i<60;i++){time+=1000;const edited=JSON.parse(JSON.stringify(a));edited.work[plan.id].furniture[0].cx+=100+i;revision=api.write(edited,revision).revision;}
 const kept=api.backups();assert.ok(kept.length>=78&&kept.length<=80,kept.length);assert.equal(new Set(kept.map(e=>new Date(e.savedAt).toISOString().slice(0,10))).size,30);assert.equal(api.recoveries().length,1);assert.equal(fs.readFileSync(path.join(third,'backups','user-file.txt'),'utf8'),'keep');
+// Recovery after the directory moved but the active-location update did not commit.
+const projectDir=path.join(run,'Original project'),newDir=path.join(run,'改名项目');
+const manifest=JSON.stringify({format:1,planId:plan.id,slug:'stable-project'})+'\n';
+fs.mkdirSync(projectDir);
+fs.writeFileSync(path.join(projectDir,'project.json'),manifest);
+fs.writeFileSync(path.join(projectDir,'workspace.furnish.json'),original);
+fs.writeFileSync(path.join(projectDir,'reference.txt'),'asset');
+api.openProject(projectDir,revision);
+const renameRecord={previous:projectDir,next:newDir,planId:plan.id,oldFile:'workspace.furnish.json',newFile:'改名项目.furnish.json',manifest,mode:0o600};
+const journal=path.join(repo,'.local','project-rename.json');
+fs.writeFileSync(journal,JSON.stringify(renameRecord));
+fs.renameSync(path.join(projectDir,renameRecord.oldFile),path.join(projectDir,renameRecord.newFile));
+fs.writeFileSync(path.join(projectDir,'project.json'),JSON.stringify({...JSON.parse(manifest),displayName:'改名项目',workspaceFile:renameRecord.newFile}));
+fs.renameSync(projectDir,newDir);
+const resumed=Files.create(repo);
+assert.equal(resumed.info().directory,projectDir);
+assert.equal(fs.readFileSync(path.join(projectDir,'project.json'),'utf8'),manifest);
+assert.equal(fs.readFileSync(resumed.info().file,'utf8'),original);
+assert.ok(!fs.existsSync(journal));
+assert.throws(()=>resumed.renameProject('改名项目','Original project','stale'),error=>error.status===409);
+assert.throws(()=>resumed.renameProject('../invalid','Original project',first.revision),/文件夹名/);
+fs.writeFileSync(path.join(projectDir,renameRecord.newFile),'existing');
+assert.throws(()=>resumed.renameProject('改名项目','Original project',first.revision),/已有同名文件/);
+assert.equal(fs.readFileSync(path.join(projectDir,renameRecord.newFile),'utf8'),'existing');
+fs.unlinkSync(path.join(projectDir,renameRecord.newFile));
+const renamed=resumed.renameProject('改名项目','Original project',first.revision);
+assert.equal(renamed.file,path.join(newDir,renameRecord.newFile));
+assert.ok(!fs.existsSync(projectDir));
+assert.equal(fs.readFileSync(path.join(newDir,'reference.txt'),'utf8'),'asset');
+assert.equal(fs.readFileSync(renamed.file,'utf8'),original);
+assert.equal(JSON.parse(fs.readFileSync(path.join(newDir,'project.json'),'utf8')).slug,'stable-project');
+assert.equal(Files.create(repo).info().file,renamed.file);
+assert.equal(Files.create(repo).write(b,first.revision).revision,second.revision);
+console.log('PASS project disk rename, collision checks, interrupted rename recovery and savings at the new path');
 // Only the known test root is removed.
 assert.ok(run.startsWith(root+path.sep));fs.rmSync(run,{recursive:true,force:true});
 console.log('PASS local archive migration, exact-byte backups, conflict/backup-failure protection, restart, damaged-file restore, history retention and preserved source/recoveries');
