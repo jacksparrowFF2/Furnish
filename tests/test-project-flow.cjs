@@ -672,8 +672,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#dxf-import').click();
  await page.waitForFunction(name=>!repositoryBooting&&state.architecture?.draft.name===name,expectedName);
  const pendingOpenings=page.locator('#trace-opening-pending');
+ const reviewMarkers=page.locator('#trace-canvas [data-opening-review]');
+ const openingCount=page.locator('#trace-opening-count');
  await pendingOpenings.waitFor();
  assert.equal(await pendingOpenings.locator('option').count(),3);
+ assert.equal(await reviewMarkers.count(),2);
+ assert.equal(await openingCount.innerText(),'剩余 2 项');
  assert.ok(await page.locator('#trace-step-next').isDisabled());
  if(mode==='desktop'){
   const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
@@ -686,11 +690,23 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#dxf-import').click();
  assert.match((await confirmReimport).message(),/重新导入会替换/);
  const firstPending=await pendingOpenings.locator('option').nth(1).getAttribute('value');
- await pendingOpenings.selectOption(firstPending);
+ await page.locator('#trace-fit').click();
+ const firstMarker=reviewMarkers.and(page.locator('[data-opening-review="'+firstPending+'"]'));
+ await firstMarker.click();
+ assert.equal(await firstMarker.getAttribute('aria-expanded'),'true');
  assert.equal(await pendingOpenings.inputValue(),firstPending);
  assert.match(await page.locator('#trace-opening-task').innerText(),/窗台高/);
  assert.ok(await page.locator('#trace-opening-approval #op-apply').isVisible());
+ assert.ok(await page.locator('#trace-opening-approval #op-cancel').isVisible());
+ assert.ok(await page.locator('#op-depth').isHidden());
+ await page.locator('#op-type').selectOption('recessed');
+ assert.ok(await page.locator('#op-depth').isVisible());
+ assert.ok(await page.locator('#op-bay-note').isVisible());
+ await page.locator('#op-cancel').click();
+ assert.equal(await page.locator('#op-type').inputValue(),'plain');
+ assert.ok(await page.locator('#op-depth').isHidden());
  await page.locator('#op-sill').fill('1025');
+ assert.equal(await firstMarker.getAttribute('aria-expanded'),'true');
  await drawingStep.click();
  assert.equal(await drawingStep.getAttribute('aria-current'),'step');
  await openingStep.click();
@@ -699,6 +715,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.match(await page.locator('#op-apply').innerText(),/定位下一项/);
  await page.locator('#op-apply').click();
  assert.equal(await pendingOpenings.locator('option').count(),2);
+ assert.equal(await firstMarker.count(),0);
+ assert.equal(await reviewMarkers.count(),1);
+ assert.equal(await openingCount.innerText(),'剩余 1 项');
  assert.notEqual(await pendingOpenings.inputValue(),firstPending);
  assert.ok(await page.locator('#op-sill').isVisible());
  assert.equal(await page.evaluate(id=>state.architecture.draft.openings.find(o=>o.id===id).sill,firstPending),1025);
@@ -713,7 +732,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await pendingOpenings.waitFor();
  assert.equal(await pendingOpenings.locator('option').count(),2);
  assert.equal(await page.evaluate(id=>state.architecture.draft.openings.find(o=>o.id===id).review,firstPending),undefined);
- await page.locator('#trace-opening-next').click();
+ await reviewMarkers.first().press('Enter');
+ assert.equal(await reviewMarkers.first().getAttribute('aria-expanded'),'true');
  await page.locator('#op-sill').fill('1025');
  await drawingStep.click();
  await openingStep.click();
@@ -721,6 +741,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('#trace-exit-prompt').isHidden());
  await page.locator('#op-apply').click();
  assert.ok(await page.locator('#trace-opening-guide').isHidden());
+ assert.equal(await reviewMarkers.count(),0);
  await page.locator('#trace-step-next').click();
  await page.locator('#project-ceiling-height').waitFor();
  const importedBeam=page.locator('#trace-canvas [data-beam]');
