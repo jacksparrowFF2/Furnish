@@ -56,13 +56,14 @@
  function convert(parsed,{layers,mmPerUnit=parsed.mmPerUnit,layerKinds,name,id,windowLayers,serviceLayers,beamLayers,closeDoorGaps=true,windowSill=900,windowHead=2400}={}){
   if(!Number.isFinite(mmPerUnit)||mmPerUnit<=0)fail('Choose the drawing units');
   if(!Array.isArray(layers))fail('Select wall outline layers');
-  if(parsed.inventory?.some(l=>layers.includes(l.name)&&l.unsupportedGeometry))fail('Wall outline layers contain unsupported geometry; separate blocks, arcs and fills from wall profiles');
   const DXF=root.FurnishDXF;
   if(!DXF)fail('DXF parser must be loaded before outline conversion');
-  beamLayers=beamLayers||parsed.layers.filter(l=>DXF.layerRole(l.name).role==='beam').map(l=>l.name);
-  if(beamLayers.some(l=>layers.includes(l)||windowLayers?.includes(l)))fail('Beam layers must be separate from walls and windows');
-  if(parsed.inventory?.some(l=>beamLayers.includes(l.name)&&l.unsupportedGeometry))fail('Beam layers contain unsupported geometry');
   windowLayers=windowLayers||parsed.layers.filter(l=>DXF.layerRole(l.name).role==='window').map(l=>l.name);
+  layers=layers.filter(name=>!windowLayers.includes(name));
+  if(parsed.inventory?.some(l=>layers.includes(l.name)&&l.unsupportedGeometry))fail('Wall outline layers contain unsupported geometry; separate blocks, arcs and fills from wall profiles');
+  beamLayers=beamLayers||parsed.layers.filter(l=>DXF.layerRole(l.name).role==='beam').map(l=>l.name);
+  if(beamLayers.some(l=>layers.includes(l)||windowLayers.includes(l)))fail('Beam layers must be separate from walls and windows');
+  if(parsed.inventory?.some(l=>beamLayers.includes(l.name)&&l.unsupportedGeometry))fail('Beam layers contain unsupported geometry');
   serviceLayers=serviceLayers||parsed.inventory?.filter(l=>['drain','gas'].includes(DXF.layerRole(l.name).role)).map(l=>l.name)||[];
   const records=parsed.records.filter(r=>layers.includes(r.layer)||beamLayers.includes(r.layer));
   const kindOf=r=>r.kind??(beamLayers.includes(r.layer)?'beam':layerKinds?.[r.layer]);

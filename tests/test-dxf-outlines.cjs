@@ -10,6 +10,8 @@ assert.equal(draft.walls.filter(w=>w.kind==='b').length,1);
 assert.equal(plan.wins.length,1);assert.equal(draft.openings[0].length,1200);
 assert.equal(draft.openings[0].review,'window-height');
 assert.deepEqual(result.rectangles.find(v=>v.opening?.kind==='window').sourceLayers,['窗户']);
+const windowsAlsoCheckedAsWalls=Outline.convert(parsed,{...opts,layers:[...opts.layers,'窗户']});
+assert.deepEqual(windowsAlsoCheckedAsWalls,result,'a window layer checked for import only contributes openings');
 const override=structuredClone(parsed);
 const profile=override.records.find(record=>record.layer==='房屋');
 profile.kind='e';

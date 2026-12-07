@@ -19,6 +19,16 @@ function drawing(){
  lines.push(0,'LINE',8,'FURNISH_WINDOW_GUIDE',10,500,20,1200,11,1400,21,1200);
  return [0,'SECTION',2,'ENTITIES',...lines,0,'ENDSEC',0,'EOF',''].join('\n');
 }
+function outlineDrawing(){
+ const rectangles=[
+  ['隔墙',[0,0,200,4000]],['隔墙',[5800,0,6000,4000]],['隔墙',[200,0,5800,200]],
+  ['隔墙',[200,3800,1500,4000]],['隔墙',[2700,3800,5800,4000]],['窗户',[1500,3800,2700,4000]]
+ ];
+ const entities=rectangles.flatMap(([layer,[x0,y0,x1,y1]])=>[
+  0,'LWPOLYLINE',8,layer,70,1,10,x0,20,y0,10,x1,20,y0,10,x1,20,y1,10,x0,20,y1
+ ]);
+ return [0,'SECTION',2,'ENTITIES',...entities,0,'ENDSEC',0,'EOF',''].join('\n');
+}
 async function freePort(){
  const server=http.createServer();
  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
@@ -184,11 +194,45 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('[data-project-action="source-new"]').evaluate(el=>el===document.activeElement));
  await action(page,'source-new');
  await page.locator('#trace-name').fill('工作流 DXF 验收');
- const chooseDXF=async()=>{
+ const chooseDXF=async(source=drawing())=>{
   const dxfChooser=page.waitForEvent('filechooser');
   await page.locator('#trace-setup-dxf').click();
-  await (await dxfChooser).setFiles({name:'workflow-test.dxf',mimeType:'application/dxf',buffer:Buffer.from(drawing())});
+  await (await dxfChooser).setFiles({name:'workflow-test.dxf',mimeType:'application/dxf',buffer:Buffer.from(source)});
  };
+ await chooseDXF(outlineDrawing());
+ const windowRow=page.locator('[data-dxf-layer-row]').filter({hasText:'窗户'});
+ const windowImport=windowRow.locator('input[type="checkbox"]'),windowEye=windowRow.locator('[data-dxf-layer-eye]');
+ const autoWindow=page.locator('[data-dxf-window]'),modeChoice=page.locator('#dxf-mode');
+ const windowIndex=await windowRow.getAttribute('data-dxf-layer-row');
+ const windowPreview=page.locator(`#dxf-preview rect[data-dxf-geometry~="${windowIndex}"]`);
+ await page.locator('#dxf-unit').selectOption('1');
+ await modeChoice.selectOption('outlines');
+ assert.ok(await windowImport.isChecked());
+ assert.ok(await autoWindow.isChecked());
+ assert.ok(await page.locator('#dxf-import').isEnabled());
+ await windowImport.uncheck();
+ assert.ok(!(await autoWindow.isChecked()));
+ await autoWindow.check();
+ assert.ok(await windowImport.isChecked());
+ await windowRow.locator('[data-dxf-layer-focus]').click();
+ assert.ok(await page.locator(`[data-dxf-layer-properties="${windowIndex}"] [data-dxf-kind]`).isHidden());
+ await page.locator('#dxf-view-repair').click();
+ assert.ok(await windowPreview.isVisible());
+ const beforeToggle=await page.locator('#dxf-report').textContent();
+ await windowEye.click();
+ assert.ok(await windowPreview.isHidden());
+ assert.ok(await windowImport.isChecked());
+ assert.ok(await page.locator('#dxf-import').isEnabled());
+ assert.equal(await page.locator('#dxf-report').textContent(),beforeToggle);
+ await windowEye.click();
+ assert.ok(await windowPreview.isVisible());
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-window-layer.png')});
+ await modeChoice.selectOption('centerlines');
+ assert.ok(!(await windowImport.isChecked()));
+ await modeChoice.selectOption('outlines');
+ assert.ok(await windowImport.isChecked());
+ assert.ok(await page.locator('#dxf-import').isEnabled());
+ await page.keyboard.press('Escape');
  await chooseDXF();
  const rawDrawing=page.locator('#stage #dxf-source-preview svg');
  await rawDrawing.waitFor();
@@ -250,17 +294,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await layerType.selectOption('');
  const missingLayers=page.locator('#dxf-error button');
  assert.deepEqual(await missingLayers.allTextContents(),['隔墙']);
- await guideRow.locator('input').check();
- assert.deepEqual(await missingLayers.allTextContents(),['隔墙','FURNISH_WINDOW_GUIDE']);
- await missingLayers.getByText('FURNISH_WINDOW_GUIDE',{exact:true}).click();
- assert.equal(await guideRow.locator('[data-dxf-layer-focus]').getAttribute('aria-pressed'),'true');
- assert.ok(await layerType.evaluate(el=>el===document.activeElement));
- assert.match(await layerType.getAttribute('aria-label'),/FURNISH_WINDOW_GUIDE/);
+ assert.ok(await guideRow.locator('input').isChecked());
+ assert.deepEqual(await missingLayers.allTextContents(),['隔墙']);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-dxf-missing-layer-types.png')});
  await missingLayers.getByText('隔墙',{exact:true}).click();
  await layerType.selectOption('n');
- assert.deepEqual(await missingLayers.allTextContents(),['FURNISH_WINDOW_GUIDE']);
+ assert.doesNotMatch(await page.locator('#dxf-error').textContent(),/未设置类型/);
  await guideRow.locator('input').uncheck();
+ assert.ok(!(await dxfSidebar.locator('[data-dxf-window]').isChecked()));
  assert.equal(await missingLayers.count(),0);
  assert.ok(await dxfSidebar.locator('.dxf-profile-thickness:visible').count());
  assert.equal(await dxfSidebar.locator('[data-dxf-thickness]:visible').count(),0);

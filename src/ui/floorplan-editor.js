@@ -931,6 +931,7 @@
         };
         const layerIndices=new Map(parsed.layers.map((layer,index)=>[layer.name,index]));
         const records=new Map(parsed.records.map(record=>[String(record.id),record]));
+        const windowLayersByName=new Set(parsed.layers.filter(layer=>FurnishDXF.layerRole(layer.name).role==='window').map(layer=>layer.name));
         const segmentKinds=new Map(),outlineKinds=new Map();
         const geometryLayers=names=>names.map(name=>layerIndices.get(name)).filter(index=>index!==undefined).join(' ');
         const lineSVG=(line,color,opacity=1)=>`<line data-dxf-geometry="${geometryLayers(line.sourceLayers)}" data-dxf-parts="${line.sourceParts.join(' ')}" x1="${line.a[0]}" y1="${-line.a[1]}" x2="${line.b[0]}" y2="${-line.b[1]}" stroke="${color}" opacity="${opacity}" stroke-width="2" vector-effect="non-scaling-stroke"><title>${esc(line.sourceLayers.join(' / '))}</title></line>`;
@@ -1011,10 +1012,11 @@
           candidate=null;repaired=null;dxf('#dxf-error').textContent='';dxf('#dxf-report').textContent='';dxf('#dxf-preview').innerHTML='';
           downloadButton.disabled=importButton.disabled=true;
           try{
-            const layers=[...layerPanel.querySelectorAll('[data-dxf-layer]:checked')].map(el=>parsed.layers[Number(el.dataset.dxfLayer)].name),mmPerUnit=Number(dxf('#dxf-unit').value);
+            const selectedLayers=[...layerPanel.querySelectorAll('[data-dxf-layer]:checked')].map(el=>parsed.layers[Number(el.dataset.dxfLayer)].name),mmPerUnit=Number(dxf('#dxf-unit').value);
             const enabled=dxf('#dxf-auto-repair').checked;
             const outlineMode=dxf('#dxf-mode').value==='outlines';
-            sourcePreview(layers,outlineMode);
+            const layers=outlineMode?selectedLayers.filter(name=>!windowLayersByName.has(name)):selectedLayers;
+            sourcePreview(selectedLayers,outlineMode);
             const inspection=FurnishDXF.inspect(parsed,{layers,mmPerUnit});
             dxf('#dxf-diagnostics').textContent=inspection.warnings.map(warningLabel).join('\n');
             const needsReview=!outlineMode&&inspection.warnings.some(w=>w.code!=='wall-profiles'||!enabled||!dxf('#dxf-double').checked);
@@ -1090,16 +1092,17 @@
         }).join('');
         const layerProperties=parsed.layers.map((layer,index)=>{
           const defaults=FurnishDXF.layerDefaults(layer.name),role=FurnishDXF.layerRole(layer.name),name=esc(layer.name);
-          return `<div class="dxf-layer-properties" data-dxf-layer-properties="${index}" hidden>
+          return `<div class="dxf-layer-properties${role.role==='window'?' dxf-window-layer':''}" data-dxf-layer-properties="${index}" hidden>
             <b>${name}</b>
             ${layer.issues.length?`<small class="dxf-field-note">${esc(layer.issues[0]==='Diagonal walls are unsupported'?text('含斜线，请核对图纸。','Contains diagonal lines. Check the drawing.'):friendly({message:layer.issues[0]}))}</small>`:''}
-            <label class="dxf-field">${text('图层默认类型','Default layer type')}
+            <label class="dxf-field dxf-layer-kind">${text('图层默认类型','Default layer type')}
               <select data-dxf-kind="${index}" aria-label="${name} ${text('墙类型','wall type')}">${kindOptions(defaults.kind||role.kind,text('请选择类型','Choose type'))}</select>
             </label>
             <label class="dxf-field dxf-thickness">${text('墙厚（mm）','Thickness (mm)')}
               <input type="number" data-dxf-thickness="${index}" min="60" max="600" value="${defaults.thickness??q('#trace-thickness').value}" aria-label="${name} ${text('墙厚 mm','thickness mm')}">
             </label>
             <p class="dxf-profile-thickness dxf-field-note">${text('墙厚由轮廓尺寸确定。','Thickness comes from the profile geometry.')}</p>
+            ${role.role==='window'?`<p class="dxf-window-layer-note dxf-field-note">${text('勾选此图层可生成窗洞。眼睛控制画布显示。','Check this layer to generate windows. Use the eye to control visibility.')}</p>`:''}
           </div>`;
         }).join('');
         const windowOptions=parsed.layers.map((layer,index)=>FurnishDXF.layerRole(layer.name).role==='window'?
@@ -1205,6 +1208,19 @@
         const layerRows=[...layerPanel.querySelectorAll('[data-dxf-layer-row]')];
         const propertyRows=[...settings.querySelectorAll('[data-dxf-layer-properties]')],hiddenLayers=new Set();
         const quick=dxf('#dxf-quick-type'),quickKind=dxf('#dxf-quick-kind');
+        const windowChecks=[...settings.querySelectorAll('[data-dxf-window]')].map(option=>({
+          option,layer:layerRows[Number(option.dataset.dxfWindow)].querySelector('[data-dxf-layer]'),centerlineChecked:false
+        }));
+        let windowOutlineMode=false;
+        function setWindowLayerMode(outlineMode){
+          if(outlineMode===windowOutlineMode)return;
+          windowOutlineMode=outlineMode;
+          for(const check of windowChecks){
+            if(outlineMode)check.centerlineChecked=check.layer.checked;
+            check.layer.checked=outlineMode?check.option.checked:check.centerlineChecked;
+          }
+        }
+        if(suggestOutlines)setWindowLayerMode(true);
         let viewIndex=0,drag=null,highlightedLayers=new Set(),picked=null;
         function showProperties(index){
           propertyRows.forEach((row,i)=>row.hidden=i!==index);
@@ -1316,7 +1332,7 @@
           const layer=record&&parsed.layers.findIndex(item=>item.name===record.layer);
           const included=record&&dxf(`[data-dxf-layer="${layer}"]`)?.checked;
           const openProfile=outline&&record?.type==='LINE';
-          const windowOnly=record&&outline&&dxf(`[data-dxf-window="${layer}"]`)?.checked;
+          const windowOnly=record&&outline&&windowLayersByName.has(record.layer);
           picked={outline,key,indices};
           const label=quick.querySelector('label'),hint=quick.querySelector('small');
           const overrides=outline?outlineKinds:segmentKinds;
@@ -1329,7 +1345,7 @@
             hint.textContent=record.layer+' · '+(outline?text('应用到整个轮廓对象','Applies to the whole profile object'):text('仅应用到这条线段','Applies to this segment only'));
           }else{
             hint.textContent=keys.length>1?text('有多个来源对象，请在原图中调整。','Multiple sources. Edit them in the source drawing.'):
-              windowOnly?text('该图层用于生成窗洞。','This layer generates window openings.'):
+              windowOnly?text('勾选此图层后生成窗洞。','Check this layer to generate window openings.'):
                 openProfile?text('这条独立线是轮廓参考线。可切换到中心线模式改型。','This line is a profile reference. Switch to centerline mode to edit its type.'):
                 record?text('勾选导入该图层后可调整类型。','Check this layer for import to edit its type.'):
                   text('此处没有可单独改型的来源对象。','There is no editable source object here.');
@@ -1410,6 +1426,11 @@
         function changeSettings(event){
           if(!event.target.matches('input,select'))return;
           closeQuickType();
+          if(event.target.id==='dxf-mode')setWindowLayerMode(event.target.value==='outlines');
+          else if(dxf('#dxf-mode').value==='outlines'){
+            const check=windowChecks.find(entry=>entry.layer===event.target||entry.option===event.target);
+            if(check)check.layer.checked=check.option.checked=event.target.checked;
+          }
           if(event.target.id!=='dxf-source-confirm')dxf('#dxf-source-confirm').checked=false;
           previewRepair();
         }

@@ -173,7 +173,8 @@
 .dxf-layer-eye[aria-pressed=false]{color:var(--muted)}
 .dxf-layer-eye[aria-pressed=true] .dxf-eye-slash{display:none}
 .dxf-layer-properties{display:grid;gap:7px;padding:9px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
-.dxf-sidebar:not(.dxf-outline-mode) .dxf-profile-thickness,.dxf-outline-mode .dxf-thickness{display:none}
+.dxf-sidebar:not(.dxf-outline-mode) :is(.dxf-profile-thickness,.dxf-window-layer-note),
+.dxf-outline-mode .dxf-thickness,.dxf-outline-mode .dxf-window-layer :is(.dxf-layer-kind,.dxf-profile-thickness){display:none}
 .dxf-layer-active{border-color:#087f78;box-shadow:inset 3px 0 #087f78;background:var(--hover)}
 .dxf-fields #dxf-diagnostics{white-space:pre-line}
 .dxf-summary{flex:none;max-height:7rem;overflow:auto;padding:0 16px}
