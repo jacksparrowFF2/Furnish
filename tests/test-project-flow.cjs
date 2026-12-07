@@ -30,6 +30,12 @@ async function stage(page,id){
  if(await button.getAttribute('aria-current')!=='step')await button.click();
 }
 const action=(page,id)=>page.locator(`[data-project-action="${id}"]`).click();
+async function chooseProjectFile(page){
+ await action(page,'source-import');
+ const chooser=page.waitForEvent('filechooser');
+ await page.locator('#project-import-choose').click();
+ return chooser;
+}
 async function ready(page){
  await page.waitForFunction(()=>!repositoryBooting);
  await page.locator('#repository-loading').waitFor({state:'hidden'});
@@ -90,21 +96,19 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目');
  const importAction=page.locator('[data-project-action="source-import"]'),importFormats=page.locator('#project-import-formats');
  assert.equal(await importAction.innerText(),'导入项目文件');
- assert.equal(await importAction.getAttribute('aria-describedby'),'project-import-formats');
+ assert.equal(await importFormats.count(),0);
+ await importAction.click();
+ const choose=page.locator('#project-import-choose');
+ assert.equal(await choose.innerText(),'选择文件');
+ assert.equal(await choose.getAttribute('aria-describedby'),'project-import-formats');
  assert.ok(await importFormats.isVisible());
  assert.deepEqual(await importFormats.locator('span').allTextContents(),['完整项目 .furnish.json','当前布置 .json']);
- const [newButtonBounds,importButtonBounds,libraryButtonBounds,importFormatBounds]=await Promise.all([
-  page.locator('[data-project-action="source-new"]').boundingBox(),importAction.boundingBox(),
-  page.locator('[data-project-action="source-library"]').boundingBox(),importFormats.boundingBox()
- ]);
- assert.equal(newButtonBounds.y,importButtonBounds.y);
- assert.equal(libraryButtonBounds.y,importButtonBounds.y);
- assert.equal(importButtonBounds.x-newButtonBounds.x-newButtonBounds.width,
-  libraryButtonBounds.x-importButtonBounds.x-importButtonBounds.width);
- assert.ok(importFormatBounds.y>=importButtonBounds.y+importButtonBounds.height);
- assert.equal(await importFormats.innerText(),'完整项目 .furnish.json · 当前布置 .json');
- const [fullFormat,layoutFormat]=await Promise.all((await importFormats.locator('span').all()).map(span=>span.boundingBox()));
- assert.equal(fullFormat.y,layoutFormat.y);
+ const [chooseBounds,formatBounds]=await Promise.all([choose.boundingBox(),importFormats.boundingBox()]);
+ assert.ok(formatBounds.x>=chooseBounds.x+chooseBounds.width);
+ assert.ok(formatBounds.y<chooseBounds.y+chooseBounds.height&&chooseBounds.y<formatBounds.y+formatBounds.height);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-project-import.png')});
+ await page.keyboard.press('Escape');
+ assert.ok(await importAction.evaluate(button=>button===document.activeElement));
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
  assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
@@ -282,9 +286,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  console.log('PASS '+mode+' DXF → survey → original structure → printable drawings');
 
  await stage(page,'source');
- const chooser=page.waitForEvent('filechooser');
- await action(page,'source-import');
- const projectFile=await chooser;
+ const projectFile=await chooseProjectFile(page);
  assert.equal(await projectFile.element().getAttribute('accept'),'.json,.furnish');
  await projectFile.setFiles(copy);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
@@ -293,9 +295,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await page.waitForFunction(()=>view.s>0&&Number.isFinite(view.x0)&&Number.isFinite(view.y0));
  const existing=await page.evaluate(()=>({id:PLAN.id,count:PLANS.length}));
  await stage(page,'source');
- const restoreChooser=page.waitForEvent('filechooser');
- await action(page,'source-import');
- await (await restoreChooser).setFiles(copy);
+ await (await chooseProjectFile(page)).setFiles(copy);
  await page.locator('#import-restore-existing').check();
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
@@ -384,9 +384,7 @@ async function walkSurvey(page,job,mode,{file,locked}){
  const close=()=>page.locator('#survey-review-close').click();
  const load=async file=>{
   await stage(page,'source');
-  const chooser=page.waitForEvent('filechooser');
-  await action(page,'source-import');
-  await (await chooser).setFiles(file);
+  await (await chooseProjectFile(page)).setFiles(file);
   await page.getByRole('button',{name:'导入并打开',exact:true}).click();
   await page.locator('#dlg').waitFor({state:'hidden'});
  };
@@ -491,8 +489,7 @@ async function walkImpact(page,job,mode,{file,wall},download){
  const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
  const open=async()=>{await stage(page,'changes');await action(page,'changes-impact');await list.waitFor();};
  await stage(page,'source');
- const chooser=page.waitForEvent('filechooser');
- await action(page,'source-import');await (await chooser).setFiles(file);
+ await (await chooseProjectFile(page)).setFiles(file);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
  if(await page.evaluate(()=>is3D()))await page.locator('[data-view="2d"]').click();

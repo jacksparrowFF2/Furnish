@@ -371,14 +371,29 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   return payload.current.architecture&&(newDraft||PLANS.some(p=>p.id===payload.planId))?P.copyProject(payload,'custom_'+uid()):payload;
  }
  function importProject({onRestored}={}){
-  const input=document.createElement('input');input.type='file';input.accept='.json,.furnish';input.hidden=true;input.id='gallery-project-file';document.body.append(input);
-  input.oncancel=()=>input.remove();
+  openDialog({title:t('导入项目文件','Import project file'),body:`
+   <div class="project-import-choice">
+    <button type="button" class="btn primary" id="project-import-choose" aria-describedby="project-import-formats">${t('选择文件','Choose file')}</button>
+    <small id="project-import-formats">
+     <span>${t('完整项目','Full project')} <code>.furnish.json</code></span>
+     <span>${t('当前布置','Current layout')} <code>.json</code></span>
+    </small>
+   </div>
+   <input id="gallery-project-file" type="file" accept=".json,.furnish" hidden>
+   <p id="project-import-read-error" class="project-error" role="alert"></p>`,
+   actions:[{label:t('取消','Cancel')}]});
+  const input=$('#gallery-project-file'),choose=$('#project-import-choose'),error=$('#project-import-read-error');
+  choose.onclick=()=>input.click();
+  choose.focus();
   input.onchange=async()=>{
+   const file=input.files[0];
+   if(!file||choose.disabled)return;
+   input.value='';choose.disabled=true;error.textContent='';
    try{
-    const file=input.files[0];
-    if(!file)return;
     if(file.size>30e6)throw Error('文件上限30 MB');
-    const original=P.unpack(JSON.parse(await file.text())),payload=independentProject(original);
+    const contents=await file.text();
+    if(!input.isConnected)return;
+    const original=P.unpack(JSON.parse(contents)),payload=independentProject(original);
     const saved=store.work[original.planId];
     const canReplace=payload!==original&&saved&&(!saved.architecture?.baseline||JSON.stringify(saved.architecture.baseline)===JSON.stringify(original.current.architecture.baseline));
     const text=payload.current.architecture?'将作为独立自定义户型加入户型库。':'这是内置户型方案，将恢复该户型的布置与门窗设置。';
@@ -388,10 +403,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      catch(e){$('#gallery-import-error').textContent=e.message;return false;}
     }}]});
     if(canReplace)$('#import-restore-existing').onchange=e=>{$('#import-restore-note').hidden=e.target.checked;};
-   }catch(e){openDialog({title:'未能导入项目',body:`<p class="project-error">${esc(e.message)}</p>`,actions:[{label:'关闭'},{label:'重新选择文件',cls:'primary',fn:()=>{setTimeout(()=>importProject({onRestored}),0);}}]});}
-   finally{input.remove();}
+   }catch(e){
+    if(input.isConnected){error.textContent=e.message;choose.disabled=false;choose.focus();}
+   }
   };
-  input.click();
  }
  function locateIssue(item){closeDialog();if(item.doorIndex!==undefined){select({kind:'door',id:item.doorIndex});zoomToBox(DOORS[item.doorIndex].rect,500);}else if(item.kind==='passage'){select({kind:'room',id:item.id});zoomToBox(bbox(ROOMS.find(r=>r.id===item.id).poly),300);}else focusItem(item.id);highlightIssue(item);if($('#stage').classList.contains('is3d')){View3D.focusSelection();closeDrawers();}toast(item.message);}
  window.FurnishWorkspace={applyDraft,reviewBeam,openingPreviewPlan:()=>openingPreview?.planId===PLAN.id?openingPreview.plan:null,clearOpeningPreview,copyBuiltin,openingGeometry,locateIssue,open,demolish,afterRender,summary,restore,restoreIndependent:(payload,options)=>restore(independentProject(payload,options)),wallPanel,bayPanel,windowPanel,exportPlan,importProject};afterRender();

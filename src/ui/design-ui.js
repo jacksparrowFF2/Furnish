@@ -598,7 +598,7 @@
   };
   const available=actions[currentStage],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
   const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
-  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${id==='source-import'?'aria-describedby="project-import-formats"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
+  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
   const atHome=currentStage==='source';
   const actionsHTML=atHome?'':`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
@@ -608,12 +608,7 @@
   stageActions.hidden=atHome;
   $('.app').classList.toggle('project-home-open',atHome);
   if(atHome){
-   const homeHTML=`
-    ${available.map(actionButton).join('')}
-    <small id="project-import-formats">
-     <span>${tr('完整项目','Full project')} <code>.furnish.json</code></span> ·
-     <span>${tr('当前布置','Current layout')} <code>.json</code></span>
-    </small>`;
+   const homeHTML=available.map(actionButton).join('');
    if(homeActions.renderedHTML!==homeHTML){
     const action=homeActions.contains(document.activeElement)&&document.activeElement.dataset.projectAction;
     homeActions.innerHTML=homeActions.renderedHTML=homeHTML;

@@ -42,7 +42,8 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   await page.locator('#moreMenu>summary').click();await page.locator('#project-backup').click();assert.match(await page.locator('#file-project-scope').innerText(),/2 个设计方案/);
   const projectDownload=page.waitForEvent('download');await page.locator('#pr-export').click();const projectFile=await projectDownload;await page.locator('#dlgClose').click();
   const projectPath=await projectFile.path(),packed=JSON.parse(fs.readFileSync(projectPath,'utf8'));assert.equal(packed.format,'furnish-project');assert.equal(packed.payload.designs.length,3);
-  const choose=async file=>{await stage('source');const chooser=page.waitForEvent('filechooser');await action('source-import');await (await chooser).setFiles(file);};
+  const selectFile=async file=>{const chooser=page.waitForEvent('filechooser');await page.locator('#project-import-choose').click();await (await chooser).setFiles(file);};
+  const choose=async file=>{await stage('source');await action('source-import');await selectFile(file);};
   await page.evaluate(()=>{store.designs=[];delete store.activeDesigns?.[PLAN.id];renderDesigns();});await choose(projectPath);
   assert((await page.locator('#project-import-preview').innerText()).includes('2 份设计方案 · 1 份历史记录'));
   await page.locator('#import-design-list>summary').click();assert((await page.locator('#import-design-list').innerText()).includes('迁移方案 B'));
@@ -51,9 +52,9 @@ const {pathToFileURL}=require('node:url'),V=require('../scripts/lib/browser-veri
   assert.equal(await page.locator('#design-select option').count(),3);
   const beforeRejected=await page.evaluate(()=>JSON.stringify(store));
   await choose({name:'workspace.furnish.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'furnish-workspace'}))});
-  await page.getByText('未能导入项目',{exact:true}).waitFor();assert((await page.locator('#dlg').innerText()).includes('这是自动保存的整个工作区文件'));assert.equal(await page.evaluate(()=>JSON.stringify(store)),beforeRejected);await page.locator('#dlgClose').click();
+  const importError=page.locator('#project-import-read-error');await importError.waitFor();assert.match(await importError.innerText(),/这是自动保存的整个工作区文件/);assert.equal(await page.evaluate(()=>JSON.stringify(store)),beforeRejected);
   // Legacy layout files remain accepted and explicitly disclose that no named designs are included.
-  await choose({name:'old-layout.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...packed.payload.current,plan:packed.payload.planId}))});
+  await selectFile({name:'old-layout.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...packed.payload.current,plan:packed.payload.planId}))});
   await page.locator('#project-import-preview').waitFor();assert((await page.locator('#project-import-preview').innerText()).includes('仅包含当前布置'));await page.locator('#dlgClose').click();
   await page.locator('#moreMenu>summary').click();assert(await page.locator('#moreMenu #project-backup').isVisible());assert.equal(await page.locator('#moreMenu #recoveryPoints,#moreMenu #importJson').count(),0);
   assert.equal(await page.locator('#moreMenu #repository-recovery').count(),protocol==='http'?1:0);
