@@ -71,7 +71,7 @@
   try{
    const entries=await request('/projects');
    const options=entries.map(project=>`<option value="${esc(project.directory)}">${esc(project.name)}</option>`).join('');
-   openDialog({title:'打开项目目录',body:`<p>选择已登记的项目，或粘贴含 project.json 和正式工作区的完整目录路径。</p><label>项目目录<input id="project-directory" list="project-directories" style="width:100%;box-sizing:border-box"></label><datalist id="project-directories">${options}</datalist><p id="project-open-status" role="status"></p>`,actions:[{label:'取消'},{label:'登记并打开',cls:'primary',fn:()=>{
+   openDialog({title:'打开项目文件夹',body:`<p>选择已登记的项目，或粘贴包含 project.json 和正式工作区的文件夹路径。打开后，修改会保存在该文件夹。</p><label>项目文件夹路径<input id="project-directory" list="project-directories" style="width:100%;box-sizing:border-box"></label><datalist id="project-directories">${options}</datalist><p id="project-open-status" role="status"></p>`,actions:[{label:'取消'},{label:'登记并打开',cls:'primary',fn:()=>{
     const directory=$('#project-directory').value.trim(),status=$('#project-open-status'),buttons=[...$('#dlgActions').querySelectorAll('button')];
     buttons.forEach(b=>b.disabled=true);
     (async()=>{
@@ -85,7 +85,7 @@
     })();
     return false;
    }}]});
-  }catch(error){toast('无法打开项目目录：'+error.message);}
+  }catch(error){toast('无法打开项目文件夹：'+error.message);}
  }
  async function openStorage(){
   if(location.protocol==='file:'){toast('直接打开 HTML 时使用浏览器缓存。请导出备份；启动本地服务后可选择正式保存位置。');return;}

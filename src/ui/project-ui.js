@@ -383,7 +383,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     const canReplace=payload!==original&&saved&&(!saved.architecture?.baseline||JSON.stringify(saved.architecture.baseline)===JSON.stringify(original.current.architecture.baseline));
     const text=payload.current.architecture?'将作为独立自定义户型加入户型库。':'这是内置户型方案，将恢复该户型的布置与门窗设置。';
     const replacement=canReplace?`<label><input id="import-restore-existing" type="checkbox"> 恢复到现有户型「${esc(PLANS.find(p=>p.id===original.planId).name)}」</label><p class="project-note">勾选后替换该户型的当前布置，命名方案和家具库将合并。</p>`:'';
-    openDialog({title:'导入项目 · 核对方案数量',wide:true,body:`${projectPreview(payload)}<p id="import-restore-note">${text}</p>${replacement}<p id="gallery-import-error" class="project-error"></p>`,actions:[{label:'取消'},{label:'导入并打开',cls:'primary',fn:()=>{
+    openDialog({title:'导入项目文件 · 核对方案数量',wide:true,body:`${projectPreview(payload)}<p id="import-restore-note">${text}</p>${replacement}<p id="gallery-import-error" class="project-error"></p>`,actions:[{label:'取消'},{label:'导入并打开',cls:'primary',fn:()=>{
      try{restore($('#import-restore-existing')?.checked?original:payload);onRestored?.();return true;}
      catch(e){$('#gallery-import-error').textContent=e.message;return false;}
     }}]});

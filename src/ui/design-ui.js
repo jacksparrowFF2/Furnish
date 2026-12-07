@@ -585,13 +585,13 @@
    delivery:delivery.changed?(delivery.changedDrawings?'delivery-draw':'delivery-report'):delivery.pending?'delivery-check':'delivery-draw'
   }[currentStage];
   const actions={
-   source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目','Import project')],['source-library',tr('户型库','Floor plans')]],
+   source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file'),false,tr('选择备份文件或布置 JSON，导入当前工作区','Import a backup or layout JSON into the current workspace')],['source-library',tr('户型库','Floor plans')]],
    survey:[['survey-list',tr('打开复核清单','Open review checklist')],['survey-beam',tr('核对梁高','Review beam heights'),!survey.beams],['survey-rooms',tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
    changes:[['changes-edit',structure.status==='locked'?tr('编辑拆改','Edit structure changes'):tr('编辑户型','Edit floor plan')],['changes-impact',tr('复核拆改影响','Review renovation impact')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
    design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')]],
    delivery:[['delivery-check',tr('按图页核对','Review by sheet')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
-  if(window.FurnishRepository?.openProject)actions.source.splice(2,0,['source-directory',tr('打开项目目录','Open project directory')]);
+  if(window.FurnishRepository?.openProject)actions.source.splice(2,0,['source-directory',tr('打开项目文件夹','Open project folder'),false,tr('打开已有项目，在原文件夹继续保存','Open an existing project and keep saving in its folder')]);
   const nextLabels={
    'next-source':tr('创建或导入项目','Create or import a project'),
    'next-changes':tr('进入拆改方案','Continue to structure changes'),'next-design':tr('继续布置','Continue layout'),
@@ -599,7 +599,7 @@
   };
   const available=actions[currentStage],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
   const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
-  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
+  const actionButton=([id,label,disabled,hint])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${hint?`title="${esc(hint)}"`:''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
   const atHome=currentStage==='source';
   const actionsHTML=atHome?'':`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}

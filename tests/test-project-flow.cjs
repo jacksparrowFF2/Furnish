@@ -88,8 +88,17 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await toolbar(page,job,mode);
  await stage(page,'source');
  assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目');
- assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目');
+ assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目文件');
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
+ assert.equal(await page.locator('#project-home h1').count(),0);
+ const directory=page.locator('[data-project-action="source-directory"]');
+ if(mode==='desktop'){
+  assert.equal(await directory.innerText(),'打开项目文件夹');
+  await directory.click();
+  await page.locator('#project-directory').waitFor();
+  assert.equal(await page.locator('#dlgTitle').innerText(),'打开项目文件夹');
+  await page.keyboard.press('Escape');
+ }else assert.equal(await directory.count(),0);
  assert.ok(await page.locator('#project-home-current').isVisible());
  for(const selector of ['#designBar','#stage','aside.right','#project-stage-actions','#project-backup'])assert.ok(await page.locator(selector).isHidden(),selector);
  assert.equal(await page.locator('[data-project-action="next-survey"],[data-project-action="source-files"]').count(),0);
@@ -108,7 +117,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.equal(await library.locator('#gallery-new,#gallery-import').count(),0);
  const libraryLayout=await library.evaluate(el=>{
   const bounds=selector=>$(selector).getBoundingClientRect();
-  return {heading:bounds('.project-home-header').left,current:bounds('#project-home-current').left,
+  return {heading:bounds('#project-home-actions').left,current:bounds('#project-home-current').left,
    currentBottom:bounds('#project-home-current').bottom,library:el.getBoundingClientRect().left,
    libraryTop:el.getBoundingClientRect().top,firstCardBottom:bounds('#project-gallery .gentry').bottom,
    viewportBottom:bounds('#project-home').bottom};

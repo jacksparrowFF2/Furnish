@@ -244,8 +244,7 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .app.project-home-open #designBar,.app.editing-floorplan #project-home{display:none}
 .app.project-home-open:not(.editing-floorplan) .project-bar,.app.trace-choosing-source .project-bar{border-radius:var(--surface-radius)}
 .project-home-content{width:min(100% - 32px,1160px);margin:24px auto 32px}
-.project-home-header,.project-library-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
-.project-home-header h1{margin:0;font-size:26px;line-height:1.25}
+.project-library-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
 .trace-setup-card h1{margin:0 0 18px;font-size:26px;line-height:1.25}
 #project-home-actions{display:flex;flex-wrap:wrap;gap:6px}
 #project-home-actions .btn:not(.primary),#project-home-current .btn{background:var(--card);border-color:var(--line)}
