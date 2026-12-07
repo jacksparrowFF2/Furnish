@@ -268,7 +268,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await stage(page,'source');
  const chooser=page.waitForEvent('filechooser');
  await action(page,'source-import');
- await (await chooser).setFiles(copy);
+ const projectFile=await chooser;
+ assert.equal(await projectFile.element().getAttribute('accept'),'.json,.furnish');
+ await projectFile.setFiles(copy);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
  assert.equal(await page.locator('[data-project-stage="design"]').getAttribute('aria-current'),'step');
