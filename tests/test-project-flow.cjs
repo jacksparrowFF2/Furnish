@@ -106,7 +106,18 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.ok(await page.locator('#dlg').isHidden());
  assert.equal(await libraryButton.getAttribute('aria-expanded'),'true');
  assert.equal(await library.locator('#gallery-new,#gallery-import').count(),0);
- assert.ok(await library.evaluate(el=>el.getBoundingClientRect().top>$('#project-home-current').getBoundingClientRect().bottom));
+ const libraryLayout=await library.evaluate(el=>{
+  const bounds=selector=>$(selector).getBoundingClientRect();
+  return {heading:bounds('.project-home-header').left,current:bounds('#project-home-current').left,
+   currentBottom:bounds('#project-home-current').bottom,library:el.getBoundingClientRect().left,
+   libraryTop:el.getBoundingClientRect().top,firstCardBottom:bounds('#project-gallery .gentry').bottom,
+   viewportBottom:bounds('#project-home').bottom};
+ });
+ assert.equal(libraryLayout.heading,libraryLayout.current);
+ assert.equal(libraryLayout.current,libraryLayout.library);
+ assert.ok(libraryLayout.libraryTop>libraryLayout.currentBottom);
+ assert.ok(libraryLayout.firstCardBottom<libraryLayout.viewportBottom,'first row actions are visible without scrolling');
+ assert.ok(await library.locator('.gcard').first().evaluate(el=>el.classList.contains('on')));
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-project-library.png')});
  const all=await library.locator('.gcard').count(),twoBedrooms=library.locator('[data-gf="2"]');
  await twoBedrooms.click();

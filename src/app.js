@@ -935,14 +935,19 @@ function renderGallery(el=$('#gallery')||$('#project-home-library:not([hidden]) 
   const inDialog=el.id==='gallery';
   const F = [['all', '全部', 'All'], ['1', '开间 · 一居', 'Studio · 1BR'], ['2', '两居', '2BR'], ['3', '三居', '3BR'], ['4', '四居及以上', '4BR+']];
   const ok = p => galleryF === 'all' || (galleryF === '1' ? bedsOf(p) <= 1 : galleryF === '4' ? bedsOf(p) >= 4 : bedsOf(p) === +galleryF);
-  const list = PLANS.filter(ok).sort((a, b) => netOf(a) - netOf(b));
-  el.innerHTML = `<div class="chiprow gfil">${F.map(([k, zh, en]) => `<button class="btn chip ${galleryF === k ? 'on' : ''}" data-gf="${k}" aria-pressed="${galleryF===k}">${tr(zh, en)} <small>${PLANS.filter(p => k === 'all' || (k === '1' ? bedsOf(p) <= 1 : k === '4' ? bedsOf(p) >= 4 : bedsOf(p) === +k)).length}</small></button>`).join('')}</div>
+  const sortArea=p=>!inDialog&&p.id===PLAN.id?-1:netOf(p);
+  const list=PLANS.filter(ok).sort((a,b)=>sortArea(a)-sortArea(b));
+  const filters=`<div class="chiprow gfil">${F.map(([k, zh, en]) => `<button class="btn chip ${galleryF === k ? 'on' : ''}" data-gf="${k}" aria-pressed="${galleryF===k}">${tr(zh, en)} <small>${PLANS.filter(p => k === 'all' || (k === '1' ? bedsOf(p) <= 1 : k === '4' ? bedsOf(p) >= 4 : bedsOf(p) === +k)).length}</small></button>`).join('')}</div>`;
+  const heading=inDialog?filters:`<header class="project-library-header"><h2 id="project-home-library-title">${tr('户型库','Floor plans')}</h2>${filters}</header>`;
+  el.innerHTML=`${heading}
     <div class="ggrid">${list.map(p => { const n = store.work[p.id]?.furniture?.length, on = p.id === PLAN.id;
+      const placement=n==null?tr('默认布置','Default layout'):tr(`已布置 ${n} 件`,`${n} items placed`);
+      const status=inDialog&&n!=null?tr(' · 自动保存',' · autosaved'):'';
       return `<article class="gentry"><button class="gcard ${on ? 'on' : ''}" data-plan="${p.id}">
         <div class="gthumb">${planThumb(p)}${on ? `<i class="gcur">${tr('当前', 'Current')}</i>` : ''}</div>
         <b>${esc(nm(p.name))}</b>
         <div class="gtags"><span>${bedsOf(p) ? tr(`${bedsOf(p)} 室`, `${bedsOf(p)} BR`) : tr('开间', 'Studio')}</span><span>${tr(`${bathsOf(p)} 卫`, `${bathsOf(p)} BA`)}</span><span>${netOf(p).toFixed(1)} m²</span></div>
-        <small>${n != null ? tr(`已布置 ${n} 件 · 自动保存`, `${n} items · autosaved`) : tr('默认布置', 'Default layout')}</small></button><div class="actions"><button class="btn" data-plan-export="${p.id}">导出</button>${p.id.startsWith('custom_')?`<button class="btn" data-plan-delete="${p.id}">删除</button>`:''}</div></article>`; }).join('')}</div>`;
+        <small>${placement}${status}</small></button><div class="actions"><button class="btn" data-plan-export="${p.id}">导出</button>${p.id.startsWith('custom_')?`<button class="btn" data-plan-delete="${p.id}">删除</button>`:''}</div></article>`; }).join('')}</div>`;
   el.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => {
     galleryF=b.dataset.gf;
     renderGallery(el);

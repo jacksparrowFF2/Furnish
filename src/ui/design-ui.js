@@ -616,7 +616,7 @@
     homeActions.querySelector('[data-project-action="source-library"]').setAttribute('aria-expanded',String(!homeLibrary.hidden));
     if(action)homeActions.querySelector(`[data-project-action="${action}"]`)?.focus({preventScroll:true});
    }
-   const projectHTML=source.kind==='missing'?'':`<div><small>${tr('当前项目','Current project')}</small><h2>${esc(PLAN.name)}</h2><p>${esc(sourceLabel)}</p></div>
+   const projectHTML=source.kind==='missing'?'':`<div class="project-current-info"><small>${tr('当前项目','Current project')}</small><div class="project-current-name"><h2>${esc(PLAN.name)}</h2><span>${esc(sourceLabel)}</span></div></div>
      ${resumeStage==='source'?'':`<button type="button" class="btn outline" data-project-resume="${resumeStage}">${tr('继续'+resumeLabel,'Continue to '+resumeLabel)}</button>`}`;
    if(currentProject.renderedHTML!==projectHTML){
     const focused=currentProject.contains(document.activeElement);
