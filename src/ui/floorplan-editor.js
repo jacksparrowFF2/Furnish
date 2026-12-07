@@ -24,6 +24,15 @@
     };
   }
   window.FurnishEditor={open:(forceNew,options)=>openEditor(!!forceNew,options),mountInspector};
+  function nextProjectName(){
+    const now=new Date();
+    const date=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(value=>String(value).padStart(2,'0')).join('-');
+    const names=new Set(PLANS.map(plan=>plan.name));
+    let number=1;
+    let name=date+'-01';
+    while(names.has(name))name=date+'-'+String(++number).padStart(2,'0');
+    return name;
+  }
   function openEditor(forceNew=false,{onSaved,onClose,reviewOpening,focusWall,focusRoom}={}) {
     const app=$('.app'),stage=$('#stage'),designBar=$('#designBar'),returnFocus=document.activeElement;
     if(editing||app.classList.contains('canvas-inspector')||switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return false;
@@ -39,7 +48,8 @@
     const originalView={...view},viewCenter=[view.x0+svg.clientWidth/2/view.s,view.y0+svg.clientHeight/2/view.s];
     let rotation=original?drawingRotation():0;
     let revisingOriginal=false;let phase=originalArch?.phase||'survey',baseline=originalArch?.baseline?copy(originalArch.baseline):null;
-    let draft=original?copy(original):{version:1,id:'custom_'+Date.now().toString(36),name:text('我的户型','My floor plan'),width:1000,height:700,image:'',scale:0,walls:[],openings:[]};
+    const defaultName=original?'':nextProjectName();
+    let draft=original?copy(original):{version:1,id:'custom_'+Date.now().toString(36),name:defaultName,width:1000,height:700,image:'',scale:0,walls:[],openings:[]};
     let mode=original?'select':'calibrate',anchor=null,cursor=null,box=[0,0,draft.width,draft.height],pan=null,loading=false,dirty=false;
     let zoneParent=null,areaPoints=[],areaParent=null,selectedArea=null,areaDrag=null,rectDrag=null,areaSnap=null,vertexAction=null,livePlan=null;
     let splitTarget=null,pathEndOnBoundary=false,regionFocus=null,pathDrag=null,splitOrthogonal=false,boundaryBase=null,boundaryPast=[],boundaryFuture=[];
@@ -59,7 +69,7 @@
     let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null;
     const template=document.createElement('template');
     template.innerHTML=`
-      <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(draft.name)}"><button class="btn" id="trace-new" ${original?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
+      <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
       <div class="trace-toolbar trace-tools" role="group" aria-label="户型编辑工具">
         <button class="btn" data-trace-mode="select">${text('选择','Select')}</button>
         <button class="btn" data-trace-mode="opening">${text('门窗选择／拖动','Select / drag openings')}</button><button class="btn" data-trace-mode="properties">${text('墙属性','Wall properties')}</button><details class="trace-menu trace-area-tools"><summary class="btn">新建功能区 ▾</summary><div class="trace-menu-content"><button class="btn" data-trace-mode="zone">直线划分</button><button class="btn" data-trace-mode="zone-rect">绘制矩形</button><button class="btn" data-trace-mode="zone-poly">绘制多边形</button><small>已有区域的拆分、合并和改名，在右侧选择区域后操作。</small></div></details><button class="btn" data-trace-mode="zone-edit">调整功能区边界</button><button class="btn" data-trace-mode="wall">${text('描墙','Draw walls')}</button>
@@ -70,7 +80,7 @@
       </div>
       <div class="trace-work"><svg class="trace-canvas" id="trace-canvas" tabindex="0" aria-label="${text('户型编辑画布','Floor plan editing canvas')}"><g></g></svg><section class="trace-empty" id="trace-empty" aria-labelledby="trace-setup-title"><div class="trace-setup-card">
         <h1 id="trace-setup-title">${text('新建项目','New project')}</h1>
-        <label id="trace-setup-name">${text('项目名称','Project name')}</label>
+        <label id="trace-setup-name">${text('项目名称（选填）','Project name (optional)')}</label>
         <div class="trace-source-options">
           <div><button type="button" class="btn primary" id="trace-setup-dxf">${text('选择 DXF','Choose DXF')}</button><p>${text('从 CAD 图纸导入墙体和尺寸。','Import walls and dimensions from a CAD drawing.')}</p></div>
           <div><button type="button" class="btn" id="trace-setup-image">${text('选择图片或 PDF','Choose image or PDF')}</button><p>${text('校准比例后，沿底图描墙。','Calibrate the reference, then trace the walls.')}</p></div>
@@ -94,6 +104,7 @@
     const q=selector=>toolbar.querySelector(selector)||work.querySelector(selector)||inspector.querySelector(selector);
     const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild;
     const nameInput=q('#trace-name'),nameHome=nameInput.parentElement,setupName=q('#trace-setup-name');
+    const draftName=()=>nameInput.value.trim()||defaultName;
     const choosingSource=()=>!original&&!draft.image&&draft.source!=='dxf'&&!draft.walls.length;
     const projectBar=$('.project-bar'),library=$('aside.lib'),footer=$('.app > footer'),electrical=$('#electrical-list-dock');
     const inactive=[projectBar,library,footer,electrical].filter(el=>!el.inert);
@@ -795,7 +806,7 @@
               const serviceLayers=[...settings.querySelectorAll('[data-dxf-service]:checked')].map(el=>parsed.inventory[Number(el.dataset.dxfService)].name);
               dxf('#dxf-unconverted-layers').textContent=(parsed.inventory||[]).filter(l=>!parsed.layers.some(v=>v.name===l.name)).map(l=>`${l.name}: ${Object.entries(l.types).map(([k,v])=>`${k} × ${v}`).join(', ')} · ${serviceLayers.includes(l.name)?text('保留点位','points preserved'):text('未转换','omitted')}`).join('；');
               const beamLayers=layers.filter(l=>layerKinds[l]==='beam');
-              const result=FurnishDXFOutline.convert(sourceWithKinds,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:dxf('#dxf-door-gaps').checked,windowSill:Number(dxf('#dxf-window-sill').value),windowHead:Number(dxf('#dxf-window-head').value),name:q('#trace-name').value.trim()||file.name.replace(/\.dxf$/i,''),id:draft.id});
+              const result=FurnishDXFOutline.convert(sourceWithKinds,{layers:layers.filter(l=>!beamLayers.includes(l)),beamLayers,mmPerUnit,layerKinds,windowLayers,serviceLayers,closeDoorGaps:dxf('#dxf-door-gaps').checked,windowSill:Number(dxf('#dxf-window-sill').value),windowHead:Number(dxf('#dxf-window-head').value),name:draftName()||file.name.replace(/\.dxf$/i,''),id:draft.id});
               const plan=cachedBuild(result.draft);candidate=result.draft;
               const t=candidate.sourceTransform,rectSVG=(r,color,sourceLayers,sourceParts=[])=>`<rect data-dxf-geometry="${geometryLayers(sourceLayers)}" data-dxf-parts="${sourceParts.join(' ')}" vector-effect="non-scaling-stroke" x="${r[0]}" y="${-r[3]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".75"/>`;
               dxf('#dxf-preview').innerHTML=`<svg role="img" aria-label="${text('轮廓转换与窗洞预览','Outline conversion and opening preview')}" viewBox="${t.x0-t.pad} ${-t.y1-t.pad} ${candidate.width*candidate.scale} ${candidate.height*candidate.scale}">${result.rectangles.map(v=>rectSVG(v.rect,v.opening?(v.opening.kind==='window'?'#1674c4':'#139687'):v.kind==='b'?'#222':'#a26b36',v.sourceLayers,v.sourceParts)).join('')}${candidate.beams.map(b=>{const p=b.poly.map(p=>[p[0]*candidate.scale+t.x0-t.pad,-(t.y1+t.pad-p[1]*candidate.scale)].join(',')).join(' ');return `<polygon data-dxf-geometry="${geometryLayers([b.sourceLayer])}" data-dxf-parts="${parsed.records.find(r=>r.layer===b.sourceLayer&&(r.handle||String(r.id))===b.sourceEntity)?.id??''}" points="${p}" fill="#9467bd" fill-opacity="0.22" stroke="#9467bd" stroke-dasharray="8 5" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}${candidate.markers.map(m=>{const x=m.at[0]*candidate.scale+t.x0-t.pad,y=t.y1+t.pad-m.at[1]*candidate.scale;return `<circle cx="${x}" cy="${-y}" r="${m.radius}" fill="white" stroke="${m.kind==='gas'?'#c35b20':'#087c9c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;}).join('')}</svg>`;
@@ -804,7 +815,7 @@
             }
             let source=sourceWithKinds,selected=layers;
             if(enabled){repaired=FurnishDXFRepair.repair(sourceWithKinds,{layers,mmPerUnit,thickness:Number(q('#trace-thickness').value),gapTolerance:Number(dxf('#dxf-gap').value),angleTolerance:Number(dxf('#dxf-angle').value),doubleLines:dxf('#dxf-double').checked,layerKinds,layerThicknesses});source=repaired.parsed;selected=source.layers.map(l=>l.name);}
-            const next=FurnishDXF.draft(source,{layers:selected,mmPerUnit:enabled?1:mmPerUnit,name:q('#trace-name').value.trim()||file.name.replace(/\.dxf$/i,''),id:draft.id,thickness:Number(q('#trace-thickness').value),kind:q('#trace-kind').value,layerKinds,...(!enabled?{layerThicknesses}:{})});
+            const next=FurnishDXF.draft(source,{layers:selected,mmPerUnit:enabled?1:mmPerUnit,name:draftName()||file.name.replace(/\.dxf$/i,''),id:draft.id,thickness:Number(q('#trace-thickness').value),kind:q('#trace-kind').value,layerKinds,...(!enabled?{layerThicknesses}:{})});
             if(repaired){
               const s=repaired.stats;
               dxf('#dxf-report').textContent=text(`墙线 ${s.input} → ${s.output} 段；合并重复/共线 ${s.merged} 次，扶正 ${s.axisAligned} 段，吸附 ${s.snapped} 个坐标；双线配对 ${s.pairs} 组，移除封口 ${s.caps} 段。小接缝最大坐标调整 ${s.maxShift.toFixed(2)} mm（双线转换另计）。`,`Wall lines ${s.input} → ${s.output}; ${s.merged} merges, ${s.axisAligned} aligned, ${s.snapped} coordinates snapped; ${s.pairs} wall pairs, ${s.caps} caps removed. Maximum cleanup coordinate shift ${s.maxShift.toFixed(2)} mm (centerline conversion separate).`);
@@ -1185,7 +1196,7 @@
       if(original&&!dirty&&!lock){close();return;}
       if(boundaryBase)return report('请先应用或取消边界预览。',true);
       if(pendingOpening)return report('请先确认或取消门窗预览。',true);
-      draft.name=q('#trace-name').value.trim();
+      draft.name=draftName();
       let plan;
       try{if(phase==='design'&&baseline)FurnishProject.assertStructure(baseline,draft);if(draft.zones?.length&&original&&JSON.stringify(draft.walls)!==JSON.stringify(original.walls)){const next=FurnishDraft.fitZonesToWalls(draft);if(JSON.stringify(next.zones)!==JSON.stringify(draft.zones)){checkpoint();draft=next;}}plan=FurnishDraft.build(draft);}catch(error){report(text('无法生成：请检查校准、闭合墙线及门窗位置。详情：','Cannot build: check calibration, closed walls and opening positions. Details: ')+error.message,true);return;}
       const architecture={draft:copy(draft),phase,...(baseline?{baseline:copy(baseline)}:{}),...(revisingOriginal?{originalRevisions:[...(originalArch?.originalRevisions||[]),copy(originalArch.baseline||originalArch.draft)].slice(-10)}:originalArch?.originalRevisions?{originalRevisions:copy(originalArch.originalRevisions)}:{})};

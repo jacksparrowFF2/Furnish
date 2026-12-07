@@ -161,11 +161,16 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  for(const selector of ['#project-home','.trace-navigation','.trace-sidebar','#trace-canvas'])assert.ok(await page.locator(selector).isHidden(),selector);
  const setup=await page.locator('#trace-empty').boundingBox(),header=await page.locator('.workspace-toolbar').boundingBox();
  assert.equal(setup.width,header.width,'the new project page spans the entire workspace');
+ const projectName=page.locator('#trace-name');
+ assert.equal(await projectName.inputValue(),'');
+ const automaticName=await projectName.getAttribute('placeholder');
+ assert.match(automaticName,/^\d{4}-\d{2}-\d{2}-01$/);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-new-project.png')});
  const imageChooser=page.waitForEvent('filechooser');
  await page.locator('#trace-setup-image').click();
  await (await imageChooser).setFiles({name:'reference.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDioAAAAASUVORK5CYII=','base64')});
  await page.locator('#trace-canvas image').waitFor();
+ assert.equal(await projectName.getAttribute('placeholder'),automaticName);
  assert.ok(await page.locator('.trace-sidebar').isVisible());
  assert.match(await page.locator('#trace-hint').innerText(),/已知长度/);
  await page.locator('#trace-close').click();
@@ -391,6 +396,22 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  console.log('PASS '+mode+' DXF → survey → original structure → printable drawings');
 
  await stage(page,'source');
+ await action(page,'source-new');
+ assert.equal(await projectName.getAttribute('placeholder'),automaticName,'canceling does not consume a sequence number');
+ await projectName.fill('   ');
+ await chooseDXF();
+ await page.locator('#dxf-unit').selectOption('1');
+ await page.locator('#dxf-import').click();
+ await page.locator('#trace-finish').click();
+ await page.locator('#trace-canvas').waitFor({state:'hidden'});
+ assert.equal(await page.evaluate(()=>state.architecture.draft.name),automaticName);
+ assert.ok(await page.evaluate(name=>store.customPlans.some(plan=>plan.name===name),automaticName));
+ await stage(page,'source');
+ await action(page,'source-new');
+ assert.equal(await projectName.getAttribute('placeholder'),automaticName.slice(0,-2)+'02');
+ await page.locator('#trace-setup-cancel').click();
+ console.log('PASS '+mode+' assigns a dated name to blank projects and advances the sequence after saving');
+
  await chooseFile(copy);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
