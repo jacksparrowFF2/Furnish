@@ -585,7 +585,7 @@
    delivery:delivery.changed?(delivery.changedDrawings?'delivery-draw':'delivery-report'):delivery.pending?'delivery-check':'delivery-draw'
   }[currentStage];
   const actions={
-   source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file'),false,tr('选择 Furnish 导出的完整项目（.furnish.json）或当前布置（.json）','Choose a complete Furnish export (.furnish.json) or a Furnish layout (.json)')],['source-library',tr('户型库','Floor plans')]],
+   source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file')],['source-library',tr('户型库','Floor plans')]],
    survey:[['survey-list',tr('打开复核清单','Open review checklist')],['survey-beam',tr('核对梁高','Review beam heights'),!survey.beams],['survey-rooms',tr('房间用途','Room uses')],['survey-height',tr('层高设置','Ceiling height')]],
    changes:[['changes-edit',structure.status==='locked'?tr('编辑拆改','Edit structure changes'):tr('编辑户型','Edit floor plan')],['changes-impact',tr('复核拆改影响','Review renovation impact')],['changes-compare',tr('查看原始／当前结构','Compare original and current structure')]],
    design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')]],
@@ -598,7 +598,7 @@
   };
   const available=actions[currentStage],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
   const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===currentStage?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
-  const actionButton=([id,label,disabled,hint])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${hint?`title="${esc(hint)}"`:''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
+  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${id==='source-import'?'aria-describedby="project-import-formats"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
   const atHome=currentStage==='source';
   const actionsHTML=atHome?'':`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
@@ -608,7 +608,14 @@
   stageActions.hidden=atHome;
   $('.app').classList.toggle('project-home-open',atHome);
   if(atHome){
-   const homeHTML=available.map(actionButton).join('');
+   const homeHTML=available.map(action=>action[0]==='source-import'?`
+    <div class="project-home-import">
+     ${actionButton(action)}
+     <small id="project-import-formats">
+      <span>${tr('完整项目','Full project')} <code>.furnish.json</code></span>
+      <span>${tr('当前布置','Current layout')} <code>.json</code></span>
+     </small>
+    </div>`:actionButton(action)).join('');
    if(homeActions.renderedHTML!==homeHTML){
     const action=homeActions.contains(document.activeElement)&&document.activeElement.dataset.projectAction;
     homeActions.innerHTML=homeActions.renderedHTML=homeHTML;

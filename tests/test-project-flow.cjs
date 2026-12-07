@@ -88,7 +88,13 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await toolbar(page,job,mode);
  await stage(page,'source');
  assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目');
- assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目文件');
+ const importAction=page.locator('[data-project-action="source-import"]'),importFormats=page.locator('#project-import-formats');
+ assert.equal(await importAction.innerText(),'导入项目文件');
+ assert.equal(await importAction.getAttribute('aria-describedby'),'project-import-formats');
+ assert.ok(await importFormats.isVisible());
+ assert.deepEqual(await importFormats.locator('span').allTextContents(),['完整项目 .furnish.json','当前布置 .json']);
+ const importButtonBounds=await importAction.boundingBox(),importFormatBounds=await importFormats.boundingBox();
+ assert.ok(importFormatBounds.y>=importButtonBounds.y+importButtonBounds.height);
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
  assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
