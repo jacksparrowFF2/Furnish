@@ -30,11 +30,12 @@ async function stage(page,id){
  if(await button.getAttribute('aria-current')!=='step')await button.click();
 }
 const action=(page,id)=>page.locator(`[data-project-action="${id}"]`).click();
-async function chooseProjectFile(page){
- await action(page,'source-import');
+async function chooseProjectFile(page,file){
  const chooser=page.waitForEvent('filechooser');
- await page.locator('#project-import-choose').click();
- return chooser;
+ await action(page,'source-import');
+ const selection=await chooser;
+ assert.equal(await selection.element().getAttribute('accept'),'.json,.furnish');
+ await selection.setFiles(file);
 }
 async function ready(page){
  await page.waitForFunction(()=>!repositoryBooting);
@@ -81,7 +82,7 @@ async function toolbar(page,job,mode){
  await page.locator('[data-plan-mode="furniture"]').click();
  if(!wasPanelOpen)await panel.click();
 }
-async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
+async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile=file=>chooseProjectFile(page,file)){
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
@@ -94,28 +95,21 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  await toolbar(page,job,mode);
  await stage(page,'source');
  assert.equal(await page.locator('[data-project-stage="source"] strong').innerText(),'项目');
- const importAction=page.locator('[data-project-action="source-import"]'),importFormats=page.locator('#project-import-formats');
- assert.equal(await importAction.innerText(),'导入项目文件');
- assert.equal(await importFormats.count(),0);
- await importAction.click();
- const choose=page.locator('#project-import-choose');
- assert.equal(await choose.innerText(),'选择文件');
- assert.equal(await choose.getAttribute('aria-describedby'),'project-import-formats');
- assert.ok(await importFormats.isVisible());
- assert.deepEqual(await importFormats.locator('span').allTextContents(),['完整项目 .furnish.json','当前布置 .json']);
- const [chooseBounds,formatBounds]=await Promise.all([choose.boundingBox(),importFormats.boundingBox()]);
- assert.ok(formatBounds.x>=chooseBounds.x+chooseBounds.width);
- assert.ok(formatBounds.y<chooseBounds.y+chooseBounds.height&&chooseBounds.y<formatBounds.y+formatBounds.height);
- await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-project-import.png')});
- await page.keyboard.press('Escape');
- assert.ok(await importAction.evaluate(button=>button===document.activeElement));
+ assert.equal(await page.locator('[data-project-action="source-import"]').innerText(),'导入项目文件');
+ assert.equal(await page.locator('#project-import-formats').count(),0);
  assert.equal(await page.locator('#project-home-actions .primary').innerText(),'新建项目');
  assert.equal(await page.locator('#project-home h1').count(),0);
  assert.equal(await page.locator('[data-project-action="source-directory"]').count(),0);
  if(mode==='desktop'){
   await page.locator('#project-identity').click();
   await page.locator('#project-folder-open').click();
-  await page.locator('#project-directory').waitFor();
+  const folderPath=page.locator('#project-directory'),folderPicker=page.locator('#project-directory-choose');
+  await folderPath.waitFor();
+  if(await folderPicker.count()){
+   const [input,button]=await Promise.all([folderPath.boundingBox(),folderPicker.boundingBox()]);
+   assert.equal(input.height,button.height);
+   assert.equal(input.y,button.y);
+  }
   assert.equal(await page.locator('#dlgTitle').innerText(),'打开项目文件夹');
   await page.keyboard.press('Escape');
  }
@@ -286,16 +280,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  console.log('PASS '+mode+' DXF → survey → original structure → printable drawings');
 
  await stage(page,'source');
- const projectFile=await chooseProjectFile(page);
- assert.equal(await projectFile.element().getAttribute('accept'),'.json,.furnish');
- await projectFile.setFiles(copy);
+ await chooseFile(copy);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
  assert.equal(await page.locator('[data-project-stage="design"]').getAttribute('aria-current'),'step');
  await page.waitForFunction(()=>view.s>0&&Number.isFinite(view.x0)&&Number.isFinite(view.y0));
  const existing=await page.evaluate(()=>({id:PLAN.id,count:PLANS.length}));
  await stage(page,'source');
- await (await chooseProjectFile(page)).setFiles(copy);
+ await chooseFile(copy);
  await page.locator('#import-restore-existing').check();
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
@@ -350,8 +342,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download){
  assert.equal((await persisted()).bottom,1850);
  assert.deepEqual(errors,[]);
  console.log('PASS '+mode+' legacy project → 3D beam review → same pose and selection → undo, redo and reload');
- await walkSurvey(page,job,mode,surveyCopy);
- await walkImpact(page,job,mode,impactCopy,download);
+ await walkSurvey(page,job,mode,surveyCopy,chooseFile);
+ await walkImpact(page,job,mode,impactCopy,download,chooseFile);
  assert.deepEqual(errors,[]);
 }
 function surveyFixture(job){
@@ -373,7 +365,7 @@ function surveyFixture(job){
  fs.writeFileSync(locked,JSON.stringify({...project.pack(source.payload),version:source.version}));
  return {file,locked};
 }
-async function walkSurvey(page,job,mode,{file,locked}){
+async function walkSurvey(page,job,mode,{file,locked},chooseFile){
  const item=(kind,id)=>page.locator(`[data-survey-item][data-kind="${kind}"][data-object-id="${id}"]`);
  const list=async()=>{
   await stage(page,'survey');await action(page,'survey-list');
@@ -384,7 +376,7 @@ async function walkSurvey(page,job,mode,{file,locked}){
  const close=()=>page.locator('#survey-review-close').click();
  const load=async file=>{
   await stage(page,'source');
-  await (await chooseProjectFile(page)).setFiles(file);
+  await chooseFile(file);
   await page.getByRole('button',{name:'导入并打开',exact:true}).click();
   await page.locator('#dlg').waitFor({state:'hidden'});
  };
@@ -484,12 +476,12 @@ function impactFixture(job){
  fs.writeFileSync(file,JSON.stringify(packed));
  return {file,wall};
 }
-async function walkImpact(page,job,mode,{file,wall},download){
+async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  const list=page.locator('#renovation-impact-list'),close=()=>page.locator('#dlgClose').click();
  const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
  const open=async()=>{await stage(page,'changes');await action(page,'changes-impact');await list.waitFor();};
  await stage(page,'source');
- await (await chooseProjectFile(page)).setFiles(file);
+ await chooseFile(file);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
  await page.locator('#dlg').waitFor({state:'hidden'});
  if(await page.evaluate(()=>is3D()))await page.locator('[data-view="2d"]').click();
@@ -718,6 +710,22 @@ async function main(){
   const page=await desktop.firstWindow();
   await page.waitForURL(`http://127.0.0.1:${port}/`);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,960));
+  const nativePicker=await page.evaluate(()=>!!window.FurnishProjectFile);
+  const chooseNativeFile=async file=>{
+   await desktop.evaluate(({BrowserWindow,dialog},file)=>{
+    dialog.showOpenDialog=async(owner,options)=>{
+     globalThis.projectOpenDialog={owned:owner===BrowserWindow.getAllWindows()[0],...options};
+     return {canceled:false,filePaths:[file]};
+    };
+   },file);
+   await action(page,'source-import');
+   await page.locator('#project-import-preview').waitFor();
+   const dialog=await desktop.evaluate(()=>projectOpenDialog);
+   assert.equal(dialog.owned,true);
+   assert.deepEqual(dialog.properties,['openFile']);
+   assert.match(dialog.message,/完整项目 \.furnish\.json · 当前布置 \.json/);
+   assert.deepEqual(dialog.filters,[{name:dialog.message,extensions:['json','furnish']}]);
+  };
   await walk(page,job,'desktop',copy,surveyCopy,impactCopy,async(file,click)=>{
    await desktop.evaluate(({BrowserWindow},destination)=>{
     globalThis.testDownload=new Promise(resolve=>BrowserWindow.getAllWindows()[0].webContents.session.once('will-download',(_event,item)=>{
@@ -726,7 +734,7 @@ async function main(){
    },file);
    await click();
    assert.equal(await desktop.evaluate(()=>globalThis.testDownload),'completed');
-  });
+  },nativePicker?chooseNativeFile:undefined);
   await switchRegisteredProjects(desktop,page,job,first,second);
   await desktop.close();desktop=null;
   browser=await chromium.launch({headless:true,channel:'chrome'});

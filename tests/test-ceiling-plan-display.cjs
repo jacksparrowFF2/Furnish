@@ -27,7 +27,6 @@ async function main(){
    await p.locator('[data-project-stage="source"]').click();
    const chooser=p.waitForEvent('filechooser');
    await p.locator('[data-project-action="source-import"]').click();
-   await p.locator('#project-import-choose').click();
    await (await chooser).setFiles(path.join(V.projectRoot,'tests/fixtures/ceilings.furnish.json'));
    await p.getByRole('button',{name:'导入并打开',exact:true}).click();
    await p.locator('#dlg').waitFor({state:'hidden'});

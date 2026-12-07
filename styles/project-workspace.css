@@ -42,12 +42,9 @@
 .project-thumb{width:100%;height:240px;background:#f4f0e8}
 .project-note{font-size:12px;color:var(--muted);line-height:1.7}
 .project-error{color:var(--danger);white-space:pre-wrap}
-.project-import-choice{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
-#project-import-formats{display:grid;gap:2px;color:var(--muted);font-size:12px;line-height:1.4}
-#project-import-formats code{color:var(--ink);font-family:inherit;font-weight:600}
-#project-import-read-error:empty{display:none}
-.project-folder-field{display:flex;align-items:center;gap:8px;margin-top:4px}
-.project-folder-field input{flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.project-folder-field{display:flex;align-items:stretch;gap:8px;margin-top:4px}
+.project-folder-field input,.project-folder-field .btn{box-sizing:border-box;min-height:38px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--card);color:var(--ink);padding:7px 10px}
+.project-folder-field input{flex:1;min-width:0}
 .project-folder-field .btn{flex:none}
 .project-space-controls,.project-space-filters,.project-space-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .project-space-controls{align-items:end}

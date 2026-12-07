@@ -21,6 +21,34 @@ function isWorkspace(win){
  const url=win.webContents.getURL();
  return localPage(url,backend.url)&&['/','/index.html'].includes(new URL(url).pathname);
 }
+function projectPickerWindow(event){
+ const win=mainWindow;
+ if(!isWorkspace(win)||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame)
+  throw Error('只能从 Furnish 主窗口选择项目');
+ return win;
+}
+async function chooseProjectFile(event,language){
+ const win=projectPickerWindow(event);
+ const title=language==='en'?'Import project file':language==='zht'?'匯入專案檔案':'导入项目文件';
+ const formats=language==='en'?'Full project .furnish.json · Current layout .json':
+  language==='zht'?'完整專案 .furnish.json · 當前佈置 .json':'完整项目 .furnish.json · 当前布置 .json';
+ const result=await dialog.showOpenDialog(win,{title,message:formats,properties:['openFile'],
+  filters:[{name:formats,extensions:['json','furnish']}]});
+ const file=result.filePaths[0];
+ if(result.canceled||!file)return null;
+ projectPickerWindow(event);
+ const limit=30e6,handle=await fs.promises.open(file,fs.constants.O_RDONLY|fs.constants.O_NONBLOCK);
+ try{
+  const info=await handle.stat();
+  if(!info.isFile())throw Error('请选择一个项目文件');
+  if(info.size>limit)throw Error('文件上限 30 MB');
+  const chunks=[];
+  for await(const chunk of handle.createReadStream({end:limit,autoClose:false}))chunks.push(chunk);
+  const data=Buffer.concat(chunks);
+  if(data.length>limit)throw Error('文件上限 30 MB');
+  return new TextDecoder().decode(data);
+ }finally{await handle.close();}
+}
 async function checkUnload(win,method){
  let timer;
  const timeout=20000,deadline=Date.now()+timeout;
@@ -178,12 +206,11 @@ if(root){
   app.whenReady().then(async()=>{
    backend=await connect({root,executable:process.execPath,port:Number(process.env.FURNISH_PORT||8765)});
    ipcMain.handle('furnish:choose-project-folder',async event=>{
-    const win=mainWindow;
-    if(!isWorkspace(win)||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame)
-     throw Error('项目文件夹选择器只能从 Furnish 主窗口使用');
+    const win=projectPickerWindow(event);
     const result=await dialog.showOpenDialog(win,{properties:['openDirectory']});
     return result.canceled?null:result.filePaths[0]??null;
    });
+   ipcMain.handle('furnish:choose-project-file',chooseProjectFile);
    Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'Furnish',submenu:[{label:'打开工作目录',click:()=>shell.openPath(root)},{label:'在浏览器中打开',click:()=>shell.openExternal(backend.url)},{type:'separator'},{role:'quit',label:'退出'}]},
     ...(process.platform==='darwin'?[macEditMenu()]:[]),
