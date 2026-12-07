@@ -136,20 +136,40 @@
  });
  $('#project-folder-open').onclick=()=>{closeProjectMenu(true);openProject();};
  function openProject(){
+  const picker=window.FurnishProjectFolder;
   let pending=false;
   openDialog({title:tr('打开项目文件夹','Open project folder'),body:`
-   <label>${tr('项目文件夹路径','Project folder path')}
-    <input id="project-directory" type="text" placeholder="${tr('输入或粘贴完整路径','Type or paste the full path')}" aria-describedby="project-directory-help" spellcheck="false" style="width:100%;box-sizing:border-box">
-   </label>
+   <label for="project-directory">${tr('项目文件夹路径','Project folder path')}</label>
+   <div class="project-folder-field">
+    <input id="project-directory" type="text" placeholder="${tr('输入或粘贴完整路径','Type or paste the full path')}" aria-describedby="project-directory-help" spellcheck="false">
+    ${picker?`<button type="button" class="btn" id="project-directory-choose">${tr('选择文件夹…','Choose folder…')}</button>`:''}
+   </div>
    <p id="project-directory-help">${tr('已有 Furnish 项目的文件夹须包含 project.json 和 workspace.furnish.json。打开后，修改会保存在该文件夹。','Use an existing Furnish project folder containing project.json and workspace.furnish.json. Changes are saved in that folder.')}</p>
    <p id="project-open-status" role="status" class="project-error"></p>`,
    beforeClose:()=>!pending,actions:[{label:tr('取消','Cancel')},{label:tr('登记并打开','Register and open'),cls:'primary',fn:()=>{
    if(pending)return false;
-   const directory=$('#project-directory').value.trim(),status=$('#project-open-status'),buttons=[...$('#dlgActions').querySelectorAll('button')];
    pending=true;status.textContent='';buttons.forEach(button=>button.disabled=true);
-   switchProject(directory).catch(error=>{pending=false;status.textContent=error.message;buttons.forEach(button=>button.disabled=false);});
+   switchProject(directory.value.trim()).catch(error=>{pending=false;status.textContent=error.message;buttons.forEach(button=>button.disabled=false);});
    return false;
   }}]});
+  const directory=$('#project-directory'),choose=$('#project-directory-choose'),status=$('#project-open-status');
+  const buttons=[...$('#dlgActions').querySelectorAll('button')];
+  if(choose){
+   buttons.push(choose);
+   choose.focus();
+   choose.onclick=async()=>{
+    if(pending)return;
+    pending=true;buttons.forEach(button=>button.disabled=true);
+    try{
+     const path=await picker.choose();
+     if(path){directory.value=path;status.textContent='';}
+    }catch{status.textContent=tr('无法打开文件夹选择器。可直接输入路径。','Could not show the folder picker. Enter the path manually.');}
+    finally{
+     pending=false;buttons.forEach(button=>button.disabled=false);
+     choose.focus();
+    }
+   };
+  }
  }
  async function openStorage(){
   if(location.protocol==='file:'){toast('直接打开 HTML 时使用浏览器缓存。请导出备份；启动本地服务后可选择正式保存位置。');return;}

@@ -627,7 +627,7 @@ function projectFixture(directory,name,id){
  fs.writeFileSync(file,source.replaceAll('custom_fixture_flat',id));
  return {name,id,file};
 }
-async function switchRegisteredProjects(page,job,first,second){
+async function switchRegisteredProjects(desktop,page,job,first,second){
  const trigger=page.locator('#project-identity'),menu=page.locator('#project-switcher-panel');
  const waitForProject=async project=>{
   await page.waitForFunction(id=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&PLAN.id===id,project.id);
@@ -639,7 +639,32 @@ async function switchRegisteredProjects(page,job,first,second){
  await menu.locator('#project-folder-open').click();
  const directory=page.locator('#project-directory');
  assert.equal(await directory.getAttribute('list'),null);
- await directory.fill(path.dirname(first.file));
+ const target=path.dirname(first.file),choose=page.locator('#project-directory-choose');
+ if(await choose.count()){
+  await desktop.evaluate(({dialog,BrowserWindow},target)=>{
+   const window=BrowserWindow.getAllWindows()[0];
+   globalThis.projectPickerCalls=[];
+   dialog.showOpenDialog=async(owner,options)=>{
+    projectPickerCalls.push({owned:owner===window,properties:options.properties});
+    return projectPickerCalls.length===1?{canceled:true,filePaths:[]}:{canceled:false,filePaths:[target]};
+   };
+  },target);
+  const previousPlan=await page.evaluate(()=>PLAN.id);
+  await directory.fill('输入的路径');
+  await choose.click();
+  await page.waitForFunction(()=>document.activeElement?.id==='project-directory-choose');
+  assert.equal(await directory.inputValue(),'输入的路径');
+  await choose.click();
+  await page.waitForFunction(path=>document.querySelector('#project-directory')?.value===path,target);
+  assert.equal(await page.evaluate(()=>PLAN.id),previousPlan);
+  assert.deepEqual(await desktop.evaluate(()=>projectPickerCalls),[
+   {owned:true,properties:['openDirectory']},{owned:true,properties:['openDirectory']}
+  ]);
+  console.log('PASS desktop folder picker bridge handles cancellation and fills the chosen path before confirmation');
+ }else{
+  assert.ok(!process.env.FURNISH_TEST_PROJECT_PICKER,'native picker must be available in the updated package');
+  await directory.fill(target);
+ }
  await page.screenshot({animations:'disabled',path:path.join(job.dir,'desktop-open-project-folder.png')});
  await directory.press('Enter');
  await waitForProject(first);
@@ -661,7 +686,7 @@ async function switchRegisteredProjects(page,job,first,second){
  await trigger.click();
  assert.match(await current.innerText(),new RegExp(second.name));
  await page.keyboard.press('Escape');
- console.log('PASS desktop opens a typed external project path and saves pending edits before switching');
+ console.log('PASS desktop opens the external project folder and saves pending edits before switching');
 }
 async function main(){
  const job=createRun({parent:path.join(root,'verification.noindex/project-flow'),prefix:'verification-'});
@@ -687,7 +712,7 @@ async function main(){
    await click();
    assert.equal(await desktop.evaluate(()=>globalThis.testDownload),'completed');
   });
-  await switchRegisteredProjects(page,job,first,second);
+  await switchRegisteredProjects(desktop,page,job,first,second);
   await desktop.close();desktop=null;
   browser=await chromium.launch({headless:true,channel:'chrome'});
   const offline=await browser.newPage({viewport:{width:1440,height:960},offline:true});

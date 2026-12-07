@@ -14,7 +14,7 @@ const freePort=async()=>{const s=http.createServer();await new Promise(r=>s.list
  const packaged=path.dirname(require('../scripts/launch-desktop.cjs').desktopExecutable(root)),shell=fs.mkdtempSync(path.join(os.tmpdir(),'Furnish-mcp-runtime-'));
  fs.writeFileSync(path.join(run,'runtime-location.json'),JSON.stringify({packaged,shell}));
  for(const entry of fs.readdirSync(packaged,{withFileTypes:true}))if(entry.isFile()||entry.name==='locales')fs.cpSync(path.join(packaged,entry.name),path.join(shell,entry.name),{recursive:true});
- const appDir=path.join(shell,'resources/app');fs.mkdirSync(appDir,{recursive:true});for(const name of ['main.cjs','policy.cjs','backend.cjs','diagnostics.cjs'])fs.copyFileSync(path.join(root,'desktop',name),path.join(appDir,name));fs.writeFileSync(path.join(appDir,'package.json'),JSON.stringify({name:'furnish-desktop',main:'main.cjs'}));
+ const appDir=path.join(shell,'resources/app');fs.mkdirSync(appDir,{recursive:true});for(const name of ['main.cjs','preload.cjs','policy.cjs','backend.cjs','diagnostics.cjs'])fs.copyFileSync(path.join(root,'desktop',name),path.join(appDir,name));fs.writeFileSync(path.join(appDir,'package.json'),JSON.stringify({name:'furnish-desktop',main:'main.cjs'}));
  const executable=path.join(shell,'Furnish.exe');assert.equal(hash(executable),hash(path.join(packaged,'Furnish.exe')));
  const codexHome=path.join(run,'codex-home');fs.mkdirSync(codexHome);
  const port=await freePort(),env={...process.env,CODEX_HOME:codexHome,FURNISH_CODEX_CLI:require('../scripts/register-codex-mcp.cjs').findCodex(),FURNISH_DESKTOP_ROOT:workspace,FURNISH_DESKTOP_PROFILE:path.join(run,'profile'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;delete env.FURNISH_MCP_DISABLE;

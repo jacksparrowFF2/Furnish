@@ -44,7 +44,7 @@ try{
  for(const file of include){
   assert.deepEqual(fs.readFileSync(path.join(out,file)),fs.readFileSync(models.projectPath(path.resolve(__dirname,'..'),file)));
  }
- for(const file of ['main.cjs','policy.cjs','backend.cjs','diagnostics.cjs','package.json'])assert(fs.statSync(path.join(app,'Contents/Resources/app',file)).isFile());
+ for(const file of ['main.cjs','preload.cjs','policy.cjs','backend.cjs','diagnostics.cjs','package.json'])assert(fs.statSync(path.join(app,'Contents/Resources/app',file)).isFile());
  assert.equal(fs.readFileSync(path.join(app,'Contents/Resources/electron.icns')).subarray(0,4).toString(),'icns');
  assert(commands.some(c=>c.file.endsWith('codesign')&&c.args.includes('--sign')));
  assert(commands.some(c=>c.file.endsWith('codesign')&&c.args.includes('--verify')));

@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,Menu,dialog,shell}=require('electron');
+const {app,BrowserWindow,Menu,dialog,ipcMain,shell}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {applicationRoot,workspaceRoot,localPage,externalPage}=require('./policy.cjs');
 const {connect}=require('./backend.cjs');
@@ -80,7 +80,7 @@ function attach(win){
  });
 }
 async function createWindow(){
- const win=mainWindow=new BrowserWindow({title:'Furnish',width:1440,height:960,minWidth:360,minHeight:480,show:false,backgroundColor:'#f6f2eb',icon:path.join(root,'assets/icons/icon-512.png'),webPreferences:preferences});
+ const win=mainWindow=new BrowserWindow({title:'Furnish',width:1440,height:960,minWidth:360,minHeight:480,show:false,backgroundColor:'#f6f2eb',icon:path.join(root,'assets/icons/icon-512.png'),webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
  diagnostics.window(win);
  win.once('closed',()=>{if(mainWindow===win)mainWindow=null;});
  attach(win);
@@ -177,6 +177,13 @@ if(root){
   });
   app.whenReady().then(async()=>{
    backend=await connect({root,executable:process.execPath,port:Number(process.env.FURNISH_PORT||8765)});
+   ipcMain.handle('furnish:choose-project-folder',async event=>{
+    const win=mainWindow;
+    if(!isWorkspace(win)||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame)
+     throw Error('项目文件夹选择器只能从 Furnish 主窗口使用');
+    const result=await dialog.showOpenDialog(win,{properties:['openDirectory']});
+    return result.canceled?null:result.filePaths[0]??null;
+   });
    Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'Furnish',submenu:[{label:'打开工作目录',click:()=>shell.openPath(root)},{label:'在浏览器中打开',click:()=>shell.openExternal(backend.url)},{type:'separator'},{role:'quit',label:'退出'}]},
     ...(process.platform==='darwin'?[macEditMenu()]:[]),

@@ -20,7 +20,7 @@ async function harness({proxy,load,mcpStart,registration,autoRegister=false,clos
   destroy(){this.destroyed=true;this.emit('closed');}
  }
  let menu;
- const electron={app,BrowserWindow:Window,Menu:{buildFromTemplate:v=>v,setApplicationMenu(v){menu=v;}},dialog:{showErrorBox(...v){errors.push(v);},showMessageBox(...args){calls.push('about:'+args.length);}},shell:{}};
+ const electron={app,BrowserWindow:Window,Menu:{buildFromTemplate:v=>v,setApplicationMenu(v){menu=v;}},dialog:{showErrorBox(...v){errors.push(v);},showMessageBox(...args){calls.push('about:'+args.length);}},ipcMain:{handle(){}},shell:{}};
  vm.runInNewContext(source,{require(name){if(name==='./diagnostics.cjs')return {start:()=>({record(){},window(){}})};if(name==='electron')return electron;if(name==='./backend.cjs')return {connect:async()=>backend};if(name==='./policy.cjs')return {...require('../desktop/policy.cjs'),workspaceRoot:()=>process.cwd()};if(name===path.join(process.cwd(),'scripts/register-codex-mcp.cjs'))return {preference:()=>autoRegister,connect:()=>registration?.promise||Promise.resolve({registered:true,enabled:true,toolNames:[]})};if(name===path.join(process.cwd(),'scripts/desktop-mcp.cjs'))return {start:()=>{calls.push('mcp.start');return mcpStart?.promise||Promise.resolve({close:async()=>{calls.push('mcp.close');}});}};return require(name);},__dirname:path.join(__dirname,'../desktop'),process:{...process,platform},console:{error:e=>errors.push(String(e))}});
  return {app,ready,closing,windows,errors,calls,get menu(){return menu;},async start(){ready.resolve();await tick();},async finish(){if(platform==='darwin')app.quit();else app.emit('window-all-closed');closing.resolve();await tick();}};
 }
