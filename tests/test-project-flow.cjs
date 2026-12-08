@@ -526,7 +526,51 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.mouse.click(newWall[0].x,newWall[0].y+48);
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1,'right click ends the wall chain');
  await page.keyboard.press('Escape');
+ const drawnWall=canvas.locator('rect[data-w]').last();
+ const drawnId=await drawnWall.getAttribute('data-w');
+ const cutPoints=await drawnWall.evaluate(rect=>[.28,.62].map(t=>
+  new DOMPoint(rect.x.baseVal.value+rect.width.baseVal.value*t,rect.y.baseVal.value+rect.height.baseVal.value/2)
+   .matrixTransform(rect.getScreenCTM()).toJSON()));
+ await removeWall.click();
+ await drawnWall.click();
+ const demolition=canvas.locator('..').locator('#trace-demolition');
+ const partial=demolition.getByRole('button',{name:'局部拆除',exact:true});
+ const applyRemoval=demolition.locator('#trace-demolition-apply');
+ await partial.click();
+ assert.ok(await applyRemoval.isDisabled());
+ await page.mouse.click(cutPoints[0].x,cutPoints[0].y);
+ assert.equal(await canvas.locator('[data-demolition-point]').count(),1);
+ await page.keyboard.press('Escape');
+ assert.ok(await demolition.isHidden());
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1);
+ await drawnWall.click();
+ await partial.click();
+ for(const point of cutPoints)await page.mouse.click(point.x,point.y);
+ assert.equal(await canvas.locator('[data-demolition-point]').count(),2);
+ assert.match(await demolition.locator('#trace-demolition-impact').innerText(),/局部拆除.*mm/);
+ const floatBounds=await demolition.boundingBox(),lastPoint=cutPoints[1];
+ assert.ok(Math.abs(lastPoint.x-floatBounds.x-floatBounds.width/2)<32);
+ assert.ok(lastPoint.y-floatBounds.y-floatBounds.height<70);
+ assert.ok(await applyRemoval.isEnabled());
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-partial-demolition.png')});
+ const highlighted=await canvas.locator('[data-demolition-preview="wall"]').boundingBox();
+ const startDistance=Math.abs(highlighted.x-cutPoints[0].x);
+ const endDistance=Math.abs(highlighted.x+highlighted.width-cutPoints[1].x);
+ assert.ok(startDistance<3&&endDistance<3,JSON.stringify({highlighted,cutPoints}));
+ await applyRemoval.click();
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+2);
+ const additionalId=await canvas.locator('rect[data-w]').last().getAttribute('data-w');
  await page.locator('#trace-undo').click();
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1);
+ await page.locator('#trace-redo').click();
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+2);
+ await page.locator('#trace-finish').click();
+ assert.equal(await page.evaluate(ids=>state.architecture.draft.walls.filter(w=>ids.includes(w.id)).length,[drawnId,additionalId]),2);
+ assert.equal(await page.evaluate(ids=>FurnishDraft.build(JSON.parse(JSON.stringify(state.architecture.draft))).wallRefs.filter(id=>ids.includes(id)).length,[drawnId,additionalId]),2);
+ for(const id of [drawnId,additionalId]){
+  await canvas.locator('rect[data-w="'+id+'"]').click();
+  await applyRemoval.click();
+ }
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount);
  await moveDoor.click();
  const doorCenter=await door.evaluate(line=>{

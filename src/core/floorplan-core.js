@@ -491,6 +491,58 @@
     return openingSpan(d,o,rects).segments.map(i=>d.walls[i].id);
   }
 
+  function wallRemovalRange(d,id,range){
+    const wall=d.walls.find(w=>w.id===id);
+    if(!wall||['b','e'].includes(wall.kind))fail('承重墙和外墙不能拆除。');
+    const axis=openingAxis(wall),rect=wallRect(wall,d.scale,d.walls).slice(0,4);
+    const min=Math.min(wall.a[axis],wall.b[axis])*d.scale,max=Math.max(wall.a[axis],wall.b[axis])*d.scale;
+    const cut=range?[...range].sort((a,b)=>a-b):[min,max];
+    if(cut.length!==2||!cut.every(finite)||cut[0]<min-openingEpsilon||cut[1]>max+openingEpsilon)fail('请选择同一墙段上的拆除范围。');
+    if(Math.abs(cut[0]-min)<=openingEpsilon)cut[0]=min;
+    if(Math.abs(cut[1]-max)<=openingEpsilon)cut[1]=max;
+    const [start,end]=cut,keepLow=start>min,keepHigh=end<max;
+    if(end-start<minWallLength-openingEpsilon)fail('拆除长度至少为 50 mm。');
+    if(keepLow&&start-min<minWallLength-openingEpsilon||keepHigh&&max-end<minWallLength-openingEpsilon)
+      fail('保留的墙段至少为 50 mm。请调整范围或选中墙端。');
+    const removed=rect.slice();
+    if(keepLow)removed[axis]=start;
+    if(keepHigh)removed[axis+2]=end;
+    const affected=d.openings.filter(o=>{
+      const host=d.walls.find(w=>w.id===o.wall);
+      if(openingAxis(host)!==axis)return false;
+      const center=(host.a[axis]+(host.b[axis]-host.a[axis])*o.t)*d.scale;
+      return Math.min(removed[axis+2],center+o.length/2)-Math.max(removed[axis],center-o.length/2)>openingEpsilon&&
+        (o.wall===id||openingWallIds(d,o).includes(id));
+    }).map(o=>o.id);
+    return {axis,rect,removed,affected,kept:[
+      ...(keepLow?[[min,start,Math.max(0,min-rect[axis]),0]]:[]),
+      ...(keepHigh?[[end,max,0,Math.max(0,rect[axis+2]-max)]]:[])
+    ]};
+  }
+
+  function demolishWall(input,id,range,extraId){
+    const {axis,affected,kept}=wallRemovalRange(input,id,range);
+    const d=clone(input),index=d.walls.findIndex(w=>w.id===id),wall=d.walls[index];
+    const reversed=wall.a[axis]>wall.b[axis];
+    if(kept.length===2&&(!extraId||d.walls.some(w=>w.id===extraId)))fail('新墙段编号无效。');
+    const pieces=kept.map(([lo,hi,lowCap,highCap],i)=>{
+      const a=[...wall.a],b=[...wall.b];
+      a[axis]=(reversed?hi:lo)/d.scale;
+      b[axis]=(reversed?lo:hi)/d.scale;
+      return {...wall,id:i?extraId:id,a,b,caps:[lowCap,highCap]};
+    });
+    d.walls.splice(index,1,...pieces);
+    d.openings=d.openings.filter(o=>!affected.includes(o.id));
+    for(const o of d.openings.filter(o=>o.wall===id)){
+      const center=wall.a[axis]+(wall.b[axis]-wall.a[axis])*o.t;
+      const piece=pieces.find(w=>center>=Math.min(w.a[axis],w.b[axis])&&center<=Math.max(w.a[axis],w.b[axis]));
+      o.wall=piece.id;
+      o.t=(center-piece.a[axis])/(piece.b[axis]-piece.a[axis]);
+    }
+    if(pieces.length)validate(d);
+    return d.zones?.length?fitZonesToWalls(d):d;
+  }
+
   function build(input) {
     // The DXF -> canvas -> mm round trip can differ by 1e-12 at shared faces.
     // Normalize below a micrometre before grid decomposition to avoid false cracks.
@@ -674,6 +726,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

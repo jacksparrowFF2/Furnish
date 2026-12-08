@@ -67,9 +67,17 @@
 .trace-review-marker:is(:hover,:focus-visible,[aria-expanded="true"]) rect{fill:var(--action-bg)}
 .trace-review-marker:is(:hover,:focus-visible,[aria-expanded="true"]) text{fill:var(--on-action)}
 .trace-review-marker:focus-visible rect{stroke:var(--ink);stroke-width:2}
-.trace-demolition{flex:none;padding:12px 16px;border-top:1px solid var(--line);background:var(--soft)}
-.trace-demolition h3,.trace-demolition p{margin:0 0 8px}
-.trace-sidebar .trace-demolition .danger{background:var(--danger);border-color:var(--danger);color:var(--on-danger)}
+.trace-demolition{
+ position:absolute;z-index:4;max-width:calc(100% - 16px);padding:9px 10px;
+ border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-md)
+}
+.trace-demolition p{margin:0 0 7px;font-size:12px;line-height:1.4;color:var(--muted)}
+.trace-demolition p.trace-error{color:var(--danger)}
+.trace-demolition-actions{display:flex;flex-wrap:wrap;gap:6px}
+.trace-demolition-actions .btn{font-size:12px;padding:6px 9px}
+.trace-demolition-actions .danger{background:var(--danger);border-color:var(--danger);color:var(--on-danger)}
+.trace-canvas [data-demolition-target]{fill:none;stroke:var(--danger);stroke-dasharray:5px 3px}
+.trace-canvas [data-demolition-point]{fill:var(--danger);stroke:var(--panel)}
 .trace-canvas [data-demolition-preview="wall"]{fill:var(--danger);fill-opacity:.25;stroke:var(--danger);stroke-opacity:1;opacity:1}
 .trace-canvas [data-demolition-preview="opening"]{stroke:var(--danger);stroke-opacity:.75;stroke-dasharray:6px 3px}
 .trace-sidebar .trace-bottom .primary{order:-1}

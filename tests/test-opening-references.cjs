@@ -51,3 +51,31 @@ const mismatch=JSON.parse(JSON.stringify(split));
 mismatch.walls[0].thickness=220;
 assert.throws(()=>C.moveOpening(mismatch,'door',desired.t),/overlaps/);
 console.log('PASS DXF doorway spans matching wall bands and survives restore, window heights are retained, and wall junctions and existing openings still block moves');
+
+const structure=structuredClone(split);
+structure.walls.push(band('partition',[1500,2100],[1500,100]));
+const openingAt=(id,y)=>({id,wall:'partition',kind:'door',t:(4200-y)/4000,length:400,entry:false,side:1});
+structure.openings.push(openingAt('retained-low',900),openingAt('cut-through',2100),openingAt('retained-high',3200));
+const beforeCut=C.build(structure);
+const cut=[2400,2000];
+const preview=C.wallRemovalRange(structure,'partition',cut);
+assert.deepEqual(preview.removed,[2900,2000,3100,2400]);
+assert.deepEqual(preview.affected,['cut-through']);
+const afterCut=C.demolishWall(structure,'partition',cut,'partition-upper');
+assert.deepEqual(afterCut.walls.filter(w=>w.id.startsWith('partition')).map(w=>[w.a,w.b,w.caps]),[
+ [[1500,1000],[1500,100],[0,0]],[[1500,2100],[1500,1200],[0,0]]
+]);
+const restoredCut=C.build(JSON.parse(JSON.stringify(afterCut)));
+for(const id of ['retained-low','retained-high']){
+ assert.deepEqual(restoredCut.doors[restoredCut.doorRefs.indexOf(id)].rect,beforeCut.doors[beforeCut.doorRefs.indexOf(id)].rect);
+}
+assert.ok(!restoredCut.doorRefs.includes('cut-through'));
+assert.ok(C.build(structure).doorRefs.includes('cut-through'));
+assert.throws(()=>C.wallRemovalRange(structure,'partition',[500,510]),/拆除长度/);
+assert.throws(()=>C.wallRemovalRange(structure,'partition',[220,520]),/保留的墙段/);
+assert.throws(()=>C.demolishWall({...structure,walls:structure.walls.map(w=>w.id==='partition'?{...w,kind:'b'}:w)},'partition',cut),/承重/);
+const fromEnd=C.demolishWall(structure,'partition',[200,650]);
+assert.deepEqual(fromEnd.walls.find(w=>w.id==='partition').b,[1500,325]);
+assert.deepEqual(C.wallRemovalRange(across,'left',[1600,1750]).affected,['door']);
+assert.ok(!C.demolishWall(across,'left',[1600,1750],'left-tail').openings.some(o=>o.id==='door'));
+console.log('PASS partial wall removal splits or trims existing walls, removes intersecting openings and preserves other openings through restore');
