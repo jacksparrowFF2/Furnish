@@ -489,8 +489,17 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   assert.equal(await page.locator('#trace-properties input,#trace-properties select,#trace-canvas [data-end]').count(),0);
   assert.ok(await page.locator('#wp-apply').isHidden());
  };
+ const checkReadOnlyRoom=async()=>{
+  await page.locator('#trace-canvas [data-zone-room]').first().click();
+  const roomLabel=page.locator('#trace-canvas [data-trace-room-label]').first();
+  assert.ok(await roomLabel.isVisible());
+  assert.match((await roomLabel.textContent()).trim(),/^\d+\.\d{2} m²$/);
+  assert.ok(await page.locator('#trace-properties').isHidden());
+  assert.equal(await page.locator('#region-inline-name,#region-inline-use,#region-inline-apply').count(),0);
+ };
  await checkReadOnlyWall();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-floating-tools.png')});
+ await checkReadOnlyRoom();
  assert.ok(await page.locator('#trace-step-next').isDisabled());
  assert.ok(await page.locator('#dlg').isHidden());
  await page.locator('#trace-confirm').click();
@@ -500,6 +509,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const [addWall,removeWall,moveDoor]=renovationTools;
  const canvas=page.locator('#trace-canvas'),door=canvas.locator('line[data-o="door-preparation"]');
  await checkReadOnlyWall();
+ await checkReadOnlyRoom();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-renovation-room-reference.png')});
  await addWall.click();
  assert.equal(await page.locator('#trace-kind').count(),0);
  assert.ok(await page.locator('#trace-thickness').isVisible());
@@ -715,6 +726,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.waitForFunction(()=>$('#trace-title')?.textContent==='房间用途');
  assert.ok(await page.locator('#survey-review-list').isHidden());
  await page.locator('#trace-canvas [data-zone-room]').first().click();
+ const roomName=await page.locator('#region-inline-name').inputValue();
+ assert.ok(roomName&&((await page.locator('#trace-canvas [data-trace-room-label]').first().textContent()).includes(roomName)));
  await page.locator('#region-inline-use').selectOption('living');
  await page.locator('#region-inline-apply').click();
  assert.ok(await page.locator('#dlg').isHidden());

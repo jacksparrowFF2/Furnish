@@ -359,7 +359,10 @@
       q('#trace-unlock').hidden=phase!=='design'||!canLock;
       qa('[data-window-field]').forEach(el=>el.hidden=mode!=='window');qa('[data-bay-field]').forEach(el=>el.hidden=mode!=='bay');
       q('#trace-stage').textContent=(phase==='design'?'结构已锁定':'原始结构 · 未锁定')+' · '+(boundaryBase?'边界预览未应用':pendingOpening?'尺寸预览未确认':dirty?'修改未保存':'已保存');
-      q('#trace-properties').hidden=!selectedBeam&&!selectedWall&&!selectedOpening&&!(mode==='select'&&regionFocus);q('#trace-selection-empty').hidden=!!selectedBeam||!!selectedWall||!!selectedOpening||mode==='select'&&!!regionFocus||['wall','door','window','bay','calibrate','erase'].includes(mode);q('#trace-sidebar-title').textContent=selectedBeam?'梁高属性':selectedWall?'墙体属性':selectedOpening?(changesStep?'洞口位置':'门窗属性'):mode==='select'&&regionFocus?'房间属性':['wall','door','window','bay'].includes(mode)?'新增设置':'属性与操作';
+      const showRoomProperties=!changesStep&&mode==='select'&&!!regionFocus;
+      q('#trace-properties').hidden=!selectedBeam&&!selectedWall&&!selectedOpening&&!showRoomProperties;
+      q('#trace-selection-empty').hidden=!!selectedBeam||!!selectedWall||!!selectedOpening||showRoomProperties||['wall','door','window','bay','calibrate','erase'].includes(mode);
+      q('#trace-sidebar-title').textContent=selectedBeam?'梁高属性':selectedWall?'墙体属性':selectedOpening?(changesStep?'洞口位置':'门窗属性'):showRoomProperties?'房间属性':['wall','door','window','bay'].includes(mode)?'新增设置':'属性与操作';
       q('#trace-finish').textContent=original?text('保存户型','Save floor plan'):createProject?text('保存新项目','Save new project'):text('保存新户型','Save new floor plan');
       renderOpeningGuide(committedDraft);
       canvas.setAttribute('viewBox',box.join(' '));drawing.setAttribute('transform',`rotate(${rotation})`);
@@ -398,7 +401,10 @@
       if(!heightStep)try{
         const plan=previewPlan(boundaryBase||draft);
         const rooms=plan.rooms.filter(r=>r.counted!==false&&(mode==='select'||zoneModes.includes(mode)||r.zone))
-          .map(r=>({...r,name:regionSetting(r).name}));
+          .map(room=>{
+            const areaLabel=FurnishProject.area(room.poly).toFixed(2)+' m²';
+            return {...room,areaLabel,name:changesStep?areaLabel:regionSetting(room).name};
+          });
         const labelKey=JSON.stringify([rotation,rooms.map(r=>[r.id,r.name])]);
         if(roomLabelCache?.plan!==plan||roomLabelCache.key!==labelKey){
           const labels=FurnishDrawing.roomLabels(rooms,[],{rotation,centered:true});
@@ -411,7 +417,8 @@
           const label=roomLabelCache.anchors.get(room.id);
           if(!label)continue;
           const [x,y]=label.at.map(v=>v/s),font=stroke*12*label.size;
-          html+=`<g data-trace-room-label="${esc(room.id)}" transform="translate(${x} ${y}) rotate(${-rotation})" pointer-events="none" text-anchor="middle" dominant-baseline="central"><text y="${-font*.55}" font-size="${font}" font-weight="600">${esc(room.name)}</text><text y="${font*.55}" font-size="${font*.85}" fill="#5e584e">${FurnishProject.area(room.poly).toFixed(2)} m²</text></g>`;
+          const nameLine=changesStep?'':`<text y="${-font*.55}" font-size="${font}" font-weight="600">${esc(room.name)}</text>`;
+          html+=`<g data-trace-room-label="${esc(room.id)}" transform="translate(${x} ${y}) rotate(${-rotation})" pointer-events="none" text-anchor="middle" dominant-baseline="central">${nameLine}<text y="${changesStep?0:font*.55}" font-size="${font*.85}" fill="#5e584e">${room.areaLabel}</text></g>`;
         }
       }catch(error){}
       html+=draft.walls.map(w=>{const r=FurnishDraft.wallRect(w,s,draft.walls).slice(0,4).map(v=>v/s),color=w.kind==='b'?'#322e29':w.kind==='e'?'#736859':'#a17b54';return `<rect data-w="${esc(w.id)}" ${demolitionWall===w.id?'data-demolition-preview="wall"':''} x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".65" stroke="${selectedWalls.includes(w.id)||selectedWall===w.id?'#ef5a24':color}" stroke-width="${stroke*2}"><title>${esc(w.id)} · ${w.kind==='b'?'承重':w.kind==='e'?'外墙':'非承重'} · ${w.thickness} mm</title></rect><line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`;}).join('');
@@ -499,7 +506,7 @@
         q('#trace-properties').querySelectorAll('[data-zone-remove]').forEach(b=>{const button=document.createElement('button');button.className='btn';button.textContent='精确分界位置';button.onclick=()=>splitPrecision(b.dataset.zoneRemove);b.before(button);});
         q('#trace-properties').querySelectorAll('[data-zone-remove]').forEach(b=>b.onclick=()=>{try{const next=FurnishDraft.removeZoneSplit(draft,b.dataset.zoneRemove);checkpoint();draft=next;anchor=null;zoneParent=null;render();}catch(e){report(e.message,true);}});
       }
-      if(mode==='select'&&regionFocus){
+      if(showRoomProperties){
         const room=livePlan?.rooms.find(r=>r.id===regionFocus&&r.counted!==false);
         if(room){
           const setting=regionSetting(room),key=JSON.stringify([room.id,setting.name,setting.use,room.poly]);
@@ -698,7 +705,7 @@
           }
         }else{
           selectedOpening=selectedWall=null;selectedWalls=[];
-          regionFocus=e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
+          regionFocus=changesStep?null:e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
           render();return;
         }
       }
