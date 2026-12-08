@@ -18,6 +18,7 @@
 #dlg.stage-workspace .dlg-head{padding:16px 22px 12px;border-bottom:1px solid var(--line)}
 #dlg.stage-workspace .dlg-body{flex:1;min-height:0;padding-block:14px;overscroll-behavior:contain}
 #dlg.stage-workspace .dlg-actions{flex:none;padding-block:10px}
+#dlg.stage-workspace .dlg-actions[hidden]{display:none}
 .report-workspace,.presentation-columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:18px;align-items:start}
 .report-plan h2{font-size:15px;margin:0 0 8px}
 #delivery-preview{background:white;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -26,6 +27,42 @@
 .report-settings .project-grid{grid-template-columns:1fr;margin-block:12px}
 .report-settings .project-nav{margin-block:10px}
 @media(max-width:850px){.report-workspace,.presentation-columns{grid-template-columns:minmax(0,1fr)}}
+#dlg.stage-workspace .dlg-body:has(.purchase-workspace){display:flex}
+.purchase-workspace{display:flex;flex:1;flex-direction:column;gap:12px;min-width:0;min-height:0}
+.purchase-overview .purchase-totals{margin:0}
+.purchase-overview .project-note{margin:6px 0 0}
+.purchase-overview .purchase-priced{background:var(--accent-soft);color:var(--accent-ink)}
+.purchase-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.purchase-filters label{display:grid;gap:4px}
+.purchase-filters label:first-child{flex:1;min-width:220px;max-width:430px}
+.purchase-filters :is(input,select),.purchase-fields :is(select,textarea){min-height:33px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+#purchase-count{align-self:center;color:var(--muted)}
+#purchase-export{margin-inline-start:auto}
+.purchase-browser{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,28%);gap:12px;flex:1;min-height:0}
+#purchase-results,#purchase-details{min-width:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#purchase-results{scrollbar-gutter:stable}
+.purchase-table{margin:0}
+.purchase-table thead th{position:sticky;top:0;z-index:1;background:var(--soft)}
+.purchase-table tbody tr{cursor:pointer}
+.purchase-table tr:has([aria-pressed="true"]){background:var(--accent-soft);color:var(--accent-ink)}
+.purchase-table .purchase-number{text-align:end;font-variant-numeric:tabular-nums}
+.purchase-table td small,.purchase-entry small{display:block;font-weight:400;color:var(--muted)}
+.purchase-table .purchase-basis{display:inline;margin-inline-start:4px}
+.purchase-entry{display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:start;overflow-wrap:anywhere;cursor:pointer}
+#purchase-empty,#purchase-details{padding:12px 14px}
+#purchase-details h2{margin:0 0 6px;font-size:17px;overflow-wrap:anywhere}
+.purchase-specs{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:12px 0;padding-block:10px;border-block:1px solid var(--line)}
+.purchase-specs dt{color:var(--muted)}
+.purchase-specs dd{margin:0;overflow-wrap:anywhere}
+.purchase-fields,.purchase-fields label{display:grid;gap:5px}
+.purchase-fields{gap:10px;margin-bottom:10px}
+.purchase-fields textarea{width:100%;resize:vertical}
+.purchase-detail-actions{display:flex;flex-wrap:wrap;gap:6px}
+#purchase-error:empty{display:none}
+@media(max-width:850px){
+ .purchase-browser{grid-template-columns:minmax(0,1fr);flex:none}
+ #purchase-results{max-height:45dvh}
+}
 .contractor-preview{display:grid;gap:10px}
 .contractor-source,.contractor-compare{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .contractor-source h1{margin:0 0 4px;font-size:22px}

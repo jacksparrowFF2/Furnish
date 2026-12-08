@@ -74,7 +74,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  const nav=[['settings','层高设置','Ceiling height'],['structure','原始结构／拆改','Structure / changes'],['compare','方案比较','Compare'],['backup','项目备份','Backup'],['space','空间核对','Space checks'],['budget','装修工程预算','Renovation costs'],['products','品牌家具／模型','Products / models']];
  function open(tab='structure',options={}){
   const [,zh,en]=nav.find(([id])=>id===tab);
-  openDialog({workspace:['compare','space','budget','products'].includes(tab),title:t(zh,en),wide:true,body:'<div id="project-content"></div><p id="project-error" class="project-error" role="alert"></p>',actions:[{label:options.onClose?t('返回清单','Back to checklist'):t('关闭','Close')}],
+  openDialog({workspace:({compare:'design-compare',space:'design-space',budget:'design-budget',products:options.workspaceAction||true})[tab]||false,title:t(zh,en),wide:true,body:'<div id="project-content"></div><p id="project-error" class="project-error" role="alert"></p>',actions:[{label:options.onClose?t('返回清单','Back to checklist'):t('关闭','Close')}],
    onClose:options.onClose,onOpen:()=>{try{({settings,structure,compare,backup,space,budget:costs,products})[tab](options);}catch(e){error(e);}}});
  }
  const content=html=>$('#project-content').innerHTML=html,error=e=>$('#project-error').textContent=e.message;

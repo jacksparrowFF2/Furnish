@@ -389,6 +389,7 @@ function syncPaneBtns(){
   $('#stage').classList.toggle('drawer-panel', n && panelOpen);
   $('#stage').classList.toggle('drawer-library', n && libOpen);
   const expand=$('#property-peek [aria-expanded]');if(expand)expand.setAttribute('aria-expanded',String(panelOpen));
+  window.FurnishDesignUI?.syncStageAction();
 }
 function closeDrawers(){ if (narrow()) drawer(null); }
 
@@ -623,6 +624,7 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
     box.setAttribute('role','dialog');box.setAttribute('aria-modal',String(!floating));
   }
   shell.classList.toggle('stage-workspace',workspace);
+  shell.dataset.workspaceAction=typeof workspace==='string'?workspace:'';
   shell.classList.toggle('floating',floating);box.style.left='';box.style.top='';
   const A = $('#dlgActions');
   A.innerHTML = actions.map((a, i) => a.href ? `<a class="btn ${a.cls || ''}" data-i="${i}" href="${esc(a.href)}" download="${esc(a.download||'')}">${a.label}</a>` : `<button class="btn ${a.cls || ''}" data-i="${i}">${a.label}</button>`).join(''); A.hidden = !actions.length;
@@ -642,6 +644,7 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
     dialogDragCleanup=()=>{window.removeEventListener('resize',resize);for(const [type,fn]of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up]])head.removeEventListener(type,fn);};
   }
   onOpen?.();
+  window.FurnishDesignUI?.syncStageAction();
   if(workspace){
     $('#dlgBody').scrollTop=0;
     if(!$('#dlgBody').contains(document.activeElement)){
@@ -664,6 +667,7 @@ function closeDialog({returnToPrevious=true}={}){
     dialogAnchor.after(shell);
   }
   $('#dlgBody').innerHTML='';
+  window.FurnishDesignUI?.syncStageAction();
   const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('[data-project-stage][aria-current="step"]');
   dialogReturnFocus=null;target?.focus({preventScroll:true});
   if(after&&returnToPrevious)setTimeout(after,0);

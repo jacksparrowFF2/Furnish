@@ -1263,12 +1263,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  ]){
   await action(page,id);
   assert.ok(await stageWorkspace.locator(content).first().isVisible());
+  assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),id);
   assert.equal(await stageWorkspace.locator('.dlg-box').getAttribute('role'),'region');
   assert.ok((await stageWorkspace.boundingBox()).width>1250);
   if(id==='design-compare')await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-design-compare-workspace.png')});
  }
  await action(page,'design-space');
  assert.ok(await page.locator('[data-space-filter]').first().isVisible());
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-space');
  assert.ok(await page.locator('#stage').isVisible());
  await stage(page,'delivery');
  assert.ok(await page.locator('#project-stage-actions #fileMenu > summary').isVisible());
@@ -1279,6 +1281,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-delivery.png')});
  await action(page,'delivery-presentation');
  assert.ok(await stageWorkspace.locator('.presentation-columns').isVisible());
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'delivery-presentation');
  await page.locator('#presentation-issue-add').click();
  await page.locator('#presentation-issue-text').fill('现场复尺窗台标高');
  await page.getByRole('button',{name:'保存事项',exact:true}).click();
@@ -1313,6 +1316,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(manifest.sheets.length,10);
  assert(html.includes('D-'+manifest.contentKey.slice(3)));
  await action(page,'delivery-report');
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'delivery-report');
  const preview=stageWorkspace.locator('#delivery-preview img'),dimensions=page.locator('#delivery-dims');
  assert.ok(await preview.isVisible());
  assert.match(decodeURIComponent(await preview.getAttribute('src')),/id="gDims"/);
@@ -1742,6 +1746,37 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await page.waitForFunction(()=>!is3D()&&!switching);
  const version=await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom));
  await open();assert.match(await list.innerText(),/原始基线一致/);await close();
+ await action(page,'design-space');
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-space');
+ await action(page,'design-purchases');
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-purchases');
+ const purchaseSearch=page.locator('#purchase-search'),purchaseRows=page.locator('#purchase-rows tr');
+ assert.equal(await purchaseRows.count(),2);
+ await purchaseSearch.fill('梁下');
+ assert.equal(await purchaseRows.count(),1);
+ assert.match(await page.locator('#purchase-details h2').innerText(),/梁下座椅/);
+ await page.locator('#purchase-status').selectOption('ordered');
+ await page.locator('#purchase-note').fill('核对采购备注');
+ await page.locator('#purchase-apply').click();
+ assert.equal(await purchaseSearch.inputValue(),'梁下');
+ assert.equal(await page.evaluate(()=>getF('near').purchaseNote),'核对采购备注');
+ await page.locator('#purchase-filter').selectOption('received');
+ assert.equal(await purchaseRows.count(),0);
+ await page.locator('#purchase-filter').selectOption('ordered');
+ assert.equal(await purchaseRows.count(),1);
+ await page.locator('#purchase-group-edit').click();
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-purchases');
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();
+ assert.equal(await purchaseSearch.inputValue(),'梁下');
+ assert.equal(await page.locator('#purchase-note').inputValue(),'核对采购备注');
+ await purchaseSearch.fill('');
+ await page.locator('#purchase-filter').selectOption('all');
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-purchase-workspace.png')});
+ await page.locator('#purchase-locate').click();
+ assert.equal(await page.evaluate(()=>ui.sel.id),'near');
+ assert.equal(await page.locator('[data-project-action="design-purchases"]').getAttribute('aria-current'),null);
+ await page.locator('#undo').click();
+ assert.notEqual(await page.evaluate(()=>getF('near').purchaseNote),'核对采购备注');
  const sheet=number=>page.locator(`[data-drawing-sheet="${number}"]`);
  await stage(page,'delivery');
  await sheet('PL-07').click();

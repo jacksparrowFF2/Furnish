@@ -33,7 +33,7 @@
   if(item.action==='product'){
    return FurnishDesignUI.reviewDesignItem(onClose=>{
     focusItem(item.id);
-    FurnishWorkspace.open('products',{productId:item.id,onClose});
+    FurnishWorkspace.open('products',{productId:item.id,onClose,workspaceAction:'delivery-report'});
    },back,{...restore,inDialog:true});
   }
   return FurnishDesignUI.reviewDesignItem(()=>FurnishWorkspace.locateIssue(item.issue),back,restore);
@@ -43,7 +43,7 @@
   const items=P.readiness(plan,state,{spaceIssues:[]}).items.filter(item=>P.deliveryReviewScope(item)===scope);
   const title=scope==='pricing'?'预算与报价核对':'家具与产品资料核对';
   let returning=true;
-  openDialog({workspace:true,title,wide:true,
+  openDialog({workspace:'delivery-report',title,wide:true,
    body:`<p role="status">${items.length} 项待补充</p><div id="delivery-review-rows" class="delivery-review-rows">${rows(items)||'<p>这一项已核对完成。</p>'}</div>`,
    actions:[{label:'返回方案成果'}],onClose:()=>{if(returning)onClose();},
    onOpen:()=>$('#delivery-review-rows').onclick=e=>{
