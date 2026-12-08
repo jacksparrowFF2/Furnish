@@ -95,7 +95,7 @@
     let moveFrame=null,pendingMove=null,wallSnap=null;
     function cancelMove(){if(moveFrame!==null)window.cancelAnimationFrame(moveFrame);moveFrame=null;pendingMove=null;}
     function flushMove(){const event=pendingMove;cancelMove();if(event)movePointer(event);}
-    let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null,demolition=null;
+    let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null,demolition=null,demolitionDrag=null;
     const template=document.createElement('template');
     template.innerHTML=`
       <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${usePreparationTools?stepTitles[editorStep]:reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original&&!guided?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
@@ -322,7 +322,7 @@
       ?text('承重墙和外墙仅供查看。请在导入图纸时核对原始墙体分类。','Bearing and exterior walls are read-only. Verify their classification when importing the drawing.')
       :text('承重墙已锁定：不能删除、改型或新开／删除门窗。请点击“解锁并重新核对原始结构”，修改后重新确认。','Bearing walls are locked: no deletion, reclassification or opening changes. Create a new plan to re-enter the original structure.'),true);
     const checkpoint=()=>{past.push(copy(draft));if(past.length>60)past.shift();future=[];dirty=true;};
-    const setMode=m=>{demolition=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
+    const setMode=m=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
     let roomLabelCache;
     function reviewMarker(kind,id,x,y,unit,action,selected){
       return `<g class="trace-review-marker" data-${kind}-review="${esc(id)}" role="button" tabindex="0"
@@ -384,7 +384,7 @@
         height:draft.beams?.length?text('点击紫色梁，在右侧录入梁底和梁顶离地高度。','Select a purple beam to enter its bottom and top heights in the sidebar.'):text('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')
       }[editorStep];
       const renovationHint=changesStep&&{
-        select:text('选择墙体查看属性，或使用画布底部工具编辑拆改方案。','Select a wall to view its properties, or use the canvas tools to edit the renovation.'),
+        select:text('拖动非承重墙可移动并吸附对齐，按住 Shift 暂停吸附。','Drag a partition to move and snap it. Hold Shift to suspend snapping.'),
         erase:text('点击墙段，在墙旁确认拆除或选择局部拆除。','Select a wall, then confirm removal or choose Remove part beside it.'),
         opening:text('沿所在墙拖动门洞或窗洞，也可在右侧输入距参考墙面的距离。','Drag a door or window opening along its wall, or enter its distance from the reference wall.'),
         wall:text('点击起点和终点添加非承重墙。可连续绘制，右键或按 Esc 结束。','Click the start and end to add a partition. Right-click or press Esc to end the chain.')
@@ -420,7 +420,7 @@
           html+=`<g data-trace-room-label="${esc(room.id)}" transform="translate(${x} ${y}) rotate(${-rotation})" pointer-events="none" text-anchor="middle" dominant-baseline="central">${nameLine}<text y="${changesStep?0:font*.55}" font-size="${font*.85}" fill="#5e584e">${room.areaLabel}</text></g>`;
         }
       }catch(error){}
-      html+=draft.walls.map(w=>{const r=FurnishDraft.wallRect(w,s,draft.walls).slice(0,4).map(v=>v/s),color=w.kind==='b'?'#322e29':w.kind==='e'?'#736859':'#a17b54';return `<rect data-w="${esc(w.id)}" x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".65" stroke="${selectedWalls.includes(w.id)||selectedWall===w.id?'#ef5a24':color}" stroke-width="${stroke*2}"><title>${esc(w.id)} · ${w.kind==='b'?'承重':w.kind==='e'?'外墙':'非承重'} · ${w.thickness} mm</title></rect><line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`;}).join('');
+      html+=draft.walls.map(w=>{const r=FurnishDraft.wallRect(w,s,draft.walls).slice(0,4).map(v=>v/s),color=w.kind==='b'?'#322e29':w.kind==='e'?'#736859':'#a17b54';return `<rect data-w="${esc(w.id)}" ${changesStep&&phase==='design'&&mode==='select'&&w.kind==='n'?`style="cursor:${wallDrag?.moved&&wallDrag.id===w.id?'grabbing':'grab'}"`: ''} x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".65" stroke="${selectedWalls.includes(w.id)||selectedWall===w.id?'#ef5a24':color}" stroke-width="${stroke*2}"><title>${esc(w.id)} · ${w.kind==='b'?'承重':w.kind==='e'?'外墙':'非承重'} · ${w.thickness} mm</title></rect><line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`;}).join('');
       if(!heightStep&&!changesStep)try{const preview=cachedBuild(boundaryBase||draft);for(const r of preview.rooms.filter(v=>v.bayId))html+=`<polygon data-bay="${esc(r.bayId)}" points="${r.poly.map(p=>p.map(v=>v/s).join(',')).join(' ')}" fill="#e2dacb" stroke="#267bba" stroke-width="${stroke*2}" pointer-events="none"/>`;for(const w of preview.wins.filter(v=>v.bayId))html+=`<rect x="${w.rect[0]/s}" y="${w.rect[1]/s}" width="${(w.rect[2]-w.rect[0])/s}" height="${(w.rect[3]-w.rect[1])/s}" fill="#267bba" pointer-events="none"/>`;}catch(e){}
       const reviewMarkers=[];
       const pendingOpeningIds=openingStep?new Set(committedDraft.openings.filter(o=>o.review).map(o=>o.id)):null;
@@ -430,11 +430,6 @@
         const [x,y,right,bottom]=(demolition.preview?.removed||demolition.rect).map(v=>v/s);
         const flag=demolition.preview?'data-demolition-preview="wall"':'data-demolition-target';
         html+=`<rect ${flag} x="${x}" y="${y}" width="${right-x}" height="${bottom-y}" stroke-width="${stroke*2}" pointer-events="none"/>`;
-      }
-      for(const value of demolition?.range||(demolition?.first!==undefined?[demolition.first]:[])){
-        const point=[...demolition.wall.a];
-        point[demolition.axis]=value/s;
-        html+=`<circle data-demolition-point cx="${point[0]}" cy="${point[1]}" r="${stroke*5}" stroke-width="${stroke*2}" pointer-events="none"/>`;
       }
       const affectedOpenings=new Set(demolition?.preview?.affected);
       for(const o of heightStep?[]:draft.openings){const w=draft.walls.find(w=>w.id===o.wall);if(!w)continue;const h=w.a[1]===w.b[1],c=w.a.map((v,i)=>v+(w.b[i]-v)*o.t),l=o.length/s/2;
@@ -487,7 +482,13 @@
       if(mode==='zone-edit'){const z=draft.zones?.find(z=>z.id===selectedArea);if(z)for(const [i,a]of z.poly.entries()){const b=z.poly[(i+1)%z.poly.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]);html+=`<text data-area-length="${i}" x="${(a[0]+b[0])/2}" y="${(a[1]+b[1])/2-stroke*10}" font-size="${stroke*15}" text-anchor="middle" fill="#b84714" stroke="white" stroke-width="${stroke*2}" paint-order="stroke" pointer-events="none">${(length*s).toFixed(1)} mm</text>`;}}
       drawing.innerHTML=html+reviewMarkers.join('');
       renderDemolition();
-      if(wallSnap)drawing.insertAdjacentHTML('beforeend',`<g data-wall-snap="${wallSnap.kind}" pointer-events="none"><circle cx="${wallSnap.point[0]}" cy="${wallSnap.point[1]}" r="${stroke*7}" fill="none" stroke="#1688cc" stroke-width="${stroke*2}"/><text x="${wallSnap.point[0]+stroke*10}" y="${wallSnap.point[1]-stroke*10}" font-size="${stroke*12}" fill="#1688cc" stroke="white" stroke-width="${stroke*2}" paint-order="stroke">${wallSnap.kind==='face'?'墙面':'墙角'}已吸附</text></g>`);
+      const cutPoints=demolition?.range||(demolition?.first!==undefined?[demolition.first]:[]);
+      cutPoints.forEach((value,index)=>{
+        const [x,y]=demolitionPoint(value);
+        const direction=demolition.axis===0?'ew-resize':'ns-resize';
+        drawing.insertAdjacentHTML('beforeend',`<circle data-demolition-point="${index}" cx="${x}" cy="${y}" r="${wallSnapRadius()/2}" stroke-width="${wallSnapRadius()/6}" style="cursor:${direction}"/>`);
+      });
+      if(wallSnap)drawing.insertAdjacentHTML('beforeend',`<g data-wall-snap="${wallSnap.kind}" pointer-events="none"><circle cx="${wallSnap.point[0]}" cy="${wallSnap.point[1]}" r="${stroke*7}" fill="none" stroke="#1688cc" stroke-width="${stroke*2}"/><text x="${wallSnap.point[0]+stroke*10}" y="${wallSnap.point[1]-stroke*10}" font-size="${stroke*12}" fill="#1688cc" stroke="white" stroke-width="${stroke*2}" paint-order="stroke">${wallSnap.kind==='face'?'墙面':wallSnap.kind==='end'?'墙端':'墙角'}已吸附</text></g>`);
       if(areaSnap)drawing.insertAdjacentHTML('beforeend',`<circle cx="${areaSnap.point[0]}" cy="${areaSnap.point[1]}" r="${stroke*7}" fill="none" stroke="#1688cc" stroke-width="${stroke*2}" pointer-events="none"><title>${areaSnap.label}</title></circle>`);
       if(areaSnap?.guides)for(const guide of areaSnap.guides){const a=[...guide.from],b=[...areaSnap.point];a[guide.axis]=b[guide.axis];drawing.insertAdjacentHTML('beforeend',`<line data-alignment-guide="${guide.axis}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#1688cc" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`);}
       let live=liveValue;const stable=boundaryBase||draft,nextKey=JSON.stringify([stable.walls,stable.openings,stable.scale,stable.zoneSplits,stable.zones,stable.regionSettings]);if(!heightStep&&nextKey!==liveKey){try{const plan=previewPlan(stable);livePlan=plan;live=text(' · '+plan.rooms.filter(r=>r.counted!==false).length+' 个房间 · '+plan.rooms.filter(r=>r.counted!==false).reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(2)+' m²',' · '+plan.rooms.filter(r=>r.counted!==false).length+' rooms');}catch(e){livePlan=null;live=text(' · 墙线尚未闭合或门窗冲突',' · Incomplete walls or conflicting openings');}liveKey=nextKey;liveValue=live;}
@@ -691,10 +692,18 @@
       if(changesStep&&mode==='erase'){
         if(phase!=='design')return;
         const point=position(e);
-        if(demolition?.choosing){pickDemolitionPoint(point);return;}
+        const handle=e.target.dataset.demolitionPoint;
+        if(demolition&&handle!==undefined){
+          const index=Number(handle),value=demolition.range?.[index]??demolition.first;
+          const initial=demolitionPoint(value)[demolition.axis]*draft.scale;
+          demolitionDrag={before:{...demolition},index,initial,start:point[demolition.axis]};
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+        if(demolition?.choosing){pickDemolitionPoint(point,e.shiftKey);return;}
         const wallId=draft.openings.find(o=>o.id===openingId)?.wall||e.target.closest('[data-w]')?.dataset.w;
         const wall=draft.walls.find(w=>w.id===wallId);
-        demolition=null;
+        demolition=wallSnap=null;
         if(wall&&!['b','e'].includes(wall.kind)){
           try{
             const preview=FurnishDraft.wallRemovalRange(draft,wall.id);
@@ -718,7 +727,7 @@
           if(wall){
             selectedWalls=e.shiftKey?[...new Set([...selectedWalls,wall.id])]:[wall.id];
             wallProperties(wall);
-            if(!e.shiftKey&&!changesStep&&!(phase==='design'&&['b','e'].includes(wall.kind))){wallDrag={id:wall.id,type:'move',start:position(e),before:copy(draft),client:[e.clientX,e.clientY]};canvas.setPointerCapture(e.pointerId);}
+            if(!e.shiftKey&&(changesStep?phase==='design'&&wall.kind==='n':!(phase==='design'&&['b','e'].includes(wall.kind)))){wallDrag={id:wall.id,type:'move',start:position(e),before:copy(draft),client:[e.clientX,e.clientY]};canvas.setPointerCapture(e.pointerId);}
             return;
           }
         }else{
@@ -813,36 +822,63 @@
       next.openings=next.openings.filter(o=>!removed.has(o.id));
       return next.zones?.length?FurnishDraft.fitZonesToWalls(next):next;
     }
-    function pickDemolitionPoint(point){
-      const {wall,axis,rect}=demolition,s=draft.scale,normal=1-axis;
-      const matrix=drawing.getScreenCTM(),tolerance=8*s/Math.hypot(matrix.a,matrix.b);
+    function demolitionPoint(value){
+      const point=[...demolition.wall.a];
+      const {axis,rect,wall}=demolition,s=draft.scale;
+      const min=Math.min(wall.a[axis],wall.b[axis])*s,max=Math.max(wall.a[axis],wall.b[axis])*s;
+      point[axis]=(value===min?rect[axis]:value===max?rect[axis+2]:value)/s;
+      return point;
+    }
+    function demolitionValue(along,shift){
+      const {value,kind}=FurnishDraft.snapWallCut(draft,demolition.wall,along,shift?0:wallSnapRadius()*draft.scale);
+      wallSnap=kind?{kind,point:demolitionPoint(value)}:null;
+      return value;
+    }
+    function updateDemolitionRange(range){
+      try{
+        demolition.preview=FurnishDraft.wallRemovalRange(draft,demolition.wall.id,range);
+        demolition.range=range;
+        demolition.choosing=false;
+        demolition.error='';
+      }catch(error){wallSnap=null;demolition.error=error.message;}
+    }
+    function pickDemolitionPoint(point,shift){
+      const {axis,rect}=demolition,s=draft.scale,normal=1-axis;
+      const tolerance=wallSnapRadius()*s*2/3;
       const along=point[axis]*s,across=point[normal]*s;
       if(along<rect[axis]-tolerance||along>rect[axis+2]+tolerance||
         across<rect[normal]-tolerance||across>rect[normal+2]+tolerance){
+        wallSnap=null;
         demolition.error=text('请在同一墙段上取点。','Pick a point on the same wall.');
         render();
         return;
       }
-      const min=Math.min(wall.a[axis],wall.b[axis])*s,max=Math.max(wall.a[axis],wall.b[axis])*s;
-      const snap=Math.min(tolerance,(max-min)/4);
-      const value=along<=min+snap?min:along>=max-snap?max:along;
-      demolition.error='';
-      if(demolition.first===undefined)demolition.first=value;
-      else{
-        try{
-          const range=[demolition.first,value];
-          demolition.preview=FurnishDraft.wallRemovalRange(draft,wall.id,range);
-          demolition.range=range;
-          demolition.choosing=false;
-        }catch(error){demolition.error=error.message;}
+      const value=demolitionValue(along,shift);
+      if(demolition.first===undefined){
+        demolition.first=value;
+        demolition.error='';
+      }else updateDemolitionRange([demolition.first,value]);
+      demolition.point=demolitionPoint(value);
+      render();
+    }
+    function dragDemolitionPoint(e){
+      const {index,initial,start}=demolitionDrag;
+      const delta=position(e)[demolition.axis]-start;
+      if(!demolitionDrag.moved&&Math.abs(delta)<wallSnapRadius()/6)return;
+      demolitionDrag.moved=true;
+      const value=demolitionValue(initial+delta*draft.scale,e.shiftKey);
+      if(demolition.range){
+        const range=[...demolition.range];
+        range[index]=value;
+        updateDemolitionRange(range);
+      }else{
+        demolition.first=value;
+        demolition.error='';
       }
-      // Keep the next action close to the last point picked on the wall.
-      demolition.point=[...wall.a];
-      demolition.point[axis]=value/s;
       render();
     }
     function positionDemolition(){
-      if(!demolition||demolitionPanel.hidden)return;
+      if(!demolition||demolitionDrag||demolitionPanel.hidden)return;
       const matrix=drawing.getScreenCTM();
       if(!matrix)return;
       if(demolitionPanel.parentElement!==work)canvas.after(demolitionPanel);
@@ -904,11 +940,11 @@
       }else impact.textContent=first===undefined?text('在同一墙段上选取起点和终点。','Pick the start and end on the same wall.')
         :text('在同一墙段上选取终点。','Pick the end on the same wall.');
       q('#trace-demolition-partial').textContent=range||demolition.choosing?text('重选范围','Pick again'):text('局部拆除','Remove part');
-      q('#trace-demolition-apply').disabled=!preview;
+      q('#trace-demolition-apply').disabled=!preview||!!error;
       positionDemolition();
     }
     function cancelDemolition(){
-      demolition=null;
+      demolition=demolitionDrag=wallSnap=null;
       render();
       canvas.focus();
     }
@@ -917,13 +953,14 @@
     if(demolitionPanel){
       q('#trace-demolition-partial').onclick=()=>{
         if(!demolition)return;
+        wallSnap=null;
         Object.assign(demolition,{choosing:true,first:undefined,range:undefined,preview:null,error:''});
         render();
         canvas.focus();
       };
       q('#trace-demolition-cancel').onclick=cancelDemolition;
       q('#trace-demolition-apply').onclick=()=>{
-        if(phase!=='design'||!demolition?.preview)return;
+        if(phase!=='design'||!demolition?.preview||demolition.error)return;
         try{
           const next=FurnishDraft.demolishWall(draft,demolition.wall.id,demolition.range,'w_'+uid());
           FurnishProject.assertStructure(baseline,next);
@@ -933,6 +970,7 @@
       };
     }
     function movePointer(e){
+      if(demolitionDrag){dragDemolitionPoint(e);return;}
       if(pathDrag){const i=pathDrag.index,p=position(e),hit=splitBoundarySnap(p),endpoint=i===0||pathDrag.ended&&i===areaPoints.length-1;if(endpoint&&!hit.boundary)return;const next=hit.boundary?hit.point:p;if(areaPoints.some((q,k)=>k!==i&&Math.hypot(q[0]-next[0],q[1]-next[1])*draft.scale<.01))return;if(splitOrthogonal){const points=orthogonalDrag(i,next);if(!points)return;areaPoints=points;}else areaPoints[i]=[...next];areaSnap=hit.boundary?hit:null;cursor=null;render();return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary){if(cursor){cursor=null;render();}return;}
       if(mode==='zone-split-path'&&splitTarget&&!pathEndOnBoundary){const p=position(e),hit=splitPathSnap(p,e);areaSnap=hit.boundary||hit.guides?.length?hit:null;cursor=areaPoints.length?(splitOrthogonal||hit.boundary||hit.guides?.length?hit.point:p):null;render();return;}
@@ -957,7 +995,7 @@
       if(wallDrag.type==='move'){
         if(!wallDrag.moved&&Math.hypot(e.clientX-wallDrag.client[0],e.clientY-wallDrag.client[1])<3)return;wallDrag.moved=true;
         const p=position(e),delta=p.map((v,k)=>v-wallDrag.start[k]);for(const end of ['a','b'])w[end]=w[end].map((v,k)=>v+delta[k]);
-        if(!e.shiftKey){wallSnap=FurnishDraft.snapWall(next,w,{radius:wallSnapRadius()});if(wallSnap)Object.assign(w,wallSnap.wall);}
+        if(!e.shiftKey){wallSnap=FurnishDraft.snapWall(next,w,{radius:wallSnapRadius(),alignFaces:changesStep});if(wallSnap)Object.assign(w,wallSnap.wall);}
       }else{
         const old=w[wallDrag.end],p=snapped(position(e),e);
         for(const wall of next.walls)for(const end of ['a','b'])if(wall[end][0]===old[0]&&wall[end][1]===old[1]){if(phase==='design'&&['b','e'].includes(wall.kind))return locked();wall[end]=[...p];}
@@ -966,10 +1004,22 @@
     }if(pan){const p=FurnishDrawing.rotate(position(e),rotation);box[0]+=pan.p[0]-p[0];box[1]+=pan.p[1]-p[1];render();return;}if(anchor){cursor=mode==='wall'?snapped(position(e),e):position(e);render();}}
     canvas.addEventListener('pointermove',e=>{
       if(!window.requestAnimationFrame)return movePointer(e);
-      if(!pathDrag&&!areaDrag&&!rectDrag&&!openingDrag&&!wallDrag&&!pan&&!anchor&&!areaPoints.length&&mode!=='zone-split-path')return;
+      if(!pathDrag&&!areaDrag&&!rectDrag&&!openingDrag&&!wallDrag&&!demolitionDrag&&!pan&&!anchor&&!areaPoints.length&&mode!=='zone-split-path')return;
       pendingMove=e;if(moveFrame===null)moveFrame=window.requestAnimationFrame(flushMove);
     });
-    const endPan=e=>{if(e.type==='pointercancel')cancelMove();else flushMove();pan=null;if(pathDrag){if(e.type==='pointercancel'){areaPoints=pathDrag.before;pathEndOnBoundary=pathDrag.ended;}pathDrag=null;cursor=null;render();return;}
+    const endPan=e=>{if(e.type==='pointercancel')cancelMove();else flushMove();pan=null;
+      if(demolitionDrag){
+        const {before,index,moved}=demolitionDrag;
+        demolitionDrag=null;
+        wallSnap=null;
+        if(e.type==='pointercancel')demolition=before;
+        else if(moved){
+          demolition.error='';
+          demolition.point=demolitionPoint(demolition.range?.[index]??demolition.first);
+        }
+        render();return;
+      }
+      if(pathDrag){if(e.type==='pointercancel'){areaPoints=pathDrag.before;pathEndOnBoundary=pathDrag.ended;}pathDrag=null;cursor=null;render();return;}
       if(areaDrag&&areaDrag.type!=='split'){if(!areaDrag.moved){areaDrag=null;return;}if(e.type==='pointercancel')draft=areaDrag.before;else if(JSON.stringify(draft)!==JSON.stringify(areaDrag.before)){boundaryPast.push(areaDrag.before);if(boundaryPast.length>60)boundaryPast.shift();boundaryFuture=[];}areaDrag=null;areaSnap=null;render();return;}if(areaDrag){const before=areaDrag.before,error=areaDrag.error;if(!error&&JSON.stringify(before)===JSON.stringify(draft)){areaDrag=null;areaSnap=null;return;}areaDrag=null;areaSnap=null;if(e.type==='pointercancel'||error)draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}render();if(error)report('未应用，已恢复原边界：'+error,true);return;}
       if(rectDrag){const r=rectDrag,end=position(e);rectDrag=null;cursor=null;if(e.type==='pointercancel'){render();return;}try{const a=r.start,poly=[[Math.min(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.max(a[1],end[1])],[Math.min(a[0],end[0]),Math.max(a[1],end[1])]];createArea(poly,r.parent);}catch(err){render();report(err.message,true);}return;}
       if(openingDrag){const before=openingDrag.before,error=openingDrag.error;openingDrag=null;if(e.type==='pointercancel')draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}openingProperties();if(error&&e.type!=='pointercancel')report('未应用：'+error,true);}if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);

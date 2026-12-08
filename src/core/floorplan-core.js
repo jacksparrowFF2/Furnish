@@ -120,7 +120,7 @@
     const r=wallRect(w,scale,walls);return [[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]];
   }
   // Radius is in tracing coordinates. Compare the actual, junction-aware wall faces in mm.
-  function snapWall(d,wall,{radius=0,mode='move',exclude=[]}={}){
+  function snapWall(d,wall,{radius=0,mode='move',exclude=[],alignFaces=false}={}){
     const s=d.scale,axis=wall.a[1]===wall.b[1]?0:1,other=1-axis;
     const scene=[...d.walls.filter(w=>w.id!==wall.id),wall],corners=wallCorners(wall,s,scene),candidates=[];
     const face=mode==='move'?null:(wall[mode][axis]<wall[mode==='a'?'b':'a'][axis]?Math.min:Math.max)(...corners.map(p=>p[axis]));
@@ -133,6 +133,28 @@
       const after=scene.map(w=>w.id===wall.id?next:w),actual=wallCorners(next,s,after),fixed=wallCorners(target,s,after);
       if(!actual.some(p=>Math.hypot(p[0]-to[0],p[1]-to[1])<1e-6)||!fixed.some(p=>Math.hypot(p[0]-to[0],p[1]-to[1])<1e-6))continue;
       candidates.push({wall:next,point:to.map(v=>v/s),target:target.id,distance,kind:'corner'});
+    }
+    if(mode==='move'&&alignFaces){
+      const rect=wallRect(wall,s,scene);
+      for(const target of scene.filter(w=>w.id!==wall.id&&!exclude.includes(w.id))){
+        const fixed=wallRect(target,s,scene);
+        for(const k of [0,1])for(const edge of [k,k+2]){
+          const opposite=edge===k?k+2:k,across=1-k;
+          const delta=fixed[opposite]-rect[edge],distance=Math.abs(delta);
+          if(distance<1e-6||distance>radius*s)continue;
+          if(Math.min(rect[across+2],fixed[across+2])-Math.max(rect[across],fixed[across])<=1e-6)continue;
+          const next=clone(wall);
+          next.a[k]+=delta/s;next.b[k]+=delta/s;
+          if([next.a,next.b].some(p=>p.some((v,i)=>v<0||v>d[i?'height':'width'])))continue;
+          const after=scene.map(w=>w.id===wall.id?next:w);
+          const actual=wallRect(next,s,after),surface=wallRect(target,s,after);
+          if(Math.abs(actual[edge]-surface[opposite])>1e-6)continue;
+          const low=Math.max(actual[across],surface[across]),high=Math.min(actual[across+2],surface[across+2]);
+          if(high-low<=1e-6)continue;
+          const point=[0,0];point[k]=surface[opposite]/s;point[across]=(low+high)/(2*s);
+          candidates.push({wall:next,point,target:target.id,distance,kind:'face'});
+        }
+      }
     }
     // Resize/draw toward the finite near surface, keeping the opposite endpoint and axis.
     // A physical end cap is part of the wall: snapping its centreline would leave a gap or overlap.
@@ -491,6 +513,28 @@
     return openingSpan(d,o,rects).segments.map(i=>d.walls[i].id);
   }
 
+  function snapWallCut(d,wall,along,radius){
+    const s=d.scale,axis=openingAxis(wall),other=1-axis;
+    const min=Math.min(wall.a[axis],wall.b[axis])*s,max=Math.max(wall.a[axis],wall.b[axis])*s;
+    const value=Math.min(max,Math.max(min,along));
+    const targets=[{value:min,kind:'end'},{value:max,kind:'end'}];
+    if(radius>0){
+      const rect=wallRect(wall,s,d.walls);
+      for(const target of d.walls){
+        if(target.id===wall.id||openingAxis(target)===axis)continue;
+        const face=wallRect(target,s,d.walls);
+        if(face[other]>rect[other+2]+openingEpsilon||face[other+2]<rect[other]-openingEpsilon)continue;
+        for(const edge of [face[axis],face[axis+2]]){
+          if(edge>=min&&edge<=max)targets.push({value:edge,kind:'face'});
+        }
+      }
+      const snap=targets.filter(t=>Math.abs(t.value-value)<=radius)
+        .sort((a,b)=>Math.abs(a.value-value)-Math.abs(b.value-value))[0];
+      if(snap)return snap;
+    }
+    return {value,kind:null};
+  }
+
   function wallRemovalRange(d,id,range){
     const wall=d.walls.find(w=>w.id===id);
     if(!wall||['b','e'].includes(wall.kind))fail('承重墙和外墙不能拆除。');
@@ -726,6 +770,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

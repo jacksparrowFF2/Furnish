@@ -477,12 +477,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  });
  const originalPartition=page.locator('#trace-canvas rect[data-w="'+wallToInspect+'"]');
  const wallPosition=async()=>originalPartition.evaluate(w=>[w.getAttribute('x'),w.getAttribute('y')]);
- const checkReadOnlyWall=async()=>{
+ const checkReadOnlyWall=async(locked=false)=>{
   const before=await wallPosition();
   const bounds=await originalPartition.boundingBox();
   await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
   await page.mouse.down();
-  await page.mouse.move(bounds.x+bounds.width/2+15,bounds.y+bounds.height/2+10,{steps:3});
+  if(!locked)await page.mouse.move(bounds.x+bounds.width/2+15,bounds.y+bounds.height/2+10,{steps:3});
   await page.mouse.up();
   assert.deepEqual(await wallPosition(),before);
   assert.match(await page.locator('.trace-wall-summary').innerText(),/非承重/);
@@ -508,7 +508,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  for(const tool of renovationTools)assert.ok(await tool.isEnabled());
  const [addWall,removeWall,moveDoor]=renovationTools;
  const canvas=page.locator('#trace-canvas'),door=canvas.locator('line[data-o="door-preparation"]');
- await checkReadOnlyWall();
+ await checkReadOnlyWall(true);
  await checkReadOnlyRoom();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-renovation-room-reference.png')});
  await addWall.click();
@@ -529,6 +529,22 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.keyboard.press('Escape');
  const drawnWall=canvas.locator('rect[data-w]').last();
  const drawnId=await drawnWall.getAttribute('data-w');
+ await page.locator('[data-trace-mode="select"]').click();
+ const wallBefore=await drawnWall.boundingBox();
+ const wallCenter={x:wallBefore.x+wallBefore.width/2,y:wallBefore.y+wallBefore.height/2};
+ await page.mouse.move(wallCenter.x,wallCenter.y);
+ await page.mouse.down();
+ await page.keyboard.down('Shift');
+ await page.mouse.move(wallCenter.x,wallCenter.y+16,{steps:3});
+ await page.mouse.up();
+ await page.keyboard.up('Shift');
+ const wallAfter=await drawnWall.boundingBox();
+ assert.ok(Math.abs(wallAfter.y-wallBefore.y-16)<1);
+ assert.ok(Math.abs(wallAfter.width-wallBefore.width)<.01);
+ assert.ok(Math.abs(wallAfter.height-wallBefore.height)<.01);
+ await page.locator('#trace-undo').click();
+ assert.deepEqual(await drawnWall.boundingBox(),wallBefore);
+
  const cutPoints=await drawnWall.evaluate(rect=>[.28,.62].map(t=>
   new DOMPoint(rect.x.baseVal.value+rect.width.baseVal.value*t,rect.y.baseVal.value+rect.height.baseVal.value*.1)
    .matrixTransform(rect.getScreenCTM()).toJSON()));
@@ -568,6 +584,32 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const startDistance=Math.abs(highlighted.x-cutPoints[0].x);
  const endDistance=Math.abs(highlighted.x+highlighted.width-cutPoints[1].x);
  assert.ok(startDistance<3&&endDistance<3,JSON.stringify({highlighted,cutPoints}));
+
+ const startHandle=canvas.locator('[data-demolition-point="0"]');
+ const endHandle=canvas.locator('[data-demolition-point="1"]');
+ const dragCut=async(handle,targetX,options={})=>{
+  const hit=await handle.boundingBox(),x=hit.x+hit.width/2,y=hit.y+hit.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  if(options.free)await page.keyboard.down('Shift');
+  await page.mouse.move(targetX,y,{steps:4});
+  if(options.snap)await canvas.locator('[data-wall-snap="end"]').waitFor();
+  await page.mouse.up();
+  if(options.free)await page.keyboard.up('Shift');
+ };
+ await dragCut(startHandle,cutPoints[0].x+12,{free:true});
+ const adjusted=await canvas.locator('[data-demolition-preview="wall"]').boundingBox();
+ assert.ok(Math.abs(adjusted.x-cutPoints[0].x-12)<2);
+ const endOfCenterline=await drawnWall.evaluate(rect=>{
+  const line=rect.nextElementSibling;
+  return new DOMPoint(Math.max(line.x1.baseVal.value,line.x2.baseVal.value),line.y1.baseVal.value)
+    .matrixTransform(line.getScreenCTM()).x;
+ });
+ await dragCut(endHandle,endOfCenterline-4,{snap:true});
+ const toWallEnd=await canvas.locator('[data-demolition-preview="wall"]').boundingBox();
+ assert.ok(Math.abs(toWallEnd.x+toWallEnd.width-wallBefore.x-wallBefore.width)<1);
+ await dragCut(endHandle,cutPoints[1].x,{free:true});
+ await assertWallClear();
  await applyRemoval.click();
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+2);
  const additionalId=await canvas.locator('rect[data-w]').last().getAttribute('data-w');

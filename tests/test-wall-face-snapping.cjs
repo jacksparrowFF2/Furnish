@@ -20,6 +20,17 @@ const overlap=snap({...w,b:[800,540]});assert(overlap);assert.deepEqual(overlap.
 const pointerContact=snap({...w,b:[800,550],caps:undefined});assert(pointerContact);assert.deepEqual(pointerContact.wall.b,[800,580],'drag handle directly onto face: account for the actual cap');
 assert.equal(C.snapWall({...d,openings:[{id:'door',wall:'target',t:.5,length:200,kind:'door'}]},w,{mode:'b',radius:12}),null,'an opening is not a solid wall surface');
 assert(C.snapWall({...d,openings:[{id:'door',wall:'target',t:.1,length:100,kind:'door'}]},w,{mode:'b',radius:12}),'opening elsewhere does not hide the solid surface');
+const moved=C.snapWall(d,w,{radius:10,alignFaces:true});
+assert.equal(moved.kind,'face');
+assert.deepEqual(moved.wall.a,[800,690]);
+assert.deepEqual(moved.wall.b,[800,550]);
+assert.equal(C.snapWall(d,w,{radius:9.99,alignFaces:true}),null);
+const cutDraft={...d,walls:[target,{...w,a:[800,800],b:[800,550]}]};
+assert.deepEqual(C.snapWallCut(cutDraft,target,778,10),{value:770,kind:'face'});
+assert.deepEqual(C.snapWallCut(cutDraft,target,822,10),{value:830,kind:'face'});
+assert.deepEqual(C.snapWallCut(cutDraft,target,778,0),{value:778,kind:null});
+assert.deepEqual(C.snapWallCut(cutDraft,target,305,10),{value:300,kind:'end'});
+assert.deepEqual(C.snapWallCut(d,target,778,10),{value:778,kind:null},'a separated wall is not a cut guide');
 // Production room area changes by precisely the additional footprint, then survives project restore.
 const base=fixture(),draft=copy(base.draft);
 // Use a self-contained box, preserving the fixture project/work defaults for pack/unpack.
