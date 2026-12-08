@@ -1242,19 +1242,18 @@ $('#fileIn').onchange = e => {
 $('#libSearch').addEventListener('input', e => { libUI.q = e.target.value; if(libUI.mode==='placed')window.FurnishCurrentFurniture?.filterChanged();else buildLib(); });
 // 横竖屏切换、表头换行等都会改变画布尺寸；尺寸从 0 恢复（如首次布局）时重新适应窗口
 // 其余尺寸变化（收起 / 展开面板等）保持画面中心不动
-let lastW = 0, lastH = 0;
 new ResizeObserver(() => {
-  const w = svg.clientWidth, h = svg.clientHeight; if (!w) return;
-  if (repositoryBooting){lastW=w;lastH=h;return;}
-  if (!lastW||fitViewPending) fitView();
-  else {
-    view.x0 -= (w - lastW)/2/view.s; view.y0 -= (h - lastH)/2/view.s;
-    if(is3D()){
-      applyCanvasViewport();
-      window.FurnishCatalog?.afterView();
-    }else applyView();
-  }
-  lastW = w; lastH = h;
+  const w=svg.clientWidth,h=svg.clientHeight;
+  if(!w||!h)return;
+  if(repositoryBooting){viewWidth=w;viewHeight=h;return;}
+  if(!viewWidth||fitViewPending){fitView();return;}
+  if(w===viewWidth&&h===viewHeight)return;
+  view.x0-=(w-viewWidth)/2/view.s;view.y0-=(h-viewHeight)/2/view.s;
+  viewWidth=w;viewHeight=h;
+  if(is3D()){
+    applyCanvasViewport();
+    window.FurnishCatalog?.afterView();
+  }else applyView();
 }).observe(svg);
 
 function setLang(l){

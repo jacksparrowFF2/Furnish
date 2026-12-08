@@ -622,6 +622,38 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount);
  assert.equal(await door.count(),1);
  await page.locator('#trace-step-next').click();
+ await page.locator('[data-compare-view="overlay"][aria-pressed="true"]').waitFor();
+ const centeredCompare=await page.evaluate(async()=>{
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const canvas=$('#plan'),viewport=canvas.viewBox.baseVal;
+  const plan=canvasEffectivePlan().bounds;
+  const center=drawingPoint([plan.x+plan.w/2,plan.y+plan.h/2]);
+  const offset=[(viewport.x+viewport.width/2-center[0])*view.s,(viewport.y+viewport.height/2-center[1])*view.s];
+  const geometry=$('#gWalls').getBoundingClientRect(),frame=canvas.getBoundingClientRect();
+  return {offset,contained:geometry.left>=frame.left&&geometry.right<=frame.right&&geometry.top>=frame.top&&geometry.bottom<=frame.bottom};
+ });
+ assert.ok(centeredCompare.contained&&centeredCompare.offset.every(distance=>Math.abs(distance)<1),JSON.stringify(centeredCompare));
+ const fitSurvivesResize=await page.evaluate(async()=>{
+  const canvas=$('#plan'),width=canvas.style.width;
+  const waitForLayout=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  try{
+   canvas.style.width='calc(100% - 150px)';
+   fitView();
+   const fitted=canvas.getAttribute('viewBox');
+   await waitForLayout();
+   return fitted===canvas.getAttribute('viewBox');
+  }finally{
+   canvas.style.width=width;
+   fitView();
+   await waitForLayout();
+  }
+ });
+ assert.ok(fitSurvivesResize,'a resize notification must not shift a view already fitted to that canvas size');
+ const sharedComparisonView=await page.locator('#plan').getAttribute('viewBox');
+ await page.locator('[data-compare-view="original"]').click();
+ assert.equal(await page.locator('#plan').getAttribute('viewBox'),sharedComparisonView);
+ await page.locator('[data-compare-view="current"]').click();
+ assert.equal(await page.locator('#plan').getAttribute('viewBox'),sharedComparisonView);
  await page.locator('[data-compare-view="original"]').click();
  assert.ok(await page.evaluate(expected=>{
   const draft=state.architecture.draft,opening=draft.openings.find(o=>o.id==='door-preparation');

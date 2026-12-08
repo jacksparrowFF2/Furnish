@@ -2,11 +2,27 @@
 /* ======================= 视图 ======================= */
 // 滚轮 / 平移 / 双指缩放每帧可能触发多次事件，合并到下一帧只刷新一次
 let viewRaf = 0, lastCanvasScale, lastCanvasRotation;
-let stageEl,fitViewPending=false;
+let stageEl,fitViewPending=false,viewWidth=0,viewHeight=0;
 const drawingRotation=()=>globalThis.FurnishDrawing?FurnishDrawing.settings(state.drawing).rotation:0;
 function drawingPoint(p,inverse=false){return globalThis.FurnishDrawing?FurnishDrawing.rotate(p,(inverse?-1:1)*drawingRotation()):p;}
 function drawingCenter(){const p=drawingPoint([view.x0+svg.clientWidth/2/view.s,view.y0+svg.clientHeight/2/view.s],true);return {x:p[0],y:p[1]};}
-function displayBounds(){return globalThis.FurnishDrawing?FurnishDrawing.bounds(FurnishDrawing.drawingBounds(canvasEffectivePlan(),state.drawing),drawingRotation()):BOUNDS;}
+function displayBounds(comparison=false){
+  const drawing=globalThis.FurnishDrawing;
+  if(!drawing)return BOUNDS;
+  const current=canvasEffectivePlan(),rotation=drawingRotation();
+  const currentExtent=drawing.bounds(drawing.drawingBounds(current,state.drawing),rotation);
+  if(!comparison)return currentExtent;
+  const baseline=state.architecture?.baseline;
+  const original=baseline?FurnishDraft.build(baseline):current;
+  const footprints=[current,original].map(plan=>drawing.bounds(plan.bounds,rotation));
+  const left=Math.min(...footprints.map(b=>b.x)),right=Math.max(...footprints.map(b=>b.x+b.w));
+  const top=Math.min(...footprints.map(b=>b.y)),bottom=Math.max(...footprints.map(b=>b.y+b.h));
+  // Keep both plans aligned and center their shared footprint while leaving room for dimensions.
+  const x=(left+right)/2,y=(top+bottom)/2;
+  const halfWidth=Math.max(x-left,x-currentExtent.x,currentExtent.x+currentExtent.w-x);
+  const halfHeight=Math.max(y-top,y-currentExtent.y,currentExtent.y+currentExtent.h-y);
+  return {x:x-halfWidth,y:y-halfHeight,w:2*halfWidth,h:2*halfHeight};
+}
 function syncDrawingTransform(){const rotation=drawingRotation();for(const g of svg.children)if(g.tagName.toLowerCase()==='g'&&g.id!=='gCompass')g.setAttribute('transform',`rotate(${rotation})`);window.FurnishDrawingUI?.syncCompass();}
 function queueView(){ if (!viewRaf) viewRaf = requestAnimationFrame(() => { viewRaf = 0; applyView({navigation:true}); }); }
 function applyView(options){
@@ -54,11 +70,14 @@ function applyCanvasView({navigation=false}={}){
   if(ui.sel?.kind==='wall')window.FurnishWorkflowTools?.redrawDistances();
 }
 function fitView({redraw=true}={}){
-  const inset=globalThis.FurnishWorkflowTools?80:0;
+  const comparison=svg.closest('.app')?.hasAttribute('data-preparation-comparison');
+  const inset=!comparison&&globalThis.FurnishWorkflowTools?80:0;
   const width=svg.clientWidth,H=svg.clientHeight;
   if(!width||!H){fitViewPending=true;return;}
   fitViewPending=false;
-  const W=Math.max(100,width-inset),b=displayBounds();
+  // The resize notification may still be pending when a step explicitly fits its newly laid-out canvas.
+  viewWidth=width;viewHeight=H;
+  const W=Math.max(100,width-inset),b=displayBounds(comparison);
   view.s = Math.min(W/b.w, H/b.h);
   view.x0 = b.x - (W/view.s - b.w)/2-inset/view.s; view.y0 = b.y - (H/view.s - b.h)/2;
   if(redraw)applyView();else applyCanvasViewport();
