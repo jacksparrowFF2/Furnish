@@ -444,22 +444,81 @@
     for(const z of d.zones||[])while(parents.has(z.parent))z.parent=parents.get(z.parent);
     d.zoneSplits=(d.zoneSplits||[]).filter(z=>!removed.has(z.id));build(d);return d;
   }
+  const openingEpsilon=1e-6;
+  const openingCollision='An opening overlaps another opening or a wall corner';
+  const openingAxis=w=>w.a[1]===w.b[1]?0:1;
+  const zeroCaps=w=>w.caps?.every(cap=>cap===0);
+  function openingWallRun(d,host,rects){
+    const w=d.walls[host],axis=openingAxis(w),normal=1-axis,r=rects[host];
+    if(d.source!=='dxf'||w.kind!=='n'||!zeroCaps(w))return [host];
+    const sameFace=d.walls.map((v,i)=>i).filter(i=>{
+      const v=d.walls[i],q=rects[i];
+      return i!==host&&v.kind===w.kind&&zeroCaps(v)&&openingAxis(v)===axis&&
+        Math.abs(q[normal]-r[normal])<=openingEpsilon&&Math.abs(q[normal+2]-r[normal+2])<=openingEpsilon;
+    });
+    // Follow only unambiguous, face-to-face continuations of the same DXF strip.
+    const run=[host];
+    for(const edge of [0,2]){
+      let end=r[axis+edge];
+      for(let i=0;i<sameFace.length;i++){
+        const adjacent=sameFace.filter(i=>Math.abs(rects[i][axis+2-edge]-end)<=openingEpsilon);
+        if(adjacent.length!==1)break;
+        const next=adjacent[0];
+        run.push(next);
+        end=rects[next][axis+edge];
+      }
+    }
+    return run;
+  }
+  function openingSpan(d,o,rects){
+    const host=d.walls.findIndex(w=>w.id===o.wall),w=d.walls[host],axis=openingAxis(w);
+    const start=w.a[axis]*d.scale,end=w.b[axis]*d.scale,center=start+(end-start)*o.t;
+    const a=center-o.length/2,b=center+o.length/2;
+    const min=Math.min(start,end)+(w.caps?.[0]===0?0:w.thickness/2);
+    const max=Math.max(start,end)-(w.caps?.[1]===0?0:w.thickness/2);
+    let segments=[host];
+    if(a<min-openingEpsilon||b>max+openingEpsilon){
+      const run=openingWallRun(d,host,rects);
+      if(run.length===1||a<Math.min(...run.map(i=>rects[i][axis]))-openingEpsilon||
+        b>Math.max(...run.map(i=>rects[i][axis+2]))+openingEpsilon)fail(openingCollision);
+      segments=run.filter(i=>i===host||
+        Math.min(b,rects[i][axis+2])-Math.max(a,rects[i][axis])>openingEpsilon);
+    }
+    return {a,b,host,segments};
+  }
+  function openingWallIds(d,o){
+    const rects=d.walls.map(w=>wallRect(w,d.scale,d.walls));
+    return openingSpan(d,o,rects).segments.map(i=>d.walls[i].id);
+  }
+
   function build(input) {
     // The DXF -> canvas -> mm round trip can differ by 1e-12 at shared faces.
     // Normalize below a micrometre before grid decomposition to avoid false cracks.
     const d=validate(upgrade(input)), rects=d.walls.map(w=>wallRect(w,d.scale,d.walls).map((v,i)=>i<4?Math.round(v*1e6)/1e6:v));
     let rooms=d.roomLayout?.walls===layoutKey(d.walls)&&d.roomLayout.scale===d.scale?clone(d.roomLayout.rooms):roomsFromWalls(rects); if(!rooms.length) fail('No enclosed room found. Close the wall outline first.');
     const walls=[],wins=[],doors=[],slides=[],wallRefs=[],doorRefs=[],winRefs=[],slideRefs=[],recessedBays=[];
+    const openingsByWall=d.walls.map(()=>[]);
+    for(const o of d.openings){
+      const span=openingSpan(d,o,rects);
+      const axis=openingAxis(d.walls[span.host]),normal=1-axis,r=rects[span.host];
+      if(rects.some((q,i)=>!span.segments.includes(i)&&
+        Math.min(span.b,q[axis+2])-Math.max(span.a,q[axis])>openingEpsilon&&
+        Math.min(r[normal+2],q[normal+2])-Math.max(r[normal],q[normal])>openingEpsilon))fail('An opening overlaps a wall junction');
+      for(const i of span.segments)openingsByWall[i].push({o,...span});
+    }
+    for(const cuts of openingsByWall)cuts.sort((a,b)=>a.a-b.a);
     d.walls.forEach((w,i)=>{
       const r=rects[i], horizontal=w.a[1]===w.b[1], axis=horizontal?0:1, lo=r[axis], hi=r[axis+2];
-      const centerA=w.a[axis]*d.scale, centerB=w.b[axis]*d.scale;
-      const openings=d.openings.filter(o=>o.wall===w.id).map(o=>({...o,center:centerA+(centerB-centerA)*o.t})).sort((a,b)=>a.center-b.center);
       let pos=lo;
-      for(const o of openings){
-        const a=o.center-o.length/2,b=o.center+o.length/2;
-        if(a<Math.min(centerA,centerB)+(w.caps?.[0]===0?0:w.thickness/2)-1e-6 || b>Math.max(centerA,centerB)-(w.caps?.[1]===0?0:w.thickness/2)+1e-6 || a<pos-1e-6) fail('An opening overlaps another opening or a wall corner');
-        if(rects.some((q,j)=>j!==i && (horizontal ? Math.min(b,q[2])-Math.max(a,q[0])>1e-6 && Math.min(r[3],q[3])-Math.max(r[1],q[1])>1e-6 : Math.min(r[2],q[2])-Math.max(r[0],q[0])>1e-6 && Math.min(b,q[3])-Math.max(a,q[1])>1e-6))) fail('An opening overlaps a wall junction');
-        if(a>pos){const segment=[...r];segment[axis]=pos;segment[axis+2]=a;walls.push(segment);wallRefs.push(w.id);}
+      for(const {o,a,b,host,segments} of openingsByWall[i]){
+        const cutStart=Math.max(a,lo),cutEnd=Math.min(b,hi);
+        if(cutStart<pos-openingEpsilon)fail(openingCollision);
+        if(cutStart>pos+openingEpsilon){
+          const segment=[...r];segment[axis]=pos;segment[axis+2]=cutStart;
+          walls.push(segment);wallRefs.push(w.id);
+        }
+        pos=cutEnd;
+        if(host!==i)continue;
         const opening=r.slice(0,4);opening[axis]=a;opening[axis+2]=b;
         if(o.kind==='window'&&o.bay?.type==='recessed'){
           // Use the existing facade and solid returns. Never extrude another bay outside it.
@@ -485,7 +544,7 @@
           const box=opening.slice();box[axis]=a-frame;box[axis+2]=b+frame;box[normal]=Math.min(inner,outer);box[normal+2]=Math.max(inner,outer);
           const overlaps=(A,B)=>Math.min(A[2],B[2])-Math.max(A[0],B[0])>1e-6&&Math.min(A[3],B[3])-Math.max(A[1],B[1])>1e-6;
           const outerBox=box.slice();outerBox[normal]=Math.min(base,outer);outerBox[normal+2]=Math.max(base,outer);
-          if(rects.some((q,j)=>j!==i&&(overlaps(opening,q)||overlaps(outerBox,q)))||rooms.filter(v=>v.counted===false).some(v=>overlaps(box,v.bayRect)))fail('飘窗与其他墙体或飘窗重叠');
+          if(rects.some((q,j)=>!segments.includes(j)&&overlaps(outerBox,q))||rooms.filter(v=>v.counted===false).some(v=>overlaps(box,v.bayRect)))fail('飘窗与其他墙体或飘窗重叠');
           if(rooms.filter(v=>v.counted!==false).some(v=>inside([(outerBox[0]+outerBox[2])/2,(outerBox[1]+outerBox[3])/2],v.poly)))fail('飘窗外凸区域不能进入其他房间');
           rooms.push({id:'bay_'+o.id,name:'飘窗台',poly:[at(a,inner),at(b,inner),at(b,base),at(b+frame,base),at(b+frame,outer),at(a-frame,outer),at(a-frame,base),at(a,base)],mat:'marble',counted:false,bayRect:box,bayId:o.id,height:o.bay.height/1000});
           const frontRect=opening.slice();frontRect[axis]=a-frame;frontRect[axis+2]=b+frame;frontRect[normal]=front-frame/2;frontRect[normal+2]=front+frame/2;
@@ -509,9 +568,8 @@
           const hinge=o.hingeEnd?b:a,sign=o.hingeEnd?-1:1,hingeSide=o.hingeSide??side;
           doors.push({name:o.name||(o.entry?'入户门':'房门'),rect:opening,h:horizontal?[hinge,hingeSide===1?r[3]:r[1]]:[hingeSide===1?r[2]:r[0],hinge],c:horizontal?[sign,0]:[0,sign],o:horizontal?[0,side]:[side,0],len:o.length,entry:o.entry,...(o.doorType?{doorType:o.doorType}:{}),...(o.hingeAngles?{hingeAngles:[...o.hingeAngles]}:{}),...(o.entry?{entryDirection:horizontal?[0,side]:[side,0]}:{})});doorRefs.push(o.id);
         }
-        pos=b;
       }
-      if(pos<hi){const segment=[...r];segment[axis]=pos;walls.push(segment);wallRefs.push(w.id);}
+      if(pos<hi-openingEpsilon){const segment=[...r];segment[axis]=pos;walls.push(segment);wallRefs.push(w.id);}
     });
     const extents=rects.concat(wins.map(w=>w.rect));
     const x0=Math.min(...extents.map(r=>r[0])),y0=Math.min(...extents.map(r=>r[1])),x1=Math.max(...extents.map(r=>r[2])),y1=Math.max(...extents.map(r=>r[3]));
@@ -565,13 +623,33 @@
     if(o.review==='window-height'&&values.sill!==undefined&&values.head!==undefined||o.review==='door-gap'&&values.t!==undefined&&values.length!==undefined)delete o.review;
     build(d);return d;
   }
+  function moveOpening(d,id,t,reference){
+    const o=d.openings.find(o=>o.id===id),host=d.walls.findIndex(w=>w.id===o?.wall);
+    let w=d.walls[host];
+    if(!w)fail('门窗不存在');
+    if(w.kind!=='n')fail('只能移动非承重墙上的洞口');
+    if(t<0||t>1){
+      const axis=openingAxis(w),center=w.a[axis]+(w.b[axis]-w.a[axis])*t;
+      const rects=d.walls.map(v=>wallRect(v,d.scale,d.walls));
+      const target=openingWallRun(d,host,rects).map(i=>d.walls[i]).find(v=>
+        center>=Math.min(v.a[axis],v.b[axis])-openingEpsilon&&center<=Math.max(v.a[axis],v.b[axis])+openingEpsilon);
+      if(!target)fail(openingCollision);
+      w=target;
+      t=Math.max(0,Math.min(1,(center-w.a[axis])/(w.b[axis]-w.a[axis])));
+    }
+    return editOpening(d,id,{wall:w.id,t,reference:reference??o.reference});
+  }
   function openingReferences(d,id){
     const o=d.openings.find(v=>v.id===id),w=d.walls.find(v=>v.id===o?.wall);if(!w)fail('门窗不存在');
     const axis=w.a[1]===w.b[1]?0:1,normal=1-axis,center=(w.a[axis]+(w.b[axis]-w.a[axis])*o.t)*d.scale,host=wallRect(w,d.scale,d.walls),refs=[];
     const add=(key,side,face,wallId)=>{const distance=side==='low'?center-o.length/2-face:face-center-o.length/2;if(distance<-1e-6)return;refs.push({id:key,side,face,axis,normal,wallId,distance:Math.max(0,distance),label:(axis===0?(side==='low'?'左侧':'右侧'):(side==='low'?'上侧':'下侧'))+(wallId?'墙面':'墙端')+' · '+Math.round(distance)+' mm'});};
     for(const v of d.walls){if(v.id===w.id||(v.a[1]===v.b[1]?0:1)===axis)continue;const r=wallRect(v,d.scale,d.walls);if(r[normal]>host[normal+2]+1e-6||r[normal+2]<host[normal]-1e-6)continue;if(r[axis+2]<=center)add(v.id+':low','low',r[axis+2],v.id);if(r[axis]>=center)add(v.id+':high','high',r[axis],v.id);}
-    if(!refs.some(r=>r.side==='low'))add('end:low','low',host[axis],null);
-    if(!refs.some(r=>r.side==='high'))add('end:high','high',host[axis+2],null);
+    if(!refs.some(r=>r.side==='low')||!refs.some(r=>r.side==='high')){
+      const rects=d.walls.map(v=>wallRect(v,d.scale,d.walls));
+      const run=openingWallRun(d,d.walls.indexOf(w),rects);
+      if(!refs.some(r=>r.side==='low'))add('end:low','low',Math.min(...run.map(i=>rects[i][axis])),null);
+      if(!refs.some(r=>r.side==='high'))add('end:high','high',Math.max(...run.map(i=>rects[i][axis+2])),null);
+    }
     return refs.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
   }
   function openingPlacement(d,id,reference,distance,length){
@@ -596,6 +674,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

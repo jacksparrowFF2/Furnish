@@ -16,3 +16,38 @@ const second=d.openings.find(v=>v.id==='preset_window2'),w=d.walls.find(v=>v.id=
 const nearest=C.openingReferences(d,second.id)[0];assert.ok(Math.abs(nearest.distance-(center-second.length/2-nearest.face))<1e-6);assert.equal(nearest.side,'low');assert.ok(nearest.distance<second.t*Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1])*d.scale);
 assert.throws(()=>C.openingPlacement(d,second.id,nearest.id,-1,900),/净距/);assert.throws(()=>C.openingPlacement(d,second.id,'missing',10,900),/参考墙/);
 console.log('PASS nearest inner wall face, jamb clearance, explicit references, width changes anchored to clearance, horizontal/vertical/reversed walls and saved reference');
+
+const band=(id,a,b)=>({id,a,b,kind:'n',thickness:200,caps:[0,0]});
+const split={
+ version:1,id:'custom_split',name:'DXF opening bands',source:'dxf',image:'',scale:2,width:3400,height:2400,
+ walls:[
+  band('left',[100,100],[900,100]),band('gap',[900,100],[1300,100]),band('right',[1300,100],[3100,100]),
+  band('west',[100,100],[100,2100]),band('east',[3100,100],[3100,2100]),band('south',[100,2100],[3100,2100])
+ ],
+ openings:[
+  {id:'door',wall:'gap',kind:'door',t:.5,length:800,entry:false,side:1,review:'door-gap'},
+  {id:'window',wall:'right',kind:'window',t:2/3,length:900,entry:false,side:1,sill:920,head:2100}
+ ]
+};
+const rightFace=C.openingReferences(split,'door').find(ref=>ref.id==='east:high');
+assert.ok(rightFace);
+const desiredDistance=rightFace.distance+100;
+const desired=C.openingPlacement(split,'door',rightFace.id,desiredDistance,800);
+const across=C.moveOpening(split,'door',desired.t,desired.reference);
+const door=across.openings[0];
+assert.deepEqual(across.walls,split.walls);
+assert.equal(door.review,'door-gap');
+assert.deepEqual(C.openingWallIds(across,door),['gap','left']);
+assert.ok(Math.abs(C.openingReferences(across,'door').find(ref=>ref.id===rightFace.id).distance-desiredDistance)<1e-6);
+assert.deepEqual(C.build(JSON.parse(JSON.stringify(across))).doors[0].rect,[1700,100,2500,300]);
+const rehosted=C.moveOpening(split,'door',-.375);
+assert.equal(rehosted.openings[0].wall,'left');
+assert.deepEqual(C.openingWallIds(rehosted,rehosted.openings[0]),['left','gap']);
+const windowMove=C.moveOpening(split,'window',.6);
+assert.deepEqual(windowMove.openings[1],{...split.openings[1],t:.6,reference:undefined});
+assert.throws(()=>C.moveOpening(split,'door',4),/overlaps/);
+assert.throws(()=>C.moveOpening(split,'door',3.5),/overlaps/);
+const mismatch=JSON.parse(JSON.stringify(split));
+mismatch.walls[0].thickness=220;
+assert.throws(()=>C.moveOpening(mismatch,'door',desired.t),/overlaps/);
+console.log('PASS DXF doorway spans matching wall bands and survives restore, window heights are retained, and wall junctions and existing openings still block moves');

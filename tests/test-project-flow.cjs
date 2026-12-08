@@ -466,7 +466,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await page.evaluate(()=>state.ceilingHeight),2750);
  await page.locator('#trace-canvas').waitFor();
  assert.equal(await page.locator('#trace-title').innerText(),'拆改方案');
- const renovationTools=['加墙','拆墙','移门洞'].map(name=>floating.getByRole('button',{name,exact:true}));
+ const renovationTools=['加墙','拆墙','移洞口'].map(name=>floating.getByRole('button',{name,exact:true}));
  for(const tool of renovationTools)assert.ok(await tool.isDisabled());
  await clickLine(page.locator('#trace-canvas line[data-o="door-preparation"]'));
  assert.ok(await page.locator('#op-position').isDisabled());
@@ -511,6 +511,10 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  for(const point of newWall)await page.mouse.click(point.x,point.y);
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1);
  assert.match(await canvas.locator('rect[data-w]').last().textContent(),/非承重/);
+ await page.mouse.click(newWall[1].x,newWall[1].y,{button:'right'});
+ await page.mouse.click(newWall[0].x,newWall[0].y+48);
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1,'right click ends the wall chain');
+ await page.keyboard.press('Escape');
  await page.locator('#trace-undo').click();
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount);
  await moveDoor.click();
@@ -534,6 +538,15 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#op-apply').click();
  assert.equal(Number(await position.inputValue()),preciseDistance);
  assert.equal(await page.locator('#op-width').inputValue(),'800');
+ const windowOpening=canvas.locator('line[data-o="window-preparation"]');
+ await clickLine(windowOpening);
+ assert.ok(await position.isEnabled());
+ assert.equal(await page.locator('#op-type,#op-sill,#op-side').count(),0);
+ const windowDistance=Number(await position.inputValue());
+ await position.fill(String(windowDistance+40));
+ await page.locator('#op-apply').click();
+ assert.equal(Number(await position.inputValue()),windowDistance+40);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-renovation-window-placement.png')});
  await removeWall.click();
  const lockedWall=await page.evaluate(()=>state.architecture.draft.walls.find(w=>w.kind==='e').id);
  await canvas.locator('rect[data-w="'+lockedWall+'"]').click();

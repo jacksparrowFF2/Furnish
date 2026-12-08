@@ -260,7 +260,7 @@
       dxfUpload.before(replaceDrawing);
       replaceDrawing.lastElementChild.append(dxfUpload,imageUpload);
       dxfUpload.classList.remove('primary');
-      openingMode.textContent=changesStep?text('移门洞','Move doorway'):text('拖动门窗','Move opening');
+      openingMode.textContent=changesStep?text('移洞口','Move opening'):text('拖动门窗','Move opening');
       if(changesStep){
         draw.textContent=text('加墙','Add wall');
         erase.textContent=text('拆墙','Remove wall');
@@ -374,7 +374,7 @@
       }
       q('#trace-undo').disabled=boundaryBase?!boundaryPast.length:!past.length;q('#trace-redo').disabled=boundaryBase?!boundaryFuture.length:!future.length;
       qa('[data-trace-mode]').forEach(b=>b.classList.toggle('on',b.dataset.traceMode===(mode==='bay'?'window':mode)));
-      const hints={select:text('点击墙体、门窗或房间。拖动门窗可调整洞口位置。','Select a wall, opening or room. Drag openings to move them.'),'zone-rect':'在空间内按住鼠标拖出矩形，松开后设置名称和用途；区域不能重叠或越过实际墙体。','zone-poly':'依次点击多边形顶点，点击起点或“完成多边形”闭合；支持斜边和凹多边形。Esc 取消。','zone-edit':'先选区域，再拖动橙色控制点或边中点。自动吸附墙面，Shift 可暂时关闭吸附。',zone:'先在要划分的空间内点击分界起点，再点击第二点确定水平或垂直方向；分界自动延伸到区域边缘，不添加实际墙体。可继续细分，或在下方删除分界。',opening:'点击门窗查看位置与尺寸；拖动主体沿墙移动，拖动橙色端点调整宽度。',bay:text('选择飘窗类型并设置尺寸，再点击外围墙。正面窗类型沿已有墙段向室内生成台面，保留两侧实墙；已有窗请在门窗属性中转换。进深从窗所在墙内表面量到台面前沿，台面不计使用面积。','Set width, depth and heights, then click a perimeter wall. Bay platforms are excluded from floor area.'),properties:text('点击墙体修改属性，拖动墙体对齐实际墙角（蓝圈）；拖端点可贴合另一面墙的实际表面，最短 50 mm。Shift 暂停吸附。确认原始结构后，承重墙和外墙仅可查看。','Click a wall to edit its type, thickness, position and length. Bearing/exterior walls become read-only after confirmation.'),calibrate:text('在底图上点击一条已知长度的两端，再输入实际长度（mm）。','Click both ends of a known length, then enter its actual length in mm.'),wall:text('沿墙中心线连续点击描墙，最短 50 mm；自动保持水平／垂直，吸附端点、墙角及另一面墙的实际表面。Shift 暂停吸附，Esc 结束一段。','Click along wall centerlines; horizontal/vertical locking and endpoint snapping. Esc ends a chain. Close the outline, then add partitions.'),door:text('点击已有墙段放门。入户门最多一扇；开启侧可在生成后通过属性调整。','Click a wall to place a door. One entry door maximum; adjust its swing later.'),window:text('点击已有墙段放窗；门窗会自动切开墙体洞口。','Click a wall to place a window. Openings cut through the wall.'),erase:text('点击门窗或墙体删除；删除墙体也会移除其门窗。','Click an opening or wall to delete it. Deleting a wall removes its openings.')};
+      const hints={select:text('点击墙体、门窗或房间。拖动门窗可调整洞口位置。','Select a wall, opening or room. Drag openings to move them.'),'zone-rect':'在空间内按住鼠标拖出矩形，松开后设置名称和用途；区域不能重叠或越过实际墙体。','zone-poly':'依次点击多边形顶点，点击起点或“完成多边形”闭合；支持斜边和凹多边形。Esc 取消。','zone-edit':'先选区域，再拖动橙色控制点或边中点。自动吸附墙面，Shift 可暂时关闭吸附。',zone:'先在要划分的空间内点击分界起点，再点击第二点确定水平或垂直方向；分界自动延伸到区域边缘，不添加实际墙体。可继续细分，或在下方删除分界。',opening:'点击门窗查看位置与尺寸；拖动主体沿墙移动，拖动橙色端点调整宽度。',bay:text('选择飘窗类型并设置尺寸，再点击外围墙。正面窗类型沿已有墙段向室内生成台面，保留两侧实墙；已有窗请在门窗属性中转换。进深从窗所在墙内表面量到台面前沿，台面不计使用面积。','Set width, depth and heights, then click a perimeter wall. Bay platforms are excluded from floor area.'),properties:text('点击墙体修改属性，拖动墙体对齐实际墙角（蓝圈）；拖端点可贴合另一面墙的实际表面，最短 50 mm。Shift 暂停吸附。确认原始结构后，承重墙和外墙仅可查看。','Click a wall to edit its type, thickness, position and length. Bearing/exterior walls become read-only after confirmation.'),calibrate:text('在底图上点击一条已知长度的两端，再输入实际长度（mm）。','Click both ends of a known length, then enter its actual length in mm.'),wall:text('沿墙中心线连续点击描墙，最短 50 mm；自动保持水平／垂直，吸附端点、墙角及另一面墙的实际表面。Shift 暂停吸附，右键或按 Esc 结束一段。','Click along wall centerlines; horizontal/vertical locking and endpoint snapping. Right-click or press Esc to end the chain. Close the outline, then add partitions.'),door:text('点击已有墙段放门。入户门最多一扇；开启侧可在生成后通过属性调整。','Click a wall to place a door. One entry door maximum; adjust its swing later.'),window:text('点击已有墙段放窗；门窗会自动切开墙体洞口。','Click a wall to place a window. Openings cut through the wall.'),erase:text('点击门窗或墙体删除；删除墙体也会移除其门窗。','Click an opening or wall to delete it. Deleting a wall removes its openings.')};
       const stepHint={
         survey:text('点击画布上的门窗，在右侧核对位置、尺寸或开启方向。','Pick an opening on the canvas and review its properties in the sidebar.'),
         rooms:text('点击画布上的房间，在右侧设置名称和用途。','Select a room on the canvas to set its name and use.'),
@@ -384,8 +384,8 @@
       const renovationHint=changesStep&&{
         select:text('选择墙体查看属性，或使用画布底部工具编辑拆改方案。','Select a wall to view its properties, or use the canvas tools to edit the renovation.'),
         erase:text('点击墙段预览拆除范围，再在右侧确认。','Select a wall segment to preview removal, then confirm in the sidebar.'),
-        opening:text('沿所在墙拖动门洞，或在右侧输入洞口到参考墙面的距离。','Drag a doorway along its wall or enter its distance from the reference wall.'),
-        wall:text('点击起点和终点添加非承重墙。可连续绘制，按 Esc 结束。','Click the start and end to add a partition. Press Esc to end the chain.')
+        opening:text('沿所在墙拖动门洞或窗洞，也可在右侧输入距参考墙面的距离。','Drag a door or window opening along its wall, or enter its distance from the reference wall.'),
+        wall:text('点击起点和终点添加非承重墙。可连续绘制，右键或按 Esc 结束。','Click the start and end to add a partition. Right-click or press Esc to end the chain.')
       }[mode];
       const toolHint=renovationHint||(openingStep&&mode==='erase'?text('点击要删除的门窗。','Select an opening to remove it.'):hints[mode]);
       q('#trace-hint').hidden=openingStep&&!!selectedOpening;
@@ -420,8 +420,9 @@
       const pendingOpeningIds=openingStep?new Set(committedDraft.openings.filter(o=>o.review).map(o=>o.id)):null;
       const canvasTransform=(openingStep||heightStep)&&canvas.getScreenCTM();
       const markerUnit=canvasTransform?1/Math.hypot(canvasTransform.a,canvasTransform.b):stroke;
+      const affectedOpenings=new Set(demolitionWall?openingsOnWall(draft,demolitionWall).map(o=>o.id):[]);
       for(const o of heightStep?[]:draft.openings){const w=draft.walls.find(w=>w.id===o.wall);if(!w)continue;const h=w.a[1]===w.b[1],c=w.a.map((v,i)=>v+(w.b[i]-v)*o.t),l=o.length/s/2;
-        html+=`<line data-o="${esc(o.id)}" ${demolitionWall===o.wall?'data-demolition-preview="opening"':''} x1="${c[0]-(h?l:0)}" y1="${c[1]-(h?0:l)}" x2="${c[0]+(h?l:0)}" y2="${c[1]+(h?0:l)}" stroke="${o.id===reviewOpening||(openingStep||changesStep)&&o.id===selectedOpening?'#ef5a24':o.kind==='window'?'#267bba':!changesStep&&o.entry?'#e75d28':'#139687'}" stroke-width="${w.thickness/s+stroke*2}" style="cursor:${mode==='opening'&&(!changesStep||o.kind!=='window'&&w.kind==='n')?(h?'ew-resize':'ns-resize'):'pointer'}"/>`;
+        html+=`<line data-o="${esc(o.id)}" ${affectedOpenings.has(o.id)?'data-demolition-preview="opening"':''} x1="${c[0]-(h?l:0)}" y1="${c[1]-(h?0:l)}" x2="${c[0]+(h?l:0)}" y2="${c[1]+(h?0:l)}" stroke="${o.id===reviewOpening||(openingStep||changesStep)&&o.id===selectedOpening?'#ef5a24':o.kind==='window'?'#267bba':!changesStep&&o.entry?'#e75d28':'#139687'}" stroke-width="${w.thickness/s+stroke*2}" style="cursor:${mode==='opening'&&(!changesStep||w.kind==='n')?(h?'ew-resize':'ns-resize'):'pointer'}"/>`;
         const openingLabel=changesStep?(o.kind==='window'?text('窗洞','Window opening'):text('门洞','Doorway'))
           :o.bay?text('飘窗','Bay window'):o.kind==='window'?text('窗','Window'):o.entry?text('入户','Entry'):text('门','Door');
         html+=`<text pointer-events="none" x="${c[0]}" y="${c[1]-stroke*8}" text-anchor="middle" font-size="${stroke*12}" fill="#343029">${openingLabel} ${o.length}</text>`;
@@ -584,7 +585,16 @@
       }catch(err){const blocked=vertex!==undefined&&/超出原空间|跨越实际墙体|与其他功能区重叠/.test(err.message);report(blocked?'不能删除 '+(Number(vertex)+1)+' 号控制点：删除后会直连前后两点，这条边跨越墙体、其他房间或区域。请先移动相邻控制点。':'未应用：'+err.message,true);}finally{closeVertexMenu();}
     }
     canvas.addEventListener('dblclick',e=>{if(mode!=='zone-edit'||!selectedArea)return;e.preventDefault();editVertexAt(e);});
+    function endWallChain(){
+      anchor=cursor=wallSnap=null;
+      render();
+    }
     canvas.addEventListener('contextmenu',e=>{
+      if(mode==='wall'&&!e.altKey){
+        e.preventDefault();
+        if(anchor)endWallChain();
+        return;
+      }
       if(mode!=='zone-edit'||!selectedArea)return;
       const vertex=e.target.dataset.areaVertex,edge=e.target.dataset.areaEdge;
       if(vertex===undefined&&edge===undefined&&e.target.dataset.area!==selectedArea)return;
@@ -694,11 +704,7 @@
       }
       if(mode==='opening'||mode==='select'&&openingId){
         const o=draft.openings.find(v=>v.id===openingId);
-        if(!o||changesStep&&mode==='opening'&&o.kind==='window'){
-          selectedOpening=null;render();
-          if(o)report(text('选择要移动的门洞。','Select a doorway to move.'));
-          return;
-        }
+        if(!o){selectedOpening=null;render();return;}
         selectedOpening=openingId;selectedWall=null;selectedWalls=[];regionFocus=null;openingProperties();
         const w=draft.walls.find(v=>v.id===o.wall);
         if(changesStep&&(mode!=='opening'||phase!=='design'))return;
@@ -760,7 +766,7 @@
       }
       if(phase==='design'&&['b','e'].includes(hit.w.kind))return locked();
       if(mode==='erase'){
-        const o=draft.openings.find(o=>o.wall===hit.w.id&&Math.abs(o.t-hit.t)*Math.hypot(hit.w.b[0]-hit.w.a[0],hit.w.b[1]-hit.w.a[1])*draft.scale<=o.length/2);
+        const o=draft.openings.find(o=>o.id===openingId)||draft.openings.find(o=>o.wall===hit.w.id&&Math.abs(o.t-hit.t)*Math.hypot(hit.w.b[0]-hit.w.a[0],hit.w.b[1]-hit.w.a[1])*draft.scale<=o.length/2);
         if(openingStep&&!o)return;
         try{const next=o?{...draft,openings:draft.openings.filter(v=>v.id!==o.id)}:removeWall(draft,hit.w.id);checkpoint();draft=next;render();}catch(error){report(error.message,true);}return;
       }
@@ -773,17 +779,20 @@
       const entry=mode==='door'&&q('#trace-entry').checked;if(entry&&draft.openings.some(o=>o.entry))return report(text('已有入户门，请先删除或取消勾选。','An entry door already exists.'),true);
       const opening={id:'o_'+uid(),wall:hit.w.id,t:hit.t,length,kind:mode==='bay'?'window':mode,side:Number(q('#trace-side').value),entry,...(mode==='door'?{doorType:q('#trace-door-type').value}:{})};if(mode==='window'){opening.sill=Number(q('#trace-window-sill').value);const height=Number(q('#trace-window-height').value);opening.head=opening.sill+height;if(!Number.isFinite(height)||height<100||opening.sill<0||opening.head>2800)return report('窗台高须非负，窗高至少100 mm，窗顶不得超过2800 mm',true);}if(mode==='bay'){opening.bay={type:q('#trace-window-type').value,depth:Number(q('#trace-bay-depth').value),height:Number(q('#trace-bay-height').value),head:Number(q('#trace-bay-head').value)};try{const test=copy(draft);test.openings.push(opening);cachedBuild(test);}catch(e){return report(e.message,true);}}checkpoint();draft.openings.push(opening);render();
     });
+    function openingsOnWall(input,id){
+      return input.openings.filter(o=>o.wall===id||FurnishDraft.openingWallIds(input,o).includes(id));
+    }
     function removeWall(input,id){
-      const next=copy(input);
+      const next=copy(input),removed=new Set(openingsOnWall(input,id).map(o=>o.id));
       next.walls=next.walls.filter(w=>w.id!==id);
-      next.openings=next.openings.filter(o=>o.wall!==id);
+      next.openings=next.openings.filter(o=>!removed.has(o.id));
       return next.zones?.length?FurnishDraft.fitZonesToWalls(next):next;
     }
     function renderDemolition(){
       if(!demolitionPanel)return;
       demolitionPanel.hidden=!demolitionWall;
       if(!demolitionWall)return;
-      const count=draft.openings.filter(o=>o.wall===demolitionWall).length;
+      const count=openingsOnWall(draft,demolitionWall).length;
       q('#trace-demolition-impact').textContent=count
         ?text(`将拆除高亮墙段及其 ${count} 处门窗洞口。`,`The highlighted wall and its ${count} openings will be removed.`)
         :text('将拆除高亮墙段。','The highlighted wall will be removed.');
@@ -821,7 +830,11 @@
       if(openingDrag){
       const o=openingDrag.before.openings.find(v=>v.id===openingDrag.id),w=draft.walls.find(v=>v.id===o.wall),axis=w.a[1]===w.b[1]?0:1,p=position(e),delta=(p[axis]-openingDrag.start[axis])*draft.scale;
       const values=openingDrag.end?{length:Math.round(o.length+delta*openingDrag.end),t:o.t+delta/2/((w.b[axis]-w.a[axis])*draft.scale)}:{t:o.t+delta/((w.b[axis]-w.a[axis])*draft.scale)};
-      try{draft=FurnishDraft.editOpening(openingDrag.before,o.id,values);openingDrag.error=null;render();report(changesStep?text('沿墙移动门洞','Moving doorway along its wall'):'门窗拖动中 · 宽 '+Math.round(draft.openings.find(v=>v.id===o.id).length)+' mm');}catch(err){openingDrag.error=err.message;report('未应用：'+err.message,true);}return;
+      try{
+        draft=changesStep?FurnishDraft.moveOpening(openingDrag.before,o.id,values.t):FurnishDraft.editOpening(openingDrag.before,o.id,values);
+        openingDrag.error=null;render();
+        report(changesStep?text('沿墙移动洞口','Moving opening along its wall'):'门窗拖动中 · 宽 '+Math.round(draft.openings.find(v=>v.id===o.id).length)+' mm');
+      }catch(err){openingDrag.error=openingError(err);report('未应用：'+openingDrag.error,true);}return;
     }if(wallDrag){
       const next=copy(wallDrag.before),w=next.walls.find(w=>w.id===wallDrag.id);wallSnap=null;
       if(wallDrag.type==='move'){
@@ -889,6 +902,7 @@
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!e.repeat&&!reviewOpening)q('#trace-finish').click();return;}
       if(e.key==='Escape'&&demolitionWall){e.preventDefault();cancelDemolition();return;}
       if(e.key==='Escape'&&(reviewOpening||focusRoom)){e.preventDefault();close();return;}
+      if(e.key==='Escape'&&mode==='wall'){e.preventDefault();endWallChain();return;}
       if(e.key==='Escape'){e.preventDefault();cancelMove();wallSnap=null;if(wallDrag){draft=wallDrag.before;wallDrag=null;const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();return;}if(boundaryBase){draft=boundaryBase;boundaryBase=null;boundaryPast=[];boundaryFuture=[];areaDrag=null;render();return;}pathDrag=null;closeVertexMenu();vertexAction=null;if(pendingOpening){pendingOpening=null;openingProperties();return;}if(areaDrag){draft=areaDrag.before;areaDrag=null;areaSnap=null;}rectDrag=null;areaPoints=[];pathEndOnBoundary=false;areaParent=null;anchor=null;cursor=null;if(mode==='zone-split-path')setMode('zone-edit');else render();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,select')){e.preventDefault();e.shiftKey?redoDraft():undoDraft();}}
     document.addEventListener('keydown',key,true);
     function areaParentAt(p){const plan=cachedBuild({...draft,zones:[]}),r=plan.rooms.find(r=>r.counted!==false&&inPoly(p[0]*draft.scale,p[1]*draft.scale,r.poly));if(!r)throw Error('请在可用的空间内部开始绘制。');return r.id;}
@@ -1009,12 +1023,18 @@
       pendingSelect.onchange=()=>focusPendingOpening(draft.openings.find(o=>o.id===pendingSelect.value&&o.review));
       nextOpeningButton.onclick=()=>focusPendingOpening(nextPendingOpening());
     }
+    function openingError(error){
+      if(changesStep&&/^An opening overlaps/.test(error.message)){
+        return text('洞口与墙角、接合处或另一洞口重叠，请调整距离。','The opening overlaps a corner, junction, or another opening. Adjust its position.');
+      }
+      return error.message;
+    }
     function openingProperties(){
       openingApproval?.replaceChildren();
       const o=draft.openings.find(v=>v.id===selectedOpening);if(!o){selectedOpening=null;render();return;}
       const base=copy(draft),w=draft.walls.find(v=>v.id===o.wall);
       const placementOnly=changesStep;
-      const readonly=phase==='design'&&w.kind!=='n'||placementOnly&&(phase!=='design'||mode!=='opening'||o.kind==='window');
+      const readonly=phase==='design'&&w.kind!=='n'||placementOnly&&(phase!=='design'||mode!=='opening');
       const refs=FurnishDraft.openingReferences(draft,o.id),ref=refs.find(r=>r.id===o.reference)||refs[0];
       const distanceValue=distance=>placementOnly?Math.round(distance*100)/100:Math.round(distance);
       const windowFields=!placementOnly&&o.kind==='window';
@@ -1057,11 +1077,9 @@
             <small>${text('窗台、窗顶均从地面量起。修改窗台高时，窗高保持不变。','Sill and head are measured from the floor. Moving the sill keeps the window height.')}</small>
           </fieldset>`:sideField}
         <small class="trace-opening-note" ${readonly?'':'hidden'}>${placementOnly&&phase!=='design'
-          ?text('确认原始结构后可移动门洞。','Confirm the original structure before moving the doorway.')
-          :placementOnly&&o.kind==='window'
-          ?text('可在「定义门窗」核对窗户。','Use Define doors and windows to review this window.')
+          ?text('确认原始结构后可移动洞口。','Confirm the original structure before moving openings.')
           :placementOnly&&w.kind==='n'
-          ?text('用底部的「移门洞」调整位置。','Use Move doorway in the canvas toolbar to change its position.')
+          ?text('用底部的「移洞口」调整位置。','Use Move opening in the canvas toolbar to change its position.')
           :text('结构已锁定。','Structure is locked.')}</small>
         <div class="trace-opening-actions" ${placementOnly&&readonly?'hidden':''}>
           <button class="btn" id="op-cancel">${reviewOpening?text('返回清单','Back to checklist'):text('取消预览','Cancel preview')}</button>
@@ -1084,8 +1102,13 @@
         if(readonly)throw Error('原始结构已锁定');
         const ids=['op-position','op-width',...(windowFields?['op-sill','op-height','op-head',...(q('#op-type').value==='plain'?[]:['op-depth'])]:[])];
         if(ids.some(id=>q('#'+id).value.trim()===''))throw Error('请输入完整尺寸');
-        const values=FurnishDraft.openingPlacement(base,o.id,q('#op-reference').value,Number(q('#op-position').value),Number(q('#op-width').value));
-        if(placementOnly)delete values.length;
+        const width=placementOnly?o.length:Number(q('#op-width').value);
+        const values=FurnishDraft.openingPlacement(base,o.id,q('#op-reference').value,Number(q('#op-position').value),width);
+        if(placementOnly){
+          const next=FurnishDraft.moveOpening(base,o.id,values.t,values.reference);
+          FurnishProject.assertStructure(baseline,next);
+          return next;
+        }
         if(windowFields){
           const height=Number(q('#op-height').value);
           if(!Number.isFinite(height)||height<100)throw Error('窗高至少100 mm');
@@ -1097,7 +1120,7 @@
         if(phase==='design')FurnishProject.assertStructure(baseline,next);
         return next;
       };
-      const preview=()=>{try{pendingOpening={next:read(),before:base};render();report('尺寸预览中 · 确认修改后记录，取消可恢复。');}catch(err){pendingOpening=null;render();report('未应用：'+err.message,true);}};
+      const preview=()=>{try{pendingOpening={next:read(),before:base};render();report('尺寸预览中 · 确认修改后记录，取消可恢复。');}catch(err){pendingOpening=null;render();report('未应用：'+openingError(err),true);}};
       for(const input of properties.querySelectorAll('input'))input.oninput=preview;
       if(windowFields){
         linkWindowHeightInputs(q('#op-sill'),q('#op-height'),q('#op-head'));
@@ -1117,9 +1140,9 @@
           if(reviewOpening){q('#trace-finish').disabled=false;q('#trace-finish').click();return;}
           if(placementOnly){
             openingProperties();
-            report(text('门洞位置已更新。','Doorway position updated.'));
+            report(text('洞口位置已更新。','Opening position updated.'));
           }else finishOpeningReview(!!o.review);
-        }catch(err){report('未应用：'+err.message,true);}
+        }catch(err){report('未应用：'+openingError(err),true);}
       };
       q('#op-cancel').onclick=()=>{if(reviewOpening)close();else{pendingOpening=null;openingProperties();}};
       if(openingStep&&o.review)openingApproval.append(properties.querySelector('.trace-opening-actions'));
