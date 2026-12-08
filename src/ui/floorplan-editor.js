@@ -137,9 +137,16 @@
         <p id="trace-setup-status" class="trace-status" role="status"></p>
         <div class="trace-setup-footer"><button type="button" class="btn" id="trace-setup-help">${text('DXF 模板与规范','DXF templates & guide')}</button><button type="button" class="btn" id="trace-setup-cancel">${text('取消','Cancel')}</button></div>
       </div></section>
-      ${roomStep?`<section class="trace-room-merge" id="trace-room-merge" hidden>
+      ${roomStep?`<section class="trace-room-action" id="trace-room-merge" hidden>
         <button type="button" class="btn primary" id="trace-room-merge-apply"></button>
         <p id="trace-room-merge-error" role="status" hidden></p>
+      </section>`:''}
+      ${roomStep?`<section class="trace-room-action" id="trace-boundary-preview" aria-label="${text('边界预览','Boundary preview')}" hidden>
+        <div class="trace-boundary-actions">
+          <button type="button" class="btn primary" id="area-boundary-apply">${text('确认边界','Confirm boundary')}</button>
+          <button type="button" class="btn" id="area-boundary-cancel">${text('取消','Cancel')}</button>
+        </div>
+        <p id="trace-boundary-error" role="alert" hidden></p>
       </section>`:''}
       ${changesStep?`<section id="trace-demolition" class="trace-demolition" aria-label="${text('拆墙预览','Wall removal preview')}" hidden>
         <p id="trace-demolition-impact" role="status"></p>
@@ -185,7 +192,7 @@
     const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild,closeButton=q('#trace-close');
     const openingGuide=q('#trace-opening-guide'),pendingSelect=q('#trace-opening-pending'),nextOpeningButton=q('#trace-opening-next');
     const openingApproval=q('#trace-opening-approval');
-    const demolitionPanel=q('#trace-demolition'),roomMergePanel=q('#trace-room-merge');
+    const demolitionPanel=q('#trace-demolition'),roomMergePanel=q('#trace-room-merge'),boundaryPanel=q('#trace-boundary-preview');
     const heightInput=q('#project-ceiling-height');
     let beamTopUsesDefault=false;
     const enteredHeight=()=>heightInput?.validity.valid&&heightInput.value!==''?heightInput.valueAsNumber:undefined;
@@ -254,6 +261,7 @@
     const dxfUpload=q('#trace-dxf'),imageUpload=q('#trace-upload'),templateGuide=q('#trace-templates');
     const calibrate=q('[data-trace-mode="calibrate"]'),imageSetting=q('#trace-image-setting');
     let replaceDrawing,configurePreparationTools,updateRenovationTools;
+    const roomToolMenus=[];
     if(usePreparationTools){
       const tools=q('.trace-tools');
       const select=q('[data-trace-mode="select"]'),draw=q('[data-trace-mode="wall"]');
@@ -296,6 +304,21 @@
         button.innerHTML=ico(icon);
         button.append(label);
       }
+      if(roomStep){
+        for(const [label,icon,buttons] of [
+          [text('绘制功能区','Draw area'),'marquee',createZones.slice(1)],
+          [text('拆分区域','Split area'),'cut',[createZones[0],q('#room-split')]]
+        ]){
+          const menu=document.createElement('details');
+          menu.className='trace-menu trace-room-tool-menu';
+          menu.innerHTML=`<summary class="btn">${ico(icon)}<span>${label}</span></summary><div class="trace-menu-content"></div>`;
+          menu.lastElementChild.append(...buttons);
+          menu.firstElementChild.onclick=()=>{
+            for(const other of roomToolMenus)if(other!==menu)other.open=false;
+          };
+          roomToolMenus.push(menu);
+        }
+      }
       tools.className='trace-tools trace-canvas-tools';
       tools.setAttribute('role','group');
       tools.setAttribute('aria-label',text('画布工具','Canvas tools'));
@@ -303,13 +326,14 @@
       work.append(tools);
       configurePreparationTools=()=>{
         imports.open=editorStep==='drawing';
-        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,...createZones,...roomButtons]}[editorStep];
+        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,...roomToolMenus,...roomButtons.filter(button=>button.id!=='room-split')]}[editorStep];
         const railButtons=[...modes,...history];
         const secondary=editorStep==='drawing'?toolButtons.filter(el=>!railButtons.includes(el)):[];
         sideTools.hidden=!secondary.length;
         const firstTool=editorStep==='drawing'&&imports;
         if(firstTool)secondary.unshift(...secondary.splice(secondary.indexOf(firstTool),1));
         for(const button of toolButtons){
+          if(roomToolMenus.some(menu=>menu.contains(button)))continue;
           button.hidden=!railButtons.includes(button)&&!secondary.includes(button);
           if(!railButtons.includes(button))sideTools.lastElementChild.append(button);
         }
@@ -317,6 +341,9 @@
         tools.append(...railButtons);
       };
       configurePreparationTools();
+      if(roomStep)work.addEventListener('pointerdown',event=>{
+        for(const menu of roomToolMenus)if(!menu.contains(event.target))menu.open=false;
+      });
       if(changesStep){
         updateRenovationTools=()=>{
           for(const button of [draw,erase,openingMode]){
@@ -335,7 +362,7 @@
       ?text('承重墙和外墙仅供查看。请在导入图纸时核对原始墙体分类。','Bearing and exterior walls are read-only. Verify their classification when importing the drawing.')
       :text('承重墙已锁定：不能删除、改型或新开／删除门窗。请点击“解锁并重新核对原始结构”，修改后重新确认。','Bearing walls are locked: no deletion, reclassification or opening changes. Create a new plan to re-enter the original structure.'),true);
     const checkpoint=()=>{past.push(copy(draft));if(past.length>60)past.shift();future=[];dirty=true;};
-    const setMode=(m,room=null)=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=room;regionMerge=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
+    const setMode=(m,room=null)=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);for(const menu of roomToolMenus)menu.open=false;pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=room;regionMerge=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
     let roomLabelCache;
     function reviewMarker(kind,id,x,y,unit,action,selected){
       return `<g class="trace-review-marker" data-${kind}-review="${esc(id)}" role="button" tabindex="0"
@@ -537,6 +564,7 @@
       drawing.innerHTML=html+reviewMarkers.join('');
       renderDemolition();
       renderRoomMerge();
+      renderBoundaryMarker();
       const cutPoints=demolition?.range||(demolition?.first!==undefined?[demolition.first]:[]);
       cutPoints.forEach((value,index)=>{
         const [x,y]=demolitionPoint(value);
@@ -560,7 +588,7 @@
       if(zoneModes.includes(mode)){
         q('#trace-properties').hidden=false;q('#trace-selection-empty').hidden=true;
         const properties=q('#trace-properties');
-        const splits=roomStep&&mode!=='zone'&&mode!=='zone-edit'?[]:draft.zoneSplits||[];
+        const splits=boundaryBase||roomStep&&mode!=='zone'&&mode!=='zone-edit'?[]:draft.zoneSplits||[];
         properties.innerHTML=splits.map(z=>`<div><b>${esc(z.parts.map(p=>p.name).join(' / '))}</b><button class="btn" data-zone-remove="${esc(z.id)}">删除分界</button></div>`).join('')+(mode==='zone-poly'?`<button class="btn primary" id="area-complete" ${areaPoints.length<3?'disabled':''}>完成多边形</button>${roomStep?'':'<button class="btn" id="area-cancel">取消绘制</button>'}`:'');
         q('#trace-properties').querySelectorAll('[data-area-select]').forEach(b=>b.onclick=()=>selectRegionBoundary(b.dataset.areaSelect));
         if(livePlan&&!roomStep){
@@ -576,7 +604,16 @@
           }
         }
         if(mode==='zone-split-path') {const target=livePlan?.rooms.find(r=>r.id===splitTarget),ready=areaPoints.length>=2&&pathEndOnBoundary,step=!target?'先选择要拆分的区域':!areaPoints.length?'第 1 步：点击蓝色边界设置起点':!ready?'第 2 步：点击折点，再点击蓝色边界设置终点':'第 3 步：完成拆分并设置名称／用途';q('#trace-properties').insertAdjacentHTML('beforeend',`<label class="trace-orthogonal"><input type="checkbox" id="area-path-orthogonal" ${splitOrthogonal?'checked':''}> 直角切割（水平／垂直）</label><p id="area-path-status" role="status">${areaSnap?esc(areaSnap.label)+'<br>':''}${target?'正在拆分：'+esc(regionSetting(target).name)+' · ':''}${step}</p><button class="btn primary" id="area-path-complete" ${ready?'':'disabled'} title="${step}">${ready?'完成折线拆分':!target?'请先选择区域':!areaPoints.length?'等待边界起点':'等待边界终点'}</button><button class="btn" id="area-path-cancel">${roomStep?text('返回房间属性','Back to room properties'):'退出折线拆分'}</button>`);q('#area-path-orthogonal').onchange=()=>{splitOrthogonal=q('#area-path-orthogonal').checked;cursor=null;render();};q('#area-path-complete').onclick=completeRegionPath;q('#area-path-cancel').onclick=()=>roomStep?setMode('select',splitTarget):setMode('zone-edit');}
-        if(mode==='zone-edit'&&selectedArea){q('#trace-properties').insertAdjacentHTML('beforeend','<button class="btn primary" id="area-boundary-apply">应用边界</button><button class="btn" id="area-boundary-cancel">取消边界调整</button><p>增删点和拖动均为预览，应用时检查最终区域；不合规时可继续调整。</p><button class="btn" id="area-precision">精确边界尺寸</button><small>共用边界联动调整；拖动时吸附墙面和顶点。按住 Shift 暂停吸附。尺寸坐标以画布左上角为原点，单位 mm。</small>');q('#area-boundary-apply').onclick=applyBoundaryPreview;q('#area-boundary-cancel').onclick=()=>{if(boundaryBase){draft=boundaryBase;boundaryBase=null;boundaryPast=[];boundaryFuture=[];areaDrag=null;areaSnap=null;render();}};q('#area-precision').onclick=areaPrecision;}
+        if(mode==='zone-edit'&&selectedArea){
+          const properties=q('#trace-properties');
+          if(!roomStep){
+            properties.insertAdjacentHTML('beforeend','<button class="btn primary" id="area-boundary-apply">应用边界</button><button class="btn" id="area-boundary-cancel">取消边界调整</button>');
+            q('#area-boundary-apply').onclick=applyBoundaryPreview;
+            q('#area-boundary-cancel').onclick=cancelBoundaryPreview;
+          }
+          properties.insertAdjacentHTML('beforeend','<button class="btn" id="area-precision">精确边界尺寸</button><small>共用边界联动调整。拖动时吸附墙面和顶点，按住 Shift 暂停吸附。坐标原点为画布左上角，单位 mm。</small>');
+          q('#area-precision').onclick=areaPrecision;
+        }
         if(mode==='zone-edit'&&selectedArea)q('#trace-properties').insertAdjacentHTML('beforeend',`<small id="area-vertex-hint">双击橙色边增加控制点；双击橙色控制点删除。也可右键打开就地菜单。拖动控制点形成折线，删除后连接前后两点。</small>`);
         if(mode==='zone-edit'&&livePlan){const rooms=livePlan.rooms.filter(r=>r.counted!==false),snap=areaSnap?`${areaSnap.label} · X ${(areaSnap.point[0]*s).toFixed(1)} / Y ${(areaSnap.point[1]*s).toFixed(1)} mm`:areaDrag?.shift?'吸附已暂停（Shift）':areaDrag?'未吸附':'拖动时显示吸附提示';q('#trace-properties').insertAdjacentHTML('beforeend',`<details class="trace-region-areas"><summary>全屋面积明细</summary>${rooms.map(r=>`<div data-live-area="${esc(r.id)}">${esc(regionSetting(r).name)} <b>${FurnishProject.area(r.poly).toFixed(3)}</b> m²</div>`).join('')}<div id="area-live-total">全屋合计 ${rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(6)} m²</div><p id="area-snap-status" role="status">${esc(snap)}</p></details>`);}
         if(boundaryBase){if(q('#region-picker'))q('#region-picker').disabled=true;q('#area-precision').disabled=true;q('#trace-properties').querySelectorAll('[data-region-name],[data-region-boundary],[data-region-split],[data-region-merge],[data-region-remove]').forEach(b=>b.disabled=true);}q('#trace-properties').querySelectorAll('[data-area-remove]').forEach(b=>b.onclick=()=>{try{const next=FurnishDraft.removeZone(draft,b.dataset.areaRemove);checkpoint();draft=next;selectedArea=null;render();}catch(e){report(e.message,true);}});
@@ -599,6 +636,9 @@
             button.setAttribute('aria-pressed',String(active));
           }
         }
+      }
+      for(const menu of roomToolMenus){
+        menu.firstElementChild.classList.toggle('on',!!menu.lastElementChild.querySelector('.on'));
       }
       if((roomStep&&mode==='select')||showRoomProperties){
         const rooms=livePlan?.rooms.filter(r=>r.counted!==false),room=rooms?.find(r=>r.id===regionFocus);
@@ -629,7 +669,7 @@
       areaHUD.hidden=mode!=='zone-edit'||!livePlan;if(!areaHUD.hidden){const rooms=livePlan.rooms.filter(r=>r.counted!==false),changed=new Set((draft.zones||[]).filter(z=>z.id===selectedArea||areaDrag&&JSON.stringify(z.poly)!==JSON.stringify(areaDrag.before.zones?.find(o=>o.id===z.id)?.poly)).map(z=>z.id)),snap=areaSnap?.label||(areaDrag?.shift?'吸附暂停（Shift）':areaDrag?'未吸附':'墙面／顶点吸附已启用');areaHUD.innerHTML=rooms.filter(r=>changed.has(r.id)).map(r=>`${esc(regionSetting(r).name)} <b>${FurnishProject.area(r.poly).toFixed(3)} m²</b>`).join(' · ')+`<div>全屋 ${rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(6)} m² · ${esc(snap)}</div>`;}
       const heightSummary=text(`${draft.walls.length} 段墙 · ${draft.beams?.length||0} 根梁`,`${draft.walls.length} walls · ${draft.beams?.length||0} beams`);
       const roomSummary=livePlan?live:'';
-      report(needsSource?'':heightStep?heightSummary:boundaryBase?'边界预览未应用 · 面积显示上次已应用结果 · 完成调整后点击“应用边界”':roomStep?roomSummary:draft.scale?`${draft.walls.length} 段墙 · ${draft.openings.length} 处门窗${draft.markers?.length?' · '+draft.markers.length+' 处水气点位':''}${live}${areaDrag?' · 边界联动调整中 · '+(areaSnap?.label|| (areaDrag.shift?'吸附暂停':'未吸附')):''}`:'请先校准底图比例。');
+      report(needsSource?'':heightStep?heightSummary:boundaryBase?(roomStep?'边界预览待确认 · 在画布确认或取消':'边界预览未应用 · 完成调整后点击“应用边界”'):roomStep?roomSummary:draft.scale?`${draft.walls.length} 段墙 · ${draft.openings.length} 处门窗${draft.markers?.length?' · '+draft.markers.length+' 处水气点位':''}${live}${areaDrag?' · 边界联动调整中 · '+(areaSnap?.label|| (areaDrag.shift?'吸附暂停':'未吸附')):''}`:'请先校准底图比例。');
       }finally{draft=committedDraft;}
     }
     function bayDepthHandle(room,opening,wall,unit){
@@ -710,19 +750,42 @@
     }
     var vertexMenu=null;
     function closeVertexMenu(){if(vertexMenu){vertexMenu.remove();vertexMenu=null;}}
+    function cancelBoundaryPreview(){
+      if(!boundaryBase)return;
+      draft=boundaryBase;
+      boundaryBase=null;
+      boundaryPast=[];
+      boundaryFuture=[];
+      areaDrag=null;
+      areaSnap=null;
+      render();
+    }
     function applyBoundaryPreview(){
       if(!boundaryBase)return true;
+      if(JSON.stringify(draft)===JSON.stringify(boundaryBase)){cancelBoundaryPreview();return true;}
       try{FurnishDraft.build(draft);const base=boundaryBase,next=copy(draft),changed=(next.zones||[]).filter(z=>z.id!==selectedArea&&JSON.stringify(z.poly)!==JSON.stringify(base.zones?.find(o=>o.id===z.id)?.poly));
         if(changed.length){const G=FurnishZoneGeometry,old=(base.zones||[]).map(z=>G.ringPath(z.rings||[z.poly])),now=(next.zones||[]).map(z=>G.ringPath(z.rings||[z.poly])),covered=(p,rs)=>rs.some(r=>G.inside(p,r));if(G.area(G.decompose([...old,...now],p=>covered(p,old)!==covered(p,now)))*draft.scale*draft.scale>.1)throw Error('共用边界产生缝隙或改变相邻区域覆盖范围，请继续调整控制点');}
-        draft=base;checkpoint();draft=next;boundaryBase=null;boundaryPast=[];boundaryFuture=[];render();report('边界已应用，名称和用途保持不变。');return true;
-      }catch(e){render();report('边界尚未应用：'+e.message+'。请调整控制点后再次应用。',true);return false;}
+        draft=base;checkpoint();draft=next;boundaryBase=null;boundaryPast=[];boundaryFuture=[];render();report('边界已应用。');return true;
+      }catch(e){
+        render();
+        const message='边界尚未应用：'+e.message;
+        if(boundaryPanel){
+          const error=q('#trace-boundary-error');
+          error.hidden=false;
+          error.textContent=message;
+          positionBoundaryMarker();
+        }
+        report(message,true);
+        return false;
+      }
     }
     function editVertexAt(e){
       const z=draft.zones?.find(z=>z.id===selectedArea);if(mode!=='zone-edit'||!z)return;
       const p=position(e),radius=6/Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b),near=z.poly.findIndex(a=>Math.hypot(a[0]-p[0],a[1]-p[1])<=radius),vertex=e.target.dataset.areaVertex??(near>=0?String(near):undefined);
-      try{boundaryBase ||=copy(draft);let next;
+      try{let next;
         if(vertex!==undefined)next=FurnishDraft.deleteZoneVertex(draft,z.id,Number(vertex),{preview:true});
         else{const p=position(e),hits=z.poly.map((a,i)=>{const b=z.poly[(i+1)%z.poly.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy)));return {i,t,d:Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};}).sort((a,b)=>a.d-b.d),hit=hits[0];if(hit.d>10/Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b))return;next=FurnishDraft.insertZoneVertex(draft,z.id,hit.i,hit.t,{preview:true});}
+        boundaryBase ||=copy(draft);
         boundaryPast.push(copy(draft));if(boundaryPast.length>60)boundaryPast.shift();boundaryFuture=[];draft=next;areaDrag=null;areaSnap=null;render();report(vertex!==undefined?'控制点已删除，前后两点已连接；可继续调整后应用。':'控制点已增加，可拖动新点形成折线，完成后应用。');
       }catch(err){const blocked=vertex!==undefined&&/超出原空间|跨越实际墙体|与其他功能区重叠/.test(err.message);report(blocked?'不能删除 '+(Number(vertex)+1)+' 号控制点：删除后会直连前后两点，这条边跨越墙体、其他房间或区域。请先移动相邻控制点。':'未应用：'+err.message,true);}finally{closeVertexMenu();}
     }
@@ -817,8 +880,10 @@
           else{if(vertex!==undefined)return report('请点击边的内部，不能重复增加现有顶点。');const p=position(e),edges=z.poly.map((a,i)=>{const b=z.poly[(i+1)%z.poly.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy)));return {i,t,d:Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};}).sort((a,b)=>a.d-b.d),hit=edges[0],radius=10/Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b);if(hit.d>radius)return report('请点击选中区域的橙色边。');next=FurnishDraft.insertZoneVertex(draft,z.id,hit.i,hit.t);}
           checkpoint();draft=next;vertexAction=null;areaSnap=null;render();report('顶点修改已应用；共用边界、名称和用途保持对应。');
         }catch(err){report('未应用：'+err.message,true);}return;}
+        if(split&&boundaryBase)return;
         if(vertex!==undefined||edge!==undefined||split){const z=split?draft.zoneSplits.find(z=>z.id===split):draft.zones.find(z=>z.id===selectedArea);if(!z)return;
           areaDrag={id:z.id,type:split?'split':vertex!==undefined?'vertex':'edge',index:Number(vertex??edge),before:copy(draft),start:position(e)};canvas.setPointerCapture(e.pointerId);return;}
+        if(boundaryBase)return;
         const roomId=e.target.dataset.zoneRoom;if(roomId){selectRegionBoundary(roomId);return;}const nextArea=e.target.dataset.area||null;if(nextArea!==selectedArea){selectedArea=nextArea;regionFocus=nextArea||regionFocus;render();}return;
       }
       const openingId=e.target.dataset.o;
@@ -1164,10 +1229,11 @@
       if(mode==='zone-split-path'&&pathEndOnBoundary){if(cursor){cursor=null;render();}return;}
       if(mode==='zone-split-path'&&splitTarget&&!pathEndOnBoundary){const p=position(e),hit=splitPathSnap(p,e);areaSnap=hit.boundary||hit.guides?.length?hit:null;cursor=areaPoints.length?(splitOrthogonal||hit.boundary||hit.guides?.length?hit.point:p):null;render();return;}
 
-      if(areaDrag){areaDrag.shift=e.shiftKey;const before=areaDrag.before,p=position(e),delta=p.map((v,i)=>v-areaDrag.start[i]);if(!areaDrag.moved&&Math.hypot(...delta)*Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b)<3)return;areaDrag.moved=true;if(areaDrag.type!=='split')boundaryBase ||=copy(before);try{
+      if(areaDrag){areaDrag.shift=e.shiftKey;const before=areaDrag.before,p=position(e),delta=p.map((v,i)=>v-areaDrag.start[i]);if(!areaDrag.moved&&Math.hypot(...delta)*Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b)<3)return;areaDrag.moved=true;try{
         if(areaDrag.type==='split'){const z=before.zoneSplits.find(z=>z.id===areaDrag.id);let at=z.at+delta[z.axis];if(!e.shiftKey){const radius=8/Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b),points=(cachedBuild(before).physicalRooms||[]).flatMap(r=>r.poly.map(p=>p[z.axis]/before.scale)).concat((before.zones||[]).flatMap(o=>o.poly.map(p=>p[z.axis]))),near=points.filter(v=>Math.abs(v-at)<radius&&Math.abs(v-z.at)>1e-6).sort((a,b)=>Math.abs(a-at)-Math.abs(b-at))[0];if(near!==undefined)at=near;}draft=FurnishDraft.editZoneSplit(before,z.id,at);}
         else{const z=before.zones.find(z=>z.id===areaDrag.id),i=areaDrag.index,a=z.poly[i],b=z.poly[(i+1)%z.poly.length],origin=areaDrag.type==='vertex'?a:a.map((v,k)=>(v+b[k])/2),target=snapBoundary(origin.map((v,k)=>v+delta[k]),areaDrag,e);
           draft=FurnishDraft.editZoneBoundary(before,z.id,boundaryPoly(z,areaDrag.type,i,target),areaDrag.type==='edge'?{edge:i,preview:true}:{preview:true});
+          boundaryBase ||=copy(before);
         }areaDrag.error=null;render();
       }catch(err){areaDrag.error=err.message;areaSnap=null;render();report('未应用，显示最后有效边界：'+err.message,true);}return;}
       if(rectDrag){cursor=position(e);render();return;}if(areaPoints.length){cursor=position(e);render();return;}
@@ -1233,7 +1299,23 @@
         render();return;
       }
       if(pathDrag){if(e.type==='pointercancel'){areaPoints=pathDrag.before;pathEndOnBoundary=pathDrag.ended;}pathDrag=null;cursor=null;render();return;}
-      if(areaDrag&&areaDrag.type!=='split'){if(!areaDrag.moved){areaDrag=null;return;}if(e.type==='pointercancel')draft=areaDrag.before;else if(JSON.stringify(draft)!==JSON.stringify(areaDrag.before)){boundaryPast.push(areaDrag.before);if(boundaryPast.length>60)boundaryPast.shift();boundaryFuture=[];}areaDrag=null;areaSnap=null;render();return;}if(areaDrag){const before=areaDrag.before,error=areaDrag.error;if(!error&&JSON.stringify(before)===JSON.stringify(draft)){areaDrag=null;areaSnap=null;return;}areaDrag=null;areaSnap=null;if(e.type==='pointercancel'||error)draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}render();if(error)report('未应用，已恢复原边界：'+error,true);return;}
+      if(areaDrag&&areaDrag.type!=='split'){
+        const {moved,before,error}=areaDrag;
+        areaDrag=null;
+        areaSnap=null;
+        if(!moved)return;
+        if(e.type==='pointercancel')draft=before;
+        else if(JSON.stringify(draft)!==JSON.stringify(before)){
+          boundaryPast.push(before);
+          if(boundaryPast.length>60)boundaryPast.shift();
+          boundaryFuture=[];
+        }
+        if(boundaryBase&&!boundaryPast.length&&!boundaryFuture.length&&JSON.stringify(draft)===JSON.stringify(boundaryBase))boundaryBase=null;
+        render();
+        if(error&&e.type!=='pointercancel')report('显示最后有效边界：'+error,true);
+        return;
+      }
+      if(areaDrag){const before=areaDrag.before,error=areaDrag.error;if(!error&&JSON.stringify(before)===JSON.stringify(draft)){areaDrag=null;areaSnap=null;return;}areaDrag=null;areaSnap=null;if(e.type==='pointercancel'||error)draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}render();if(error)report('未应用，已恢复原边界：'+error,true);return;}
       if(rectDrag){const r=rectDrag,end=position(e);rectDrag=null;cursor=null;if(e.type==='pointercancel'){render();return;}try{const a=r.start,poly=[[Math.min(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.max(a[1],end[1])],[Math.min(a[0],end[0]),Math.max(a[1],end[1])]];createArea(poly,r.parent);}catch(err){render();report(err.message,true);}return;}
       if(openingDrag){
         const {before,error,depthSide}=openingDrag;
@@ -1279,7 +1361,7 @@
       }
       if(usePreparationTools&&e.key==='Escape'){
         const menu=e.target.closest?.('details.trace-menu[open]');
-        if(menu&&inspector.contains(menu)){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
+        if(menu&&(inspector.contains(menu)||roomToolMenus.includes(menu))){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
       }
       if(cancelDxfPreview){if(e.key==='Escape'){e.preventDefault();cancelDxfPreview();}return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary&&areaPoints.length>=2&&!e.target.matches('input,select,textarea')){if(e.key==='Escape'){e.preventDefault();pathDrag=null;cursor=null;areaSnap=null;render();report('连线已保留，可按 Enter 或点击“完成折线拆分”确认。');return;}if(e.key==='Enter'){e.preventDefault();completeRegionPath();return;}}
@@ -1303,7 +1385,7 @@
       if(e.key==='Escape'&&demolition){e.preventDefault();cancelDemolition();return;}
       if(e.key==='Escape'&&(reviewOpening||focusRoom)){e.preventDefault();close();return;}
       if(e.key==='Escape'&&mode==='wall'){e.preventDefault();endWallChain();return;}
-      if(e.key==='Escape'){e.preventDefault();cancelMove();wallSnap=null;if(wallDrag){draft=wallDrag.before;wallDrag=null;const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();return;}if(boundaryBase){draft=boundaryBase;boundaryBase=null;boundaryPast=[];boundaryFuture=[];areaDrag=null;render();return;}pathDrag=null;closeVertexMenu();vertexAction=null;if(pendingOpening){pendingOpening=null;openingProperties();return;}if(areaDrag){draft=areaDrag.before;areaDrag=null;areaSnap=null;}rectDrag=null;areaPoints=[];pathEndOnBoundary=false;areaParent=null;anchor=null;cursor=null;if(mode==='zone-split-path')setMode('zone-edit');else render();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,select')){e.preventDefault();e.shiftKey?redoDraft():undoDraft();}}
+      if(e.key==='Escape'){e.preventDefault();cancelMove();wallSnap=null;if(wallDrag){draft=wallDrag.before;wallDrag=null;const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();return;}if(boundaryBase){cancelBoundaryPreview();canvas.focus();return;}pathDrag=null;closeVertexMenu();vertexAction=null;if(pendingOpening){pendingOpening=null;openingProperties();return;}if(areaDrag){draft=areaDrag.before;areaDrag=null;areaSnap=null;}rectDrag=null;areaPoints=[];pathEndOnBoundary=false;areaParent=null;anchor=null;cursor=null;if(mode==='zone-split-path')setMode('zone-edit');else render();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,select')){e.preventDefault();e.shiftKey?redoDraft():undoDraft();}}
     document.addEventListener('keydown',key,true);
     function areaParentAt(p){const plan=cachedBuild({...draft,zones:[]}),r=plan.rooms.find(r=>r.counted!==false&&inPoly(p[0]*draft.scale,p[1]*draft.scale,r.poly));if(!r)throw Error('请在可用的空间内部开始绘制。');return r.id;}
     function regionSetting(r){const explicit=draft.regionSettings?.find(s=>s.id===r.id);if(explicit)return {name:explicit.name,use:explicit.use};const existing=original&&state.rooms[r.id];return {name:existing?.name||r.name,use:existing?.use||r.use||FurnishDesign.inferUse(r)};}
@@ -1333,16 +1415,30 @@
       }
       render();
     }
-    function positionRoomMerge(){
-      if(!regionMerge||roomMergePanel.hidden)return;
+    function positionRoomAction(panel,anchor){
+      if(panel.hidden||!anchor)return;
       const matrix=drawing.getScreenCTM();
       if(!matrix)return;
-      const point=new DOMPoint(...regionMerge.point).matrixTransform(matrix),bounds=work.getBoundingClientRect();
-      const maxX=work.clientWidth-roomMergePanel.offsetWidth-8;
-      const maxY=(q('.trace-canvas-tools').getBoundingClientRect().top-bounds.top)-roomMergePanel.offsetHeight-8;
-      const y=point.y-bounds.top;
-      roomMergePanel.style.left=Math.max(8,Math.min(maxX,point.x-bounds.left+12))+'px';
-      roomMergePanel.style.top=Math.max(8,Math.min(maxY,y+12<=maxY?y+12:y-roomMergePanel.offsetHeight-12))+'px';
+      const point=new DOMPoint(...anchor).matrixTransform(matrix),bounds=work.getBoundingClientRect();
+      const maxX=work.clientWidth-panel.offsetWidth-8;
+      const maxY=q('.trace-canvas-tools').getBoundingClientRect().top-bounds.top-panel.offsetHeight-8;
+      const x=point.x-bounds.left,y=point.y-bounds.top;
+      panel.style.left=Math.max(8,Math.min(maxX,x+12<=maxX?x+12:x-panel.offsetWidth-12))+'px';
+      panel.style.top=Math.max(8,Math.min(maxY,y+12<=maxY?y+12:y-panel.offsetHeight-12))+'px';
+    }
+    function positionBoundaryMarker(){
+      if(!boundaryPanel||boundaryPanel.hidden)return;
+      const zone=draft.zones?.find(zone=>zone.id===selectedArea);
+      if(!zone)return;
+      const right=Math.max(...zone.poly.map(point=>point[0]));
+      const ys=zone.poly.map(point=>point[1]);
+      positionRoomAction(boundaryPanel,[right,(Math.min(...ys)+Math.max(...ys))/2]);
+    }
+    function renderBoundaryMarker(){
+      if(!boundaryPanel)return;
+      boundaryPanel.hidden=mode!=='zone-edit'||!selectedArea||!boundaryBase||!!areaDrag;
+      q('#trace-boundary-error').hidden=true;
+      positionBoundaryMarker();
     }
     function renderRoomMerge(){
       if(!roomMergePanel)return;
@@ -1353,10 +1449,17 @@
       button.disabled=!regionMerge.next;
       error.textContent=regionMerge.error||'';
       error.hidden=!regionMerge.error;
-      positionRoomMerge();
+      positionRoomAction(roomMergePanel,regionMerge.point);
     }
-    const roomMergeResize=roomMergePanel&&window.ResizeObserver?new ResizeObserver(positionRoomMerge):null;
+    const roomMergeResize=roomMergePanel&&window.ResizeObserver?new ResizeObserver(()=>{
+      if(regionMerge)positionRoomAction(roomMergePanel,regionMerge.point);
+      positionBoundaryMarker();
+    }):null;
     roomMergeResize?.observe(work);
+    if(boundaryPanel){
+      q('#area-boundary-apply').onclick=()=>{if(applyBoundaryPreview())canvas.focus();};
+      q('#area-boundary-cancel').onclick=()=>{cancelBoundaryPreview();canvas.focus();};
+    }
     if(roomMergePanel)q('#trace-room-merge-apply').onclick=()=>{
       if(!regionMerge?.next||regionMerge.base!==draft)return;
       const {next,mergedId}=regionMerge;
