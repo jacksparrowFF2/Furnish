@@ -36,5 +36,35 @@ for(const line of [[[300,500],[800,500]],[[200,500],[100,1500],[800,500]],[[200,
 const notAdjacent=C.addZone(base,{...z,id:'area_far',poly:[[900,200],[1300,200],[1300,800],[900,800]]});assert.throws(()=>C.mergeRegions(notAdjacent,['area_original','area_far'],{id:'area_bad',name:'错误',use:'other'}),/共用边/);
 const pointTouch=C.addZone(base,{...z,id:'area_touch',poly:[[800,800],[1200,800],[1000,1200]]});assert.throws(()=>C.mergeRegions(pointTouch,['area_original','area_touch'],{id:'area_bad',name:'错误',use:'other'}),/共用边/);
 assert.throws(()=>C.splitRegion(base,z.id,{...definition,parts:[{name:'',use:'living'},definition.parts[1]]}));assert.deepEqual(base,original);
+// A pre-existing interior designation is a hole in the source's usable area.
+const rectSplit=C.splitPlanRectangles(island,'area_rect',{room1:{name:'开放空间',use:'unassigned'}});
+const rectPlan=C.build(rectSplit.draft),rectSource=C.build(island),rectIds=rectSplit.partitions[0].ids;
+assert.equal(rectSplit.rectangles.length,4);
+assert.equal(rectPlan.rooms.length,5);
+assert.equal(P.quantities(rectPlan).net,P.quantities(rectSource).net);
+assert.deepEqual(rectPlan.walls,rectSource.walls);
+assert.deepEqual(rectPlan.rooms.find(r=>r.id==='area_island'),rectSource.rooms.find(r=>r.id==='area_island'));
+assert.ok(rectIds.every(id=>{
+ const room=rectPlan.rooms.find(r=>r.id===id);
+ return room.rings.length===1&&room.rings[0].length===4&&room.use==='unassigned'&&room.settingSource==='room1';
+}));
+const oldRoomSettings={room1:{name:'开放空间',use:'unassigned',mat:'wood'}};
+const newRoomSettings=P.remapRooms(rectSource.rooms,rectPlan.rooms,oldRoomSettings);
+assert.ok(rectIds.every(id=>newRoomSettings[id].mat==='wood'));
+const rectWork={...work,rooms:newRoomSettings,architecture:{draft:rectSplit.draft,phase:'survey'}};
+const restored=P.unpack(P.pack({planId:d.id,current:rectWork,designs:[],catalog:[]}));
+assert.deepEqual(C.build(restored.current.architecture.draft).rooms,rectPlan.rooms);
+const lShape=C.addZone(d,{...z,poly:[[200,200],[800,200],[800,500],[600,500],[600,800],[200,800]]});
+const lRects=C.splitPlanRectangles(lShape,'area_l');
+assert.deepEqual(lRects.partitions.map(p=>p.room.id).sort(),['area_original','room1']);
+assert.equal(lRects.partitions.find(p=>p.room.id===z.id).ids.length,2);
+assert.ok(lRects.partitions.find(p=>p.room.id===z.id).ids.every(id=>C.build(lRects.draft).rooms.find(room=>room.id===id).use==='living'));
+const noSplit=C.splitPlanRectangles(d,'area_single');
+assert.equal(noSplit.rectangles.length,0);
+assert.deepEqual(noSplit.draft,d);
+const slope=C.splitPlanRectangles(split,'area_sloped');
+assert.ok(slope.skipped.some(r=>r.id==='area_living'&&/水平或垂直/.test(r.reason)));
+assert.ok(slope.draft.zones.some(z=>z.id==='area_living'));
+assert.throws(()=>G.partitionRectangles([[[0,0],[200,0],[200,200],[201,200],[201,202],[0,202]]],10000),/小于/);
 console.log('PASS polyline partitions, adjacent merges, chosen names/uses, real area conservation, holes, legacy siblings, invalid cuts/merges and portable projects');
 const micro=[[[1000,2521],[3500,2521],[3500,5144.399886],[2750.000095,5252.400307],[2250.000231,5324.400578],[2250.000219,5324.400576],[1874.999701,5270.400304],[1000,5144.399886]]];const outline=G.outline(G.decompose(micro,p=>G.inside(p,micro[0])));assert.doesNotThrow(()=>G.validatePolygon(outline.rings[0]));assert.ok(Math.abs(G.area(outline.polys)-Math.abs(G.signed(outline.poly)))<.01);

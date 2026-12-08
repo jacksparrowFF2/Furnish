@@ -418,9 +418,6 @@
             const areaLabel=FurnishProject.area(room.poly).toFixed(2)+' m²';
             return {...room,areaLabel,name:changesStep?areaLabel:regionSetting(room).name};
           });
-        if(roomStep&&mode==='select'&&!rooms.some(room=>room.id===regionFocus)){
-          regionFocus=(rooms.find(room=>regionUse(room)==='unassigned')||rooms[0])?.id;
-        }
         const labelKey=JSON.stringify([rotation,rooms.map(r=>[r.id,r.name])]);
         if(roomLabelCache?.plan!==plan||roomLabelCache.key!==labelKey){
           const labels=FurnishDrawing.roomLabels(rooms,[],{rotation,centered:true});
@@ -599,7 +596,13 @@
           if(properties.dataset.roomKey!==key||!q('#region-inline-name'))roomProperties(room,key,roomStep?rooms:null);
         }else if(roomStep){
           properties.hidden=false;
-          properties.textContent=text('没有可设置用途的房间。','No rooms are available to classify.');
+          properties.innerHTML=rooms?.length?`${roomPicker(rooms)}
+            <button type="button" class="btn primary" id="room-split-rectangles">${text('自动矩形划分','Split into rectangles')}</button>`
+            :text('没有可设置用途的房间。','No rooms are available to classify.');
+          if(rooms?.length){
+            bindRoomPicker();
+            q('#room-split-rectangles').onclick=rectangleSplitDialog;
+          }
         }
       }
       areaHUD.hidden=mode!=='zone-edit'||!livePlan;if(!areaHUD.hidden){const rooms=livePlan.rooms.filter(r=>r.counted!==false),changed=new Set((draft.zones||[]).filter(z=>z.id===selectedArea||areaDrag&&JSON.stringify(z.poly)!==JSON.stringify(areaDrag.before.zones?.find(o=>o.id===z.id)?.poly)).map(z=>z.id)),snap=areaSnap?.label||(areaDrag?.shift?'吸附暂停（Shift）':areaDrag?'未吸附':'墙面／顶点吸附已启用');areaHUD.innerHTML=rooms.filter(r=>changed.has(r.id)).map(r=>`${esc(regionSetting(r).name)} <b>${FurnishProject.area(r.poly).toFixed(3)} m²</b>`).join(' · ')+`<div>全屋 ${rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(6)} m² · ${esc(snap)}</div>`;}
@@ -810,8 +813,8 @@
       }
       if(openingStep&&mode==='select'&&!openingId){selectedOpening=null;render();return;}
       if(roomStep&&mode==='select'){
-        const room=e.target.closest('[data-zone-room]')?.dataset.zoneRoom;
-        if(room&&room!==regionFocus){regionFocus=room;render();}
+        const room=e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
+        if(room!==regionFocus){regionFocus=room;render();}
         return;
       }
       if(changesStep&&phase==='design'&&mode==='select'&&e.target.dataset.end&&selectedWall){
@@ -1284,14 +1287,21 @@
       if(boundaryBase)return report(text('请先应用或取消边界预览。','Apply or cancel the boundary preview first.'),true);
       setMode('select',id);
     }
+    function roomPicker(rooms,selected){
+      const options=rooms.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(regionSetting(r).name)}${regionUse(r)==='unassigned'?text('（待设置）',' (unassigned)'):''}</option>`).join('');
+      return `<label>${text('当前房间／功能区','Current room or functional area')} <select id="region-picker">
+        <option value="">${text('全屋','Whole floor plan')}</option>${options}</select></label>`;
+    }
+    function bindRoomPicker(){
+      q('#region-picker').onchange=event=>{regionFocus=event.target.value||null;render();q('#region-picker')?.focus();};
+    }
     function roomProperties(room,key,rooms){
       const setting=regionSetting(room),properties=q('#trace-properties');
       properties.hidden=false;properties.dataset.roomKey=key;
-      const options=rooms?.map(r=>`<option value="${esc(r.id)}" ${r.id===room.id?'selected':''}>${esc(regionSetting(r).name)}${regionUse(r)==='unassigned'?text('（待设置）',' (unassigned)'):''}</option>`).join('');
       const editableZone=rooms&&draft.zones?.some(z=>z.id===room.id);
       const hasNeighbor=rooms?.some(r=>r.id!==room.id&&(r.parentRoom||r.id)===(room.parentRoom||room.id)&&
         FurnishZoneGeometry.adjacent(room.rings||[room.poly],r.rings||[r.poly]));
-      properties.innerHTML=`${rooms?`<label>${text('当前房间／功能区','Current room or functional area')} <select id="region-picker">${options}</select></label>`:''}
+      properties.innerHTML=`${rooms?roomPicker(rooms,room.id):''}
         <label>${rooms?text('名称','Name'):text('房间名称','Room name')} <input id="region-inline-name" maxlength="80" value="${esc(setting.name)}"></label>
         <label>${text('用途','Use')} <select id="region-inline-use">${regionUseOptions(setting.use)}</select></label>
         <small>${text('面积','Area')} ${FurnishProject.area(room.poly).toFixed(2)} m²</small>
@@ -1305,7 +1315,7 @@
           ${editableZone?`<button type="button" class="btn danger" id="room-remove">${text('删除功能区','Remove functional area')}</button>`:''}
         </section>`:''}`;
       if(rooms){
-        q('#region-picker').onchange=event=>{regionFocus=event.target.value;render();q('#region-picker')?.focus();};
+        bindRoomPicker();
         q('#room-edit-boundary').onclick=()=>selectRegionBoundary(room.id);
         q('#room-split').onclick=()=>{setMode('zone-split-path',room.id);splitTarget=room.id;render();};
         if(hasNeighbor)q('#room-merge').onclick=()=>mergeRegionDialog(room.id);
@@ -1330,6 +1340,45 @@
     }
     function regionNameDialog(id){const r=cachedBuild(draft).rooms.find(r=>r.id===id),setting=regionSetting(r);openDialog({title:'区域名称与用途',body:`<label>名称 <input id="region-edit-name" maxlength="80" value="${esc(setting.name)}"></label><label>用途 <select id="region-edit-use">${regionUseOptions(setting.use)}</select></label><p id="region-edit-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消'},{label:'保存名称与用途',cls:'primary',fn:()=>{try{const next=FurnishDraft.setRegionSetting(draft,id,{name:$('#region-edit-name').value.trim(),use:$('#region-edit-use').value});checkpoint();draft=next;render();return true;}catch(e){$('#region-edit-error').textContent=e.message;return false;}}}]});}
     const regionUseOptions=use=>Object.entries(FurnishDesign.uses).filter(([k])=>k!=='bay').map(([k,n])=>`<option value="${k}" ${k===use?'selected':''}>${tr(...n)}</option>`).join('');
+    function rectangleSplitDialog(){
+      try{
+        const rooms=cachedBuild(draft).rooms.filter(r=>r.counted!==false);
+        const settings=Object.fromEntries(rooms.map(room=>[room.id,regionSetting(room)]));
+        const result=FurnishDraft.splitPlanRectangles(draft,'area_'+uid(),settings);
+        const {partitions,rectangles,skipped}=result;
+        if(!rectangles.length){
+          report(skipped.length?skipped.map(({id,reason})=>settings[id].name+' · '+reason).join('；')
+            :text('全屋区域已经是矩形。','All areas are already rectangular.'),!!skipped.length);
+          return;
+        }
+        const affected=new Set(partitions.map(p=>p.room.id));
+        const [left,top,right,bottom]=bbox(rooms.flatMap(room=>room.poly));
+        const w=right-left,h=bottom-top,pad=Math.max(w,h)*.045;
+        const unchanged=rooms.filter(room=>!affected.has(room.id)).map(room=>{
+          const path=(room.rings||[room.poly]).map(ring=>'M'+ring.map(p=>p.join(',')).join('L')+'Z').join(' ');
+          return `<path d="${path}" fill="#dedad1" fill-rule="evenodd" stroke="#8c8174" vector-effect="non-scaling-stroke"/>`;
+        }).join('');
+        const preview=rectangles.map(([x0,y0,x1,y1],i)=>
+          `<rect data-rectangle-preview x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}"
+            fill="${i%2?'#d6efdb':'#a9dcca'}" stroke="#16754b" vector-effect="non-scaling-stroke"/>`).join('');
+        openDialog({
+          title:text('全屋自动矩形划分','Split the floor plan into rectangles'),wide:true,
+          body:`<p>${text(`${partitions.length} 个区域划分为 ${rectangles.length} 个矩形，绿色为本次划分。`,
+            `${partitions.length} areas split into ${rectangles.length} rectangles, shown in green.`)}</p>
+            <svg class="trace-rectangle-preview" role="img" aria-label="${text('全屋矩形划分预览','Floor plan rectangular partition preview')}"
+              viewBox="${left-pad} ${top-pad} ${w+2*pad} ${h+2*pad}">${unchanged}${preview}</svg>
+            ${skipped.length?`<p>${text('保留以下区域的原边界','Areas retaining their original boundaries')}</p><ul>${skipped.map(({id,reason})=>`<li>${esc(settings[id].name)} · ${esc(reason)}</li>`).join('')}</ul>`:''}`,
+          actions:[
+            {label:text('取消','Cancel')},
+            {label:text('应用矩形划分','Apply rectangular split'),cls:'primary',fn:()=>{
+              checkpoint();
+              draft=result.draft;
+              render();
+            }}
+          ]
+        });
+      }catch(error){report(error.message,true);}
+    }
     function splitRoomNames(sourceId){
       const occupied=new Set(cachedBuild(draft).rooms.filter(r=>r.counted!==false&&r.id!==sourceId).map(r=>regionSetting(r).name.trim().replace(/\s+/g,'')));
       const names=[];for(let n=1;names.length<2;n++){const name='房间 '+n;if(!occupied.has(name.replace(/\s+/g,''))){names.push(name);occupied.add(name.replace(/\s+/g,''));}}return names;

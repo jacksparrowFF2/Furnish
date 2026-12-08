@@ -99,6 +99,30 @@
   }
   if(pieces.length>10000)fail('功能区拆分过于复杂');return pieces;
  }
+ // Merge identical spans across consecutive slabs. Compare both sweep directions.
+ function partitionRectangles(rings,minArea){
+  if(segments(rings).some(([a,b])=>Math.abs(a[0]-b[0])>EPS&&Math.abs(a[1]-b[1])>EPS))
+   fail('自动矩形划分需要水平或垂直的区域边界');
+  const transpose=([x,y])=>[y,x];
+  const scan=swap=>{
+   const path=ringPath(swap?rings.map(ring=>ring.map(transpose)):rings);
+   const rectangles=[],lastBySpan=new Map();
+   for(const piece of decompose([path],p=>inside(p,path))){
+    const [left,top]=piece[0],[right,bottom]=piece[2];
+    const key=top+','+bottom,last=lastBySpan.get(key);
+    if(last&&last.right===left)last.right=right;
+    else{
+     const rect={left,top,right,bottom};
+     rectangles.push(rect);
+     lastBySpan.set(key,rect);
+    }
+   }
+   return rectangles.map(({left,top,right,bottom})=>swap?[top,left,bottom,right]:[left,top,right,bottom]);
+  };
+  const candidates=[scan(false),scan(true)].filter(rects=>rects.every(([x0,y0,x1,y1])=>(x1-x0)*(y1-y0)>=minArea-EPS));
+  if(!candidates.length)fail('划分后有矩形小于 0.01 m²，请先调整区域边界');
+  return candidates.sort((a,b)=>a.length-b.length)[0].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+ }
  function outline(pieces){
   const key=p=>p.map(round).join(','),vertical=new Map(),edges=new Map();
   for(const poly of pieces)for(const p of poly){const x=String(round(p[0])),set=vertical.get(x)||new Set();set.add(round(p[1]));vertical.set(x,set);}
@@ -163,5 +187,5 @@
   const combined=result.flatMap(g=>g.polys),difference=area(decompose([...rings,...combined],p=>inside(p,original)!==combined.some(poly=>inside(p,poly))));if(difference>.01||Math.abs(area(combined)-Math.abs(signed(original)))>.1)fail('折线拆分面积校验失败');
   return result;
  }
- const api={boundaryEdgeMeasurements,setBoundaryEdgeDistance,moveBoundaryEdge,alignPoint,projectSegment,snapBoundaryPoint,moveOrthogonalVertex,inside,signed,validatePolygon,decompose,outline,area,ringPath,sharedBoundary,adjacent,splitRegion};root.FurnishZoneGeometry=api;if(typeof module!=='undefined')module.exports=api;
+ const api={boundaryEdgeMeasurements,setBoundaryEdgeDistance,moveBoundaryEdge,alignPoint,projectSegment,snapBoundaryPoint,moveOrthogonalVertex,inside,signed,validatePolygon,decompose,partitionRectangles,outline,area,ringPath,sharedBoundary,adjacent,splitRegion};root.FurnishZoneGeometry=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

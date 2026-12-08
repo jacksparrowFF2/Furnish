@@ -446,6 +446,40 @@
     d.zones=(d.zones||[]).filter(z=>z.id!==id);for(let i=0;i<2;i++)d.zones.push(regionDefinition(parts[i],d.scale,{id:definition.ids[i],parent,...(room.materialExplicit?{mat:room.mat,materialExplicit:true}:{}),...definition.parts[i]}));
     const next=build(d);assertRegionCoverage([room.poly],definition.ids.map(id=>next.rooms.find(r=>r.id===id).poly));return d;
   }
+  function splitPlanRectangles(input,prefix,settings={}){
+    const d=clone(input),plan=build(d),partitions=[],skipped=[];
+    const G=zoneGeometry(),roomIds=new Set(plan.rooms.map(r=>r.id));
+    let sequence=0;
+    for(const room of plan.rooms.filter(r=>r.counted!==false)){
+      let rectangles;
+      try{rectangles=G.partitionRectangles(room.rings||[room.poly],10000);}
+      catch(error){skipped.push({id:room.id,reason:error.message});continue;}
+      if(rectangles.length<2)continue;
+      const ids=rectangles.map(()=>prefix+'_'+(++sequence));
+      if(ids.some(id=>roomIds.has(id)))fail('功能区编号已存在');
+      partitions.push({room,ids,rectangles});
+    }
+    if(!partitions.length)return {draft:d,partitions,rectangles:[],skipped};
+    const replaced=new Set(partitions.map(p=>p.room.id));
+    const zones=(d.zones||[]).filter(z=>!replaced.has(z.id));
+    if(zones.length+sequence>50)fail('划分将超出 50 个指定功能区的上限');
+    d.regionSettings=(d.regionSettings||[]).filter(r=>!replaced.has(r.id));
+    for(const {room,ids,rectangles} of partitions){
+      const existing=d.zones?.find(z=>z.id===room.id),parent=existing?.parent||room.parentArea||room.id;
+      const name=settings[room.id]?.name??room.name,use=settings[room.id]?.use??room.use??'unassigned';
+      rectangles.forEach(([x0,y0,x1,y1],i)=>{
+        const suffix=' · '+(i+1),part={id:ids[i],name:name.slice(0,80-suffix.length)+suffix,use};
+        const poly=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+        zones.push(regionDefinition({rings:[poly]},d.scale,{...part,parent,settingSource:room.id,
+          ...(room.materialExplicit?{mat:room.mat,materialExplicit:true}:{})}));
+        d.regionSettings.push(part);
+      });
+    }
+    d.zones=zones;
+    const next=build(d),byId=new Map(next.rooms.map(r=>[r.id,r]));
+    for(const {room,ids} of partitions)assertRegionCoverage([room.poly],ids.map(id=>byId.get(id).poly));
+    return {draft:d,partitions,rectangles:partitions.flatMap(p=>p.rectangles),skipped};
+  }
   function mergeRegions(input,ids,definition){
     let d=clone(input);const plan=build(d),G=zoneGeometry();if(!Array.isArray(ids)||ids.length<2||new Set(ids).size!==ids.length)fail('请选择至少两个不同的相邻区域');
     const rooms=ids.map(id=>plan.rooms.find(r=>r.id===id&&r.counted!==false));if(rooms.some(r=>!r))fail('要合并的区域不存在');
@@ -835,6 +869,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,bayDepthEdge,bayDepthSnapTargets,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,splitPlanRectangles,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,bayDepthEdge,bayDepthSnapTargets,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

@@ -295,3 +295,4 @@
 }
 .app[data-preparation-editor="rooms"] #trace-canvas [data-zone-room]{cursor:pointer}
 .app[data-preparation-editor="rooms"] #region-inline-error:empty{display:none}
+.trace-rectangle-preview{display:block;width:100%;height:min(44vh,380px);background:var(--soft);border-radius:var(--surface-radius)}
