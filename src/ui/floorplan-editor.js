@@ -160,11 +160,19 @@
       ${usePreparationTools?`<section id="trace-opening-guide" class="trace-opening-guide" aria-labelledby="trace-opening-guide-title" hidden>
         <div class="trace-opening-guide-heading">
           <h3 id="trace-opening-guide-title">${text('待确认门窗','Openings to review')}</h3>
-          <span id="trace-opening-count" role="status"></span>
+          <span id="trace-opening-count" class="trace-guide-count" role="status"></span>
         </div>
         <select id="trace-opening-pending" aria-labelledby="trace-opening-guide-title"></select>
         <button class="btn" type="button" id="trace-opening-next">${text('定位下一项','Find next opening')}</button>
         <p id="trace-opening-task"></p>
+      </section>`:''}
+      ${roomStep?`<section id="trace-room-guide" class="trace-opening-guide" aria-labelledby="trace-room-guide-title" hidden>
+        <div class="trace-opening-guide-heading">
+          <h3 id="trace-room-guide-title">${text('待设置用途','Room uses to set')}</h3>
+          <span class="trace-guide-count" id="trace-room-count" role="status"></span>
+        </div>
+        <select id="trace-room-pending" aria-labelledby="trace-room-guide-title"></select>
+        <button class="btn" type="button" id="trace-room-next"></button>
       </section>`:''}
       <div class="trace-sidebar-fields"><p class="trace-hint" id="trace-stage" role="status"></p>
       ${heightStep?`<label class="trace-project-height">${text('层高（mm）','Clear ceiling height (mm)')}<input id="project-ceiling-height" type="number" min="1000" max="10000" step="1" value="${FurnishProject.ceilingHeight(state)}"></label>`:''}
@@ -184,7 +192,7 @@
         <label data-trace-setting="door">门的类型 <select id="trace-door-type"><option value="single">单扇平开门</option><option value="double">对开门</option></select></label><label data-trace-setting="door"><input id="trace-entry" type="checkbox">入户门</label><label data-trace-setting="door">向内侧 <select id="trace-side"><option value="1">下／右</option><option value="-1">上／左</option></select></label><small data-trace-setting="door">保存户型后，选中门可切换向内开／向外开。</small>
       </div>
           <p id="trace-selection-empty">点击画布上的墙体、门窗或房间</p><div id="trace-properties" class="trace-toolbar" hidden></div></div>
-      <div class="trace-bottom"><div class="trace-status" id="trace-status" role="status" aria-live="polite"></div>${usePreparationTools?'<div id="trace-opening-approval" hidden></div>':''}<button class="btn" id="trace-confirm">${text('确认原始结构并锁定','Confirm original structure')}</button><button class="btn" id="trace-unlock">${text('解锁并重新核对','Unlock original for correction')}</button><button class="btn primary" id="trace-finish">${text('生成户型，开始布置','Build plan & furnish')}</button>${guided?`<button type="button" class="btn primary" id="trace-step-next">${text('保存并继续','Save and continue')}</button>`:''}${usePreparationTools?'<p id="trace-step-progress" role="status"></p>':''}</div>
+      <div class="trace-bottom"><div class="trace-status" id="trace-status" role="status" aria-live="polite"></div>${usePreparationTools?'<div id="trace-opening-approval" hidden></div>':''}<button class="btn" id="trace-confirm">${text('确认原始结构并锁定','Confirm original structure')}</button><button class="btn" id="trace-unlock">${text('解锁并重新核对','Unlock original for correction')}</button><button class="btn primary" id="trace-finish">${text('生成户型，开始布置','Build plan & furnish')}</button>${guided?`<button type="button" class="btn primary" id="trace-step-next" ${roomStep?'aria-describedby="trace-step-progress"':''}>${text('保存并继续','Save and continue')}</button>`:''}${usePreparationTools?'<p id="trace-step-progress" role="status"></p>':''}</div>
     </section>`;
     const [toolbar,work,inspector]=template.content.children;
     const surfaces=[toolbar,work,inspector],qa=selector=>surfaces.flatMap(el=>[...el.querySelectorAll(selector)]);
@@ -192,6 +200,7 @@
     const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild,closeButton=q('#trace-close');
     const openingGuide=q('#trace-opening-guide'),pendingSelect=q('#trace-opening-pending'),nextOpeningButton=q('#trace-opening-next');
     const openingApproval=q('#trace-opening-approval');
+    const roomGuide=q('#trace-room-guide'),roomPendingSelect=q('#trace-room-pending'),nextRoomButton=q('#trace-room-next');
     const demolitionPanel=q('#trace-demolition'),roomMergePanel=q('#trace-room-merge'),boundaryPanel=q('#trace-boundary-preview');
     const heightInput=q('#project-ceiling-height');
     let beamTopUsesDefault=false;
@@ -666,6 +675,7 @@
           }
         }
       }
+      if(roomGuide)renderRoomGuide(livePlan?.rooms||[]);
       areaHUD.hidden=mode!=='zone-edit'||!livePlan;if(!areaHUD.hidden){const rooms=livePlan.rooms.filter(r=>r.counted!==false),changed=new Set((draft.zones||[]).filter(z=>z.id===selectedArea||areaDrag&&JSON.stringify(z.poly)!==JSON.stringify(areaDrag.before.zones?.find(o=>o.id===z.id)?.poly)).map(z=>z.id)),snap=areaSnap?.label||(areaDrag?.shift?'吸附暂停（Shift）':areaDrag?'未吸附':'墙面／顶点吸附已启用');areaHUD.innerHTML=rooms.filter(r=>changed.has(r.id)).map(r=>`${esc(regionSetting(r).name)} <b>${FurnishProject.area(r.poly).toFixed(3)} m²</b>`).join(' · ')+`<div>全屋 ${rooms.reduce((n,r)=>n+FurnishProject.area(r.poly),0).toFixed(6)} m² · ${esc(snap)}</div>`;}
       const heightSummary=text(`${draft.walls.length} 段墙 · ${draft.beams?.length||0} 根梁`,`${draft.walls.length} walls · ${draft.beams?.length||0} beams`);
       const roomSummary=livePlan?live:'';
@@ -1469,6 +1479,42 @@
       canvas.focus();
       report(text('区域已合并。','Areas merged.'));
     };
+    function pendingRoomUses(rooms){
+      return rooms.filter(room=>room.counted!==false&&regionUse(room)==='unassigned');
+    }
+    function renderRoomGuide(rooms){
+      const pending=pendingRoomUses(rooms);
+      roomGuide.hidden=mode!=='select'||!!regionMerge||!pending.length;
+      if(roomGuide.hidden)return;
+      const current=pending.some(room=>room.id===regionFocus);
+      const options=`<option value="">${text('选择区域','Select an area')}</option>`+pending.map(room=>
+        `<option value="${esc(room.id)}">${esc(regionSetting(room).name)} · ${FurnishProject.area(room.poly).toFixed(2)} m²</option>`).join('');
+      if(roomPendingSelect.renderedHTML!==options)roomPendingSelect.innerHTML=roomPendingSelect.renderedHTML=options;
+      roomPendingSelect.value=current?regionFocus:'';
+      q('#trace-room-count').textContent=text(`剩余 ${pending.length} 个区域`,`${pending.length} areas remaining`);
+      nextRoomButton.textContent=current&&pending.length>1?text('下一项','Next area'):text('定位区域','Find area');
+    }
+    function focusPendingRoom(room){
+      if(!room)return;
+      const label=roomLabelCache?.anchors.get(room.id);
+      const matrix=drawing.getScreenCTM();
+      const point=label&&matrix?new DOMPoint(...label.at.map(v=>v/draft.scale)).matrixTransform(matrix):null;
+      const bounds=canvas.getBoundingClientRect(),tools=q('.trace-canvas-tools').getBoundingClientRect();
+      if(!point||point.x<bounds.left+20||point.x>bounds.right-20||point.y<bounds.top+20||point.y>tools.top-20){
+        const [left,top,right,bottom]=bbox(room.poly).map(v=>v/draft.scale),pad=500/draft.scale;
+        setCanvasView([left-pad,top-pad,right-left+2*pad,bottom-top+2*pad]);
+      }
+      selectRoom(room.id);
+      q('#region-inline-use')?.focus({preventScroll:true});
+    }
+    if(roomGuide){
+      roomPendingSelect.onchange=()=>focusPendingRoom(pendingRoomUses(livePlan?.rooms||[]).find(room=>room.id===roomPendingSelect.value));
+      nextRoomButton.onclick=()=>{
+        const pending=pendingRoomUses(livePlan?.rooms||[]);
+        const current=pending.findIndex(room=>room.id===regionFocus);
+        focusPendingRoom(pending[current+1]||pending[0]);
+      };
+    }
     function roomPicker(rooms,selected){
       const options=rooms.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(regionSetting(r).name)}${regionUse(r)==='unassigned'?text('（待设置）',' (unassigned)'):''}</option>`).join('');
       return `<label>${text('当前房间／功能区','Current room or functional area')} <select id="region-picker">
@@ -1548,9 +1594,21 @@
           const values=rooms
             ?(use.trim()===roomUseValue(setting)&&use.trim()?setting:readRoomUse(use,choices))
             :{name:q('#region-inline-name').value.trim(),use};
+          const pending=rooms?pendingRoomUses(rooms):[];
+          const current=pending.findIndex(item=>item.id===room.id);
           const next=FurnishDraft.setRegionSetting(draft,room.id,values);
           checkpoint();draft=next;
           if(focusRoom){q('#trace-finish').click();return;}
+          if(current>=0){
+            if(pending.length>1){
+              focusPendingRoom(pending[(current+1)%pending.length]);
+            }else{
+              render();
+              q('#trace-step-next').focus({preventScroll:true});
+              report(text('全部区域用途已设置，可以保存并继续。','All area uses are set. You can save and continue.'));
+            }
+            return;
+          }
           render();report(text('房间属性已应用，保存户型后写入当前方案。','Room properties applied. Save the floor plan to keep them.'));
         }catch(error){q('#region-inline-error').textContent=error.message;}
       };
@@ -2752,8 +2810,10 @@
         if(count)return text(`还有 ${count} 根梁待确认高度，请点击画布上的紫色梁。`,`${count} beams need heights. Select the purple beams on the canvas.`);
       }
       if(roomStep){
-        try{remaining=cachedBuild(input).rooms.filter(r=>r.counted!==false&&regionUse(r)==='unassigned').length;}
-        catch(error){return error.message;}
+        try{
+          const count=pendingRoomUses(cachedBuild(input).rooms).length;
+          if(count)return text(`还有 ${count} 个区域待设置用途`,`${count} areas still need a use`);
+        }catch(error){return error.message;}
       }
       return remaining?text(`还有 ${remaining} 项待确认`,`${remaining} still to confirm`):'';
     }

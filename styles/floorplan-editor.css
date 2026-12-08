@@ -42,7 +42,7 @@
 }
 .trace-opening-guide-heading{grid-column:1 / -1;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .trace-opening-guide h3{margin:0;font-size:14px}
-#trace-opening-count{color:var(--muted);font-size:12px;white-space:nowrap}
+.trace-guide-count{color:var(--muted);font-size:12px;white-space:nowrap}
 .trace-opening-guide select{min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
 .trace-opening-guide p{grid-column:1 / -1;margin:0;color:var(--muted)}
 .trace-opening-guide p:empty{display:none}
@@ -60,7 +60,7 @@
 .trace-opening-actions{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;width:100%}
 #trace-opening-approval{width:100%}
 .trace-sidebar .trace-bottom #trace-opening-approval .primary{order:0}
-.trace-sidebar:has(.trace-opening-guide:not([hidden])) #trace-step-next:disabled{display:none}
+.trace-sidebar:has(#trace-opening-guide:not([hidden])) #trace-step-next:disabled{display:none}
 .trace-review-marker{cursor:pointer;outline:none}
 .trace-review-marker rect{fill:var(--panel);stroke:var(--action-bg);stroke-width:1.25}
 .trace-review-marker text{fill:var(--action-bg);font:600 11px system-ui,sans-serif;pointer-events:none}
