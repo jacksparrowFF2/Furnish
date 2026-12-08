@@ -96,6 +96,7 @@
  async function recall(page){
   const c=page?.capture;if(c?.kind!=='3d')throw Error('本页没有保存三维视角');const activePlan=PLAN.id;
   if(c.camera.focusIds?.some(id=>!getF(id)))throw Error('取景对象已删除，请重新采集视角');
+  if($('#delivery-workspace:not([hidden])'))FurnishDesignUI.showStage('design');
   await setView('3d');if(PLAN.id!==activePlan)throw Error('方案已切换，请重新选择讲解页');
   if(JSON.stringify(FurnishDesign.sceneSettings(state.scene3d))!==JSON.stringify(c.scene))mutate(()=>state.scene3d=clone(c.scene));
   await View3D.automationCamera(c.camera);toast('已恢复讲解视角；窗口比例变化时画面范围可能不同');

@@ -1260,6 +1260,10 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await page.locator('[data-space-filter]').first().isVisible());
  await stage(page,'delivery');
  assert.ok(await page.locator('#project-stage-actions #fileMenu > summary').isVisible());
+ assert.ok(await page.locator('#delivery-workspace #contractor-sheet-preview svg').isVisible());
+ assert.ok(await page.locator('#dlg').isHidden());
+ assert.ok(await page.locator('#stage').isHidden());
+ assert.ok((await page.locator('#delivery-workspace').boundingBox()).height>600);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-delivery.png')});
  await action(page,'delivery-presentation');
  await page.locator('#presentation-issue-add').click();
@@ -1268,7 +1272,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#dlgClose').click();
  await action(page,'delivery-draw');
  assert.match(await page.locator('#contractor-general-review summary').innerText(),/全案待确认 · 1 项/);
- await page.locator('#contractor-general-review summary').click();
+ if(await page.locator('#contractor-general-review').getAttribute('open')===null)
+  await page.locator('#contractor-general-review summary').click();
  assert.ok(await page.locator('#contractor-general-review').getByText('现场复尺窗台标高',{exact:true}).isVisible());
  await page.locator('#contractor-general-review [data-kind="manual"]').click();
  assert.equal(await page.locator('#presentation-issue-text').inputValue(),'现场复尺窗台标高');
@@ -1718,7 +1723,7 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  const version=await page.evaluate(()=>FurnishProject.formatVersion([state],store.custom));
  await open();assert.match(await list.innerText(),/原始基线一致/);await close();
  const sheet=number=>page.locator(`[data-drawing-sheet="${number}"]`);
- await stage(page,'delivery');await action(page,'delivery-draw');
+ await stage(page,'delivery');
  await sheet('PL-07').click();
  assert.match(await page.locator('#contractor-sheet-preview').innerText(),/梁底与梁顶待实测/);
  await download(path.join(job.dir,mode+'-unmeasured-beam.html'),()=>page.getByRole('button',{name:'下载打印图册',exact:true}).click());
@@ -1748,7 +1753,7 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  assert.equal(await reviewRows.locator('[data-kind="spec"][data-object-id="near"]').count(),0);
  await page.getByRole('button',{name:'返回方案成果',exact:true}).click();
  await close();
- await stage(page,'delivery');await action(page,'delivery-check');
+ await stage(page,'delivery');
  await sheet('PL-04').click();
  assert.equal(await page.locator('#contractor-page-rows [data-object-id="survey-beam"][data-kind="structure"]').count(),0);
  await sheet('PL-07').click();
@@ -1761,9 +1766,10 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await page.locator('#beam-review-top').fill('2200');
  await page.getByRole('button',{name:'应用梁高',exact:true}).click();
  await pageRows.waitFor();
+ assert.ok(await page.locator('#stage').isHidden());
  assert.equal(await sheet('PL-07').getAttribute('aria-pressed'),'true');
  assert.equal(await pageRows.locator('[data-kind="structure"][data-object-id="survey-beam"]').count(),0);
- await close();
+ await stage(page,'design');
  assert.equal(await page.evaluate(()=>FurnishProject.renovationImpact(PLAN,state,{structuresOnly:true}).items.length),1);
  await page.evaluate(()=>{drawer('panel',true);selectIds(['far']);});
  const context=()=>page.evaluate(()=>({selection:ui.sel,viewport:{...view}}));
@@ -1849,14 +1855,17 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await close();
  await page.evaluate(()=>{mutate(()=>state.furniture.push({...getF('near'),id:'review-overlap',name:'核对重叠座椅'}));drawer('panel',true);selectIds(['far']);});
  const previous=await context();
- await stage(page,'delivery');await action(page,'delivery-check');
+ await stage(page,'delivery');
  await sheet('PL-04').click();
  const overlap=pageRows.getByRole('button',{name:'定位问题',exact:true});
  await overlap.first().click();
  await page.getByRole('button',{name:'返回图页核对',exact:true}).click();
  await pageRows.waitFor();
+ assert.equal(await sheet('PL-04').getAttribute('aria-pressed'),'true');
+ await stage(page,'design');
+ await page.waitForFunction(()=>viewHeight===svg.clientHeight&&viewWidth===svg.clientWidth);
  assert.deepEqual(await context(),previous,'space delivery item returns to the previous canvas selection');
- await close();await page.locator('#undo').click();
+ await page.locator('#undo').click();
  console.log('PASS '+mode+' renovation impact → beam, room, wall, opening and furniture → return, undo and reload');
 }
 function projectFixture(directory,name,id){

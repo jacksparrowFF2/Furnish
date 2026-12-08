@@ -723,8 +723,6 @@
    checking:tr('空间核对更新中','Updating space checks'),error:tr('空间核对需重试','Restart space checks'),
    ready:tr(`${design.pending} 项待核对 · ${design.accepted} 项已有核对记录`,`${design.pending} open · ${design.accepted} previously accepted`)
   }[design.status];
-  const pendingLabel=delivery.status==='ready'?tr(`${delivery.pending} 项施工图待确认`,`${delivery.pending} items to review before delivery`)
-   :tr(`已知待核对 ${delivery.pending} 项 · ${designStatus}`,`${delivery.pending} known items · ${designStatus}`);
   const deliveryStatus=delivery.changed||delivery.release?.status==='changed'
    ?tr('交付来源有变更','Delivery source changed'):delivery.release?.status==='recorded'
     ?tr(`已记录 ${delivery.release.label}`,`Recorded: ${delivery.release.label}`):delivery.generated
@@ -736,17 +734,17 @@
   ];
   const facts={
    design:[tr(`${design.furniture} 件家具及设备 · ${design.ceiling} 个吊顶构件`,`${design.furniture} furniture and equipment items · ${design.ceiling} ceiling components`),designStatus],
-   delivery:[deliveryStatus,pendingLabel]
+   delivery:[deliveryStatus]
   };
   const next={
    source:'source-new',
    design:!design.hasLayout?'design-canvas':design.status==='ready'&&!design.pending?'next-delivery':'design-space',
-   delivery:delivery.changed?(delivery.changedDrawings?'delivery-draw':'delivery-report'):delivery.pending?'delivery-check':'delivery-draw'
+   delivery:'delivery-draw'
   }[currentStage];
   const actions={
    source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file')],['source-library',tr('户型库','Floor plans')]],
    design:[['design-space',tr('空间核对','Space checks')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算','Renovation costs')],['design-purchases',tr('采购清单','Purchase list')],['design-orders',tr('采购订单与到货','Orders and receipts')],...(state.architecture?.baseline?[['design-impact',tr('查看拆改影响','Review renovation impact')]]:[])],
-   delivery:[['delivery-check',tr('按图页核对','Review by sheet')],['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
+   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
   const nextLabels={
    'next-delivery':tr('进入出图交付','Continue to delivery'),'design-canvas':tr('打开家具库布置','Open the furniture library')
@@ -820,6 +818,7 @@
    if(actionKey)(stageActions.querySelector(`[data-project-action="${actionKey}"]:not(:disabled)`)||flow.querySelector('[aria-current="step"]'))?.focus({preventScroll:true});
    if(deliveryTools.contains(focus)&&deliveryTools.open)focus.focus({preventScroll:true});
   }else if(editorExit&&editorExit.parentElement!==stageActions)stageActions.append(editorExit);
+  window.FurnishContractorExport?.syncWorkspace(currentStage==='delivery'&&!repositoryBooting);
  }
  flow.addEventListener('click',e=>{
   const stage=e.target.closest('[data-project-stage]')?.dataset.projectStage;
@@ -857,7 +856,8 @@
    'design-impact':()=>openImpactReview(),
    'design-compare':()=>FurnishWorkspace.open('compare'),'design-budget':()=>FurnishWorkspace.open('budget'),
    'design-purchases':()=>FurnishPurchases.open(),'design-orders':()=>FurnishPurchasingUI.open(),
-   'delivery-check':()=>FurnishContractorExport.open({reviewFirst:true}),'delivery-draw':()=>FurnishContractorExport.open(),'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery
+   'delivery-draw':()=>$('#delivery-workspace:not([hidden]) [data-drawing-sheet][aria-pressed="true"]')?.focus(),
+   'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery
   })[action]();
  }
  function roomUses({roomId,onClose}={}){
@@ -927,7 +927,7 @@
     updateStatus();
    }});
  }
- window.FurnishDesignUI={renderProjectFlow,resumeProjectFlow,openSurveyReview,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
+ window.FurnishDesignUI={renderProjectFlow,resumeProjectFlow,showStage,openSurveyReview,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(state),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
  renderProjectFlow();
  const originalOpen=FurnishWorkspace.open;FurnishWorkspace.open=(tab,options)=>{originalOpen(tab,options);if(tab==='compare'){$('#project-content').insertAdjacentHTML('afterbegin',`<p><button class="btn" id="cmp-manage">${tr('管理方案与历史','Manage designs and history')}</button></p>`);$('#cmp-manage').onclick=designs;}};
  $('#vSelection').onclick=()=>window.View3D?.focusSelection();

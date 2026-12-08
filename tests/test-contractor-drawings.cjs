@@ -174,7 +174,7 @@ async function browser(){
      page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
      await page.goto(mode==='file'?pathToFileURL(path.join(isolated,'index.html')).href:server.baseURL);
     }
-    try{await page.waitForFunction(()=>!repositoryBooting&&!!window.FurnishContractorExport);}catch(error){throw Error(error.message+'\n'+errors.join('\n'));}
+    try{await page.waitForFunction(()=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&!!window.FurnishContractorExport);}catch(error){throw Error(error.message+'\n'+errors.join('\n'));}
     await page.evaluate(()=>openNoteEditor(null,{x:4000,y:4000}));
     assert(await page.locator('#nX').isHidden());
     await page.locator('#nT').fill('水盆接口验收');
@@ -187,28 +187,52 @@ async function browser(){
     await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>state.notes.some(n=>n.text==='水盆接口验收')),false);
     await page.evaluate(()=>redo());
     await page.evaluate(async()=>{if(window.FurnishRepository)await FurnishRepository.flush();else await autosave.flush();});
-    await page.reload();await page.waitForFunction(()=>!repositoryBooting&&!!window.FurnishContractorExport);
+    await page.reload();await page.waitForFunction(()=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&!!window.FurnishContractorExport);
     assert.equal(await page.evaluate(()=>state.notes.find(n=>n.text==='水盆接口验收')?.serviceKind),'hot');
     const set=await page.evaluate(()=>FurnishContractorExport.current());
     assert.deepEqual(set.sheets.slice(0,10).map(s=>s.name),names);
     for(const [button,extension] of [['下载 CAD 图册','dxf'],['下载打印图册','html']]){
      const stage=page.locator('[data-project-stage="delivery"]');
      if(await stage.getAttribute('aria-current')!=='step')await stage.click();
-     await page.locator('[data-project-action="delivery-draw"]').click();
+     await page.locator('#delivery-workspace #contractor-sheet-preview svg').waitFor();
      const action=page.getByRole('button',{name:button,exact:true});
      const target=path.join(run,mode+'.'+extension);
      if(desktop){
       const result=await desktop.evaluate(({BrowserWindow,app},extension)=>new Promise(resolve=>{
        const session=BrowserWindow.getAllWindows()[0].webContents.session;
        session.once('will-download',(_e,item)=>item.once('done',(_e,status)=>resolve({status,file:item.getSavePath()})));
-       const window=BrowserWindow.getAllWindows()[0];window.webContents.executeJavaScript(`[...document.querySelectorAll('#dlg button')].find(b=>b.textContent.trim()===${JSON.stringify(extension==='dxf'?'下载 CAD 图册':'下载打印图册')}).click()`);
+       const window=BrowserWindow.getAllWindows()[0];window.webContents.executeJavaScript(`[...document.querySelectorAll('#delivery-workspace button')].find(b=>b.textContent.trim()===${JSON.stringify(extension==='dxf'?'下载 CAD 图册':'下载打印图册')}).click()`);
       }),extension);
       assert.equal(result.status,'completed');fs.copyFileSync(result.file,target);
      }else{
       const download=page.waitForEvent('download');await action.click();await (await download).saveAs(target);
      }
     }
+    await page.locator('#delivery-workspace #contractor-comparison').getByText(/与本机上次生成的图册一致/).waitFor();
+    assert.equal(await page.locator('#dlg').isHidden(),true);
+    assert.equal(await page.locator('#project-stage-actions [data-project-action="delivery-check"]').count(),0);
     assert.match(fs.readFileSync(path.join(run,mode+'.dxf'),'utf8'),/水盆接口验收 H0/);
+    await page.evaluate(()=>mutate(()=>{
+     state.presentation=FurnishPresentation.data(state);
+     state.presentation.issues.push(
+      {id:'review-pl08',text:'PL-08 灯具复核',status:'pending',assignee:'',basis:''},
+      {id:'review-pl10',text:'PL-10 插座复核',status:'pending',assignee:'',basis:''}
+     );
+    }));
+    await page.locator('[data-drawing-sheet="PL-08"]').click();
+    await page.locator('#contractor-next').click();
+    assert.equal(await page.locator('[data-drawing-sheet="PL-10"]').getAttribute('aria-pressed'),'true');
+    await page.locator('#contractor-format').selectOption('dxf');
+    await page.locator('#contractor-zoom').selectOption('175');
+    assert.equal(await page.locator('#contractor-sheet-preview').evaluate(el=>el.scrollWidth>el.clientWidth),true);
+    await page.locator('#contractor-page-rows [data-object-id="review-pl10"]').click();
+    await page.locator('#dlgClose').click();
+    await page.locator('#delivery-workspace').waitFor();
+    assert.equal(await page.locator('#contractor-format').inputValue(),'dxf');
+    assert.equal(await page.locator('#contractor-zoom').inputValue(),'175');
+    assert.equal(await page.locator('[data-drawing-sheet="PL-10"]').getAttribute('aria-pressed'),'true');
+    await page.locator('#contractor-zoom').selectOption('100');
+    await page.screenshot({path:path.join(run,mode+'-delivery-workspace.png'),animations:'disabled'});
     if(mode!=='desktop'){
      const print=await context.newPage();await print.goto(pathToFileURL(path.join(run,mode+'.html')).href);
      assert.equal(await print.locator('section').count(),set.sheets.length);

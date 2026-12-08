@@ -20,9 +20,9 @@
  function follow(item,done,{returnLabel='返回核对'}={}){
   const origin={store,work:state,plan:PLAN.id,caseId:FurnishDesign.activeDesign(store,PLAN.id)?.id};
   const back=()=>{if(store===origin.store&&state===origin.work&&PLAN.id===origin.plan&&FurnishDesign.activeDesign(store,PLAN.id)?.id===origin.caseId)done();};
-  if(item.survey){FurnishDesignUI.reviewSurveyItem(item.survey,back);return;}
+  if(item.survey)return FurnishDesignUI.reviewSurveyItem(item.survey,back);
   if(item.action==='space'&&item.issue.pending&&item.issue.beamId){
-   FurnishDesignUI.reviewSurveyItem({kind:'beam',id:item.issue.beamId},back);return;
+   return FurnishDesignUI.reviewSurveyItem({kind:'beam',id:item.issue.beamId},back);
   }
   if(item.action==='manual'){FurnishPresentationUI.editIssue(item.id,back);return;}
   if(item.action==='structure'){
@@ -31,11 +31,12 @@
   }
   const restore={returnLabel};
   if(item.action==='product'){
-   FurnishDesignUI.reviewDesignItem(onClose=>{
+   return FurnishDesignUI.reviewDesignItem(onClose=>{
     focusItem(item.id);
     FurnishWorkspace.open('products',{productId:item.id,onClose});
    },back,{...restore,inDialog:true});
-  }else FurnishDesignUI.reviewDesignItem(()=>FurnishWorkspace.locateIssue(item.issue),back,restore);
+  }
+  return FurnishDesignUI.reviewDesignItem(()=>FurnishWorkspace.locateIssue(item.issue),back,restore);
  }
  function open({scope,onClose,resume}){
   const plan=P.effectivePlan(PLAN,state);

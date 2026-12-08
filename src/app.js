@@ -509,7 +509,7 @@ document.addEventListener('keydown', e => {
     if(e.target.matches('input,select,textarea')&&!e.target.closest('#dlg'))e.target.blur();
     saveNow();return;
   }
-  if ($('#dlg').hidden&&$('.app').classList.contains('project-home-open')) return;
+  if ($('#dlg').hidden&&($('.app').classList.contains('project-home-open')||$('#delivery-workspace:not([hidden])'))) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); $('#cmd').hidden ? openCmd() : closeCmd(); return; }
   if (!$('#cmd').hidden) return;                                                  // 命令面板自己处理按键
   if (!$('#dlg').hidden){ if (e.key === 'Escape'){closeDialog();return;}if(!$('#dlg').classList.contains('floating')||e.target.closest?.('#dlg'))return; }        // 模态窗口拦截快捷键；浮动窗口允许画布操作
