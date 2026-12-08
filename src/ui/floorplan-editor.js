@@ -843,8 +843,8 @@
       setMode(tool==='window'?windowMode():tool);
       if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);
     });
-    const undoDraft=()=>{if(demolitionWall)return cancelDemolition();if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep)saveOpeningProgress();};
-    const redoDraft=()=>{if(demolitionWall)return cancelDemolition();if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep)saveOpeningProgress();};
+    const undoDraft=()=>{if(demolitionWall)return cancelDemolition();if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep||heightStep)savePreparationProgress();};
+    const redoDraft=()=>{if(demolitionWall)return cancelDemolition();if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep||heightStep)savePreparationProgress();};
     q('#trace-undo').onclick=undoDraft;q('#trace-redo').onclick=redoDraft;
     function fitDrawing(){let fit=[0,0,draft.width,draft.height];if(!heightStep)try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}
       setCanvasView(fit);
@@ -977,15 +977,18 @@
       setCanvasView([x-span/2,y-span/2,span,span]);
       openingProperties();
     }
-    function saveOpeningProgress(){
-      if(!guided||!openingStep||!finish(false,false,{keepHistory:true}))return;
+    function savePreparationProgress(){
+      if(!guided||!finish(false,false,{keepHistory:true}))return false;
       void window.FurnishRepository?.flush().catch(error=>{
-        if(work.isConnected)report(text('门窗进度未保存：','Could not save opening progress: ')+error.message,true);
+        const message=heightStep?text('梁高进度未保存：','Could not save beam height progress: ')
+          :text('门窗进度未保存：','Could not save opening progress: ');
+        if(work.isConnected)report(message+error.message,true);
       });
+      return true;
     }
     function finishOpeningReview(wasPending){
       if(openingStep){
-        if(guided)saveOpeningProgress();else openingProperties();
+        if(guided)savePreparationProgress();else openingProperties();
         const next=wasPending&&nextPendingOpening();
         if(next)focusPendingOpening(next);
       }else{
@@ -1288,12 +1291,10 @@
       const m=draft.markers?.find(v=>v.id===id);if(!m)return;
       openDialog({title:'水气管道位置与直径',body:`<p>${esc(m.name)} · 坐标相对户型画布左上角，单位 mm。竖管从地面贯穿所在空间净高。</p><div class="project-grid"><label>X 坐标 mm <input id="service-x" type="number" value="${m.at[0]*draft.scale}"></label><label>Y 坐标 mm <input id="service-y" type="number" value="${m.at[1]*draft.scale}"></label><label>直径 mm <input id="service-diameter" type="number" min="10" max="2000" value="${FurnishDraft.serviceDiameter(m)}"></label></div><p id="service-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认修改',cls:'primary',fn:()=>{try{const inputs=['service-x','service-y','service-diameter'].map(id=>$('#'+id).value);if(inputs.some(v=>v.trim()===''))throw Error('请输入完整坐标与直径');const next=FurnishDraft.editService(draft,m.id,...inputs.map(Number));checkpoint();draft=next;render();return true;}catch(e){$('#service-error').textContent=e.message;return false;}}}]});
     }
-    function locateNextPendingBeam(id){
+    function locateNextPendingBeam(){
       if(!heightStep)return false;
-      const pending=FurnishProject.pendingBeams(draft,editorCeilingHeight());
-      if(!pending.length)return false;
-      const index=draft.beams.findIndex(beam=>beam.id===id);
-      const next=pending.find(beam=>draft.beams.indexOf(beam)>index)||pending[0];
+      const [next]=FurnishProject.pendingBeams(draft,editorCeilingHeight());
+      if(!next)return false;
       const [left,top,right,bottom]=bbox(next.poly);
       const span=Math.max((right-left)*1.6,(bottom-top)*1.6,Math.min(draft.width,draft.height)*.4);
       setCanvasView([(left+right-span)/2,(top+bottom-span)/2,span,span]);
@@ -1313,12 +1314,15 @@
       q('#trace-beam-top').oninput=()=>{beamTopUsesDefault=false;};
       q('#trace-beam-apply').onclick=()=>{
         try{
+          const height=editorCeilingHeight();
+          if(heightStep&&enteredHeight()===undefined)throw Error(text('请输入有效的层高。','Enter a valid clear ceiling height.'));
           const bottom=q('#trace-beam-bottom').valueAsNumber,top=q('#trace-beam-top').valueAsNumber;
           const next=FurnishDraft.editBeam(draft,id,bottom,top);
-          FurnishProject.validateBeamCeiling({...state,architecture:{draft:next}},roof);
+          FurnishProject.validateBeamCeiling({...state,architecture:{draft:next}},height);
           checkpoint();draft=next;
         }catch(error){panel.querySelector('[role="alert"]').textContent=error.message;return;}
-        if(!locateNextPendingBeam(id))beamProperties(id);
+        if(heightStep&&!savePreparationProgress())return;
+        if(!locateNextPendingBeam())beamProperties(id);
       };
       render();
     }
@@ -2103,7 +2107,9 @@
     }else{
       if(guided)q('#trace-fit').click();else render();
       if(guided&&editorStep==='drawing'&&draft.source==='dxf'&&draft.sourceDXF)void importDXF();
-      else (heightInput||q(original?'#trace-canvas':'#trace-name')).focus();
+      else if(!(heightStep&&state.ceilingHeight!==undefined&&locateNextPendingBeam())){
+        (heightInput||q(original?'#trace-canvas':'#trace-name')).focus();
+      }
     }
     return true;
   }

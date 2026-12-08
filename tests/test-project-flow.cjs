@@ -435,6 +435,23 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   return Math.abs(rect.left+rect.width/2-canvas.left-canvas.width/2)<2&&
    Math.abs(rect.top+rect.height/2-canvas.top-canvas.height/2)<2;
  }));
+ if(mode==='desktop'){
+  await page.waitForFunction(()=>$('#saved').dataset.mode==='saved');
+  const {file}=await page.request.get(new URL('/api/furnish/storage',page.url()).href).then(response=>response.json());
+  const {workspace}=JSON.parse(fs.readFileSync(file,'utf8'));
+  const saved=workspace.work[workspace.planId];
+  assert.equal(saved.ceilingHeight,2750);
+  assert.equal(saved.architecture.draft.beams[0].bottomHeight,2450);
+  assert.equal(saved.architecture.draft.beams[1].bottomHeight,undefined);
+ }
+ await page.reload();
+ await ready(page);
+ await nextBeamMarker.waitFor();
+ assert.equal(await preparationBeamMarker.count(),0);
+ assert.equal(await nextBeamMarker.getAttribute('aria-expanded'),'true');
+ assert.equal(await preparationBeamTop.inputValue(),'2750');
+ assert.ok(await beamBottomInput.evaluate(input=>document.activeElement===input));
+ assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].bottomHeight),2450);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-next-pending-beam.png')});
  await beamBottomInput.fill('2350');
  await page.locator('#trace-beam-apply').click();
@@ -442,7 +459,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await preparationHeight.isVisible());
  assert.ok(await page.locator('#trace-step-next').isEnabled());
  await page.locator('button[data-preparation-step="changes"]').click();
- await page.locator('#trace-exit-save').click();
+ assert.ok(await page.locator('#trace-exit-save').isHidden());
  assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].bottomHeight),2450);
  assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].topHeight),2750);
  assert.equal(await page.evaluate(()=>state.architecture.draft.beams[1].bottomHeight),2350);
@@ -795,11 +812,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#trace-beam-apply').click();
  assert.equal(await importedBeamMarker.count(),0);
  assert.ok(await page.locator('#dlg').isHidden());
+ assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].topHeight),2850);
  await page.locator('#trace-undo').click();
+ assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].topHeight),undefined);
  assert.equal(await beamBottom.inputValue(),'');
  assert.equal(await beamTop.inputValue(),'2900');
  assert.equal(await importedBeamMarker.count(),1);
  await page.locator('#trace-redo').click();
+ assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].topHeight),2850);
  assert.equal(await beamTop.inputValue(),'2850');
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-drawing-beam-height.png')});
  await page.locator('#trace-step-next').click();
