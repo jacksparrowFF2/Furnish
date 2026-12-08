@@ -57,12 +57,12 @@
 #trace-opening-approval{width:100%}
 .trace-sidebar .trace-bottom #trace-opening-approval .primary{order:0}
 .trace-sidebar:has(.trace-opening-guide:not([hidden])) #trace-step-next:disabled{display:none}
-.trace-opening-marker{cursor:pointer;outline:none}
-.trace-opening-marker rect{fill:var(--panel);stroke:var(--action-bg);stroke-width:1.25}
-.trace-opening-marker text{fill:var(--action-bg);font:600 11px system-ui,sans-serif;pointer-events:none}
-.trace-opening-marker:is(:hover,:focus-visible,[aria-expanded="true"]) rect{fill:var(--action-bg)}
-.trace-opening-marker:is(:hover,:focus-visible,[aria-expanded="true"]) text{fill:var(--on-action)}
-.trace-opening-marker:focus-visible rect{stroke:var(--ink);stroke-width:2}
+.trace-review-marker{cursor:pointer;outline:none}
+.trace-review-marker rect{fill:var(--panel);stroke:var(--action-bg);stroke-width:1.25}
+.trace-review-marker text{fill:var(--action-bg);font:600 11px system-ui,sans-serif;pointer-events:none}
+.trace-review-marker:is(:hover,:focus-visible,[aria-expanded="true"]) rect{fill:var(--action-bg)}
+.trace-review-marker:is(:hover,:focus-visible,[aria-expanded="true"]) text{fill:var(--on-action)}
+.trace-review-marker:focus-visible rect{stroke:var(--ink);stroke-width:2}
 .trace-demolition{flex:none;padding:12px 16px;border-top:1px solid var(--line);background:var(--soft)}
 .trace-demolition h3,.trace-demolition p{margin:0 0 8px}
 .trace-sidebar .trace-demolition .danger{background:var(--danger);border-color:var(--danger);color:var(--on-danger)}

@@ -348,7 +348,7 @@
    if(state.architecture)button(tr('编辑图纸','Edit drawing'),edit);
    button(tr('继续层高设定','Continue to ceiling height'),next,true);
   }else if(step==='height'){
-   content.innerHTML=`<form class="project-grid"><label>${tr('项目净高（mm）','Clear ceiling height (mm)')}<input required type="number" min="1000" max="10000" step="1" value="${P.ceilingHeight(state)}"></label></form><p>${tr('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')}</p>`;
+   content.innerHTML=`<form class="project-grid"><label>${tr('层高（mm）','Clear ceiling height (mm)')}<input required type="number" min="1000" max="10000" step="1" value="${P.ceilingHeight(state)}"></label></form><p>${tr('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')}</p>`;
    const form=content.querySelector('form');
    const save=button(tr('保存层高并继续','Save height and continue'),()=>form.requestSubmit(),true);
    save.id='project-ceiling-save';
