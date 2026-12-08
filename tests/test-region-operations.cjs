@@ -65,6 +65,14 @@ assert.deepEqual(noSplit.draft,d);
 const slope=C.splitPlanRectangles(split,'area_sloped');
 assert.ok(slope.skipped.some(r=>r.id==='area_living'&&/水平或垂直/.test(r.reason)));
 assert.ok(slope.draft.zones.some(z=>z.id==='area_living'));
+// A shallow ledge on each axis defeats both unadjusted sweeps.
+const ledged=C.addZone(d,{...z,poly:[[200,200],[1200,200],[1200,700],[1204,700],[1204,950],[1200,950],[1200,1200],[700,1200],[700,1204],[450,1204],[450,1200],[200,1200]]});
+const ledgedSplit=C.splitPlanRectangles(ledged,'area_ledged');
+const mainPartition=ledgedSplit.partitions.find(p=>p.room.id===z.id);
+assert.ok(mainPartition.rectangles.length>1);
+assert.ok(mainPartition.rectangles.every(([x,y,X,Y])=>(X-x)*(Y-y)>=10000));
+assert.equal(ledgedSplit.skipped.length,0);
+assert.equal(P.quantities(C.build(ledgedSplit.draft)).net,P.quantities(C.build(ledged)).net);
 assert.throws(()=>G.partitionRectangles([[[0,0],[200,0],[200,200],[201,200],[201,202],[0,202]]],10000),/小于/);
 console.log('PASS polyline partitions, adjacent merges, chosen names/uses, real area conservation, holes, legacy siblings, invalid cuts/merges and portable projects');
 const micro=[[[1000,2521],[3500,2521],[3500,5144.399886],[2750.000095,5252.400307],[2250.000231,5324.400578],[2250.000219,5324.400576],[1874.999701,5270.400304],[1000,5144.399886]]];const outline=G.outline(G.decompose(micro,p=>G.inside(p,micro[0])));assert.doesNotThrow(()=>G.validatePolygon(outline.rings[0]));assert.ok(Math.abs(G.area(outline.polys)-Math.abs(G.signed(outline.poly)))<.01);

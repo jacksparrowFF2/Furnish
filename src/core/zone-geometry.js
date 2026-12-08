@@ -99,6 +99,33 @@
   }
   if(pieces.length>10000)fail('功能区拆分过于复杂');return pieces;
  }
+ const rectArea=([left,top,right,bottom])=>(right-left)*(bottom-top);
+ // Extend a small ledge into a rectangle across its entire shared side.
+ // The donor is trimmed along the new rectangle's sides, preserving the exact union.
+ function absorbSmallRectangles(rectangles,minArea){
+  const valid=rect=>rectArea(rect)>=minArea-EPS;
+  while(true){
+   let choice;
+   for(let i=0;i<rectangles.length&&!choice;i++){
+    const small=rectangles[i];
+    if(valid(small))continue;
+    rectangles.forEach((donor,j)=>{
+     for(const edge of [0,1,2,3]){
+      const opposite=(edge+2)%4,across=1-edge%2;
+      if(i===j||small[edge]!==donor[opposite]||small[across]<donor[across]||small[across+2]>donor[across+2])continue;
+      const grown=small.slice(),before=donor.slice(),after=donor.slice();
+      grown[edge]=donor[edge];before[across+2]=small[across];after[across]=small[across+2];
+      const pieces=[grown,...[before,after].filter(rect=>rectArea(rect)>EPS)];
+      if(!pieces.every(valid))continue;
+      if(!choice||pieces.length<choice.pieces.length)choice={i,j,pieces};
+     }
+    });
+   }
+   if(!choice)return rectangles;
+   const {i,j,pieces}=choice;
+   rectangles=rectangles.filter((_,index)=>index!==i&&index!==j).concat(pieces);
+  }
+ }
  // Merge identical spans across consecutive slabs. Compare both sweep directions.
  function partitionRectangles(rings,minArea){
   if(segments(rings).some(([a,b])=>Math.abs(a[0]-b[0])>EPS&&Math.abs(a[1]-b[1])>EPS))
@@ -119,7 +146,8 @@
    }
    return rectangles.map(({left,top,right,bottom})=>swap?[top,left,bottom,right]:[left,top,right,bottom]);
   };
-  const candidates=[scan(false),scan(true)].filter(rects=>rects.every(([x0,y0,x1,y1])=>(x1-x0)*(y1-y0)>=minArea-EPS));
+  const candidates=[scan(false),scan(true)].map(rects=>absorbSmallRectangles(rects,minArea))
+   .filter(rects=>rects.every(rect=>rectArea(rect)>=minArea-EPS));
   if(!candidates.length)fail('划分后有矩形小于 0.01 m²，请先调整区域边界');
   return candidates.sort((a,b)=>a.length-b.length)[0].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
  }

@@ -243,7 +243,7 @@
     const splitTool=document.createElement('button');splitTool.className='btn';splitTool.dataset.traceMode='zone-split-path';splitTool.textContent='折线拆分区域';q('[data-trace-mode="zone-edit"]').after(splitTool);splitTool.hidden=true;splitTool.style.display='none';
     const dxfUpload=q('#trace-dxf'),imageUpload=q('#trace-upload'),templateGuide=q('#trace-templates');
     const calibrate=q('[data-trace-mode="calibrate"]'),imageSetting=q('#trace-image-setting');
-    let replaceDrawing,configurePreparationTools,updateRenovationTools,roomCreationTools;
+    let replaceDrawing,configurePreparationTools,updateRenovationTools;
     if(usePreparationTools){
       const tools=q('.trace-tools');
       const select=q('[data-trace-mode="select"]'),draw=q('[data-trace-mode="wall"]');
@@ -274,16 +274,11 @@
       sideTools.setAttribute('aria-labelledby','trace-side-tools-title');
       sideTools.innerHTML=`<h3 id="trace-side-tools-title">${text('编辑工具','Editing tools')}</h3><div></div>`;
       q('.trace-sidebar-fields').append(sideTools);
-      if(roomStep){
-        roomCreationTools=document.createElement('section');
-        roomCreationTools.className='trace-room-creation';
-        zones.querySelector('summary').textContent=text('新增功能区','Add functional area');
-        zones.querySelector('small').remove();
-        q('#trace-properties').after(roomCreationTools);
-      }
+      const createZones=['zone','zone-rect','zone-poly'].map(mode=>zones.querySelector(`[data-trace-mode="${mode}"]`));
       const icons=new Map([[select,'cursor'],[draw,'wall'],[erase,'trash'],[openingMode,'plan'],
         [addDoor,'panel'],[addWindow,'grid'],
         [history[0],'undo'],[history[1],'redo'],[history[2],'fit']]);
+      if(roomStep)createZones.forEach((button,i)=>icons.set(button,['cut','marquee','plan'][i]));
       for(const [button,icon] of icons){
         const label=document.createElement('span');
         label.textContent=button.textContent;
@@ -297,7 +292,7 @@
       work.append(tools);
       configurePreparationTools=()=>{
         imports.open=editorStep==='drawing';
-        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select]}[editorStep];
+        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,...createZones]}[editorStep];
         const railButtons=[...modes,...history];
         const secondary=editorStep==='drawing'?toolButtons.filter(el=>!railButtons.includes(el)):[];
         sideTools.hidden=!secondary.length;
@@ -309,10 +304,6 @@
         }
         sideTools.lastElementChild.append(...secondary);
         tools.append(...railButtons);
-        if(roomCreationTools){
-          zones.hidden=false;
-          roomCreationTools.append(zones);
-        }
       };
       configurePreparationTools();
       if(changesStep){
@@ -371,7 +362,6 @@
       const saveStatus=boundaryBase?'边界预览未应用':pendingOpening?'尺寸预览未确认':dirty?'修改未保存':'已保存';
       q('#trace-stage').textContent=roomStep?saveStatus:(phase==='design'?'结构已锁定':'原始结构 · 未锁定')+' · '+saveStatus;
       const showRoomProperties=!changesStep&&!roomStep&&mode==='select'&&!!regionFocus;
-      if(roomCreationTools)roomCreationTools.hidden=mode!=='select';
       q('#trace-properties').hidden=!selectedBeam&&!selectedWall&&!selectedOpening&&!showRoomProperties;
       q('#trace-selection-empty').hidden=!!selectedBeam||!!selectedWall||!!selectedOpening||showRoomProperties||['wall','door','window','bay','calibrate','erase'].includes(mode);
       q('#trace-sidebar-title').textContent=selectedBeam?'梁高属性':selectedWall?'墙体属性':selectedOpening?(changesStep?'洞口位置':'门窗属性'):showRoomProperties?'房间属性':['wall','door','window','bay'].includes(mode)?'新增设置':'属性与操作';

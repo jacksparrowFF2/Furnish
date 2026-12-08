@@ -1014,7 +1014,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(roomName&&((await roomCanvas.locator('[data-trace-room-label]').first().textContent()).includes(roomName)));
  await roomPanel.locator('#room-split').click();
  assert.ok(await roomPanel.locator('#area-path-orthogonal').isVisible());
- assert.ok(await roomPanel.locator('.trace-room-creation').isHidden());
+ assert.equal(await roomPanel.locator('[data-trace-group="zones"]:visible').count(),0);
  await roomPanel.locator('#area-path-cancel').click();
  assert.equal(await roomPicker.inputValue(),originalRoom);
  const structure=await page.evaluate(()=>JSON.stringify([state.architecture.draft.walls,state.architecture.draft.openings,state.architecture.draft.beams]));
@@ -1027,14 +1027,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await roomPanel.locator('#region-inline-name').inputValue(),roomName);
  await floating.locator('#trace-redo').click();
  assert.equal(await roomPanel.locator('#region-inline-name').inputValue(),'验收客厅');
- const creation=roomPanel.locator('.trace-room-creation');
- await creation.locator('summary').click();
- assert.equal(await creation.locator('[data-trace-mode]:visible').count(),3);
+ const roomTools=floating.locator(':is([data-trace-mode="zone"],[data-trace-mode="zone-rect"],[data-trace-mode="zone-poly"])');
+ assert.deepEqual(await roomTools.allTextContents(),['直线划分','绘制矩形','绘制多边形']);
+ assert.equal(await roomTools.locator('svg').count(),3);
  const [areaStart,areaEnd]=await roomCanvas.locator('[data-zone-room]').first().evaluate(room=>{
   const box=room.getBBox(),matrix=room.getScreenCTM();
   return [[.30,.42],[.52,.63]].map(([x,y])=>new DOMPoint(box.x+box.width*x,box.y+box.height*y).matrixTransform(matrix).toJSON());
  });
- await creation.locator('[data-trace-mode="zone-rect"]').click();
+ await floating.getByRole('button',{name:'绘制矩形',exact:true}).click();
  await page.mouse.move(areaStart.x,areaStart.y);
  await page.mouse.down();
  await page.mouse.move(areaEnd.x,areaEnd.y,{steps:5});
