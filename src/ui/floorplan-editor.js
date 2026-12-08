@@ -384,7 +384,7 @@
         height:draft.beams?.length?text('点击紫色梁，在右侧录入梁底和梁顶离地高度。','Select a purple beam to enter its bottom and top heights in the sidebar.'):text('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')
       }[editorStep];
       const renovationHint=changesStep&&{
-        select:text('拖动非承重墙可移动并吸附对齐，按住 Shift 暂停吸附。','Drag a partition to move and snap it. Hold Shift to suspend snapping.'),
+        select:text('拖动墙身移动，拖动墙端贴合。选中墙段后可按 Delete，按住 Shift 暂停吸附。','Drag a partition to move it or drag its end to join a wall. Press Delete on a selected wall. Hold Shift to suspend snapping.'),
         erase:text('点击墙段，在墙旁确认拆除或选择局部拆除。','Select a wall, then confirm removal or choose Remove part beside it.'),
         opening:text('沿所在墙拖动门洞或窗洞，也可在右侧输入距参考墙面的距离。','Drag a door or window opening along its wall, or enter its distance from the reference wall.'),
         wall:text('点击起点和终点添加非承重墙。可连续绘制，右键或按 Esc 结束。','Click the start and end to add a partition. Right-click or press Esc to end the chain.')
@@ -465,7 +465,17 @@
       if(anchor&&cursor&&mode==='wall'&&Math.hypot(cursor[0]-anchor[0],cursor[1]-anchor[1])*s>=FurnishDraft.minWallLength){const w={id:'trace_preview',a:anchor,b:cursor,thickness:Number(q('#trace-thickness').value),kind:newWallKind()},r=FurnishDraft.wallRect(w,s,[...draft.walls,w]).map(v=>v/s);html+=`<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="#ef5a24" fill-opacity=".2" stroke="#ef5a24" stroke-width="${stroke}" pointer-events="none"/>`;}
       if(anchor){html+=`<circle cx="${anchor[0]}" cy="${anchor[1]}" r="${stroke*5}" fill="#ef5a24"/>`;if(cursor)html+=`<line x1="${anchor[0]}" y1="${anchor[1]}" x2="${cursor[0]}" y2="${cursor[1]}" stroke="#ef5a24" stroke-width="${stroke*2}" stroke-dasharray="${stroke*6} ${stroke*4}"/>`;}
       const active=draft.walls.find(w=>w.id===selectedWall);
-      if(active&&!changesStep&&!(phase==='design'&&['b','e'].includes(active.kind)))html+=['a','b'].map(end=>`<circle data-end="${end}" cx="${active[end][0]}" cy="${active[end][1]}" r="${stroke*6}" fill="#ef5a24" stroke="white" stroke-width="${stroke*2}"><title>拖动端点：保持正交并吸附</title></circle>`).join('');
+      if(active&&(!changesStep&&!(phase==='design'&&['b','e'].includes(active.kind))||
+        changesStep&&phase==='design'&&mode==='select'&&active.kind==='n'&&selectedWalls.length===1)){
+        const axis=active.a[1]===active.b[1]?0:1;
+        const rect=FurnishDraft.wallRect(active,s,draft.walls),radius=changesStep?wallSnapRadius()/2:stroke*6;
+        const direction=axis===0?'ew-resize':'ns-resize';
+        html+=['a','b'].map(end=>{
+          const point=[...active[end]];
+          if(changesStep)point[axis]=rect[axis+(active[end][axis]>active[end==='a'?'b':'a'][axis]?2:0)]/s;
+          return `<circle data-end="${end}" cx="${point[0]}" cy="${point[1]}" r="${radius}" fill="#ef5a24" stroke="white" stroke-width="${radius/3}" style="cursor:${direction}"><title>${text('拖动墙端','Drag wall end')}</title></circle>`;
+        }).join('');
+      }
       if(selectedOpening&&q('#op-reference').value&&typeof openingDimensionSVG==='function')html+=openingDimensionSVG(FurnishDraft.openingDimension(draft,selectedOpening,q('#op-reference').value),s,stroke*12);
       if(rectDrag&&cursor){const a=rectDrag.start,b=cursor;html+=`<rect x="${Math.min(a[0],b[0])}" y="${Math.min(a[1],b[1])}" width="${Math.abs(b[0]-a[0])}" height="${Math.abs(b[1]-a[1])}" fill="#139687" fill-opacity=".18" stroke="#139687" stroke-width="${stroke*2}" pointer-events="none"/>`;}
       if(mode==='zone-split-path'&&splitTarget){const r=cachedBuild(draft).rooms.find(r=>r.id===splitTarget),z=draft.zones?.find(z=>z.id===splitTarget),points=z?.poly||(r?.poly||[]).map(p=>p.map(v=>v/s));for(const [i,p]of points.entries())html+=`<circle data-split-vertex="${i}" cx="${p[0]}" cy="${p[1]}" r="${stroke*6}" fill="#1688cc" stroke="white" stroke-width="${stroke*2}"/><text x="${p[0]+stroke*8}" y="${p[1]-stroke*8}" fill="#1688cc" font-size="${stroke*12}" pointer-events="none">${i+1}</text>`;}
@@ -541,7 +551,7 @@
       if(!fixed){const near=endpoints.map(p=>({p,d:Math.hypot(p[0]-v[0],p[1]-v[1])})).filter(p=>p.d<=radius).sort((a,b)=>a.d-b.d)[0];if(near)return [...near.p];}
       else {
         const wall=wallDrag?{...copy(wallDrag.before.walls.find(w=>w.id===wallDrag.id)),[wallDrag.end]:v}:{id:'trace_preview',a:[...fixed],b:v,thickness:Number(q('#trace-thickness').value),kind:newWallKind()};
-        if(Math.hypot(wall.b[0]-wall.a[0],wall.b[1]-wall.a[1])>1e-6){wallSnap=FurnishDraft.snapWall(wallDrag?.before||draft,wall,{radius,mode:wallDrag?.end||'b'});if(wallSnap)return [...wallSnap.wall[wallDrag?.end||'b']];}
+        if(Math.hypot(wall.b[0]-wall.a[0],wall.b[1]-wall.a[1])>1e-6){wallSnap=FurnishDraft.snapWall(wallDrag?.before||draft,wall,{radius,mode:wallDrag?.end||'b',alignFaces:changesStep});if(wallSnap)return [...wallSnap.wall[wallDrag?.end||'b']];}
       }
       for(let k=0;k<2;k++){if(fixed&&k!==axis)continue;const near=endpoints.filter(a=>Math.abs(a[k]-v[k])<=radius&&(!fixed||Math.abs(a[k]-fixed[k])*draft.scale>=FurnishDraft.minWallLength-1e-6)).sort((a,b)=>Math.abs(a[k]-v[k])-Math.abs(b[k]-v[k]))[0];if(near)v[k]=near[k];}
       if(fixed&&Math.hypot(v[0]-fixed[0],v[1]-fixed[1])*draft.scale<FurnishDraft.minWallLength)return raw;
@@ -704,14 +714,8 @@
         const wallId=draft.openings.find(o=>o.id===openingId)?.wall||e.target.closest('[data-w]')?.dataset.w;
         const wall=draft.walls.find(w=>w.id===wallId);
         demolition=wallSnap=null;
-        if(wall&&!['b','e'].includes(wall.kind)){
-          try{
-            const preview=FurnishDraft.wallRemovalRange(draft,wall.id);
-            demolition={wall,axis:preview.axis,rect:preview.rect,point,preview};
-          }catch(error){render();report(error.message,true);return;}
-        }
-        render();
-        if(wall&&!demolition)locked();
+        if(wall)startDemolition(wall,point);
+        else render();
         return;
       }
       if(openingStep&&mode==='select'&&!openingId){selectedOpening=null;render();return;}
@@ -719,6 +723,13 @@
         regionFocus=e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
         selectedOpening=selectedWall=null;selectedWalls=[];
         render();return;
+      }
+      if(changesStep&&phase==='design'&&mode==='select'&&e.target.dataset.end&&selectedWall){
+        const wall=draft.walls.find(w=>w.id===selectedWall),end=e.target.dataset.end;
+        if(wall?.kind!=='n')return;
+        wallDrag={id:wall.id,end,start:position(e),before:copy(draft)};
+        canvas.setPointerCapture(e.pointerId);
+        return;
       }
       if(mode==='select'&&!openingId){
         const wall=draft.walls.find(w=>w.id===e.target.closest('[data-w]')?.dataset.w);
@@ -943,6 +954,28 @@
       q('#trace-demolition-apply').disabled=!preview||!!error;
       positionDemolition();
     }
+    function startDemolition(wall,point,quick=false){
+      if(['b','e'].includes(wall.kind)){render();locked();return;}
+      try{
+        const preview=FurnishDraft.wallRemovalRange(draft,wall.id);
+        demolition={wall,axis:preview.axis,rect:preview.rect,point,preview};
+        if(quick&&!baseline.walls.some(w=>w.id===wall.id)&&!preview.affected.length)applyDemolition();
+        else {
+          if(quick){mode='erase';selectedWall=null;selectedWalls=[];}
+          render();
+        }
+      }catch(error){render();report(error.message,true);}
+    }
+    function applyDemolition(){
+      if(phase!=='design'||!demolition?.preview||demolition.error)return;
+      try{
+        const next=FurnishDraft.demolishWall(draft,demolition.wall.id,demolition.range,'w_'+uid());
+        FurnishProject.assertStructure(baseline,next);
+        checkpoint();draft=next;
+        selectedWall=null;selectedWalls=[];
+        cancelDemolition();
+      }catch(error){demolition.error=error.message;render();}
+    }
     function cancelDemolition(){
       demolition=demolitionDrag=wallSnap=null;
       render();
@@ -959,15 +992,7 @@
         canvas.focus();
       };
       q('#trace-demolition-cancel').onclick=cancelDemolition;
-      q('#trace-demolition-apply').onclick=()=>{
-        if(phase!=='design'||!demolition?.preview||demolition.error)return;
-        try{
-          const next=FurnishDraft.demolishWall(draft,demolition.wall.id,demolition.range,'w_'+uid());
-          FurnishProject.assertStructure(baseline,next);
-          checkpoint();draft=next;
-          cancelDemolition();
-        }catch(error){demolition.error=error.message;render();}
-      };
+      q('#trace-demolition-apply').onclick=applyDemolition;
     }
     function movePointer(e){
       if(demolitionDrag){dragDemolitionPoint(e);return;}
@@ -996,11 +1021,30 @@
         if(!wallDrag.moved&&Math.hypot(e.clientX-wallDrag.client[0],e.clientY-wallDrag.client[1])<3)return;wallDrag.moved=true;
         const p=position(e),delta=p.map((v,k)=>v-wallDrag.start[k]);for(const end of ['a','b'])w[end]=w[end].map((v,k)=>v+delta[k]);
         if(!e.shiftKey){wallSnap=FurnishDraft.snapWall(next,w,{radius:wallSnapRadius(),alignFaces:changesStep});if(wallSnap)Object.assign(w,wallSnap.wall);}
+      }else if(changesStep){
+        const {end,start}=wallDrag,axis=w.a[1]===w.b[1]?0:1;
+        const delta=position(e)[axis]-start[axis];
+        if(!wallDrag.moved&&Math.abs(delta)<wallSnapRadius()/6)return;
+        wallDrag.moved=true;
+        const point=[...w[end]];
+        point[axis]+=delta;
+        try{FurnishDraft.resizeWallEnd(next,w,end,snapped(point,e));}
+        catch(error){wallSnap=null;render();report(openingError(error),true);return;}
       }else{
         const old=w[wallDrag.end],p=snapped(position(e),e);
         for(const wall of next.walls)for(const end of ['a','b'])if(wall[end][0]===old[0]&&wall[end][1]===old[1]){if(phase==='design'&&['b','e'].includes(wall.kind))return locked();wall[end]=[...p];}
       }
-      try{FurnishDraft.validate(next);if(phase==='design')FurnishProject.assertStructure(baseline,next);draft=next.zones?.length?FurnishDraft.fitZonesToWalls(next):next;render();report((wallSnap?(wallSnap.kind==='face'?'墙面':'墙角')+'已吸附 · ':e.shiftKey?'吸附暂停（Shift） · ':'墙体拖动 · ')+'当前长度 '+(Math.hypot(w.a[0]-w.b[0],w.a[1]-w.b[1])*draft.scale).toFixed(2)+' mm');}catch(err){wallSnap=null;render();report(err.message,true);}return;
+      try{
+        FurnishDraft.validate(next);
+        if(phase==='design')FurnishProject.assertStructure(baseline,next);
+        draft=next.zones?.length?FurnishDraft.fitZonesToWalls(next):next;
+        render();
+        const length=(Math.hypot(w.a[0]-w.b[0],w.a[1]-w.b[1])*draft.scale).toFixed(2)+' mm';
+        const summary=q('[data-wall-summary-length]');
+        if(summary)summary.textContent=length;
+        report((wallSnap?(wallSnap.kind==='face'?'墙面':'墙角')+'已吸附 · ':e.shiftKey?'吸附暂停（Shift） · ':'墙体拖动 · ')+'当前长度 '+length);
+      }catch(err){wallSnap=null;render();report(err.message,true);}
+      return;
     }if(pan){const p=FurnishDrawing.rotate(position(e),rotation);box[0]+=pan.p[0]-p[0];box[1]+=pan.p[1]-p[1];render();return;}if(anchor){cursor=mode==='wall'?snapped(position(e),e):position(e);render();}}
     canvas.addEventListener('pointermove',e=>{
       if(!window.requestAnimationFrame)return movePointer(e);
@@ -1067,6 +1111,15 @@
         return;
       }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!e.repeat&&!reviewOpening)q('#trace-finish').click();return;}
+      if(changesStep&&phase==='design'&&mode==='select'&&selectedWall&&!wallDrag&&
+        ['Delete','Backspace'].includes(e.key)&&e.target===canvas&&
+        !e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+        e.preventDefault();
+        if(e.repeat||demolition||selectedWalls.length!==1)return;
+        const wall=draft.walls.find(w=>w.id===selectedWall);
+        if(wall)startDemolition(wall,wall.a.map((v,k)=>(v+wall.b[k])/2),true);
+        return;
+      }
       if(e.key==='Escape'&&demolition){e.preventDefault();cancelDemolition();return;}
       if(e.key==='Escape'&&(reviewOpening||focusRoom)){e.preventDefault();close();return;}
       if(e.key==='Escape'&&mode==='wall'){e.preventDefault();endWallChain();return;}
@@ -1327,7 +1380,7 @@
         showWallPanel({body:`<p>${text('拆改阶段仅查看墙体属性。','Wall properties are read-only during renovation.')}</p>
           <dl class="trace-wall-summary">
             <div><dt>${text('墙类型','Wall type')}</dt><dd>${kinds[w.kind]}</dd></div>
-            <div><dt>${text('长度','Length')}</dt><dd>${length.toFixed(2)} mm</dd></div>
+            <div><dt>${text('长度','Length')}</dt><dd data-wall-summary-length>${length.toFixed(2)} mm</dd></div>
             <div><dt>${text('墙厚','Thickness')}</dt><dd>${w.thickness} mm</dd></div>
           </dl>`,actions:[]});
         return;

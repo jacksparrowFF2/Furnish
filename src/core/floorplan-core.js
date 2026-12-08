@@ -123,9 +123,11 @@
   function snapWall(d,wall,{radius=0,mode='move',exclude=[],alignFaces=false}={}){
     const s=d.scale,axis=wall.a[1]===wall.b[1]?0:1,other=1-axis;
     const scene=[...d.walls.filter(w=>w.id!==wall.id),wall],corners=wallCorners(wall,s,scene),candidates=[];
+    const targets=scene.filter(w=>w.id!==wall.id&&!exclude.includes(w.id));
+    const overlap=(a,b,k)=>Math.min(a[k+2],b[k+2])-Math.max(a[k],b[k]);
     const face=mode==='move'?null:(wall[mode][axis]<wall[mode==='a'?'b':'a'][axis]?Math.min:Math.max)(...corners.map(p=>p[axis]));
     const active=mode==='move'?corners:corners.filter(p=>Math.abs(p[axis]-face)<1e-6);
-    for(const target of scene.filter(w=>w.id!==wall.id&&!exclude.includes(w.id)))for(const to of wallCorners(target,s,scene))for(const from of active){
+    for(const target of targets)for(const to of wallCorners(target,s,scene))for(const from of active){
       const delta=to.map((v,k)=>v-from[k]),distance=Math.hypot(...delta);if(distance>radius*s+1e-6||mode!=='move'&&Math.abs(delta[other])>1e-6)continue;
       const next=clone(wall);if(mode==='move')for(const end of ['a','b'])next[end]=next[end].map((v,k)=>v+delta[k]/s);else next[mode][axis]+=delta[axis]/s;
       if([next.a,next.b].some(p=>p.some((v,k)=>v<0||v>d[k?'height':'width']))||Math.hypot(next.b[0]-next.a[0],next.b[1]-next.a[1])*s<minWallLength-1e-6)continue;
@@ -134,15 +136,16 @@
       if(!actual.some(p=>Math.hypot(p[0]-to[0],p[1]-to[1])<1e-6)||!fixed.some(p=>Math.hypot(p[0]-to[0],p[1]-to[1])<1e-6))continue;
       candidates.push({wall:next,point:to.map(v=>v/s),target:target.id,distance,kind:'corner'});
     }
-    if(mode==='move'&&alignFaces){
+    // An exact corner joins two edges. Prefer it over a face-only snap in renovation.
+    if(mode==='move'&&alignFaces&&!candidates.length){
       const rect=wallRect(wall,s,scene);
-      for(const target of scene.filter(w=>w.id!==wall.id&&!exclude.includes(w.id))){
+      for(const target of targets){
         const fixed=wallRect(target,s,scene);
         for(const k of [0,1])for(const edge of [k,k+2]){
           const opposite=edge===k?k+2:k,across=1-k;
           const delta=fixed[opposite]-rect[edge],distance=Math.abs(delta);
           if(distance<1e-6||distance>radius*s)continue;
-          if(Math.min(rect[across+2],fixed[across+2])-Math.max(rect[across],fixed[across])<=1e-6)continue;
+          if(overlap(rect,fixed,across)<=1e-6)continue;
           const next=clone(wall);
           next.a[k]+=delta/s;next.b[k]+=delta/s;
           if([next.a,next.b].some(p=>p.some((v,i)=>v<0||v>d[i?'height':'width'])))continue;
@@ -160,16 +163,18 @@
     // A physical end cap is part of the wall: snapping its centreline would leave a gap or overlap.
     if(mode!=='move'){
       const high=wall[mode][axis]>wall[mode==='a'?'b':'a'][axis],edge=axis+(high?2:0),opposite=axis+(high?0:2),rect=wallRect(wall,s,scene);
-      for(const target of scene.filter(w=>w.id!==wall.id&&!exclude.includes(w.id))){
+      const reachesFace=(a,b)=>alignFaces?overlap(a,b,other)>1e-6:
+        a[other]>=b[other]-1e-6&&a[other+2]<=b[other+2]+1e-6;
+      for(const target of targets){
         const fixed=wallRect(target,s,scene),surface=fixed[opposite],delta=surface-rect[edge],distance=Math.min(Math.abs(delta),Math.abs(surface-wall[mode][axis]*s));
-        if(distance>radius*s+1e-6||rect[other]<fixed[other]-1e-6||rect[other+2]>fixed[other+2]+1e-6)continue;
+        if(distance>radius*s+1e-6||!reachesFace(rect,fixed))continue;
         if(target.a[axis]===target.b[axis]&&(d.openings||[]).some(o=>{if(o.wall!==target.id)return false;const center=(target.a[other]+(target.b[other]-target.a[other])*o.t)*s;return Math.min(rect[other+2],center+o.length/2)-Math.max(rect[other],center-o.length/2)>1e-6;}))continue;
         const next=clone(wall);next[mode][axis]+=delta/s;
         if([next.a,next.b].some(p=>p.some((v,k)=>v<0||v>d[k?'height':'width']))||Math.hypot(next.b[0]-next.a[0],next.b[1]-next.a[1])*s<minWallLength-1e-6||Math.sign(next.b[axis]-next.a[axis])!==Math.sign(wall.b[axis]-wall.a[axis]))continue;
         const after=scene.map(w=>w.id===wall.id?next:w),actual=wallRect(next,s,after),to=wallRect(target,s,after);
         // Junction-aware caps can change when endpoints coincide; only offer exact physical contact.
-        if(Math.abs(actual[edge]-to[opposite])>1e-6||Math.abs(to[opposite]-surface)>1e-6||actual[other]<to[other]-1e-6||actual[other+2]>to[other+2]+1e-6)continue;
-        const point=[0,0];point[axis]=surface/s;point[other]=(actual[other]+actual[other+2])/2/s;
+        if(Math.abs(actual[edge]-to[opposite])>1e-6||Math.abs(to[opposite]-surface)>1e-6||!reachesFace(actual,to))continue;
+        const point=[0,0];point[axis]=surface/s;point[other]=(Math.max(actual[other],to[other])+Math.min(actual[other+2],to[other+2]))/(2*s);
         candidates.push({wall:next,point,target:target.id,distance,kind:'face'});
       }
     }
@@ -508,9 +513,30 @@
     }
     return {a,b,host,segments};
   }
+  function assertOpeningJunction(d,span,rects){
+    const axis=openingAxis(d.walls[span.host]),normal=1-axis,r=rects[span.host];
+    if(rects.some((q,i)=>!span.segments.includes(i)&&
+      Math.min(span.b,q[axis+2])-Math.max(span.a,q[axis])>openingEpsilon&&
+      Math.min(r[normal+2],q[normal+2])-Math.max(r[normal],q[normal])>openingEpsilon))fail('An opening overlaps a wall junction');
+  }
   function openingWallIds(d,o){
     const rects=d.walls.map(w=>wallRect(w,d.scale,d.walls));
     return openingSpan(d,o,rects).segments.map(i=>d.walls[i].id);
+  }
+
+  // Resizing one wall keeps its existing openings at their original coordinates.
+  function resizeWallEnd(d,wall,end,point){
+    const axis=openingAxis(wall),start=wall.a[axis],length=wall.b[axis]-start;
+    wall[end]=point;
+    const nextStart=wall.a[axis],nextLength=wall.b[axis]-nextStart;
+    if(Math.sign(nextLength)!==Math.sign(length)||Math.abs(nextLength)*d.scale<minWallLength-openingEpsilon)
+      fail('墙段至少 50 mm，且端点不能跨过另一端。');
+    if(!d.openings.length)return;
+    const rects=d.walls.map(w=>wallRect(w,d.scale,d.walls));
+    for(const o of d.openings){
+      if(o.wall===wall.id)o.t=(start+length*o.t-nextStart)/nextLength;
+      assertOpeningJunction(d,openingSpan(d,o,rects),rects);
+    }
   }
 
   function snapWallCut(d,wall,along,radius){
@@ -596,10 +622,7 @@
     const openingsByWall=d.walls.map(()=>[]);
     for(const o of d.openings){
       const span=openingSpan(d,o,rects);
-      const axis=openingAxis(d.walls[span.host]),normal=1-axis,r=rects[span.host];
-      if(rects.some((q,i)=>!span.segments.includes(i)&&
-        Math.min(span.b,q[axis+2])-Math.max(span.a,q[axis])>openingEpsilon&&
-        Math.min(r[normal+2],q[normal+2])-Math.max(r[normal],q[normal])>openingEpsilon))fail('An opening overlaps a wall junction');
+      assertOpeningJunction(d,span,rects);
       for(const i of span.segments)openingsByWall[i].push({o,...span});
     }
     for(const cuts of openingsByWall)cuts.sort((a,b)=>a.a-b.a);
@@ -770,6 +793,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

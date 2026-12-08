@@ -31,6 +31,24 @@ assert.deepEqual(C.snapWallCut(cutDraft,target,822,10),{value:830,kind:'face'});
 assert.deepEqual(C.snapWallCut(cutDraft,target,778,0),{value:778,kind:null});
 assert.deepEqual(C.snapWallCut(cutDraft,target,305,10),{value:300,kind:'end'});
 assert.deepEqual(C.snapWallCut(d,target,778,10),{value:778,kind:null},'a separated wall is not a cut guide');
+// A wall end may meet part of a neighboring wall's end cap at an offset.
+for(const reverse of [false,true])for(const turn of [false,true]){
+ const map=p=>turn?[p[1],p[0]]:p;
+ const offset={...w,a:map([1310,700]),b:map([1310,560])};
+ const fixed={...target,a:map(target.a),b:map(target.b)};
+ if(reverse)[offset.a,offset.b]=[offset.b,offset.a];
+ const scene={...d,walls:[fixed,offset]},end=reverse?'a':'b';
+ assert.equal(C.snapWall(scene,offset,{mode:end,radius:12}),null);
+ const contact=C.snapWall(scene,offset,{mode:end,radius:12,alignFaces:true});
+ assert.equal(contact.kind,'face');
+ assert.deepEqual(contact.wall[end],map([1310,550]));
+ assert.deepEqual(contact.wall[reverse?'b':'a'],map([1310,700]));
+}
+const host={id:'host',a:[200,500],b:[1400,500],thickness:100,kind:'n',caps:[0,0]};
+const withDoor={...d,walls:[host],openings:[{id:'door',kind:'door',wall:'host',t:.5,length:300}]};
+C.resizeWallEnd(withDoor,host,'a',[500,500]);
+near(host.a[0]+(host.b[0]-host.a[0])*withDoor.openings[0].t,800);
+assert.throws(()=>C.resizeWallEnd(withDoor,host,'a',[700,500]),/overlaps/);
 // Production room area changes by precisely the additional footprint, then survives project restore.
 const base=fixture(),draft=copy(base.draft);
 // Use a self-contained box, preserving the fixture project/work defaults for pack/unpack.

@@ -486,7 +486,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   await page.mouse.up();
   assert.deepEqual(await wallPosition(),before);
   assert.match(await page.locator('.trace-wall-summary').innerText(),/非承重/);
-  assert.equal(await page.locator('#trace-properties input,#trace-properties select,#trace-canvas [data-end]').count(),0);
+  assert.equal(await page.locator('#trace-properties input,#trace-properties select').count(),0);
+  assert.equal(await page.locator('#trace-canvas [data-end]').count(),locked?2:0);
   assert.ok(await page.locator('#wp-apply').isHidden());
  };
  const checkReadOnlyRoom=async()=>{
@@ -498,6 +499,8 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
   assert.equal(await page.locator('#region-inline-name,#region-inline-use,#region-inline-apply').count(),0);
  };
  await checkReadOnlyWall();
+ await page.keyboard.press('Delete');
+ assert.ok(await originalPartition.isVisible());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-floating-tools.png')});
  await checkReadOnlyRoom();
  assert.ok(await page.locator('#trace-step-next').isDisabled());
@@ -509,6 +512,11 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const [addWall,removeWall,moveDoor]=renovationTools;
  const canvas=page.locator('#trace-canvas'),door=canvas.locator('line[data-o="door-preparation"]');
  await checkReadOnlyWall(true);
+ await page.keyboard.press('Delete');
+ assert.ok(await originalPartition.isVisible());
+ assert.ok(await page.locator('#trace-demolition').isVisible());
+ await page.keyboard.press('Escape');
+ await page.locator('[data-trace-mode="select"]').click();
  await checkReadOnlyRoom();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-renovation-room-reference.png')});
  await addWall.click();
@@ -544,6 +552,36 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(Math.abs(wallAfter.height-wallBefore.height)<.01);
  await page.locator('#trace-undo').click();
  assert.deepEqual(await drawnWall.boundingBox(),wallBefore);
+ await drawnWall.click();
+ const handle=canvas.locator('[data-end="a"]');
+ const end=await handle.boundingBox();
+ const outer=await canvas.locator('rect[data-w]').evaluateAll((walls,id)=>{
+  const others=walls.filter(w=>w.dataset.w!==id).map(w=>w.getBoundingClientRect());
+  return others.filter(r=>r.height>r.width).sort((a,b)=>a.left-b.left)[0].toJSON();
+ },drawnId);
+ const y=end.y+end.height/2;
+ await page.mouse.move(end.x+end.width/2,y);
+ await page.mouse.down();
+ await page.mouse.move(outer.right+5,y,{steps:5});
+ await canvas.locator('[data-wall-snap="face"],[data-wall-snap="corner"]').waitFor();
+ const liveLength=await page.locator('[data-wall-summary-length]').innerText();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-renovation-wall-end-contact.png')});
+ await page.mouse.up();
+ assert.equal(await page.locator('[data-wall-summary-length]').innerText(),liveLength);
+ const extended=await drawnWall.boundingBox();
+ assert.ok(Math.abs(extended.x-outer.right)<2,JSON.stringify({extended,outer}));
+ assert.ok(Math.abs(extended.x+extended.width-wallBefore.x-wallBefore.width)<1);
+ await page.locator('#trace-undo').click();
+ assert.deepEqual(await drawnWall.boundingBox(),wallBefore);
+ await drawnWall.click();
+ await page.keyboard.press('Delete');
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount);
+ await page.locator('#trace-undo').click();
+ assert.deepEqual(await drawnWall.boundingBox(),wallBefore);
+ await page.locator('#trace-redo').click();
+ assert.equal(await canvas.locator('rect[data-w]').count(),wallCount);
+ await page.locator('#trace-undo').click();
+
 
  const cutPoints=await drawnWall.evaluate(rect=>[.28,.62].map(t=>
   new DOMPoint(rect.x.baseVal.value+rect.width.baseVal.value*t,rect.y.baseVal.value+rect.height.baseVal.value*.1)
