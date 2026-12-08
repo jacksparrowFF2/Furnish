@@ -540,6 +540,47 @@
     }
   }
 
+  function bayDepthEdge(d,room,wall){
+    const axis=openingAxis(wall),normal=1-axis,center=wall.a[normal]*d.scale;
+    const side=room.bayRect[normal+2]-center>center-room.bayRect[normal]?1:-1;
+    const at=side*Math.max(...room.poly.map(p=>p[normal]*side));
+    return {axis,normal,side,at};
+  }
+
+  function bayDepthSnapTargets(d,plan,id){
+    const opening=d.openings.find(o=>o.id===id),room=plan.rooms.find(r=>r.bayId===id);
+    if(!opening?.bay||!room)return [];
+    const wall=d.walls.find(w=>w.id===opening.wall);
+    const {axis,normal,side}=bayDepthEdge(d,room,wall);
+    const center=(wall.a[axis]+(wall.b[axis]-wall.a[axis])*opening.t)*d.scale;
+    const start=center-opening.length/2,end=center+opening.length/2;
+    const base=wall.a[normal]*d.scale+side*wall.thickness/2;
+    const targets=[];
+    const add=(at,lo,hi,kind)=>{
+      const depth=(at-base)*side;
+      const gap=Math.max(0,start-hi,lo-end);
+      if(depth<bayDepthRange.min||depth>bayDepthRange.max||gap>opening.length)return;
+      targets.push({depth,axis,at,kind,gap,from:Math.min(start,lo),to:Math.max(end,hi)});
+    };
+    const byWall=new Map(d.walls.map(w=>[w.id,w]));
+    plan.walls.forEach((rect,i)=>{
+      const target=byWall.get(plan.wallRefs[i]);
+      if(target===wall)return;
+      add(rect[normal],rect[axis],rect[axis+2],'face');
+      add(rect[normal+2],rect[axis],rect[axis+2],'face');
+      if(target&&openingAxis(target)===axis)add(target.a[normal]*d.scale,rect[axis],rect[axis+2],'center');
+    });
+    for(const other of d.openings){
+      if(other.id===id||!other.bay)continue;
+      const host=byWall.get(other.wall),platform=plan.rooms.find(r=>r.bayId===other.id);
+      if(!platform||openingAxis(host)!==axis)continue;
+      const {at}=bayDepthEdge(d,platform,host);
+      const along=platform.poly.filter(p=>Math.abs(p[normal]-at)<openingEpsilon).map(p=>p[axis]);
+      add(at,Math.min(...along),Math.max(...along),'bay');
+    }
+    return targets;
+  }
+
   function snapWallCut(d,wall,along,radius){
     const s=d.scale,axis=openingAxis(wall),other=1-axis;
     const min=Math.min(wall.a[axis],wall.b[axis])*s,max=Math.max(wall.a[axis],wall.b[axis])*s;
@@ -794,6 +835,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,bayDepthEdge,bayDepthSnapTargets,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

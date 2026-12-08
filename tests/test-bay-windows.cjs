@@ -21,6 +21,16 @@ for(const draft of [d,reversed,vertical]){
  assert.equal(l.rect[normal+2]-l.rect[normal],o.bay.depth);assert.equal(r.rect[normal+2]-r.rect[normal],o.bay.depth);
  for(const face of [l,r])assert.ok(face.frameLine[0][normal]===hole[normal]||face.frameLine[0][normal]===hole[normal+2]);
 }
+const neighboring=clone(d);
+neighboring.openings[0].t=.28;
+neighboring.openings.push({...neighboring.openings[0],id:'neighbor',t:.66,bay:{...neighboring.openings[0].bay,depth:820}});
+const aligned=C.bayDepthSnapTargets(neighboring,C.build(neighboring),'bay_test').find(t=>t.kind==='bay');
+assert.equal(aligned.depth,820);
+const alignedDraft=C.editOpening(neighboring,'bay_test',{bay:{...neighboring.openings[0].bay,depth:aligned.depth}});
+const alignedPlatform=C.build(alignedDraft).rooms.find(r=>r.bayId==='bay_test');
+assert.equal(C.bayDepthEdge(alignedDraft,alignedPlatform,top).at,aligned.at);
+neighboring.openings[1].t=.8;
+assert.ok(C.bayDepthSnapTargets(neighboring,C.build(neighboring),'bay_test').every(t=>t.kind!=='bay'),'remote bays do not attract the handle');
 const interior=clone(d);interior.openings[0].wall=interior.walls.find(w=>w.kind==='n').id;interior.openings[0].t=.5;assert.throws(()=>C.build(interior),/外围墙/);
 // A side frame outside the facade must not falsely collide with a nearby interior partition.
 const nearJamb=clone(d),partition=nearJamb.walls.find(w=>w.kind==='n'),partitionRect=C.wallRect(partition,nearJamb.scale,nearJamb.walls),nearOpening=nearJamb.openings[0];

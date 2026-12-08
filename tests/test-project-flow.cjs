@@ -868,7 +868,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const bayLine=page.locator(`#trace-canvas line[data-o="${savedBayId}"]`);
  const bayHandle=page.locator(`#trace-canvas [data-bay-depth][data-o="${savedBayId}"]`);
  const bayPoly=page.locator(`#trace-canvas polygon[data-bay="${savedBayId}"]`);
- const dragBay=async (change,{cancel=false,preview}={})=>{
+ const dragBay=async (change,{cancel=false,preview,snap,shift=false}={})=>{
   const {horizontal,scale}=await page.evaluate(id=>{
    const d=state.architecture.draft,o=d.openings.find(o=>o.id===id),w=d.walls.find(w=>w.id===o.wall);
    return {horizontal:w.a[1]===w.b[1],scale:d.scale};
@@ -881,16 +881,30 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
    return {x:start.x,y:start.y,dx:target.x-origin.x,dy:target.y-origin.y};
   },{change,horizontal,scale});
   await page.mouse.move(x,y);
+  if(shift)await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(x+dx,y+dy,{steps:6});
   if(preview!==undefined){
    await page.waitForFunction(({expected,tolerance})=>{
     const depth=document.querySelector('#op-depth')?.value;
     return depth&&Math.abs(Number(depth)-expected)<=tolerance;
-   },{expected:preview,tolerance:preview===200?0:5});
+   },{expected:preview,tolerance:snap||preview===200?0:5});
   }
+  const guide=page.locator('#trace-canvas [data-bay-depth-snap]');
+  if(snap){
+   assert.equal(await guide.getAttribute('data-bay-depth-snap'),snap);
+   const [edge,reference]=await Promise.all([
+    bayHandle.evaluate(handle=>new DOMPoint().matrixTransform(handle.getScreenCTM()).toJSON()),
+    guide.evaluate(line=>new DOMPoint(line.x1.baseVal.value,line.y1.baseVal.value).matrixTransform(line.getScreenCTM()).toJSON())
+   ]);
+   assert.ok(Math.abs((horizontal?edge.y-reference.y:edge.x-reference.x))<.001);
+   if(snap==='face')await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-bay-depth-snap.png')});
+  }
+  if(shift)assert.equal(await guide.count(),0);
   if(cancel)await page.keyboard.press('Escape');
   await page.mouse.up();
+  if(shift)await page.keyboard.up('Shift');
+  assert.equal(await guide.count(),0);
  };
  await floating.locator('[data-trace-mode="select"]').click();
  await floating.locator('#trace-fit').click();
@@ -917,6 +931,28 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const recessed=await readBay(savedBayId);
  assert.equal(recessed.bay.type,'recessed');
  assert.equal(Number(await bayHandle.getAttribute('data-bay-depth')),-outwardSide);
+ // Place a short neighboring partition in the isolated draft to exercise the real wall boundaries.
+ await stage(page,'height');
+ await page.evaluate(id=>mutate(()=>{
+  const d=state.architecture.draft,o=d.openings.find(o=>o.id===id),w=d.walls.find(w=>w.id===o.wall);
+  const platform=FurnishDraft.build(d).rooms.find(r=>r.bayId===id);
+  const {axis,normal,side}=FurnishDraft.bayDepthEdge(d,platform,w);
+  const center=w.a[axis]+(w.b[axis]-w.a[axis])*o.t;
+  const a=[0,0],b=[0,0];
+  a[axis]=center+(o.length/2+200)/d.scale;
+  b[axis]=a[axis]+500/d.scale;
+  a[normal]=b[normal]=w.a[normal]+side*(w.thickness/2+650)/d.scale;
+  d.walls.push({id:'bay-depth-snap-wall',kind:'n',thickness:200,a,b});
+ }),savedBayId);
+ await stage(page,'compare');
+ await page.getByRole('button',{name:'确认对比并继续',exact:true}).click();
+ await clickLine(bayLine);
+ await dragBay(660-recessed.bay.depth,{preview:650,snap:'center'});
+ assert.equal((await readBay(savedBayId)).bay.depth,650);
+ await dragBay(-90,{preview:550,snap:'face'});
+ assert.equal((await readBay(savedBayId)).bay.depth,550);
+ await dragBay(90,{preview:640,shift:true,cancel:true});
+ assert.equal((await readBay(savedBayId)).bay.depth,550);
  await dragBay(-700,{preview:200});
  const savedBay=await readBay(savedBayId);
  assert.deepEqual(savedBay,{...recessed,bay:{...recessed.bay,depth:200}});

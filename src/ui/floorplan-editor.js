@@ -473,6 +473,12 @@
       for(const m of draft.markers||[]){const color=m.kind==='gas'?'#c35b20':'#087c9c';html+=`<g data-service="${esc(m.id)}"><title>${esc(m.name)} · ${esc(m.sourceLayer||'DXF')} · 竖管占位 Ø${FurnishDraft.serviceDiameter(m)} mm，不限制功能区边界</title><circle cx="${m.at[0]}" cy="${m.at[1]}" r="${FurnishDraft.serviceDiameter(m)/2/s}" fill="${zoneModes.includes(mode)?'none':'white'}" stroke="${color}" stroke-width="${stroke*2}"/><text x="${m.at[0]+FurnishDraft.serviceDiameter(m)/2/s+stroke*3}" y="${m.at[1]}" font-size="${stroke*12}" fill="${color}">${esc(m.name)}</text></g>`;}
       if(chosen){const w=draft.walls.find(w=>w.id===chosen.wall),axis=w.a[1]===w.b[1]?0:1,c=w.a.map((v,i)=>v+(w.b[i]-v)*chosen.t);if(!changesStep&&!(phase==='design'&&w.kind!=='n'))html+=[-1,1].map(end=>{const p=[...c];p[axis]+=end*chosen.length/s/2;return `<circle data-o="${esc(chosen.id)}" data-opening-end="${end}" cx="${p[0]}" cy="${p[1]}" r="${stroke*6}" fill="#ef5a24" stroke="white" stroke-width="${stroke*2}"/>`;}).join('');}
       if(selectedBay&&!pendingOpening){
+        const snap=openingDrag?.snap;
+        if(snap){
+          const a=snap.axis===0?[snap.from,snap.at]:[snap.at,snap.from];
+          const b=snap.axis===0?[snap.to,snap.at]:[snap.at,snap.to];
+          html+=`<line data-bay-depth-snap="${snap.kind}" x1="${a[0]/s}" y1="${a[1]/s}" x2="${b[0]/s}" y2="${b[1]/s}" stroke="#1688cc" stroke-width="${markerUnit*2}" stroke-dasharray="${markerUnit*5} ${markerUnit*3}" pointer-events="none"/>`;
+        }
         const wall=draft.walls.find(w=>w.id===chosen.wall);
         if(phase!=='design'||wall.kind==='n')html+=bayDepthHandle(selectedBay,chosen,wall,markerUnit);
       }
@@ -555,26 +561,24 @@
       }finally{draft=committedDraft;}
     }
     function bayDepthHandle(room,opening,wall,unit){
-      const axis=wall.a[1]===wall.b[1]?0:1,normal=1-axis;
-      const center=wall.a[normal]*draft.scale;
-      const side=room.bayRect[normal+2]-center>center-room.bayRect[normal]?1:-1;
+      const {axis,normal,side,at}=FurnishDraft.bayDepthEdge(draft,room,wall);
       // A room can clip the platform. Use the longest segment on the visible far edge.
-      const edge=Math.max(...room.poly.map(p=>p[normal]*side));
       let point,longest=-1;
       room.poly.forEach((a,i)=>{
-        if(Math.abs(a[normal]*side-edge)>1e-6)return;
+        if(Math.abs(a[normal]-at)>1e-6)return;
         const b=room.poly[(i+1)%room.poly.length];
-        const length=Math.abs(b[normal]*side-edge)<1e-6?Math.abs(b[axis]-a[axis]):0;
+        const length=Math.abs(b[normal]-at)<1e-6?Math.abs(b[axis]-a[axis]):0;
         if(length<=longest)return;
         longest=length;
         point=length?a.map((v,j)=>(v+b[j])/2):a;
       });
       const [x,y]=point.map(v=>v/draft.scale);
       const direction=Math.abs((normal===0?Math.cos:Math.sin)(rotation*Math.PI/180))>=Math.SQRT1_2?'ew-resize':'ns-resize';
-      const label=text('拖动调整飘窗进深','Drag to adjust bay depth');
+      const snapped=openingDrag?.snap;
+      const label=text('拖动调整飘窗进深（Shift 暂停吸附）','Drag to adjust bay depth (Shift suspends snapping)');
       return `<g transform="translate(${x} ${y}) rotate(${-rotation}) scale(${unit})">
-        <circle data-o="${esc(opening.id)}" data-bay-depth="${side}" cx="0" cy="0" r="7" fill="#ef5a24" stroke="white" stroke-width="2" style="cursor:${direction}"><title>${label}</title></circle>
-        <text x="11" y="0" dominant-baseline="central" font-size="12" font-weight="600" fill="#a53b13" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">${text('进深','Depth')} ${opening.bay.depth} mm</text>
+        <circle data-o="${esc(opening.id)}" data-bay-depth="${side}" cx="0" cy="0" r="7" fill="${snapped?'#1688cc':'#ef5a24'}" stroke="white" stroke-width="2" style="cursor:${direction}"><title>${label}</title></circle>
+        <text x="11" y="0" dominant-baseline="central" font-size="12" font-weight="600" fill="#a53b13" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">${text('进深','Depth')} ${Math.round(opening.bay.depth*100)/100} mm</text>
       </g>`;
     }
     function position(e){const p=canvas.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const m=drawing.getScreenCTM();if(!m)return [0,0];const v=p.matrixTransform(m.inverse());return [v.x,v.y];}
@@ -793,7 +797,10 @@
         if(changesStep&&(mode!=='opening'||phase!=='design'))return;
         if(phase==='design'&&w.kind!=='n'){if(!openingStep&&!changesStep)locked();return;}
         if(e.target.dataset.bay)return;
-        openingDrag={id:o.id,before:copy(draft),start:position(e),end:Number(e.target.dataset.openingEnd)||0,depthSide:Number(e.target.dataset.bayDepth)||0};canvas.setPointerCapture(e.pointerId);return;
+        const depthSide=Number(e.target.dataset.bayDepth)||0;
+        openingDrag={id:o.id,before:copy(draft),start:position(e),end:Number(e.target.dataset.openingEnd)||0,depthSide};
+        if(depthSide)openingDrag.targets=FurnishDraft.bayDepthSnapTargets(draft,cachedBuild(draft),o.id);
+        canvas.setPointerCapture(e.pointerId);return;
       }
       const end=e.target.dataset.end;if(end&&selectedWall&&!changesStep){const w=draft.walls.find(w=>w.id===selectedWall);if(phase==='design'&&['b','e'].includes(w.kind))return locked();wallDrag={end,id:w.id,before:copy(draft)};canvas.setPointerCapture(e.pointerId);return;}
       if(changesStep&&mode==='wall'&&phase!=='design')return;
@@ -1033,6 +1040,48 @@
       q('#trace-demolition-cancel').onclick=cancelDemolition;
       q('#trace-demolition-apply').onclick=applyDemolition;
     }
+    function moveBayDepth(e,o,wall){
+      const {before,start,depthSide,targets}=openingDrag;
+      const normal=wall.a[1]===wall.b[1]?1:0;
+      const delta=(position(e)[normal]-start[normal])*before.scale*depthSide;
+      if(!openingDrag.moved&&Math.abs(delta)<.5)return;
+      openingDrag.moved=true;
+      const raw=o.bay.depth+delta,radius=wallSnapRadius()*before.scale;
+      const depth=Math.abs(delta)<.5?o.bay.depth:Math.max(bayDepthRange.min,Math.min(bayDepthRange.max,Math.round(raw)));
+      const edit=value=>FurnishDraft.editOpening(before,o.id,{bay:{...o.bay,depth:value}});
+      let next,snap;
+      const candidates=(e.shiftKey?[]:targets.filter(t=>Math.abs(t.depth-raw)<=radius))
+        .sort((a,b)=>Math.abs(a.depth-raw)-Math.abs(b.depth-raw)||a.gap-b.gap);
+      for(const target of candidates){
+        try{
+          const candidate=edit(target.depth);
+          const platform=cachedBuild(candidate).rooms.find(r=>r.bayId===o.id);
+          if(Math.abs(FurnishDraft.bayDepthEdge(candidate,platform,wall).at-target.at)>1e-6)continue;
+          next=candidate;snap=target;break;
+        }catch(error){/* Try the next boundary when this one is obstructed. */}
+      }
+      try{
+        if(!next&&depth===draft.openings.find(v=>v.id===o.id).bay.depth&&!openingDrag.snap&&!openingDrag.error)return;
+        draft=next||edit(depth);
+        openingDrag.snap=snap;
+        openingDrag.error=null;
+        render();
+        const applied=Math.round((snap?.depth??depth)*100)/100;
+        q('#op-depth').value=String(applied);
+        const hint=snap&&{
+          face:text('已对齐墙面','Snapped to wall face'),
+          center:text('已对齐墙中心线','Snapped to wall centerline'),
+          bay:text('已对齐飘窗前沿','Snapped to bay edge')
+        }[snap.kind];
+        report(hint||text(`飘窗进深 ${applied} mm`,`Bay depth ${applied} mm`));
+      }catch(err){
+        openingDrag.snap=null;
+        openingDrag.error=openingError(err);
+        render();
+        report('未应用：'+openingDrag.error,true);
+      }
+    }
+
     function movePointer(e){
       if(demolitionDrag){dragDemolitionPoint(e);return;}
       if(pathDrag){const i=pathDrag.index,p=position(e),hit=splitBoundarySnap(p),endpoint=i===0||pathDrag.ended&&i===areaPoints.length-1;if(endpoint&&!hit.boundary)return;const next=hit.boundary?hit.point:p;if(areaPoints.some((q,k)=>k!==i&&Math.hypot(q[0]-next[0],q[1]-next[1])*draft.scale<.01))return;if(splitOrthogonal){const points=orthogonalDrag(i,next);if(!points)return;areaPoints=points;}else areaPoints[i]=[...next];areaSnap=hit.boundary?hit:null;cursor=null;render();return;}
@@ -1049,25 +1098,15 @@
       if(openingDrag){
         const {before,id,start,end,depthSide}=openingDrag;
         const o=before.openings.find(v=>v.id===id),w=before.walls.find(v=>v.id===o.wall);
-        const axis=w.a[1]===w.b[1]?0:1,normal=1-axis,p=position(e);
-        const delta=(p[axis]-start[axis])*before.scale;
-        let values;
-        if(depthSide){
-          const depthDelta=Math.round((p[normal]-start[normal])*before.scale*depthSide);
-          const depth=depthDelta===0?o.bay.depth:Math.max(bayDepthRange.min,Math.min(bayDepthRange.max,Math.round(o.bay.depth+depthDelta)));
-          if(depth===draft.openings.find(v=>v.id===id).bay.depth&&!openingDrag.error)return;
-          values={bay:{...o.bay,depth}};
-        }else{
-          const span=(w.b[axis]-w.a[axis])*before.scale;
-          values=end?{length:Math.round(o.length+delta*end),t:o.t+delta/2/span}:{t:o.t+delta/span};
-        }
+        if(depthSide)return moveBayDepth(e,o,w);
+        const axis=w.a[1]===w.b[1]?0:1;
+        const delta=(position(e)[axis]-start[axis])*before.scale;
+        const span=(w.b[axis]-w.a[axis])*before.scale;
+        const values=end?{length:Math.round(o.length+delta*end),t:o.t+delta/2/span}:{t:o.t+delta/span};
         try{
           draft=changesStep?FurnishDraft.moveOpening(before,id,values.t):FurnishDraft.editOpening(before,id,values);
           openingDrag.error=null;render();
-          if(depthSide){
-            q('#op-depth').value=String(values.bay.depth);
-            report(text(`飘窗进深 ${values.bay.depth} mm`,`Bay depth ${values.bay.depth} mm`));
-          }else report(changesStep?text('沿墙移动洞口','Moving opening along its wall'):'门窗拖动中 · 宽 '+Math.round(draft.openings.find(v=>v.id===id).length)+' mm');
+          report(changesStep?text('沿墙移动洞口','Moving opening along its wall'):'门窗拖动中 · 宽 '+Math.round(draft.openings.find(v=>v.id===id).length)+' mm');
         }catch(err){openingDrag.error=openingError(err);report('未应用：'+openingDrag.error,true);}return;
     }if(wallDrag){
       const next=copy(wallDrag.before),w=next.walls.find(w=>w.id===wallDrag.id);wallSnap=null;

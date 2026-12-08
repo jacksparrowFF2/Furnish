@@ -30,6 +30,12 @@ variants[0].walls.forEach(w=>{[w.a,w.b]=[w.b,w.a];});
 variants[1].walls.forEach(w=>{w.a.reverse();w.b.reverse();});
 variants[2].walls.forEach(w=>{w.a[1]=600-w.a[1];w.b[1]=600-w.b[1];});
 for(const v of variants){const p=C.build(v);assert.equal(p.wins.length,1);assert.equal(P.area(p.rooms.find(r=>r.bayId).poly),1.08);assert.ok(Math.abs(P.quantities(p).net-P.quantities(plan).net)<1e-8);}
+for(const [draft,face,center] of [[converted,1100,1000],[variants[0],1100,1000],[variants[1],1100,1000],[variants[2],4900,5000]]){
+ const p=C.build(draft),targets=C.bayDepthSnapTargets(draft,p,'win');
+ assert.ok(targets.some(t=>t.kind==='face'&&t.at===face&&t.depth===600));
+ assert.ok(targets.some(t=>t.kind==='center'&&t.at===center&&t.depth===500));
+ assert.ok(targets.every(t=>t.depth>=200&&t.depth<=2000));
+}
 const restore=C.editOpening(converted,'win',{bay:undefined,sill:450,head:2400});assert.deepEqual(C.build(restore).rooms,plain.rooms);
 const locked=P.architecture({draft:d,phase:'design'});assert.throws(()=>P.assertStructure(locked.baseline,converted),/locked/);
 const bad=clone(converted);bad.openings[0].bay.type='unknown';assert.throws(()=>C.build(bad),/类型/);
