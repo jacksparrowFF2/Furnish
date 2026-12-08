@@ -97,6 +97,11 @@
     function cancelMove(){if(moveFrame!==null)window.cancelAnimationFrame(moveFrame);moveFrame=null;pendingMove=null;}
     function flushMove(){const event=pendingMove;cancelMove();if(event)movePointer(event);}
     let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null,demolition=null,demolitionDrag=null;
+    const roomTools=roomStep?[
+      {id:'room-edit-boundary',label:text('调整边界','Adjust boundary'),icon:'size',mode:'zone-edit'},
+      {id:'room-split',label:text('折线拆分','Split by path'),icon:'cut',mode:'zone-split-path'},
+      {id:'room-remove',label:text('删除功能区','Remove functional area'),icon:'trash'}
+    ]:[];
     const template=document.createElement('template');
     template.innerHTML=`
       <div class="trace-navigation design-bar"><div class="trace-top"><h2 id="trace-title">${usePreparationTools?stepTitles[editorStep]:reviewOpening?text('核对门窗','Review opening'):text('编辑户型','Edit floor plan')}</h2><input id="trace-name" aria-label="${original?text('户型名称','Plan name'):text('项目名称','Project name')}" maxlength="80" value="${esc(original?.name??'')}" placeholder="${esc(defaultName)}"><button class="btn" id="trace-new" ${original&&!guided?'':'hidden'}>${text('新建','New')}</button><button class="btn" id="trace-close">${(reviewOpening||focusRoom)?text('返回清单','Back to checklist'):text('退出户型编辑','Exit floor plan editing')}</button></div>
@@ -107,6 +112,7 @@
           <button class="btn" data-trace-mode="door">${text('添加门','Add door')}</button>
           <button class="btn" data-trace-mode="window">${text('添加窗','Add window')}</button>
         </div>
+        ${roomTools.map(({id,label})=>`<button type="button" class="btn" id="${id}" disabled>${label}</button>`).join('')}
         <button class="btn" data-trace-mode="erase">${text('删除','Erase')}</button><span class="trace-tool-spacer"></span><button class="btn" id="trace-undo">${text('撤销','Undo')}</button><button class="btn" id="trace-redo">${text('重做','Redo')}</button><button class="btn" id="trace-fit">${text('适应','Fit')}</button>
         <details class="trace-menu" data-trace-group="import"><summary class="btn">${text('导入与底图','Import / reference')}</summary><div class="trace-menu-content"><button class="btn primary" id="trace-dxf">${text('导入 DXF','Import DXF')}</button><input type="file" id="trace-dxf-file" accept=".dxf" hidden><button class="btn" id="trace-templates">${text('DXF 模板与规范','DXF templates & guide')}</button><button class="btn" id="trace-upload">${text('导入图片／PDF','Image / PDF reference')}</button><input type="file" id="trace-file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden><button class="btn" data-trace-mode="calibrate">${text('校准图片比例','Calibrate image')}</button><label id="trace-image-setting">底图透明度 <input id="trace-opacity" type="range" min="0" max="1" step=".1" value=".65"></label><small>替换图纸将重新录入墙体；已有户型通常直接选择门窗或墙体编辑。</small></div></details>
       </div>
@@ -282,6 +288,7 @@
       const icons=new Map([[select,'cursor'],[draw,'wall'],[erase,'trash'],[openingMode,'plan'],
         [addDoor,'panel'],[addWindow,'grid'],
         [history[0],'undo'],[history[1],'redo'],[history[2],'fit']]);
+      const roomButtons=roomTools.map(({id,icon})=>{const button=q('#'+id);icons.set(button,icon);return button;});
       if(roomStep)createZones.forEach((button,i)=>icons.set(button,['cut','marquee','plan'][i]));
       for(const [button,icon] of icons){
         const label=document.createElement('span');
@@ -296,7 +303,7 @@
       work.append(tools);
       configurePreparationTools=()=>{
         imports.open=editorStep==='drawing';
-        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,...createZones]}[editorStep];
+        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,...createZones,...roomButtons]}[editorStep];
         const railButtons=[...modes,...history];
         const secondary=editorStep==='drawing'?toolButtons.filter(el=>!railButtons.includes(el)):[];
         sideTools.hidden=!secondary.length;
@@ -580,6 +587,18 @@
         }
         q('#trace-properties').querySelectorAll('[data-zone-remove]').forEach(b=>{const button=document.createElement('button');button.className='btn';button.textContent='精确分界位置';button.onclick=()=>splitPrecision(b.dataset.zoneRemove);b.before(button);});
         q('#trace-properties').querySelectorAll('[data-zone-remove]').forEach(b=>b.onclick=()=>{try{const next=FurnishDraft.removeZoneSplit(draft,b.dataset.zoneRemove);checkpoint();draft=next;anchor=null;zoneParent=null;render();}catch(e){report(e.message,true);}});
+      }
+      if(roomStep){
+        const selected=mode==='select'&&!regionMerge&&livePlan?.rooms.some(room=>room.id===regionFocus&&room.counted!==false);
+        const removable=selected&&draft.zones?.some(zone=>zone.id===regionFocus);
+        for(const {id,mode:toolMode} of roomTools){
+          const button=q('#'+id),active=mode===toolMode;
+          button.disabled=toolMode?!selected&&!active:!removable;
+          if(toolMode){
+            button.classList.toggle('on',active);
+            button.setAttribute('aria-pressed',String(active));
+          }
+        }
       }
       if((roomStep&&mode==='select')||showRoomProperties){
         const rooms=livePlan?.rooms.filter(r=>r.counted!==false),room=rooms?.find(r=>r.id===regionFocus);
@@ -1355,10 +1374,28 @@
     function bindRoomPicker(){
       q('#region-picker').onchange=event=>{regionFocus=event.target.value||null;regionMerge=null;render();q('#region-picker')?.focus();};
     }
+    if(roomStep){
+      q('#room-edit-boundary').onclick=()=>{if(mode==='select')selectRegionBoundary(regionFocus);};
+      q('#room-split').onclick=()=>{
+        if(mode!=='select')return;
+        const id=regionFocus;
+        setMode('zone-split-path',id);
+        splitTarget=id;
+        render();
+      };
+      q('#room-remove').onclick=()=>{
+        try{
+          const room=cachedBuild(draft).rooms.find(r=>r.id===regionFocus);
+          const next=FurnishDraft.removeRegion(draft,room.id);
+          checkpoint();
+          draft=next;
+          selectRoom(room.parentArea||room.parentRoom);
+        }catch(error){report(error.message,true);}
+      };
+    }
     function roomProperties(room,key,rooms){
       const setting=regionSetting(room),properties=q('#trace-properties');
       properties.hidden=false;properties.dataset.roomKey=key;
-      const editableZone=rooms&&draft.zones?.some(z=>z.id===room.id);
       properties.innerHTML=`${rooms?roomPicker(rooms,room.id):''}
         <label>${rooms?text('名称','Name'):text('房间名称','Room name')} <input id="region-inline-name" maxlength="80" value="${esc(setting.name)}"></label>
         <label>${text('用途','Use')} <select id="region-inline-use">${regionUseOptions(setting.use)}</select></label>
@@ -1366,23 +1403,8 @@
         <button class="btn primary" id="region-inline-apply">${text('应用房间属性','Apply room properties')}</button>
         ${focusRoom?`<button class="btn" id="region-inline-back">${text('返回清单','Back to checklist')}</button>`:''}
         <p id="region-inline-error" class="trace-error" role="alert"></p>
-        ${rooms?`<section class="trace-room-actions" aria-label="${text('功能区操作','Functional area tools')}">
-          <button type="button" class="btn" id="room-edit-boundary">${text('调整边界','Adjust boundary')}</button>
-          <button type="button" class="btn" id="room-split">${text('折线拆分','Split by path')}</button>
-          ${editableZone?`<button type="button" class="btn danger" id="room-remove">${text('删除功能区','Remove functional area')}</button>`:''}
-        </section>
-        ${rooms.length>1?`<small class="trace-room-merge-hint">${text('按住 Ctrl 或 ⌘ 点选相邻区域即可合并。','Ctrl- or Command-click adjacent areas to merge them.')}</small>`:''}`:''}`;
-      if(rooms){
-        bindRoomPicker();
-        q('#room-edit-boundary').onclick=()=>selectRegionBoundary(room.id);
-        q('#room-split').onclick=()=>{setMode('zone-split-path',room.id);splitTarget=room.id;render();};
-        if(editableZone)q('#room-remove').onclick=()=>{
-          try{
-            const next=FurnishDraft.removeRegion(draft,room.id);
-            checkpoint();draft=next;selectRoom(room.parentArea||room.parentRoom);
-          }catch(error){report(error.message,true);}
-        };
-      }
+        ${rooms?.length>1?`<small class="trace-room-merge-hint">${text('按住 Ctrl 或 ⌘ 点选相邻区域即可合并。','Ctrl- or Command-click adjacent areas to merge them.')}</small>`:''}`;
+      if(rooms)bindRoomPicker();
       if(focusRoom)q('#region-inline-back').onclick=()=>close();
       q('#region-inline-apply').onclick=()=>{
         try{
