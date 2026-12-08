@@ -230,6 +230,7 @@
       const erase=q('[data-trace-mode="erase"]'),openingMode=q('[data-trace-mode="opening"]');
       const properties=q('[data-trace-mode="properties"]');
       const imports=q('[data-trace-group="import"]'),openings=q('[data-trace-group="openings"]'),zones=q('[data-trace-group="zones"]');
+      const addDoor=openings.querySelector('[data-trace-mode="door"]'),addWindow=openings.querySelector('[data-trace-mode="window"]');
       const history=[q('#trace-undo'),q('#trace-redo'),q('#trace-fit')];
       const toolButtons=[...tools.children].filter(el=>!el.classList.contains('trace-tool-spacer'));
       zones.querySelector('.trace-menu-content').prepend(q('[data-trace-mode="zone-edit"]'),splitTool);
@@ -249,6 +250,7 @@
       sideTools.innerHTML=`<h3 id="trace-side-tools-title">${text('编辑工具','Editing tools')}</h3><div></div>`;
       q('.trace-sidebar-fields').append(sideTools);
       const icons=new Map([[select,'cursor'],[draw,'wall'],[erase,'trash'],[openingMode,'plan'],
+        [addDoor,'panel'],[addWindow,'grid'],
         [history[0],'undo'],[history[1],'redo'],[history[2],'fit']]);
       for(const [button,icon] of icons){
         const label=document.createElement('span');
@@ -262,12 +264,12 @@
       tools.querySelector('.trace-tool-spacer').remove();
       work.append(tools);
       configurePreparationTools=()=>{
-        sideTools.hidden=heightStep;
         imports.open=editorStep==='drawing';
         zones.open=roomStep;
-        const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode,erase],height:[select],rooms:[select]}[editorStep];
+        const modes={drawing:[select,draw],changes:[select,draw,erase],survey:[select,openingMode,openings,erase],height:[select],rooms:[select]}[editorStep];
         const railButtons=[...modes,...history];
-        const secondary=openingStep?[openings]:heightStep?[]:toolButtons.filter(el=>!railButtons.includes(el));
+        const secondary=openingStep||heightStep?[]:toolButtons.filter(el=>!railButtons.includes(el));
+        sideTools.hidden=!secondary.length;
         const firstTool={drawing:imports,changes:properties,rooms:zones}[editorStep];
         if(firstTool)secondary.unshift(...secondary.splice(secondary.indexOf(firstTool),1));
         for(const button of toolButtons){
@@ -346,7 +348,7 @@
       q('#trace-hint').hidden=openingStep&&!!selectedOpening;
       q('#trace-hint').textContent=reviewOpening?text('图中高亮当前洞口。','The current opening is highlighted on the plan.'):mode==='select'&&usePreparationTools&&stepHint||toolHint;
       q('#trace-selection-empty').hidden||=heightStep;
-      q('#trace-selection-empty').textContent=openingStep?text('可在下方添加门或窗。','Use the tools below to add a door or window.'):stepHint||text('点击画布上的墙体、门窗或房间','Select a wall, opening, or room on the canvas.');
+      q('#trace-selection-empty').textContent=openingStep?text('用画布底部工具栏添加门或窗。','Use the canvas toolbar to add a door or window.'):stepHint||text('点击画布上的墙体、门窗或房间','Select a wall, opening, or room on the canvas.');
       if(mode==='zone-split-path')q('#trace-hint').textContent=splitTarget?(pathEndOnBoundary?'连线已选好，不再继续创建点。绿色端点可拖动重选；按 Enter 或点击“完成折线拆分”设置名称和用途。Esc 保留连线并停止预览。':'在所选区域外边界点击起点，依次点击折点，再点击外边界终点；直接连接两点时只需点击起点和终点。优先吸附已有控制点；绿色点可拖动重选。折线不能跨墙、孔洞或自交。Esc 取消。'):'先点击要拆分的区域，或在下方选择“折线拆分”；再从外边界绘制折线到另一处外边界。';
       const s=draft.scale||10, stroke=box[2]/900;
       let html=draft.image?`<image href="${draft.image}" x="0" y="0" width="${draft.width}" height="${draft.height}" opacity="${q('#trace-opacity').value}"/>`:'';

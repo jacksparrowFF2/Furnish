@@ -261,6 +261,7 @@
 .trace-opening-tools:not([hidden]){display:flex;gap:6px}
 .trace-side-tools > div,.trace-side-tools .trace-menu-content{display:grid;gap:6px}
 .trace-side-tools .trace-opening-tools>.btn{width:auto}
+.trace-side-tools .trace-opening-tools .i{display:none}
 .trace-side-tools :is(summary,.btn){width:100%;text-align:start}
 .trace-side-tools .trace-menu-content{position:static;width:auto;max-width:none;margin-top:5px;padding:8px;box-shadow:none}
 @media print{.trace-canvas-tools{display:none}}

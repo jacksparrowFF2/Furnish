@@ -367,9 +367,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await page.locator('button[data-preparation-step="survey"]').getAttribute('aria-current'),'step');
  assert.ok(await page.locator('.trace-canvas-tools [data-trace-mode="opening"]').isVisible());
  assert.ok(await page.locator('[data-trace-mode="wall"]').isHidden());
- const addOpening=page.locator('.trace-side-tools [data-trace-group="openings"]');
+ const addOpening=page.locator('.trace-canvas-tools [data-trace-group="openings"]');
  assert.deepEqual(await addOpening.getByRole('button').allTextContents(),['添加门','添加窗']);
- assert.equal(await addOpening.locator('summary').count(),0);
+ assert.ok(await page.locator('.trace-side-tools').isHidden());
  assert.ok(await page.locator('#trace-location-choose').isHidden());
  await addOpening.getByRole('button',{name:'添加门',exact:true}).click();
  assert.ok(await page.locator('#trace-door-type').isVisible());
@@ -413,6 +413,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await dxfSidebar.locator(`[data-dxf-kind="${wallIndex}"]`).selectOption('b');
  await openingStep.click();
  assert.ok(await page.locator('#trace-canvas').isVisible());
+ assert.ok(await addOpening.isVisible());
  assert.equal(await openingStep.getAttribute('aria-current'),'step');
  assert.equal(await page.locator('#trace-name').inputValue(),'工作流 DXF 验收');
  await drawingStep.click();
