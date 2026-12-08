@@ -290,3 +290,11 @@
 .app[data-preparation-editor="rooms"] #trace-canvas [data-zone-room]{cursor:pointer}
 .app[data-preparation-editor="rooms"] #region-inline-error:empty{display:none}
 .trace-rectangle-preview{display:block;width:100%;height:min(44vh,380px);background:var(--soft);border-radius:var(--surface-radius)}
+
+.trace-room-merge:not([hidden]){
+ position:absolute;z-index:4;max-width:min(250px,calc(100% - 16px));padding:6px;
+ background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-md)
+}
+.trace-room-merge .btn{background:var(--action-bg);color:var(--on-action);font-size:12px}
+.trace-room-merge p{margin:6px 4px 2px;color:var(--danger);font-size:12px;line-height:1.5}
+.trace-room-merge-hint{color:var(--muted)}

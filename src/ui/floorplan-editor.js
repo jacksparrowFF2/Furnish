@@ -93,7 +93,7 @@
       }
       return cachedBuild(input);
     }
-    let moveFrame=null,pendingMove=null,wallSnap=null;
+    let moveFrame=null,pendingMove=null,wallSnap=null,regionMerge=null;
     function cancelMove(){if(moveFrame!==null)window.cancelAnimationFrame(moveFrame);moveFrame=null;pendingMove=null;}
     function flushMove(){const event=pendingMove;cancelMove();if(event)movePointer(event);}
     let past=[],future=[],liveKey='',liveValue='',selectedWall=null,selectedWalls=[],chainGroup='',wallDrag=null,selectedOpening=null,openingDrag=null,pendingOpening=null,demolition=null,demolitionDrag=null;
@@ -131,6 +131,10 @@
         <p id="trace-setup-status" class="trace-status" role="status"></p>
         <div class="trace-setup-footer"><button type="button" class="btn" id="trace-setup-help">${text('DXF 模板与规范','DXF templates & guide')}</button><button type="button" class="btn" id="trace-setup-cancel">${text('取消','Cancel')}</button></div>
       </div></section>
+      ${roomStep?`<section class="trace-room-merge" id="trace-room-merge" hidden>
+        <button type="button" class="btn primary" id="trace-room-merge-apply"></button>
+        <p id="trace-room-merge-error" role="status" hidden></p>
+      </section>`:''}
       ${changesStep?`<section id="trace-demolition" class="trace-demolition" aria-label="${text('拆墙预览','Wall removal preview')}" hidden>
         <p id="trace-demolition-impact" role="status"></p>
         <div class="trace-demolition-actions">
@@ -175,7 +179,7 @@
     const canvas=q('#trace-canvas'),drawing=canvas.firstElementChild,closeButton=q('#trace-close');
     const openingGuide=q('#trace-opening-guide'),pendingSelect=q('#trace-opening-pending'),nextOpeningButton=q('#trace-opening-next');
     const openingApproval=q('#trace-opening-approval');
-    const demolitionPanel=q('#trace-demolition');
+    const demolitionPanel=q('#trace-demolition'),roomMergePanel=q('#trace-room-merge');
     const heightInput=q('#project-ceiling-height');
     let beamTopUsesDefault=false;
     const enteredHeight=()=>heightInput?.validity.valid&&heightInput.value!==''?heightInput.valueAsNumber:undefined;
@@ -324,7 +328,7 @@
       ?text('承重墙和外墙仅供查看。请在导入图纸时核对原始墙体分类。','Bearing and exterior walls are read-only. Verify their classification when importing the drawing.')
       :text('承重墙已锁定：不能删除、改型或新开／删除门窗。请点击“解锁并重新核对原始结构”，修改后重新确认。','Bearing walls are locked: no deletion, reclassification or opening changes. Create a new plan to re-enter the original structure.'),true);
     const checkpoint=()=>{past.push(copy(draft));if(past.length>60)past.shift();future=[];dirty=true;};
-    const setMode=(m,room=null)=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=room;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
+    const setMode=(m,room=null)=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=room;regionMerge=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
     let roomLabelCache;
     function reviewMarker(kind,id,x,y,unit,action,selected){
       return `<g class="trace-review-marker" data-${kind}-review="${esc(id)}" role="button" tabindex="0"
@@ -415,8 +419,8 @@
         }
         for(const room of rooms){
           const path=(room.rings||[room.poly]).map(ring=>'M'+ring.map(p=>p.map(v=>v/s).join(',')).join('L')+'Z').join(' ');
-          const focused=room.id===regionFocus,edge=focused?'#1688cc':room.zone?'#139687':'none';
-          html+=`<path data-zone-room="${esc(room.id)}" ${room.areaId?'data-area="'+esc(room.areaId)+'"':''} d="${path}" fill-rule="evenodd" fill="${room.zone?'#a1cfba':'#dfe8ee'}" fill-opacity="${focused?'.55':'.25'}" stroke="${edge}" stroke-dasharray="${stroke*6} ${stroke*4}" stroke-width="${stroke}"/>`;
+          const selected=regionMerge?.ids.includes(room.id),focused=selected||room.id===regionFocus,edge=focused?'#1688cc':room.zone?'#139687':'none';
+          html+=`<path data-zone-room="${esc(room.id)}" ${selected?'data-room-selected ':''}${room.areaId?'data-area="'+esc(room.areaId)+'"':''} d="${path}" fill-rule="evenodd" fill="${room.zone?'#a1cfba':'#dfe8ee'}" fill-opacity="${focused?'.55':'.25'}" stroke="${edge}" stroke-dasharray="${stroke*6} ${stroke*4}" stroke-width="${stroke}"/>`;
           const label=roomLabelCache.anchors.get(room.id);
           if(!label)continue;
           const [x,y]=label.at.map(v=>v/s),font=stroke*12*label.size;
@@ -525,6 +529,7 @@
       if(mode==='zone-edit'){const z=draft.zones?.find(z=>z.id===selectedArea);if(z)for(const [i,a]of z.poly.entries()){const b=z.poly[(i+1)%z.poly.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]);html+=`<text data-area-length="${i}" x="${(a[0]+b[0])/2}" y="${(a[1]+b[1])/2-stroke*10}" font-size="${stroke*15}" text-anchor="middle" fill="#b84714" stroke="white" stroke-width="${stroke*2}" paint-order="stroke" pointer-events="none">${(length*s).toFixed(1)} mm</text>`;}}
       drawing.innerHTML=html+reviewMarkers.join('');
       renderDemolition();
+      renderRoomMerge();
       const cutPoints=demolition?.range||(demolition?.first!==undefined?[demolition.first]:[]);
       cutPoints.forEach((value,index)=>{
         const [x,y]=demolitionPoint(value);
@@ -579,12 +584,19 @@
       if((roomStep&&mode==='select')||showRoomProperties){
         const rooms=livePlan?.rooms.filter(r=>r.counted!==false),room=rooms?.find(r=>r.id===regionFocus);
         const properties=q('#trace-properties');
-        if(room){
+        if(regionMerge){
+          properties.hidden=false;
+          properties.innerHTML=`${roomPicker(rooms,regionFocus)}
+            <small>${text(`合并后沿用「${esc(regionMerge.name)}」的名称、用途和地面材料。`,
+              `The result keeps the name, use, and flooring of “${esc(regionMerge.name)}”.`)}</small>`;
+          bindRoomPicker();
+        }else if(room){
           const setting=regionSetting(room),list=roomStep?rooms.map(r=>[r.id,regionSetting(r).name,regionUse(r)]):null;
           const key=JSON.stringify([room.id,setting.name,setting.use,room.poly,list]);
           properties.hidden=false;
           if(properties.dataset.roomKey!==key||!q('#region-inline-name'))roomProperties(room,key,roomStep?rooms:null);
         }else if(roomStep){
+          regionFocus=null;
           properties.hidden=false;
           properties.innerHTML=rooms?.length?`${roomPicker(rooms)}
             <button type="button" class="btn primary" id="room-split-rectangles">${text('自动矩形划分','Split into rectangles')}</button>`
@@ -701,6 +713,7 @@
       render();
     }
     canvas.addEventListener('contextmenu',e=>{
+      if(roomStep&&mode==='select'&&e.ctrlKey){e.preventDefault();return;}
       if(mode==='wall'&&!e.altKey){
         e.preventDefault();
         if(anchor)endWallChain();
@@ -763,7 +776,15 @@
     canvas.addEventListener('pointerdown',e=>{
       if(e.button===0&&!e.altKey&&e.target.closest(reviewMarkerSelector))return;
       closeVertexMenu();if(loading)return;if(pendingOpening){pendingOpening=null;render();} if(e.button===1||e.altKey){e.preventDefault();pan={p:FurnishDrawing.rotate(position(e),rotation),box:[...box]};canvas.setPointerCapture(e.pointerId);return;}
-      if(e.button!==0||reviewOpening||focusRoom)return;e.preventDefault();canvas.focus();
+      // macOS can report Ctrl-click as the secondary button.
+      const roomSelection=roomStep&&mode==='select';
+      if((e.button!==0&&!(roomSelection&&e.button===2&&e.ctrlKey))||reviewOpening||focusRoom)return;
+      e.preventDefault();canvas.focus();
+      if(roomSelection){
+        const id=e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
+        chooseMergeRegion(id,e);
+        return;
+      }
       const beamId=e.target.closest('[data-beam]')?.dataset.beam;
       if(mode==='select'&&heightStep){
         if(beamId){beamProperties(beamId);return;}
@@ -802,11 +823,6 @@
         return;
       }
       if(openingStep&&mode==='select'&&!openingId){selectedOpening=null;render();return;}
-      if(roomStep&&mode==='select'){
-        const room=e.target.closest('[data-zone-room]')?.dataset.zoneRoom||null;
-        if(room!==regionFocus){regionFocus=room;render();}
-        return;
-      }
       if(changesStep&&phase==='design'&&mode==='select'&&e.target.dataset.end&&selectedWall){
         const wall=draft.walls.find(w=>w.id===selectedWall),end=e.target.dataset.end;
         if(wall?.kind!=='n')return;
@@ -1219,8 +1235,8 @@
       setMode(tool==='window'?windowMode():tool);
       if(!usePreparationTools)qa('.trace-menu').forEach(menu=>menu.open=false);
     });
-    const undoDraft=()=>{if(demolition)return cancelDemolition();if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep||heightStep)savePreparationProgress();};
-    const redoDraft=()=>{if(demolition)return cancelDemolition();if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep||heightStep)savePreparationProgress();};
+    const undoDraft=()=>{if(demolition)return cancelDemolition();if(boundaryBase){if(!boundaryPast.length)return;boundaryFuture.push(copy(draft));draft=boundaryPast.pop();areaDrag=null;areaSnap=null;render();return;}if(!past.length)return;vertexAction=null;areaSnap=null;wallSnap=null;future.push(copy(draft));draft=past.pop();regionMerge=null;pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;selectedWalls=[];dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep||heightStep)savePreparationProgress();};
+    const redoDraft=()=>{if(demolition)return cancelDemolition();if(boundaryBase){if(!boundaryFuture.length)return;boundaryPast.push(copy(draft));draft=boundaryFuture.pop();areaDrag=null;areaSnap=null;render();return;}if(!future.length)return;vertexAction=null;areaSnap=null;wallSnap=null;past.push(copy(draft));draft=future.pop();regionMerge=null;pendingOpening=null;anchor=null;areaPoints=[];pathEndOnBoundary=false;rectDrag=null;selectedArea=null;selectedOpening=null;selectedWall=null;dirty=true;if(selectedBeam)beamProperties(selectedBeam);else render();if(openingStep||heightStep)savePreparationProgress();};
     q('#trace-undo').onclick=undoDraft;q('#trace-redo').onclick=redoDraft;
     function fitDrawing(){let fit=[0,0,draft.width,draft.height];if(!heightStep&&!changesStep)try{const plan=cachedBuild(draft),points=plan.rooms.filter(r=>r.bayId).flatMap(r=>r.poly.map(p=>p.map(v=>v/draft.scale)));if(points.length){const x=Math.min(0,...points.map(p=>p[0]))-30,y=Math.min(0,...points.map(p=>p[1]))-30;fit=[x,y,Math.max(draft.width,...points.map(p=>p[0]))-x+30,Math.max(draft.height,...points.map(p=>p[1]))-y+30];}}catch(e){}
       setCanvasView(fit);
@@ -1263,6 +1279,7 @@
         if(wall)startDemolition(wall,wall.a.map((v,k)=>(v+wall.b[k])/2),true);
         return;
       }
+      if(e.key==='Escape'&&regionMerge){e.preventDefault();regionMerge=null;render();canvas.focus();return;}
       if(e.key==='Escape'&&openingDrag?.depthSide){e.preventDefault();cancelMove();draft=openingDrag.before;openingDrag=null;openingProperties();return;}
       if(e.key==='Escape'&&demolition){e.preventDefault();cancelDemolition();return;}
       if(e.key==='Escape'&&(reviewOpening||focusRoom)){e.preventDefault();close();return;}
@@ -1277,20 +1294,71 @@
       if(boundaryBase)return report(text('请先应用或取消边界预览。','Apply or cancel the boundary preview first.'),true);
       setMode('select',id);
     }
+    function chooseMergeRegion(id,event){
+      if(!(event.ctrlKey||event.metaKey)){
+        if(regionMerge||regionFocus!==id){regionMerge=null;regionFocus=id;render();}
+        return;
+      }
+      if(!id)return;
+      const previous=regionMerge?.ids||(regionFocus?[regionFocus]:[]);
+      const ids=previous.includes(id)?previous.filter(value=>value!==id):[...previous,id];
+      regionFocus=ids[0]||null;
+      regionMerge=null;
+      if(ids.length>1){
+        const plan=cachedBuild(draft),first=plan.rooms.find(room=>room.id===ids[0]);
+        const {name,use}=regionSetting(first),mergedId='area_'+uid();
+        regionMerge={ids,name,mergedId,base:draft,point:position(event)};
+        try{
+          regionMerge.next=FurnishDraft.mergeRegions(draft,ids,{id:mergedId,name,use,mat:state.rooms[first.id]?.mat||first.mat});
+        }catch(error){regionMerge.error=error.message;}
+      }
+      render();
+    }
+    function positionRoomMerge(){
+      if(!regionMerge||roomMergePanel.hidden)return;
+      const matrix=drawing.getScreenCTM();
+      if(!matrix)return;
+      const point=new DOMPoint(...regionMerge.point).matrixTransform(matrix),bounds=work.getBoundingClientRect();
+      const maxX=work.clientWidth-roomMergePanel.offsetWidth-8;
+      const maxY=(q('.trace-canvas-tools').getBoundingClientRect().top-bounds.top)-roomMergePanel.offsetHeight-8;
+      const y=point.y-bounds.top;
+      roomMergePanel.style.left=Math.max(8,Math.min(maxX,point.x-bounds.left+12))+'px';
+      roomMergePanel.style.top=Math.max(8,Math.min(maxY,y+12<=maxY?y+12:y-roomMergePanel.offsetHeight-12))+'px';
+    }
+    function renderRoomMerge(){
+      if(!roomMergePanel)return;
+      roomMergePanel.hidden=!regionMerge;
+      if(!regionMerge)return;
+      const button=q('#trace-room-merge-apply'),error=q('#trace-room-merge-error');
+      button.textContent=text(`合并 ${regionMerge.ids.length} 个区域`,`Merge ${regionMerge.ids.length} areas`);
+      button.disabled=!regionMerge.next;
+      error.textContent=regionMerge.error||'';
+      error.hidden=!regionMerge.error;
+      positionRoomMerge();
+    }
+    const roomMergeResize=roomMergePanel&&window.ResizeObserver?new ResizeObserver(positionRoomMerge):null;
+    roomMergeResize?.observe(work);
+    if(roomMergePanel)q('#trace-room-merge-apply').onclick=()=>{
+      if(!regionMerge?.next||regionMerge.base!==draft)return;
+      const {next,mergedId}=regionMerge;
+      checkpoint();
+      draft=next;
+      selectRoom(mergedId);
+      canvas.focus();
+      report(text('区域已合并。','Areas merged.'));
+    };
     function roomPicker(rooms,selected){
       const options=rooms.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(regionSetting(r).name)}${regionUse(r)==='unassigned'?text('（待设置）',' (unassigned)'):''}</option>`).join('');
       return `<label>${text('当前房间／功能区','Current room or functional area')} <select id="region-picker">
         <option value="">${text('全屋','Whole floor plan')}</option>${options}</select></label>`;
     }
     function bindRoomPicker(){
-      q('#region-picker').onchange=event=>{regionFocus=event.target.value||null;render();q('#region-picker')?.focus();};
+      q('#region-picker').onchange=event=>{regionFocus=event.target.value||null;regionMerge=null;render();q('#region-picker')?.focus();};
     }
     function roomProperties(room,key,rooms){
       const setting=regionSetting(room),properties=q('#trace-properties');
       properties.hidden=false;properties.dataset.roomKey=key;
       const editableZone=rooms&&draft.zones?.some(z=>z.id===room.id);
-      const hasNeighbor=rooms?.some(r=>r.id!==room.id&&(r.parentRoom||r.id)===(room.parentRoom||room.id)&&
-        FurnishZoneGeometry.adjacent(room.rings||[room.poly],r.rings||[r.poly]));
       properties.innerHTML=`${rooms?roomPicker(rooms,room.id):''}
         <label>${rooms?text('名称','Name'):text('房间名称','Room name')} <input id="region-inline-name" maxlength="80" value="${esc(setting.name)}"></label>
         <label>${text('用途','Use')} <select id="region-inline-use">${regionUseOptions(setting.use)}</select></label>
@@ -1301,14 +1369,13 @@
         ${rooms?`<section class="trace-room-actions" aria-label="${text('功能区操作','Functional area tools')}">
           <button type="button" class="btn" id="room-edit-boundary">${text('调整边界','Adjust boundary')}</button>
           <button type="button" class="btn" id="room-split">${text('折线拆分','Split by path')}</button>
-          ${hasNeighbor?`<button type="button" class="btn" id="room-merge">${text('合并相邻区域','Merge adjacent areas')}</button>`:''}
           ${editableZone?`<button type="button" class="btn danger" id="room-remove">${text('删除功能区','Remove functional area')}</button>`:''}
-        </section>`:''}`;
+        </section>
+        ${rooms.length>1?`<small class="trace-room-merge-hint">${text('按住 Ctrl 或 ⌘ 点选相邻区域即可合并。','Ctrl- or Command-click adjacent areas to merge them.')}</small>`:''}`:''}`;
       if(rooms){
         bindRoomPicker();
         q('#room-edit-boundary').onclick=()=>selectRegionBoundary(room.id);
         q('#room-split').onclick=()=>{setMode('zone-split-path',room.id);splitTarget=room.id;render();};
-        if(hasNeighbor)q('#room-merge').onclick=()=>mergeRegionDialog(room.id);
         if(editableZone)q('#room-remove').onclick=()=>{
           try{
             const next=FurnishDraft.removeRegion(draft,room.id);
@@ -1642,6 +1709,7 @@
       delete app.dataset.preparationEditor;
       delete app.dataset.preparationDraft;
       demolitionResize?.disconnect();
+      roomMergeResize?.disconnect();
       cancelMove();planCache.clear();document.removeEventListener('keydown',key,true);
       closeButton.remove();toolbar.remove();work.remove();unmount();
       app.classList.remove('editing-floorplan','trace-opening-review','trace-room-review','trace-choosing-source');

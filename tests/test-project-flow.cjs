@@ -1092,6 +1092,48 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await roomPanel.locator('#trace-finish').click();
  assert.equal(await page.evaluate(()=>state.architecture.draft.zones.length),rectangleCount+1);
  assert.equal(await page.evaluate(()=>JSON.stringify([state.architecture.draft.walls,state.architecture.draft.openings,state.architecture.draft.beams])),structure);
+ const mergeSelection=await page.evaluate(id=>{
+  const d=state.architecture.draft,rooms=FurnishDraft.build(d).rooms;
+  const neighbors=FurnishDraft.adjacentRegions(d,id);
+  return {adjacent:neighbors[0].id,disconnected:rooms.find(r=>r.id!==id&&!neighbors.some(n=>n.id===r.id)).id,
+   material:state.rooms[id].mat};
+ },readingAreaId);
+ const clickRegion=async (id,modifier)=>{
+  const point=await roomCanvas.locator(`[data-trace-room-label="${id}"]`).evaluate(label=>
+   new DOMPoint().matrixTransform(label.getScreenCTM()).toJSON());
+  if(modifier)await page.keyboard.down(modifier);
+  await page.mouse.click(point.x,point.y);
+  if(modifier)await page.keyboard.up(modifier);
+ };
+ const mergeButton=page.locator('#trace-room-merge-apply');
+ await clickRegion(readingAreaId);
+ await clickRegion(mergeSelection.disconnected,'Control');
+ assert.ok(await mergeButton.isDisabled());
+ assert.match(await page.locator('#trace-room-merge-error').innerText(),/共用边/);
+ await page.keyboard.press('Escape');
+ assert.ok(await mergeButton.isHidden());
+ await clickRegion(mergeSelection.adjacent,'Control');
+ assert.ok(await mergeButton.isEnabled());
+ await clickRegion(mergeSelection.adjacent,'Control');
+ assert.ok(await mergeButton.isHidden());
+ await clickRegion(mergeSelection.adjacent,'Control');
+ assert.equal(await roomCanvas.locator('[data-room-selected]').count(),2);
+ assert.match(await roomPanel.innerText(),/沿用「阅读区」/);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-room-merge-marker.png')});
+ await mergeButton.click();
+ assert.ok(await page.locator('#dlg').isHidden());
+ assert.equal(await roomOptions.count(),rectangleCount);
+ assert.equal(await roomPanel.locator('#region-inline-name').inputValue(),'阅读区');
+ await floating.locator('#trace-undo').click();
+ assert.equal(await roomOptions.count(),rectangleCount+1);
+ await floating.locator('#trace-redo').click();
+ assert.equal(await roomOptions.count(),rectangleCount);
+ await roomPanel.locator('#trace-finish').click();
+ const savedMerged=await page.evaluate(()=>state.architecture.draft.zones.find(z=>z.name==='阅读区'));
+ assert.equal(savedMerged.use,'study');
+ assert.equal(savedMerged.mat,mergeSelection.material);
+ assert.notEqual(savedMerged.id,readingAreaId);
+ assert.equal(await page.evaluate(()=>JSON.stringify([state.architecture.draft.walls,state.architecture.draft.openings,state.architecture.draft.beams])),structure);
  await page.locator('#trace-step-next').click();
  assert.equal(await designButton.getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>FurnishProject.projectPreparation(PLAN,state).ready),true);
