@@ -73,6 +73,18 @@ assert.ok(mainPartition.rectangles.length>1);
 assert.ok(mainPartition.rectangles.every(([x,y,X,Y])=>(X-x)*(Y-y)>=10000));
 assert.equal(ledgedSplit.skipped.length,0);
 assert.equal(P.quantities(C.build(ledgedSplit.draft)).net,P.quantities(C.build(ledged)).net);
+// A mixed-direction cover joins the main spans that either uniform sweep divides into six.
+const offsetRoom=[[0,0],[4000,0],[4000,2000],[5000,2000],[5000,0],[6000,0],[6000,5000],[4000,5000],
+ [4000,3000],[2000,3000],[2000,5000],[0,5000],[0,4000],[1000,4000],[1000,3000],[0,3000]];
+for(const ring of [offsetRoom,offsetRoom.map(([x,y])=>[y,6000-x])]){
+ const rectangles=G.partitionRectangles([ring],10000);
+ assert.equal(rectangles.length,5);
+ const areas=rectangles.map(([x,y,X,Y])=>(X-x)*(Y-y));
+ assert.equal(Math.max(...areas),12e6);
+ assert.equal(areas.reduce((total,area)=>total+area,0),Math.abs(G.signed(ring)));
+ const pieces=rectangles.map(([x,y,X,Y])=>[[x,y],[X,y],[X,Y],[x,Y]]);
+ assert.equal(G.area(G.decompose([ring,...pieces],p=>G.inside(p,ring)!==pieces.some(piece=>G.inside(p,piece)))),0);
+}
 assert.throws(()=>G.partitionRectangles([[[0,0],[200,0],[200,200],[201,200],[201,202],[0,202]]],10000),/小于/);
 console.log('PASS polyline partitions, adjacent merges, chosen names/uses, real area conservation, holes, legacy siblings, invalid cuts/merges and portable projects');
 const micro=[[[1000,2521],[3500,2521],[3500,5144.399886],[2750.000095,5252.400307],[2250.000231,5324.400578],[2250.000219,5324.400576],[1874.999701,5270.400304],[1000,5144.399886]]];const outline=G.outline(G.decompose(micro,p=>G.inside(p,micro[0])));assert.doesNotThrow(()=>G.validatePolygon(outline.rings[0]));assert.ok(Math.abs(G.area(outline.polys)-Math.abs(G.signed(outline.poly)))<.01);

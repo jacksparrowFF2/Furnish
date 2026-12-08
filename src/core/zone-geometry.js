@@ -126,6 +126,87 @@
    rectangles=rectangles.filter((_,index)=>index!==i&&index!==j).concat(pieces);
   }
  }
+ // Search alternative cuts through wall-face coordinates, including mixed directions.
+ // Cells are used only to index exact coverage. Every candidate is one real rectangle.
+ function improveRectangleCover(rings,minArea,fallback){
+  const points=rings.flat(),cuts=axis=>[...new Set(points.map(p=>round(p[axis])))].sort((a,b)=>a-b);
+  const xs=cuts(0),ys=cuts(1),width=xs.length-1,height=ys.length-1;
+  if(width>20||height>20||width*height>256||fallback?.length<=2)return fallback;
+
+  const cells=[],cover=[];
+  let full=0n,area=0;
+  const grid=ys.slice(0,-1).map((y,j)=>xs.slice(0,-1).map((x,i)=>{
+   const point=[(x+xs[i+1])/2,(y+ys[j+1])/2];
+   if(!rings.reduce((hit,ring)=>hit!==inside(point,ring),false))return null;
+   const cell={index:cells.length,bit:1n<<BigInt(cells.length)};
+   cells.push(cell);cover.push([]);full|=cell.bit;
+   area+=(xs[i+1]-x)*(ys[j+1]-y);
+   return cell;
+  }));
+  if(!full)return fallback;
+  const narrow=Math.sqrt(minArea),score=rect=>{
+   const short=Math.min(rect[2]-rect[0],rect[3]-rect[1]);
+   // For equal counts, avoid slivers first, then favor concentrating area into larger rectangles.
+   return rectArea(rect)**2-(short<narrow?area**2:0);
+  };
+  let candidateCount=0;
+  for(let top=0;top<height;top++){
+   const occupied=Array(width).fill(true);
+   for(let bottom=top;bottom<height;bottom++){
+    for(let x=0;x<width;x++)occupied[x]&&=!!grid[bottom][x];
+    for(let left=0;left<width;left++)for(let right=left;right<width&&occupied[right];right++){
+     const rect=[xs[left],ys[top],xs[right+1],ys[bottom+1]];
+     if(rectArea(rect)<minArea-EPS)continue;
+     if(++candidateCount>4096)return fallback;
+     const members=[];
+     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++)members.push(grid[y][x]);
+     const candidate={rect,score:score(rect),mask:members.reduce((mask,cell)=>mask|cell.bit,0n)};
+     for(const cell of members)cover[cell.index].push(candidate);
+    }
+   }
+  }
+  for(const list of cover)list.sort((a,b)=>b.score-a.score);
+  const order=cells.sort((a,b)=>cover[a.index].length-cover[b.index].length);
+  const compatible=cover.map(list=>list.reduce((mask,part)=>mask|part.mask,0n));
+  const visited=new Map(),parts=[];
+  const visitLimit=12000;
+  let visits=0,best=fallback,bestCount=best?.length??50,bestScore=best?.reduce((total,rect)=>total+score(rect),0)??-Infinity;
+  function search(remaining,quality){
+   if(visits++>=visitLimit)return;
+   if(!remaining){
+    if(parts.length<bestCount||parts.length===bestCount&&quality>bestScore){
+     best=parts.map(part=>part.rect);bestCount=parts.length;bestScore=quality;
+    }
+    return;
+   }
+   if(parts.length>=bestCount)return;
+   const prior=visited.get(remaining);
+   if(prior&&(prior.count<parts.length||prior.count===parts.length&&prior.quality>=quality))return;
+   visited.set(remaining,{count:parts.length,quality});
+   // Cells that no single candidate can cover together each need their own rectangle.
+   let unmatched=remaining,minimum=parts.length;
+   for(const {bit,index} of order){
+    if(!(unmatched&bit))continue;
+    if(++minimum>bestCount)return;
+    unmatched&=~compatible[index];
+   }
+   let choices;
+   for(const {bit,index} of order){
+    if(!(remaining&bit))continue;
+    const available=cover[index].filter(part=>(remaining&part.mask)===part.mask);
+    if(!available.length)return;
+    if(!choices||available.length<choices.length)choices=available;
+    if(choices.length===1)break;
+   }
+   for(const part of choices){
+    if(visits>=visitLimit)break;
+    parts.push(part);search(remaining^part.mask,quality+part.score);parts.pop();
+   }
+  }
+  search(full,0);
+  return best;
+ }
+
  // Merge identical spans across consecutive slabs. Compare both sweep directions.
  function partitionRectangles(rings,minArea){
   if(segments(rings).some(([a,b])=>Math.abs(a[0]-b[0])>EPS&&Math.abs(a[1]-b[1])>EPS))
@@ -148,8 +229,10 @@
   };
   const candidates=[scan(false),scan(true)].map(rects=>absorbSmallRectangles(rects,minArea))
    .filter(rects=>rects.every(rect=>rectArea(rect)>=minArea-EPS));
-  if(!candidates.length)fail('划分后有矩形小于 0.01 m²，请先调整区域边界');
-  return candidates.sort((a,b)=>a.length-b.length)[0].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+  const fallback=candidates.sort((a,b)=>a.length-b.length)[0];
+  const result=improveRectangleCover(rings,minArea,fallback);
+  if(!result)fail('划分后有矩形小于 0.01 m²，请先调整区域边界');
+  return result.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
  }
  function outline(pieces){
   const key=p=>p.map(round).join(','),vertical=new Map(),edges=new Map();
