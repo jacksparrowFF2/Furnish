@@ -106,8 +106,6 @@ test('New project preparation follows construction order and invalidates a stale
  a.draft.openings=[{id:'bay',wall:a.draft.walls[0].id,t:.3,length:900,kind:'window',side:1,entry:false,review:'window-height',sill:900,head:2400}];
  a.draft.beams=[{id:'beam',name:'次梁',poly:[[320,250],[520,250],[520,350],[320,350]],review:'beam-height'}];
  const plan=()=>G.build(a.draft),progress=()=>P.projectPreparation(plan(),current);
- assert.equal(progress().next,'survey');
- delete a.draft.openings[0].review;
  assert.equal(progress().next,'height');
  current.ceilingHeight=2800;
  assert.equal(progress().next,'height');
@@ -116,6 +114,8 @@ test('New project preparation follows construction order and invalidates a stale
  a.phase='design';a.baseline=clone(a.draft);
  assert.equal(progress().next,'compare');
  a.preparationComparison=progress().comparison;
+ assert.equal(progress().next,'survey');
+ delete a.draft.openings[0].review;
  assert.equal(progress().next,'rooms');
  assert.doesNotThrow(()=>P.assertStructure(a.baseline,a.draft));
  a.draft.openings[0].length=950;

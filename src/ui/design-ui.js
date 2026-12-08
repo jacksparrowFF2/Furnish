@@ -258,17 +258,17 @@
  const homeActions=$('#project-home-actions'),currentProject=$('#project-home-current'),homeLibrary=$('#project-home-library'),projectIdentity=$('#project-identity');
  const preparationSteps=[
   ['source',tr('新建项目','New project')],['drawing',tr('导入图纸','Import drawing')],
-  ['survey',tr('定义门窗','Define doors and windows')],['height',tr('层高设定','Ceiling height')],
-  ['changes',tr('拆改方案','Structure changes')],['compare',tr('拆改对比','Compare changes')],
+  ['height',tr('层高设定','Ceiling height')],['changes',tr('拆改方案','Structure changes')],
+  ['compare',tr('拆改对比','Compare changes')],['survey',tr('定义门窗','Define doors and windows')],
   ['rooms',tr('房间用途','Room uses')]
  ];
  const preparationLabels=Object.fromEntries(preparationSteps);
  const reviewKinds={survey:'opening',rooms:'room'};
  const app=$('.app');
  let flowPlan='',flowCase,flowStore,activeStage='',surveyPanel,preparationPanel,queuedPanel,reviewEditing=false;
- function resumeProjectFlow({defineOpenings=false}={}){
+ function resumeProjectFlow(){
   preparationPanel?.close();surveyPanel?.close();
-  activeStage=defineOpenings?'survey':'';renderProjectFlow();
+  activeStage='';renderProjectFlow();
  }
  function showStage(stage){
   if(switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return;
@@ -285,9 +285,8 @@
  }
  function preparationStepAvailable(step,progress){
   if(step==='source')return true;
-  if(app.hasAttribute('data-preparation-draft')){
-   return step==='drawing'||step==='survey'&&app.hasAttribute('data-preparation-drawing');
-  }
+  if(app.hasAttribute('data-preparation-draft'))return step==='drawing';
+  if(step==='survey'&&progress.required&&!progress.done.compare)return false;
   return progress.done.drawing;
  }
  function preparationNext(step){
@@ -312,7 +311,10 @@
   if(is3D())await setView('2d');
   if(app.dataset.preparationStep!==step||app.classList.contains('canvas-inspector'))return;
   usePreparationCanvas();
-  FurnishEditor.open(false,{preparation:step,onClose:({advance,target,step:editedStep})=>showStage(target||(advance?preparationNext(editedStep):'source'))});
+  FurnishEditor.open(false,{preparation:step,onClose:({advance,target,step:editedStep})=>{
+   if(target==='survey'&&!preparationStepAvailable(target,P.projectPreparation(PLAN,state)))target='compare';
+   showStage(target||(advance?preparationNext(editedStep):'source'));
+  }});
  }
  function openPreparationPanel(step){
   if(state.architecture&&['drawing','height','changes','survey','rooms'].includes(step))return void openPreparationEditor(step);
@@ -344,7 +346,7 @@
   if(step==='drawing'){
    content.innerHTML=`<p>${tr('图纸已载入。可以在画布编辑墙线、校准比例或核对图层。','The drawing is loaded. Edit walls, calibrate the scale or review layers on the canvas.')}</p>`;
    if(state.architecture)button(tr('编辑图纸','Edit drawing'),edit);
-   button(tr('继续定义门窗','Define doors and windows'),next,true);
+   button(tr('继续层高设定','Continue to ceiling height'),next,true);
   }else if(step==='height'){
    content.innerHTML=`<form class="project-grid"><label>${tr('项目净高（mm）','Clear ceiling height (mm)')}<input required type="number" min="1000" max="10000" step="1" value="${P.ceilingHeight(state)}"></label></form><p>${tr('填写从完成地面到天花板的净高。','Enter the clear height from the finished floor to the ceiling.')}</p>`;
    const form=content.querySelector('form');
@@ -758,7 +760,9 @@
    const done=app.hasAttribute('data-preparation-draft')?index<preparationSteps.findIndex(([key])=>key===editorStep)
     :preparation.done[id]&&(blockedIndex===-1||index<blockedIndex);
    const locked=reviewEditing||repositoryBooting||!preparationStepAvailable(id,preparation);
-   return `<button type="button" class="btn" data-preparation-step="${id}" aria-current="${id===currentStage?'step':'false'}" ${locked?'disabled':''}><span aria-hidden="true">${done?'✓':index+1}</span>${label}</button>`;
+   const prerequisite=id==='survey'&&preparation.required&&!preparation.done.compare
+    ?` title="${esc(tr('先确认拆改对比，再定义门窗。','Confirm the structure comparison before defining openings.'))}"`:'';
+   return `<button type="button" class="btn" data-preparation-step="${id}" aria-current="${id===currentStage?'step':'false'}"${prerequisite} ${locked?'disabled':''}><span aria-hidden="true">${done?'✓':index+1}</span>${label}</button>`;
   }).join('')}</nav>`:`
     ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
     <p class="project-stage-facts">${esc(facts[currentStage].join(' · '))}</p>`;

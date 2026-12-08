@@ -320,13 +320,6 @@
       renderOpeningGuide(committedDraft);
       canvas.setAttribute('viewBox',box.join(' '));drawing.setAttribute('transform',`rotate(${rotation})`);
       const needsSource=choosingSource();
-      if(preparation==='new'){
-        const hasDrawing=hasEditableDrawing();
-        if(app.hasAttribute('data-preparation-drawing')!==hasDrawing){
-          app.toggleAttribute('data-preparation-drawing',hasDrawing);
-          window.FurnishDesignUI?.renderProjectFlow();
-        }
-      }
       app.classList.toggle('trace-choosing-source',needsSource);
       q('#trace-empty').hidden=!needsSource;
       if(needsSource&&nameInput.parentElement!==setupName)setupName.append(nameInput);
@@ -1018,7 +1011,6 @@
       dismissDxfPreview?.();
       delete app.dataset.preparationEditor;
       delete app.dataset.preparationDraft;
-      delete app.dataset.preparationDrawing;
       cancelMove();planCache.clear();document.removeEventListener('keydown',key,true);
       closeButton.remove();toolbar.remove();work.remove();unmount();
       app.classList.remove('editing-floorplan','trace-opening-review','trace-room-review','trace-choosing-source');
@@ -1074,13 +1066,16 @@
       if(loading||choosingLocation||exitPrompt||!$('#dlg').hidden||step===app.dataset.preparationEditor)return;
       const inDrawingEditor=['drawing','survey'].includes(editorStep);
       if(step==='survey'&&inDrawingEditor&&hasEditableDrawing()){
-        const restoreDoorEditor=dxfReturnStep==='survey';
-        if(readDxfPreview)parkedDxfPreview=readDxfPreview();
-        dismissDxfPreview?.();
-        setPreparationEditorStep('survey');
-        if(restoreDoorEditor)render();
-        else setMode('select');
-        return;
+        const progress=FurnishProject.projectPreparation(PLAN,{...state,architecture:{...originalArch,draft,baseline}});
+        if(!progress.required||progress.done.compare){
+          const restoreDoorEditor=dxfReturnStep==='survey';
+          if(readDxfPreview)parkedDxfPreview=readDxfPreview();
+          dismissDxfPreview?.();
+          setPreparationEditorStep('survey');
+          if(restoreDoorEditor)render();
+          else setMode('select');
+          return;
+        }
       }
       if(step==='drawing'&&inDrawingEditor){
         if(parkedDxfPreview||draft.source==='dxf'&&draft.sourceDXF){void importDXF();return;}
@@ -1507,7 +1502,7 @@
           <div class="trace-error" id="dxf-error"></div>
         </div>
         <div class="trace-bottom">
-          ${savedDrawing?`<button type="button" class="btn primary" id="dxf-continue">${text('继续定义门窗','Define doors and windows')}</button>`:''}
+          ${savedDrawing?`<button type="button" class="btn primary" id="dxf-continue">${text('继续层高设定','Continue to ceiling height')}</button>`:''}
           <button type="button" class="btn${savedDrawing?'':' primary'}" id="dxf-import" ${previewOnly?'hidden':''}>${reopening?text('重新导入并替换户型','Reimport and replace plan'):text('导入校验后的户型','Import validated plan')}</button>
           <button type="button" class="btn" id="dxf-download">${text('下载修复后 DXF','Download repaired DXF')}</button>
           <button type="button" class="btn" id="dxf-cancel">${savedDrawing?text('退出预览','Exit preview'):reopening?text('返回户型编辑','Return to plan editing'):text('取消','Cancel')}</button>
@@ -1817,10 +1812,10 @@
           parkedDxfPreview=undefined;
           draft=candidate;phase='survey';baseline=null;
           removePreview();
-          if(previewStage)setPreparationEditorStep('survey');
+          if(previewStage)setPreparationEditorStep('drawing');
           setCanvasView([0,0,draft.width,draft.height],0);setMode('select');
           if(replaceDrawing){replaceDrawing.open=false;fitDrawing();}
-          if(createProject&&!original)finish(false,false,{defineOpenings:true});
+          if(createProject&&!original)finish(false,false);
           else canvas.focus();
         };
         function changeSettings(event){
@@ -1850,7 +1845,7 @@
         else{cancelDxfPreview?.();report(message,true);}
       }finally{loading=false;if(!cancelDxfPreview&&work.isConnected)render();}
     };
-    q('#trace-finish').onclick=()=>finish(false,!createProject&&!guided&&openingStep,{defineOpenings:createProject});
+    q('#trace-finish').onclick=()=>finish(false,!createProject&&!guided&&openingStep);
     if(heightInput)heightInput.oninput=()=>{dirty=true;render();};
     function stepBlock(input){
       if(preparation==='changes'&&phase!=='design')return text('请先确认原始结构并锁定。','Confirm and lock the original structure first.');
@@ -1868,7 +1863,7 @@
       return remaining?text(`还有 ${remaining} 项待确认`,`${remaining} still to confirm`):'';
     }
     if(guided)q('#trace-step-next').onclick=()=>finish(false,true);
-    function finish(lock,advance=false,{defineOpenings=false,keepHistory=false}={}){
+    function finish(lock,advance=false,{keepHistory=false}={}){
       if(loading||choosingLocation)return;
       if(!sameWork())return report(text('方案已变化，请退出户型编辑后重新打开。','The design changed. Reopen the floor plan editor.'),true);
       const block=advance&&stepBlock(draft);
@@ -1896,7 +1891,7 @@
         finishButton.disabled=true;
         surfaces.forEach(surface=>surface.inert=true);
         report(text('正在创建项目文件夹…','Creating the project folder…'));
-        void repository.createProject({date:projectDate,name:nameInput.value.trim(),directory:selectedDirectory,work:{...freshWork(plan),architecture}},{defineOpenings}).catch(error=>{
+        void repository.createProject({date:projectDate,name:nameInput.value.trim(),directory:selectedDirectory,work:{...freshWork(plan),architecture}}).catch(error=>{
           loading=false;
           surfaces.forEach(surface=>surface.inert=false);
           render();
@@ -1931,7 +1926,7 @@
       }
       close({advance});
       if(!original&&!is3D())fitView();
-      onSaved?.({phase,locked:!!lock,step:defineOpenings?'drawing':editorStep});
+      onSaved?.({phase,locked:!!lock,step:editorStep});
       if(lock)toast(text('原始结构已确认并锁定。','Original structure confirmed and locked.'));
     }
     if(reviewOpening){
