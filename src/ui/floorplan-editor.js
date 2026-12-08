@@ -270,7 +270,7 @@
     const dxfUpload=q('#trace-dxf'),imageUpload=q('#trace-upload'),templateGuide=q('#trace-templates');
     const calibrate=q('[data-trace-mode="calibrate"]'),imageSetting=q('#trace-image-setting');
     let replaceDrawing,configurePreparationTools,updateRenovationTools;
-    const roomToolMenus=[];
+    let roomDivisionMenu;
     if(usePreparationTools){
       const tools=q('.trace-tools');
       const select=q('[data-trace-mode="select"]'),draw=q('[data-trace-mode="wall"]');
@@ -313,20 +313,13 @@
         button.innerHTML=ico(icon);
         button.append(label);
       }
+      const roomSplitButton=roomButtons.find(button=>button.id==='room-split');
       if(roomStep){
-        for(const [label,icon,buttons] of [
-          [text('绘制功能区','Draw area'),'marquee',createZones.slice(1)],
-          [text('拆分区域','Split area'),'cut',[createZones[0],q('#room-split')]]
-        ]){
-          const menu=document.createElement('details');
-          menu.className='trace-menu trace-room-tool-menu';
-          menu.innerHTML=`<summary class="btn">${ico(icon)}<span>${label}</span></summary><div class="trace-menu-content"></div>`;
-          menu.lastElementChild.append(...buttons);
-          menu.firstElementChild.onclick=()=>{
-            for(const other of roomToolMenus)if(other!==menu)other.open=false;
-          };
-          roomToolMenus.push(menu);
-        }
+        roomDivisionMenu=document.createElement('details');
+        roomDivisionMenu.className='trace-menu trace-room-tool-menu';
+        roomDivisionMenu.innerHTML=`<summary class="btn">${ico('cut')}<span>${text('划分区域','Divide areas')}</span></summary><div class="trace-menu-content"></div>`;
+        const [straight,rectangle,polygon]=createZones;
+        roomDivisionMenu.lastElementChild.append(rectangle,polygon,straight,roomSplitButton);
       }
       tools.className='trace-tools trace-canvas-tools';
       tools.setAttribute('role','group');
@@ -335,14 +328,14 @@
       work.append(tools);
       configurePreparationTools=()=>{
         imports.open=editorStep==='drawing';
-        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,...roomToolMenus,...roomButtons.filter(button=>button.id!=='room-split')]}[editorStep];
+        const modes={drawing:[select,draw],changes:[select,draw,erase,openingMode],survey:[select,openingMode,openings,erase],height:[select],rooms:[select,roomDivisionMenu,...roomButtons.filter(button=>button!==roomSplitButton)]}[editorStep];
         const railButtons=[...modes,...history];
         const secondary=editorStep==='drawing'?toolButtons.filter(el=>!railButtons.includes(el)):[];
         sideTools.hidden=!secondary.length;
         const firstTool=editorStep==='drawing'&&imports;
         if(firstTool)secondary.unshift(...secondary.splice(secondary.indexOf(firstTool),1));
         for(const button of toolButtons){
-          if(roomToolMenus.some(menu=>menu.contains(button)))continue;
+          if(roomDivisionMenu?.contains(button))continue;
           button.hidden=!railButtons.includes(button)&&!secondary.includes(button);
           if(!railButtons.includes(button))sideTools.lastElementChild.append(button);
         }
@@ -350,8 +343,8 @@
         tools.append(...railButtons);
       };
       configurePreparationTools();
-      if(roomStep)work.addEventListener('pointerdown',event=>{
-        for(const menu of roomToolMenus)if(!menu.contains(event.target))menu.open=false;
+      if(roomDivisionMenu)work.addEventListener('pointerdown',event=>{
+        if(!roomDivisionMenu.contains(event.target))roomDivisionMenu.open=false;
       });
       if(changesStep){
         updateRenovationTools=()=>{
@@ -371,7 +364,7 @@
       ?text('承重墙和外墙仅供查看。请在导入图纸时核对原始墙体分类。','Bearing and exterior walls are read-only. Verify their classification when importing the drawing.')
       :text('承重墙已锁定：不能删除、改型或新开／删除门窗。请点击“解锁并重新核对原始结构”，修改后重新确认。','Bearing walls are locked: no deletion, reclassification or opening changes. Create a new plan to re-enter the original structure.'),true);
     const checkpoint=()=>{past.push(copy(draft));if(past.length>60)past.shift();future=[];dirty=true;};
-    const setMode=(m,room=null)=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);for(const menu of roomToolMenus)menu.open=false;pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=room;regionMerge=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
+    const setMode=(m,room=null)=>{demolition=demolitionDrag=null;if(boundaryBase)return report('请先应用或取消边界预览，再切换工具。',true);if(roomDivisionMenu)roomDivisionMenu.open=false;pathDrag=null;splitTarget=null;pathEndOnBoundary=false;vertexAction=null;areaSnap=null;areaPoints=[];areaParent=null;selectedArea=null;regionFocus=room;regionMerge=null;selectedBeam=null;rectDrag=null;pendingOpening=null;selectedOpening=null;mode=m;anchor=null;cursor=null;wallSnap=null;selectedWall=null;selectedWalls=[];render();};
     let roomLabelCache;
     function reviewMarker(kind,id,x,y,unit,action,selected){
       return `<g class="trace-review-marker" data-${kind}-review="${esc(id)}" role="button" tabindex="0"
@@ -646,8 +639,8 @@
           }
         }
       }
-      for(const menu of roomToolMenus){
-        menu.firstElementChild.classList.toggle('on',!!menu.lastElementChild.querySelector('.on'));
+      if(roomDivisionMenu){
+        roomDivisionMenu.firstElementChild.classList.toggle('on',!!roomDivisionMenu.lastElementChild.querySelector('.on'));
       }
       if((roomStep&&mode==='select')||showRoomProperties){
         const rooms=livePlan?.rooms.filter(r=>r.counted!==false),room=rooms?.find(r=>r.id===regionFocus);
@@ -1371,7 +1364,7 @@
       }
       if(usePreparationTools&&e.key==='Escape'){
         const menu=e.target.closest?.('details.trace-menu[open]');
-        if(menu&&(inspector.contains(menu)||roomToolMenus.includes(menu))){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
+        if(menu&&(inspector.contains(menu)||menu===roomDivisionMenu)){e.preventDefault();menu.open=false;menu.firstElementChild.focus();return;}
       }
       if(cancelDxfPreview){if(e.key==='Escape'){e.preventDefault();cancelDxfPreview();}return;}
       if(mode==='zone-split-path'&&pathEndOnBoundary&&areaPoints.length>=2&&!e.target.matches('input,select,textarea')){if(e.key==='Escape'){e.preventDefault();pathDrag=null;cursor=null;areaSnap=null;render();report('连线已保留，可按 Enter 或点击“完成折线拆分”确认。');return;}if(e.key==='Enter'){e.preventDefault();completeRegionPath();return;}}
