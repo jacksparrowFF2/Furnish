@@ -613,7 +613,7 @@
           const setting=regionSetting(room),list=roomStep?rooms.map(r=>[r.id,regionSetting(r).name,regionUse(r)]):null;
           const key=JSON.stringify([room.id,setting.name,setting.use,room.poly,list]);
           properties.hidden=false;
-          if(properties.dataset.roomKey!==key||!q('#region-inline-name'))roomProperties(room,key,roomStep?rooms:null);
+          if(properties.dataset.roomKey!==key||!q('#region-inline-use'))roomProperties(room,key,roomStep?rooms:null);
         }else if(roomStep){
           regionFocus=null;
           properties.hidden=false;
@@ -1393,12 +1393,44 @@
         }catch(error){report(error.message,true);}
       };
     }
+    function roomUseChoices(rooms){
+      const options=new Map();
+      for(const [use,label] of Object.entries(FurnishDesign.uses)){
+        if(use!=='bay'&&use!=='unassigned')options.set(tr(...label),use);
+      }
+      for(const room of rooms){
+        if(room.counted===false)continue;
+        const {name,use}=regionSetting(room);
+        if(use!=='unassigned'&&!options.has(name))options.set(name,use);
+      }
+      return options;
+    }
+    function roomUseField(id,list,value){
+      return `<label>${text('用途','Use')} <input id="${id}" list="${list}" maxlength="80"
+        value="${esc(value)}" placeholder="${text('选择或输入用途','Choose or enter a use')}"></label>`;
+    }
+    function roomUseList(id,choices){
+      return `<datalist id="${id}">${[...choices.keys()].map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>`;
+    }
+    function readRoomUse(value,choices){
+      const name=value.trim();
+      const preset=Object.entries(FurnishDesign.uses).find(([,labels])=>labels.some(label=>label.toLowerCase()===name.toLowerCase()))?.[0];
+      if(!name)throw Error(text('请选择或输入房间用途。','Choose or enter a room use.'));
+      return {name,use:choices.get(name)||(['unassigned','bay'].includes(preset)?'other':preset)||'other'};
+    }
+    function roomUseValue(setting){
+      return setting.use==='unassigned'?'':setting.name;
+    }
     function roomProperties(room,key,rooms){
       const setting=regionSetting(room),properties=q('#trace-properties');
       properties.hidden=false;properties.dataset.roomKey=key;
+      const choices=rooms&&roomUseChoices(rooms);
+      const fields=rooms
+        ?roomUseField('region-inline-use','trace-room-use-options',roomUseValue(setting))+roomUseList('trace-room-use-options',choices)
+        :`<label>${text('房间名称','Room name')} <input id="region-inline-name" maxlength="80" value="${esc(setting.name)}"></label>
+          <label>${text('用途','Use')} <select id="region-inline-use">${regionUseOptions(setting.use)}</select></label>`;
       properties.innerHTML=`${rooms?roomPicker(rooms,room.id):''}
-        <label>${rooms?text('名称','Name'):text('房间名称','Room name')} <input id="region-inline-name" maxlength="80" value="${esc(setting.name)}"></label>
-        <label>${text('用途','Use')} <select id="region-inline-use">${regionUseOptions(setting.use)}</select></label>
+        ${fields}
         <small>${text('面积','Area')} ${FurnishProject.area(room.poly).toFixed(2)} m²</small>
         <button class="btn primary" id="region-inline-apply">${text('应用房间属性','Apply room properties')}</button>
         ${focusRoom?`<button class="btn" id="region-inline-back">${text('返回清单','Back to checklist')}</button>`:''}
@@ -1409,8 +1441,11 @@
       q('#region-inline-apply').onclick=()=>{
         try{
           const use=q('#region-inline-use').value;
-          if((focusRoom||roomStep)&&use==='unassigned')throw Error(text('请选择房间用途。','Choose a room use.'));
-          const next=FurnishDraft.setRegionSetting(draft,room.id,{name:q('#region-inline-name').value.trim(),use});
+          if(focusRoom&&use==='unassigned')throw Error(text('请选择房间用途。','Choose a room use.'));
+          const values=rooms
+            ?(use.trim()===roomUseValue(setting)&&use.trim()?setting:readRoomUse(use,choices))
+            :{name:q('#region-inline-name').value.trim(),use};
+          const next=FurnishDraft.setRegionSetting(draft,room.id,values);
           checkpoint();draft=next;
           if(focusRoom){q('#trace-finish').click();return;}
           render();report(text('房间属性已应用，保存户型后写入当前方案。','Room properties applied. Save the floor plan to keep them.'));
@@ -1464,7 +1499,15 @@
     }
     function completeRegionPath(){
       if(areaPoints.length<2||!pathEndOnBoundary)return;try{const source=cachedBuild(draft).rooms.find(r=>r.id===splitTarget),setting=regionSetting(source),names=splitRoomNames(source.id),definition={line:copy(areaPoints),ids:['area_'+uid(),'area_'+uid()],parts:[1,2].map(i=>({name:names[i-1],use:setting.use,mat:state.rooms[source.id]?.mat||source.mat,materialExplicit:true}))},next=FurnishDraft.splitRegion(draft,splitTarget,definition),parts=cachedBuild(next).rooms.filter(r=>definition.ids.includes(r.id));
-        openDialog({title:'拆分后的名称与用途',body:`<p>原区域 ${esc(setting.name)}：${FurnishProject.area(source.poly).toFixed(6)} m²。折线只划分功能，不添加墙体。</p>${definition.ids.map((id,i)=>`<fieldset><legend>区域 ${i+1} · ${FurnishProject.area(parts.find(r=>r.id===id).poly).toFixed(6)} m²</legend><label>名称 <input id="path-name-${i}" maxlength="80" value="${esc(definition.parts[i].name)}"></label><label>用途 <select id="path-use-${i}">${regionUseOptions(setting.use)}</select></label></fieldset>`).join('')}<p id="path-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消',fn:()=>{areaPoints=[];pathEndOnBoundary=false;cursor=null;render();}},{label:'确认折线拆分',cls:'primary',fn:()=>{try{definition.parts=[0,1].map(i=>({name:$('#path-name-'+i).value.trim(),use:$('#path-use-'+i).value}));const next=FurnishDraft.splitRegion(draft,splitTarget,definition);checkpoint();draft=next;areaPoints=[];cursor=null;splitTarget=null;mode='zone-edit';selectedArea=definition.ids[0];render();return true;}catch(e){$('#path-error').textContent=e.message;return false;}}}]});
+        const choices=roomStep&&roomUseChoices(cachedBuild(draft).rooms);
+        openDialog({title:roomStep?text('拆分后的用途','Uses after splitting'):'拆分后的名称与用途',body:`<p>原区域 ${esc(setting.name)}：${FurnishProject.area(source.poly).toFixed(6)} m²。折线只划分功能，不添加墙体。</p>${definition.ids.map((id,i)=>`<fieldset><legend>区域 ${i+1} · ${FurnishProject.area(parts.find(r=>r.id===id).poly).toFixed(6)} m²</legend>${roomStep?roomUseField(`path-use-${i}`,'dialog-room-use-options',roomUseValue(setting)):`<label>名称 <input id="path-name-${i}" maxlength="80" value="${esc(definition.parts[i].name)}"></label><label>用途 <select id="path-use-${i}">${regionUseOptions(setting.use)}</select></label>`}</fieldset>`).join('')}${roomStep?roomUseList('dialog-room-use-options',choices):''}<p id="path-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消',fn:()=>{areaPoints=[];pathEndOnBoundary=false;cursor=null;render();}},{label:'确认折线拆分',cls:'primary',fn:()=>{try{
+          const nextParts=definition.parts.map((part,i)=>{
+            const use=$('#path-use-'+i).value;
+            if(!roomStep)return {name:$('#path-name-'+i).value.trim(),use};
+            if(!use.trim()&&setting.use==='unassigned')return part;
+            return {...part,...(use.trim()===roomUseValue(setting)?setting:readRoomUse(use,choices))};
+          });
+          const next=FurnishDraft.splitRegion(draft,splitTarget,{...definition,parts:nextParts});checkpoint();draft=next;areaPoints=[];cursor=null;splitTarget=null;mode='zone-edit';selectedArea=definition.ids[0];render();return true;}catch(e){$('#path-error').textContent=e.message;return false;}}}]});
       }catch(err){report('未应用：'+err.message,true);}
     }
     function mergeRegionDialog(id){
@@ -1480,11 +1523,16 @@
     function completePolygon(){if(areaPoints.length<3)return;try{createArea(areaPoints,areaParent);areaPoints=[];cursor=null;}catch(e){report(e.message,true);}}
     function createArea(poly,parent){
       const definition={id:'area_'+uid(),parent,poly:copy(poly),name:'客厅',use:'living'},next=FurnishDraft.addZone(draft,definition),room=cachedBuild(next).rooms.find(r=>r.id===definition.id);
-      openDialog({title:'指定功能区名称与用途',body:`<p>区域面积：${FurnishProject.area(room.poly).toFixed(2)} m²。其余面积仍保留在原空间中。</p><label>名称 <input id="area-name" maxlength="80" value="客厅"></label><label>用途 <select id="area-use">${Object.entries(FurnishDesign.uses).filter(([k])=>k!=='bay').map(([k,n])=>`<option value="${k}" ${k==='living'?'selected':''}>${tr(...n)}</option>`).join('')}</select></label><p id="area-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消',fn:()=>{areaPoints=[];cursor=null;render();}},{label:'保存指定功能区',cls:'primary',fn:()=>{try{definition.name=$('#area-name').value.trim();definition.use=$('#area-use').value;const next=FurnishDraft.addZone(draft,definition);checkpoint();draft=next;areaPoints=[];selectedArea=definition.id;mode='zone-edit';render();return true;}catch(e){$('#area-error').textContent=e.message;return false;}}}]});
+      const choices=roomStep&&roomUseChoices(cachedBuild(draft).rooms);
+      const fields=roomStep
+        ?roomUseField('area-use','dialog-room-use-options',text('客厅','Living room'))+roomUseList('dialog-room-use-options',choices)
+        :`<label>名称 <input id="area-name" maxlength="80" value="客厅"></label><label>用途 <select id="area-use">${regionUseOptions('living')}</select></label>`;
+      openDialog({title:roomStep?text('功能区用途','Functional area use'):'指定功能区名称与用途',body:`<p>区域面积：${FurnishProject.area(room.poly).toFixed(2)} m²。其余面积仍保留在原空间中。</p>${fields}<p id="area-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消',fn:()=>{areaPoints=[];cursor=null;render();}},{label:'保存指定功能区',cls:'primary',fn:()=>{try{Object.assign(definition,roomStep?readRoomUse($('#area-use').value,choices):{name:$('#area-name').value.trim(),use:$('#area-use').value});const next=FurnishDraft.addZone(draft,definition);checkpoint();draft=next;areaPoints=[];selectedArea=definition.id;mode='zone-edit';render();return true;}catch(e){$('#area-error').textContent=e.message;return false;}}}]});
     }
     function zoneDialog(definition,rooms){
       const labels=definition.axis?['上侧区域','下侧区域']:['左侧区域','右侧区域'];
-      openDialog({title:text('功能区名称与用途','Functional area names & uses'),body:`<p>分界只用于功能区与面积统计；墙体、门窗和顶部房梁保持原样。</p>${rooms.map((r,i)=>`<fieldset><legend>${labels[i]} · ${FurnishProject.area(r.poly).toFixed(2)} m²</legend><label>名称 <input id="zone-name-${i}" maxlength="80" value="${definition.parts[i].name}"></label><label>用途 <select id="zone-use-${i}">${Object.entries(FurnishDesign.uses).filter(([k])=>k!=='bay').map(([k,n])=>`<option value="${k}" ${k===definition.parts[i].use?'selected':''}>${tr(...n)}</option>`).join('')}</select></label></fieldset>`).join('')}<p id="zone-error" role="alert" class="trace-error"></p>`,actions:[{label:text('取消','Cancel'),fn:()=>{render();}},{label:text('保存功能区','Save functional areas'),cls:'primary',fn:()=>{try{definition.parts=[0,1].map(i=>({name:$('#zone-name-'+i).value.trim(),use:$('#zone-use-'+i).value}));const next=FurnishDraft.splitZone(draft,definition);checkpoint();draft=next;render();return true;}catch(e){$('#zone-error').textContent=e.message;return false;}}}]});
+      const choices=roomStep&&roomUseChoices(cachedBuild(draft).rooms);
+      openDialog({title:roomStep?text('功能区用途','Functional area uses'):text('功能区名称与用途','Functional area names & uses'),body:`<p>分界只用于功能区与面积统计；墙体、门窗和顶部房梁保持原样。</p>${rooms.map((r,i)=>`<fieldset><legend>${labels[i]} · ${FurnishProject.area(r.poly).toFixed(2)} m²</legend>${roomStep?roomUseField(`zone-use-${i}`,'dialog-room-use-options',tr(...FurnishDesign.uses[definition.parts[i].use])):`<label>名称 <input id="zone-name-${i}" maxlength="80" value="${definition.parts[i].name}"></label><label>用途 <select id="zone-use-${i}">${Object.entries(FurnishDesign.uses).filter(([k])=>k!=='bay').map(([k,n])=>`<option value="${k}" ${k===definition.parts[i].use?'selected':''}>${tr(...n)}</option>`).join('')}</select></label>`}</fieldset>`).join('')}${roomStep?roomUseList('dialog-room-use-options',choices):''}<p id="zone-error" role="alert" class="trace-error"></p>`,actions:[{label:text('取消','Cancel'),fn:()=>{render();}},{label:text('保存功能区','Save functional areas'),cls:'primary',fn:()=>{try{definition.parts=[0,1].map(i=>roomStep?readRoomUse($('#zone-use-'+i).value,choices):({name:$('#zone-name-'+i).value.trim(),use:$('#zone-use-'+i).value}));const next=FurnishDraft.splitZone(draft,definition);checkpoint();draft=next;render();return true;}catch(e){$('#zone-error').textContent=e.message;return false;}}}]});
     }
     function nextPendingOpening(){
       const index=draft.openings.findIndex(o=>o.id===selectedOpening);
