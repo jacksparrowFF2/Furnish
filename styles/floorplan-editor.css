@@ -68,9 +68,10 @@
 .trace-review-marker:is(:hover,:focus-visible,[aria-expanded="true"]) text{fill:var(--on-action)}
 .trace-review-marker:focus-visible rect{stroke:var(--ink);stroke-width:2}
 .trace-demolition{
- position:absolute;z-index:4;max-width:calc(100% - 16px);padding:9px 10px;
+ position:absolute;z-index:4;width:max-content;max-width:calc(100% - 16px);padding:9px 10px;
  border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-md)
 }
+.trace-sidebar > .trace-demolition{position:static;align-self:flex-start;flex:none;margin:8px 16px}
 .trace-demolition p{margin:0 0 7px;font-size:12px;line-height:1.4;color:var(--muted)}
 .trace-demolition p.trace-error{color:var(--danger)}
 .trace-demolition-actions{display:flex;flex-wrap:wrap;gap:6px}

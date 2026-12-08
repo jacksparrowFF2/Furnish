@@ -845,17 +845,48 @@
       if(!demolition||demolitionPanel.hidden)return;
       const matrix=drawing.getScreenCTM();
       if(!matrix)return;
+      if(demolitionPanel.parentElement!==work)canvas.after(demolitionPanel);
       const bounds=work.getBoundingClientRect();
+      const localRect=element=>{
+        const r=element.getBoundingClientRect();
+        return [r.left-bounds.left,r.top-bounds.top,r.right-bounds.left,r.bottom-bounds.top];
+      };
+      const walls=[...drawing.querySelectorAll('rect[data-w]')];
+      const selected=walls.find(el=>el.dataset.w===demolition.wall.id);
+      if(!selected)return;
+      const wall=localRect(selected);
+      const obstacles=[...walls.filter(el=>el!==selected),...drawing.querySelectorAll('[data-beam]')].map(localRect);
       const point=new DOMPoint(...demolition.point).matrixTransform(matrix);
-      const width=demolitionPanel.offsetWidth,height=demolitionPanel.offsetHeight;
-      const x=point.x-bounds.left,y=point.y-bounds.top;
-      const viewportWidth=canvas.clientWidth,heightLimit=canvas.clientHeight-88;
-      const direction=demolition.axis===0?[matrix.a,matrix.b]:[matrix.c,matrix.d];
-      const vertical=Math.abs(direction[1])>Math.abs(direction[0]);
-      const left=vertical?(x+width+22<=viewportWidth?x+14:x-width-14):x-width/2;
-      const top=vertical?y-height/2:y-height-14>=8?y-height-14:y+14;
-      demolitionPanel.style.left=Math.max(8,Math.min(viewportWidth-width-8,left))+'px';
-      demolitionPanel.style.top=Math.max(8,Math.min(heightLimit-height,top))+'px';
+      const anchor=[point.x-bounds.left,point.y-bounds.top];
+      const size=[demolitionPanel.offsetWidth,demolitionPanel.offsetHeight];
+      const limits=[canvas.clientWidth-8,canvas.clientHeight-88];
+      const margin=8,gap=12;
+      const clamp=(value,axis)=>Math.max(margin,Math.min(limits[axis]-size[axis],value));
+      const overlap=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))
+        *Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
+      let best;
+      for(const axis of [0,1])for(const edge of [0,2]){
+        const cross=1-axis,origin=[0,0];
+        origin[axis]=clamp(edge?wall[axis+2]+gap:wall[axis]-size[axis]-gap,axis);
+        const near=obstacles.filter(r=>r[axis]<origin[axis]+size[axis]&&r[axis+2]>origin[axis]);
+        // Slide along this side to clear neighboring walls while staying close to the picked point.
+        const offsets=[anchor[cross]-size[cross]/2,...near.flatMap(r=>[r[cross]-size[cross]-gap,r[cross+2]+gap])];
+        for(const offset of offsets){
+          origin[cross]=clamp(offset,cross);
+          const box=[...origin,origin[0]+size[0],origin[1]+size[1]];
+          if(box[2]>limits[0]||box[3]>limits[1]||overlap(box,wall)>0)continue;
+          const covered=near.reduce((sum,r)=>sum+overlap(box,r),0);
+          const distance=Math.hypot(...origin.map((v,i)=>v+size[i]/2-anchor[i]));
+          if(!best||covered<best.covered||covered===best.covered&&distance<best.distance)best={box,covered,distance};
+        }
+      }
+      if(!best){
+        // At extreme zoom the wall may leave no usable room for a floating card.
+        q('.trace-bottom').before(demolitionPanel);
+        return;
+      }
+      demolitionPanel.style.left=best.box[0]+'px';
+      demolitionPanel.style.top=best.box[1]+'px';
     }
     function renderDemolition(){
       if(!demolitionPanel)return;

@@ -514,6 +514,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await addWall.click();
  assert.equal(await page.locator('#trace-kind').count(),0);
  assert.ok(await page.locator('#trace-thickness').isVisible());
+ await page.locator('#trace-thickness').fill('600');
  const wallCount=await canvas.locator('rect[data-w]').count();
  const newWall=await canvas.locator('g').first().evaluate(g=>{
   const plan=g.getBBox();
@@ -529,17 +530,25 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const drawnWall=canvas.locator('rect[data-w]').last();
  const drawnId=await drawnWall.getAttribute('data-w');
  const cutPoints=await drawnWall.evaluate(rect=>[.28,.62].map(t=>
-  new DOMPoint(rect.x.baseVal.value+rect.width.baseVal.value*t,rect.y.baseVal.value+rect.height.baseVal.value/2)
+  new DOMPoint(rect.x.baseVal.value+rect.width.baseVal.value*t,rect.y.baseVal.value+rect.height.baseVal.value*.1)
    .matrixTransform(rect.getScreenCTM()).toJSON()));
  await removeWall.click();
  await drawnWall.click();
  const demolition=canvas.locator('..').locator('#trace-demolition');
  const partial=demolition.getByRole('button',{name:'局部拆除',exact:true});
  const applyRemoval=demolition.locator('#trace-demolition-apply');
+ const assertWallClear=async()=>{
+  const [wall,panel]=await Promise.all([drawnWall.boundingBox(),demolition.boundingBox()]);
+  assert.ok(panel.x+panel.width<=wall.x||panel.x>=wall.x+wall.width||panel.y+panel.height<=wall.y||panel.y>=wall.y+wall.height,
+   JSON.stringify({wall,panel}));
+ };
+ await assertWallClear();
  await partial.click();
+ await assertWallClear();
  assert.ok(await applyRemoval.isDisabled());
  await page.mouse.click(cutPoints[0].x,cutPoints[0].y);
  assert.equal(await canvas.locator('[data-demolition-point]').count(),1);
+ await assertWallClear();
  await page.keyboard.press('Escape');
  assert.ok(await demolition.isHidden());
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1);
@@ -548,9 +557,11 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  for(const point of cutPoints)await page.mouse.click(point.x,point.y);
  assert.equal(await canvas.locator('[data-demolition-point]').count(),2);
  assert.match(await demolition.locator('#trace-demolition-impact').innerText(),/局部拆除.*mm/);
+ await assertWallClear();
  const floatBounds=await demolition.boundingBox(),lastPoint=cutPoints[1];
- assert.ok(Math.abs(lastPoint.x-floatBounds.x-floatBounds.width/2)<32);
- assert.ok(lastPoint.y-floatBounds.y-floatBounds.height<70);
+ const closestX=Math.max(floatBounds.x,Math.min(floatBounds.x+floatBounds.width,lastPoint.x));
+ const closestY=Math.max(floatBounds.y,Math.min(floatBounds.y+floatBounds.height,lastPoint.y));
+ assert.ok(Math.hypot(lastPoint.x-closestX,lastPoint.y-closestY)<90);
  assert.ok(await applyRemoval.isEnabled());
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-partial-demolition.png')});
  const highlighted=await canvas.locator('[data-demolition-preview="wall"]').boundingBox();
