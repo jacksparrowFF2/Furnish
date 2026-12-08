@@ -1602,6 +1602,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  console.log('PASS '+mode+' legacy project → 3D beam review → same pose and selection → undo, redo and reload');
  await walkSurvey(page,job,mode,surveyCopy,chooseFile);
  await walkImpact(page,job,mode,impactCopy,download,chooseFile);
+ await walkOrders(page,job,mode,download);
  assert.deepEqual(errors,[]);
 }
 function surveyFixture(job){
@@ -1928,6 +1929,77 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  assert.deepEqual(await context(),previous,'space delivery item returns to the previous canvas selection');
  await page.locator('#undo').click();
  console.log('PASS '+mode+' renovation impact → beam, room, wall, opening and furniture → return, undo and reload');
+}
+async function walkOrders(page,job,mode,download){
+ const orderButton=name=>page.locator('#order-directory-content').getByRole('button',{name});
+ const orderRow=name=>orderButton(name).locator('xpath=ancestor::tr');
+ const field=id=>page.locator('#order-'+id);
+ const line=name=>page.locator('#order-lines [data-line-'+name+']').first();
+ const save=()=>field('save').click();
+ await stage(page,'design');
+ await action(page,'design-orders');
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-orders');
+ await page.locator('#purchase-new').click();
+ await field('number').fill('A-001');
+ await field('vendor').fill('家具商家');
+ await line('quantity').fill('2');
+ await line('received').fill('3');
+ await line('unitPrice').fill('100');
+ await field('shipping').fill('10');
+ await field('discount').fill('5');
+ await field('paid').fill('60');
+ await save();
+ assert.match(await field('error').innerText(),/到货量/);
+ await line('received').fill('1');
+ await save();
+ assert.match(await orderRow(/A-001/).innerText(),/部分到货\s+1 \/ 2 件[\s\S]*145\.00/);
+ assert.equal(await orderButton(/A-001/).getAttribute('aria-pressed'),'true');
+ await page.locator('#purchase-new').click();
+ await field('number').fill('B-002');
+ await field('vendor').fill('安装商家');
+ await line('target').selectOption('other');
+ await line('name').fill('安装费');
+ await line('unitPrice').fill('35');
+ await line('received').fill('1');
+ await field('add-line').click();
+ await page.locator('#order-lines [data-line-unitPrice]').last().fill('20');
+ await page.locator('#order-lines [data-line-received]').last().fill('1');
+ await field('paid').fill('35');
+ await save();
+ assert.match(await orderRow(/B-002/).innerText(),/已到齐\s+2\/2 行到齐/);
+ await page.locator('[data-ledger-view="demand"]').click();
+ assert.match(await page.locator('#order-directory-content thead').innerText(),/已到货/);
+ assert.equal(await field('number').inputValue(),'B-002');
+ await field('vendor').fill('安装商家草稿');
+ await page.locator('[data-ledger-view="orders"]').click();
+ await orderButton(/A-001/).click();
+ await field('paid').fill('100');
+ await orderButton(/B-002/).click();
+ assert.equal(await field('vendor').inputValue(),'安装商家草稿');
+ await field('reset').click();
+ assert.equal(await field('vendor').inputValue(),'安装商家');
+ await orderButton(/A-001/).click();
+ assert.equal(await field('paid').inputValue(),'100');
+ await line('received').fill('2');
+ await save();
+ assert.match(await orderRow(/A-001/).innerText(),/已到齐[\s\S]*105\.00/);
+ const csv=path.join(job.dir,mode+'-purchase-orders.csv');
+ await download(csv,()=>page.getByRole('button',{name:'导出采购台账 CSV',exact:true}).click());
+ assert.match(fs.readFileSync(csv,'utf8'),/"A-001"[\s\S]*"205","100"/);
+ assert.equal(await orderButton(/A-001/).getAttribute('aria-pressed'),'true');
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-purchase-orders.png')});
+ await page.locator('#dlgClose').click();
+ await page.locator('#undo').click();
+ assert.equal(await page.evaluate(()=>state.purchaseOrders[0].paid),60);
+ await page.locator('#redo').click();
+ assert.equal(await page.evaluate(()=>saveNow()),true);
+ await page.reload();await ready(page);
+ await stage(page,'design');await action(page,'design-orders');
+ assert.equal(await orderButton(/A-001/).getAttribute('aria-pressed'),'true');
+ assert.equal(await line('received').inputValue(),'2');
+ assert.equal(await field('paid').inputValue(),'100');
+ await page.locator('#dlgClose').click();
+ console.log('PASS '+mode+' inline order editing, split receipts, payment, draft switching, export, undo and reload');
 }
 function projectFixture(directory,name,id){
  fs.mkdirSync(directory,{recursive:true});
