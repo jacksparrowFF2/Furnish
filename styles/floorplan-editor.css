@@ -46,6 +46,10 @@
 .trace-opening-guide select{min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
 .trace-opening-guide p{grid-column:1 / -1;margin:0;color:var(--muted)}
 .trace-opening-guide p:empty{display:none}
+.trace-wall-summary{display:grid;gap:8px;margin:0 0 14px;font-size:13px}
+.trace-wall-summary div{display:flex;justify-content:space-between;gap:8px}
+.trace-wall-summary dt{color:var(--muted)}
+.trace-wall-summary dd{margin:0;font-variant-numeric:tabular-nums}
 .trace-opening-fields{display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0}
 .trace-opening-fields legend{padding:0;margin-bottom:7px;font-size:12px;font-weight:600}
 .trace-opening-fields + .trace-opening-fields{padding-top:4px;border-top:1px solid var(--line)}

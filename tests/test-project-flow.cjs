@@ -470,10 +470,26 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  for(const tool of renovationTools)assert.ok(await tool.isDisabled());
  await clickLine(page.locator('#trace-canvas line[data-o="door-preparation"]'));
  assert.ok(await page.locator('#op-position').isDisabled());
- await sideTools.locator('[data-trace-mode="properties"]').click();
- assert.ok(await sideTools.locator('[data-trace-mode="properties"]').evaluate(button=>button.classList.contains('on')));
- await floating.locator('[data-trace-mode="select"]').click();
- assert.ok(await floating.locator('[data-trace-mode="select"]').evaluate(button=>button.classList.contains('on')));
+ assert.equal(await page.locator('#op-side,#op-type,#op-height').count(),0);
+ const wallToInspect=await page.evaluate(()=>{
+  const draft=state.architecture.draft;
+  return draft.walls.find(w=>w.kind==='n'&&!draft.openings.some(o=>o.wall===w.id)).id;
+ });
+ const originalPartition=page.locator('#trace-canvas rect[data-w="'+wallToInspect+'"]');
+ const wallPosition=async()=>originalPartition.evaluate(w=>[w.getAttribute('x'),w.getAttribute('y')]);
+ const checkReadOnlyWall=async()=>{
+  const before=await wallPosition();
+  const bounds=await originalPartition.boundingBox();
+  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width/2+15,bounds.y+bounds.height/2+10,{steps:3});
+  await page.mouse.up();
+  assert.deepEqual(await wallPosition(),before);
+  assert.match(await page.locator('.trace-wall-summary').innerText(),/非承重/);
+  assert.equal(await page.locator('#trace-properties input,#trace-properties select,#trace-canvas [data-end]').count(),0);
+  assert.ok(await page.locator('#wp-apply').isHidden());
+ };
+ await checkReadOnlyWall();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-preparation-floating-tools.png')});
  assert.ok(await page.locator('#trace-step-next').isDisabled());
  assert.ok(await page.locator('#dlg').isHidden());
@@ -483,7 +499,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  for(const tool of renovationTools)assert.ok(await tool.isEnabled());
  const [addWall,removeWall,moveDoor]=renovationTools;
  const canvas=page.locator('#trace-canvas'),door=canvas.locator('line[data-o="door-preparation"]');
+ await checkReadOnlyWall();
  await addWall.click();
+ assert.equal(await page.locator('#trace-kind').count(),0);
  assert.ok(await page.locator('#trace-thickness').isVisible());
  const wallCount=await canvas.locator('rect[data-w]').count();
  const newWall=await canvas.locator('g').first().evaluate(g=>{
@@ -492,6 +510,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  });
  for(const point of newWall)await page.mouse.click(point.x,point.y);
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount+1);
+ assert.match(await canvas.locator('rect[data-w]').last().textContent(),/非承重/);
  await page.locator('#trace-undo').click();
  assert.equal(await canvas.locator('rect[data-w]').count(),wallCount);
  await moveDoor.click();
@@ -661,6 +680,14 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok(await heightCanvas.locator('[data-beam="beam-preparation"]').isVisible());
  assert.doesNotMatch(await page.locator('#trace-status').innerText(),/门窗|m²/);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-height-with-saved-bay.png')});
+ await stage(page,'changes');
+ await page.waitForFunction(()=>$('#trace-title')?.textContent==='拆改方案');
+ assert.equal(await heightCanvas.locator('[data-bay],[data-opening-review]').count(),0);
+ assert.doesNotMatch(await heightCanvas.textContent(),/飘窗/);
+ await clickLine(heightCanvas.locator('line[data-o="'+savedBay.id+'"]'));
+ assert.ok(await page.locator('#op-position').isDisabled());
+ assert.equal(await page.locator('#op-type,#op-sill,#op-depth').count(),0);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-renovation-with-saved-bay.png')});
  await openingStep.click();
  await page.waitForFunction(()=>$('#trace-title')?.textContent==='定义门窗');
  assert.equal(await heightCanvas.locator('polygon[data-bay]').count(),1);
