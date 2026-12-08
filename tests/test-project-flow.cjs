@@ -393,7 +393,9 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.evaluate(()=>mutate(()=>{
   const draft=state.architecture.draft;
   const poly=[[.25,.3],[.45,.3],[.45,.36],[.25,.36]].map(([x,y])=>[x*draft.width,y*draft.height]);
-  draft.beams=[{id:'beam-preparation',name:'次梁',poly,review:'beam-height'}];
+  const laterPoly=poly.map(([x,y])=>[x+.38*draft.width,y+.38*draft.height]);
+  draft.beams=[{id:'beam-preparation',name:'次梁',poly,review:'beam-height'},
+   {id:'beam-preparation-next',name:'走廊梁',poly:laterPoly,review:'beam-height'}];
   const wall=draft.walls.find(w=>w.kind==='n');
   draft.openings.push({id:'window-preparation',kind:'window',wall:wall.id,t:.5,length:900,side:1,entry:false,sill:900,head:2400,review:'window-height'});
   draft.openings.push({id:'door-preparation',kind:'door',wall:wall.id,t:.25,length:800,side:1,entry:false});
@@ -402,7 +404,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  const floating=page.locator('.trace-work .trace-canvas-tools');
  const sideTools=page.locator('aside.right .trace-side-tools');
  assert.ok(await page.locator('#trace-step-next').isDisabled());
- assert.match(await page.locator('#trace-step-progress').innerText(),/还有 1 根梁待确认/);
+ assert.match(await page.locator('#trace-step-progress').innerText(),/还有 2 根梁待确认/);
  const preparationBeamMarker=page.locator('#trace-canvas [data-beam-review="beam-preparation"]');
  const preparationHeight=page.locator('#project-ceiling-height');
  const preparationBeamTop=page.locator('#trace-beam-top');
@@ -414,14 +416,36 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await preparationHeight.fill('2750');
  assert.equal(await preparationBeamTop.inputValue(),'2750');
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-pending-beam-marker.png')});
- await page.locator('#trace-beam-bottom').fill('2450');
+ const beamBottomInput=page.locator('#trace-beam-bottom');
+ await beamBottomInput.fill('2750');
+ await page.locator('#trace-beam-apply').click();
+ assert.ok(await page.locator('#trace-properties [role="alert"]').innerText());
+ assert.equal(await preparationBeamMarker.getAttribute('aria-expanded'),'true');
+ await beamBottomInput.fill('2450');
  await page.locator('#trace-beam-apply').click();
  assert.ok(await page.locator('#dlg').isHidden());
  assert.equal(await preparationBeamMarker.count(),0);
+ const nextBeamMarker=page.locator('#trace-canvas [data-beam-review="beam-preparation-next"]');
+ assert.equal(await nextBeamMarker.getAttribute('aria-expanded'),'true');
+ assert.ok(await beamBottomInput.evaluate(input=>document.activeElement===input));
+ assert.equal(await beamBottomInput.inputValue(),'');
+ assert.equal(await preparationBeamTop.inputValue(),'2750');
+ assert.ok(await page.locator('#trace-canvas [data-beam="beam-preparation-next"]').evaluate(beam=>{
+  const rect=beam.getBoundingClientRect(),canvas=beam.ownerSVGElement.getBoundingClientRect();
+  return Math.abs(rect.left+rect.width/2-canvas.left-canvas.width/2)<2&&
+   Math.abs(rect.top+rect.height/2-canvas.top-canvas.height/2)<2;
+ }));
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-next-pending-beam.png')});
+ await beamBottomInput.fill('2350');
+ await page.locator('#trace-beam-apply').click();
+ assert.equal(await nextBeamMarker.count(),0);
+ assert.ok(await preparationHeight.isVisible());
+ assert.ok(await page.locator('#trace-step-next').isEnabled());
  await page.locator('button[data-preparation-step="changes"]').click();
  await page.locator('#trace-exit-save').click();
  assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].bottomHeight),2450);
  assert.equal(await page.evaluate(()=>state.architecture.draft.beams[0].topHeight),2750);
+ assert.equal(await page.evaluate(()=>state.architecture.draft.beams[1].bottomHeight),2350);
  assert.equal(await page.evaluate(()=>state.ceilingHeight),2750);
  await page.locator('#trace-canvas').waitFor();
  assert.equal(await page.locator('#trace-title').innerText(),'拆改方案');

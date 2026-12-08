@@ -1288,6 +1288,19 @@
       const m=draft.markers?.find(v=>v.id===id);if(!m)return;
       openDialog({title:'水气管道位置与直径',body:`<p>${esc(m.name)} · 坐标相对户型画布左上角，单位 mm。竖管从地面贯穿所在空间净高。</p><div class="project-grid"><label>X 坐标 mm <input id="service-x" type="number" value="${m.at[0]*draft.scale}"></label><label>Y 坐标 mm <input id="service-y" type="number" value="${m.at[1]*draft.scale}"></label><label>直径 mm <input id="service-diameter" type="number" min="10" max="2000" value="${FurnishDraft.serviceDiameter(m)}"></label></div><p id="service-error" role="alert"></p>`,actions:[{label:'取消'},{label:'确认修改',cls:'primary',fn:()=>{try{const inputs=['service-x','service-y','service-diameter'].map(id=>$('#'+id).value);if(inputs.some(v=>v.trim()===''))throw Error('请输入完整坐标与直径');const next=FurnishDraft.editService(draft,m.id,...inputs.map(Number));checkpoint();draft=next;render();return true;}catch(e){$('#service-error').textContent=e.message;return false;}}}]});
     }
+    function locateNextPendingBeam(id){
+      if(!heightStep)return false;
+      const pending=FurnishProject.pendingBeams(draft,editorCeilingHeight());
+      if(!pending.length)return false;
+      const index=draft.beams.findIndex(beam=>beam.id===id);
+      const next=pending.find(beam=>draft.beams.indexOf(beam)>index)||pending[0];
+      const [left,top,right,bottom]=bbox(next.poly);
+      const span=Math.max((right-left)*1.6,(bottom-top)*1.6,Math.min(draft.width,draft.height)*.4);
+      setCanvasView([(left+right-span)/2,(top+bottom-span)/2,span,span]);
+      beamProperties(next.id);
+      q('#trace-beam-bottom').focus({preventScroll:true});
+      return true;
+    }
     function beamProperties(id){
       const beam=draft.beams?.find(b=>b.id===id),roof=editorCeilingHeight();
       if(!beam){selectedBeam=null;render();return;}
@@ -1303,8 +1316,9 @@
           const bottom=q('#trace-beam-bottom').valueAsNumber,top=q('#trace-beam-top').valueAsNumber;
           const next=FurnishDraft.editBeam(draft,id,bottom,top);
           FurnishProject.validateBeamCeiling({...state,architecture:{draft:next}},roof);
-          checkpoint();draft=next;beamProperties(id);
-        }catch(error){panel.querySelector('[role="alert"]').textContent=error.message;}
+          checkpoint();draft=next;
+        }catch(error){panel.querySelector('[role="alert"]').textContent=error.message;return;}
+        if(!locateNextPendingBeam(id))beamProperties(id);
       };
       render();
     }
