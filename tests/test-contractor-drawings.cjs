@@ -226,6 +226,7 @@ async function browser(){
     await page.locator('#contractor-zoom').selectOption('175');
     assert.equal(await page.locator('#contractor-sheet-preview').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     await page.locator('#contractor-page-rows [data-object-id="review-pl10"]').click();
+    assert.equal(await page.locator('.app > #dlg.stage-workspace .dlg-box').getAttribute('role'),'region');
     await page.locator('#dlgClose').click();
     await page.locator('#delivery-workspace').waitFor();
     assert.equal(await page.locator('#contractor-format').inputValue(),'dxf');
@@ -233,6 +234,13 @@ async function browser(){
     assert.equal(await page.locator('[data-drawing-sheet="PL-10"]').getAttribute('aria-pressed'),'true');
     await page.locator('#contractor-zoom').selectOption('100');
     await page.screenshot({path:path.join(run,mode+'-delivery-workspace.png'),animations:'disabled'});
+    await page.locator('#contractor-page-rows [data-object-id="review-pl10"]').click();
+    await page.locator('#presentation-issue-status').selectOption('confirmed');
+    await page.locator('#presentation-issue-basis').fill('现场位置已复核');
+    await page.getByRole('button',{name:'保存事项',exact:true}).click();
+    await page.locator('#dlg').waitFor({state:'hidden'});
+    assert.equal(await page.locator('[data-drawing-sheet="PL-10"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#contractor-page-rows [data-object-id="review-pl10"]').count(),0);
     if(mode!=='desktop'){
      const print=await context.newPage();await print.goto(pathToFileURL(path.join(run,mode+'.html')).href);
      assert.equal(await print.locator('section').count(),set.sheets.length);

@@ -604,7 +604,9 @@ addEventListener('resize', closeCtx);
 
 /* ======================= 对话框 ======================= */
 let dialogReturnFocus=null,dialogAfterClose=null,dialogBeforeClose=null,dialogDragCleanup=null;
-function openDialog({title, body, actions = [], wide = false, floating = false, onOpen, onClose, beforeClose}){
+const dialogAnchor=document.createComment('dialog position');
+$('#dlg').before(dialogAnchor);
+function openDialog({title, body, actions = [], wide = false, floating = false, workspace = false, onOpen, onClose, beforeClose}){
   globalThis.FurnishMaterialUI?.close();
   dialogDragCleanup?.();dialogDragCleanup=null;
   dialogBeforeClose=beforeClose??null;
@@ -613,7 +615,15 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
   $('#dlgTitle').textContent = title; $('#dlgBody').innerHTML = body;
   $('#dlg .dlg-box').classList.toggle('wide', wide);
   const shell=$('#dlg'),box=shell.querySelector('.dlg-box'),head=box.querySelector('.dlg-head');
-  shell.classList.toggle('floating',floating);box.setAttribute('aria-modal',String(!floating));box.style.left='';box.style.top='';
+  if(workspace){
+    if(shell.parentElement!==$('.app'))$('.app').append(shell);
+    box.setAttribute('role','region');box.removeAttribute('aria-modal');
+  }else{
+    if(shell.previousSibling!==dialogAnchor)dialogAnchor.after(shell);
+    box.setAttribute('role','dialog');box.setAttribute('aria-modal',String(!floating));
+  }
+  shell.classList.toggle('stage-workspace',workspace);
+  shell.classList.toggle('floating',floating);box.style.left='';box.style.top='';
   const A = $('#dlgActions');
   A.innerHTML = actions.map((a, i) => a.href ? `<a class="btn ${a.cls || ''}" data-i="${i}" href="${esc(a.href)}" download="${esc(a.download||'')}">${a.label}</a>` : `<button class="btn ${a.cls || ''}" data-i="${i}">${a.label}</button>`).join(''); A.hidden = !actions.length;
   let pending=false;
@@ -632,13 +642,34 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
     dialogDragCleanup=()=>{window.removeEventListener('resize',resize);for(const [type,fn]of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up]])head.removeEventListener(type,fn);};
   }
   onOpen?.();
+  if(workspace){
+    $('#dlgBody').scrollTop=0;
+    if(!$('#dlgBody').contains(document.activeElement)){
+      const heading=$('#dlgTitle');heading.tabIndex=-1;heading.focus({preventScroll:true});
+    }
+    return;
+  }
   const step=$('#dlgBody .cab-tabs [aria-selected="true"]');
   if(step){step.focus({preventScroll:true});$('#dlgBody').scrollTop=0;}
   else ([...$('#dlgBody').querySelectorAll('input:not([type=checkbox]):enabled')].find(input=>input.getClientRects().length) || A.querySelector('.primary') || $('#dlgClose')).focus();
 }
-function closeDialog(){ if(dialogBeforeClose?.()===false)return;dialogDragCleanup?.();dialogDragCleanup=null;dialogBeforeClose=null;const after=dialogAfterClose;dialogAfterClose=null;window.FurnishWorkflowTools?.disposeDialog(); $('#dlg').hidden = true; $('#dlgBody').innerHTML = '';const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('[data-project-stage][aria-current="step"]');dialogReturnFocus=null;target?.focus({preventScroll:true});if(after)setTimeout(after,0); }
+function closeDialog({returnToPrevious=true}={}){
+  if(dialogBeforeClose?.()===false)return;
+  dialogDragCleanup?.();dialogDragCleanup=null;dialogBeforeClose=null;
+  const after=dialogAfterClose;dialogAfterClose=null;
+  window.FurnishWorkflowTools?.disposeDialog();
+  const shell=$('#dlg');shell.hidden=true;
+  if(shell.classList.contains('stage-workspace')){
+    shell.classList.remove('stage-workspace');
+    dialogAnchor.after(shell);
+  }
+  $('#dlgBody').innerHTML='';
+  const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('[data-project-stage][aria-current="step"]');
+  dialogReturnFocus=null;target?.focus({preventScroll:true});
+  if(after&&returnToPrevious)setTimeout(after,0);
+}
 $('#dlgClose').onclick = closeDialog;
-$('#dlg').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDialog();return;}if(e.key!=='Tab'||$('#dlg').classList.contains('floating'))return;const nodes=[...$('#dlg').querySelectorAll('button,a[href],input,select,textarea,[tabindex]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}e.stopPropagation();});
+$('#dlg').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDialog();return;}if(e.key!=='Tab'||$('#dlg').matches('.floating,.stage-workspace'))return;const nodes=[...$('#dlg').querySelectorAll('button,a[href],input,select,textarea,[tabindex]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}e.stopPropagation();});
 $('#dlg').addEventListener('pointerdown', e => { if (e.target.id === 'dlg') closeDialog(); });
 $('#dlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')){ e.preventDefault(); $('#dlgActions .primary')?.click(); } });
 

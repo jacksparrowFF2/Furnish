@@ -1256,8 +1256,20 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.locator('#trace-step-next').click();
  assert.equal(await designButton.getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>FurnishProject.projectPreparation(PLAN,state).ready),true);
+ const stageWorkspace=page.locator('.app > #dlg.stage-workspace');
+ for(const [id,content] of [
+  ['design-compare','#cmp-result svg'],['design-budget','#project-content table'],
+  ['design-purchases','#purchase-filter'],['design-orders','#purchase-new']
+ ]){
+  await action(page,id);
+  assert.ok(await stageWorkspace.locator(content).first().isVisible());
+  assert.equal(await stageWorkspace.locator('.dlg-box').getAttribute('role'),'region');
+  assert.ok((await stageWorkspace.boundingBox()).width>1250);
+  if(id==='design-compare')await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-design-compare-workspace.png')});
+ }
  await action(page,'design-space');
  assert.ok(await page.locator('[data-space-filter]').first().isVisible());
+ assert.ok(await page.locator('#stage').isVisible());
  await stage(page,'delivery');
  assert.ok(await page.locator('#project-stage-actions #fileMenu > summary').isVisible());
  assert.ok(await page.locator('#delivery-workspace #contractor-sheet-preview svg').isVisible());
@@ -1266,6 +1278,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.ok((await page.locator('#delivery-workspace').boundingBox()).height>600);
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-delivery.png')});
  await action(page,'delivery-presentation');
+ assert.ok(await stageWorkspace.locator('.presentation-columns').isVisible());
  await page.locator('#presentation-issue-add').click();
  await page.locator('#presentation-issue-text').fill('现场复尺窗台标高');
  await page.getByRole('button',{name:'保存事项',exact:true}).click();
@@ -1300,6 +1313,13 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(manifest.sheets.length,10);
  assert(html.includes('D-'+manifest.contentKey.slice(3)));
  await action(page,'delivery-report');
+ const preview=stageWorkspace.locator('#delivery-preview img'),dimensions=page.locator('#delivery-dims');
+ assert.ok(await preview.isVisible());
+ assert.match(decodeURIComponent(await preview.getAttribute('src')),/id="gDims"/);
+ await dimensions.uncheck();
+ assert.doesNotMatch(decodeURIComponent(await preview.getAttribute('src')),/id="gDims"/);
+ await dimensions.check();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-delivery-report-workspace.png')});
  await page.locator('#delivery-audience').selectOption('owner');
  assert.match(await page.locator('#delivery-report-status').innerText(),/尚未生成/);
  const report=path.join(job.dir,mode+'-owner-report.html');
@@ -1805,7 +1825,13 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
   selectIds(['near']);
   await View3D.automationCamera({mode:'orbit'});
  });
- const camera=()=>page.evaluate(async()=>({view:await View3D.automationCamera(),selection:ui.sel}));
+ const camera=()=>page.evaluate(async()=>{
+  const app=document.querySelector('.app');
+  await new Promise(requestAnimationFrame);
+  await Promise.allSettled(app.getAnimations().map(animation=>animation.finished));
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  return {view:await View3D.automationCamera(),selection:ui.sel};
+ });
  const origin3D=await camera();
  assert.deepEqual(origin3D.view.focusIds,[]);
  await open();await row('furniture','near').click();

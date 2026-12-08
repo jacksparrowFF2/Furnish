@@ -9,9 +9,23 @@
 .delivery-review-rows article p{margin:4px 0 8px;color:var(--muted)}
 #dlg:has(.contractor-preview) .dlg-box{width:min(1280px,100%)}
 #delivery-workspace{position:absolute;grid-area:2 / 1 / -1 / -1;inset:0;z-index:1;overflow:auto;background:var(--paper);padding:16px}
-.app:has(>#delivery-workspace:not([hidden])){position:relative}
-.app:has(>#delivery-workspace:not([hidden]))>:is(aside,#view-workspace,footer){visibility:hidden}
-.app:has(>#delivery-workspace:not([hidden])) #designBar>:not(.design-switcher){visibility:hidden}
+.app:has(>:is(#delivery-workspace,#dlg.stage-workspace):not([hidden])){position:relative}
+.app:has(>:is(#delivery-workspace,#dlg.stage-workspace):not([hidden]))>:is(aside,#view-workspace,footer){visibility:hidden}
+.app:has(>:is(#delivery-workspace,#dlg.stage-workspace):not([hidden])) #designBar>:not(.design-switcher){visibility:hidden}
+.app:has(>#dlg.stage-workspace:not([hidden]))>#delivery-workspace{visibility:hidden}
+#dlg.stage-workspace{position:absolute;grid-area:2 / 1 / -1 / -1;inset:0;z-index:12;padding:0;background:none;backdrop-filter:none;animation:none}
+#dlg.stage-workspace>.dlg-box{width:100%;height:100%;max-height:none;border:0;border-radius:var(--surface-radius);box-shadow:var(--island);background:var(--paper);animation:none}
+#dlg.stage-workspace .dlg-head{padding:16px 22px 12px;border-bottom:1px solid var(--line)}
+#dlg.stage-workspace .dlg-body{flex:1;min-height:0;padding-block:14px;overscroll-behavior:contain}
+#dlg.stage-workspace .dlg-actions{flex:none;padding-block:10px}
+.report-workspace,.presentation-columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:18px;align-items:start}
+.report-plan h2{font-size:15px;margin:0 0 8px}
+#delivery-preview{background:white;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#delivery-preview img{display:block;width:100%;height:min(60dvh,620px);object-fit:contain}
+#dlg.stage-workspace #cmp-result .project-thumb{height:clamp(240px,42dvh,460px);border-radius:8px}
+.report-settings .project-grid{grid-template-columns:1fr;margin-block:12px}
+.report-settings .project-nav{margin-block:10px}
+@media(max-width:850px){.report-workspace,.presentation-columns{grid-template-columns:minmax(0,1fr)}}
 .contractor-preview{display:grid;gap:10px}
 .contractor-source,.contractor-compare{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .contractor-source h1{margin:0 0 4px;font-size:22px}
