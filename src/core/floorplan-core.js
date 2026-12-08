@@ -12,6 +12,7 @@
     if(d.kind!==undefined&&d.kind!=='door'||!Array.isArray(d.hingeAngles)||d.hingeAngles.length!==n||Array.from(d.hingeAngles).some(v=>!finite(v)||v<r.min||v>r.max))fail('门扇最大开启角度须逐扇设置，范围为1–180°');
   }
   const minWallLength = 50;
+  const bayDepthRange = Object.freeze({min:200,max:2000});
   // Absolute millimetres above the finished floor; independent of XY calibration.
   const beamDefaults={thickness:300};
   function beamVertical(b,ceilingHeight){
@@ -84,7 +85,7 @@
       if(o.hingeEnd!==undefined&&typeof o.hingeEnd!=='boolean'||o.hingeSide!==undefined&&![-1,1].includes(o.hingeSide)||o.name!==undefined&&(typeof o.name!=='string'||o.name.length>80)||o.bayId!==undefined&&typeof o.bayId!=='string')fail('Invalid opening attributes');
       if(o.sill!==undefined&&(!finite(o.sill)||o.sill<0||o.sill>2400)||o.head!==undefined&&(!finite(o.head)||o.head<=0||o.head>2800)||(o.kind==='window'&&!o.bay&&(o.head??2400)<=(o.sill??900)))fail('窗台高须为0–2400 mm，窗顶高于窗台且不超过2800 mm');
       if(o.bay?.type!==undefined&&!['three-sided','recessed'].includes(o.bay.type))fail('飘窗类型无效');
-      if(o.bay!==undefined&&(!o.bay||o.kind!=='window'||!finite(o.bay.depth)||o.bay.depth<200||o.bay.depth>2000||!finite(o.bay.height)||o.bay.height<100||o.bay.height>1800||!finite(o.bay.head)||o.bay.head<=o.bay.height||o.bay.head>2800))fail('飘窗进深须为200–2000 mm，台高100–1800 mm，窗顶高于窗台且不超过2800 mm');
+      if(o.bay!==undefined&&(!o.bay||o.kind!=='window'||!finite(o.bay.depth)||o.bay.depth<bayDepthRange.min||o.bay.depth>bayDepthRange.max||!finite(o.bay.height)||o.bay.height<100||o.bay.height>1800||!finite(o.bay.head)||o.bay.head<=o.bay.height||o.bay.head>2800))fail('飘窗进深须为200–2000 mm，台高100–1800 mm，窗顶高于窗台且不超过2800 mm');
     }
     if (d.openings.filter(o => o.kind === 'door' && o.entry).length > 1) fail('Only one entry door is supported');
     if(d.markers!==undefined){
@@ -793,6 +794,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);

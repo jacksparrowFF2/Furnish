@@ -861,8 +861,66 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await windowType.selectOption('three-sided');
  await wallToOpen.click();
  await page.locator('#trace-finish').click();
- const savedBay=await page.evaluate(()=>state.architecture.draft.openings.find(o=>o.bay));
- assert.equal(savedBay.bay.type,'three-sided');
+ const readBay=id=>page.evaluate(id=>state.architecture.draft.openings.find(o=>o.id===id),id);
+ const savedBayId=await page.evaluate(()=>state.architecture.draft.openings.find(o=>o.bay).id);
+ const originalBay=await readBay(savedBayId);
+ assert.equal(originalBay.bay.type,'three-sided');
+ const bayLine=page.locator(`#trace-canvas line[data-o="${savedBayId}"]`);
+ const bayHandle=page.locator(`#trace-canvas [data-bay-depth][data-o="${savedBayId}"]`);
+ const bayPoly=page.locator(`#trace-canvas polygon[data-bay="${savedBayId}"]`);
+ const dragBay=async (change,{cancel=false,preview}={})=>{
+  const {horizontal,scale}=await page.evaluate(id=>{
+   const d=state.architecture.draft,o=d.openings.find(o=>o.id===id),w=d.walls.find(w=>w.id===o.wall);
+   return {horizontal:w.a[1]===w.b[1],scale:d.scale};
+  },savedBayId);
+  const {x,y,dx,dy}=await bayHandle.evaluate((handle,{change,horizontal,scale})=>{
+   const side=Number(handle.dataset.bayDepth),step=change*side/scale;
+   const matrix=handle.parentNode.parentNode.getScreenCTM(),start=new DOMPoint().matrixTransform(handle.getScreenCTM());
+   const target=new DOMPoint(horizontal?0:step,horizontal?step:0).matrixTransform(matrix);
+   const origin=new DOMPoint().matrixTransform(matrix);
+   return {x:start.x,y:start.y,dx:target.x-origin.x,dy:target.y-origin.y};
+  },{change,horizontal,scale});
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+dx,y+dy,{steps:6});
+  if(preview!==undefined){
+   await page.waitForFunction(({expected,tolerance})=>{
+    const depth=document.querySelector('#op-depth')?.value;
+    return depth&&Math.abs(Number(depth)-expected)<=tolerance;
+   },{expected:preview,tolerance:preview===200?0:5});
+  }
+  if(cancel)await page.keyboard.press('Escape');
+  await page.mouse.up();
+ };
+ await floating.locator('[data-trace-mode="select"]').click();
+ await floating.locator('#trace-fit').click();
+ await bayPoly.click();
+ await bayHandle.waitFor({state:'visible'});
+ const outwardSide=Number(await bayHandle.getAttribute('data-bay-depth'));
+ const originalShape=await bayPoly.getAttribute('points');
+ await dragBay(150,{cancel:true,preview:750});
+ assert.equal(await bayPoly.getAttribute('points'),originalShape);
+ assert.deepEqual(await readBay(savedBayId),originalBay);
+ await dragBay(150,{preview:750});
+ assert.notEqual(await bayPoly.getAttribute('points'),originalShape);
+ const deeperBay=await readBay(savedBayId);
+ assert.ok(Math.abs(deeperBay.bay.depth-750)<=5);
+ assert.deepEqual(deeperBay,{...originalBay,bay:{...originalBay.bay,depth:deeperBay.bay.depth}});
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-bay-depth-outward.png')});
+ await page.locator('#trace-undo').click();
+ assert.deepEqual(await readBay(savedBayId),originalBay);
+ await page.locator('#trace-redo').click();
+ assert.deepEqual(await readBay(savedBayId),deeperBay);
+ await clickLine(bayLine);
+ await page.locator('#op-type').selectOption('recessed');
+ await page.locator('#op-apply').click();
+ const recessed=await readBay(savedBayId);
+ assert.equal(recessed.bay.type,'recessed');
+ assert.equal(Number(await bayHandle.getAttribute('data-bay-depth')),-outwardSide);
+ await dragBay(-700,{preview:200});
+ const savedBay=await readBay(savedBayId);
+ assert.deepEqual(savedBay,{...recessed,bay:{...recessed.bay,depth:200}});
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-bay-depth-recessed.png')});
  await stage(page,'height');
  await page.locator('#project-ceiling-height').waitFor();
  const heightCanvas=page.locator('#trace-canvas');

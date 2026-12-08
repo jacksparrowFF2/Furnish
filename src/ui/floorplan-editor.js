@@ -76,6 +76,7 @@
     let zoneParent=null,areaPoints=[],areaParent=null,selectedArea=null,areaDrag=null,rectDrag=null,areaSnap=null,vertexAction=null,livePlan=null;
     let splitTarget=null,pathEndOnBoundary=false,regionFocus=null,pathDrag=null,splitOrthogonal=false,boundaryBase=null,boundaryPast=[],boundaryFuture=[];
     const zoneModes=['zone','zone-rect','zone-poly','zone-edit','zone-split-path'];
+    const bayDepthRange=FurnishDraft.bayDepthRange;
     // Content keys also detect wall drawing, which mutates the draft in place.
     const planCache=new Map();
     function cachedBuild(input){
@@ -162,7 +163,7 @@
             <option value="recessed">${text('正面窗飘窗（已有凹口／两侧实墙）','Front-glazed bay window (existing recess)')}</option>
           </select>
         </label>
-        <label data-window-field>窗台高 <input id="trace-window-sill" type="number" min="0" max="2400" value="900"> mm</label><label data-window-field>窗高 <input id="trace-window-height" type="number" min="100" max="2800" value="1500"> mm</label><label data-window-field>窗顶高（距地面） <input id="trace-window-head" type="number" max="2800" value="2400"> mm</label><label data-bay-field>飘窗进深 <input id="trace-bay-depth" type="number" min="200" max="2000" value="600"> mm</label><label data-bay-field>飘窗台高 <input id="trace-bay-height" type="number" min="100" max="1800" value="450"> mm</label><label data-bay-field>窗户高度 <input id="trace-bay-window-height" type="number" min="100" max="2800" value="1950"> mm</label><label data-bay-field>窗顶高（距地面） <input id="trace-bay-head" type="number" max="2800" value="2400"> mm</label>
+        <label data-window-field>窗台高 <input id="trace-window-sill" type="number" min="0" max="2400" value="900"> mm</label><label data-window-field>窗高 <input id="trace-window-height" type="number" min="100" max="2800" value="1500"> mm</label><label data-window-field>窗顶高（距地面） <input id="trace-window-head" type="number" max="2800" value="2400"> mm</label><label data-bay-field>飘窗进深 <input id="trace-bay-depth" type="number" min="${bayDepthRange.min}" max="${bayDepthRange.max}" value="600"> mm</label><label data-bay-field>飘窗台高 <input id="trace-bay-height" type="number" min="100" max="1800" value="450"> mm</label><label data-bay-field>窗户高度 <input id="trace-bay-window-height" type="number" min="100" max="2800" value="1950"> mm</label><label data-bay-field>窗顶高（距地面） <input id="trace-bay-head" type="number" max="2800" value="2400"> mm</label>
         <label data-trace-setting="door">门的类型 <select id="trace-door-type"><option value="single">单扇平开门</option><option value="double">对开门</option></select></label><label data-trace-setting="door"><input id="trace-entry" type="checkbox">入户门</label><label data-trace-setting="door">向内侧 <select id="trace-side"><option value="1">下／右</option><option value="-1">上／左</option></select></label><small data-trace-setting="door">保存户型后，选中门可切换向内开／向外开。</small>
       </div>
           <p id="trace-selection-empty">点击画布上的墙体、门窗或房间</p><div id="trace-properties" class="trace-toolbar" hidden></div></div>
@@ -421,7 +422,17 @@
         }
       }catch(error){}
       html+=draft.walls.map(w=>{const r=FurnishDraft.wallRect(w,s,draft.walls).slice(0,4).map(v=>v/s),color=w.kind==='b'?'#322e29':w.kind==='e'?'#736859':'#a17b54';return `<rect data-w="${esc(w.id)}" ${changesStep&&phase==='design'&&mode==='select'&&w.kind==='n'?`style="cursor:${wallDrag?.moved&&wallDrag.id===w.id?'grabbing':'grab'}"`: ''} x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity=".65" stroke="${selectedWalls.includes(w.id)||selectedWall===w.id?'#ef5a24':color}" stroke-width="${stroke*2}"><title>${esc(w.id)} · ${w.kind==='b'?'承重':w.kind==='e'?'外墙':'非承重'} · ${w.thickness} mm</title></rect><line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${stroke*5} ${stroke*3}" pointer-events="none"/>`;}).join('');
-      if(!heightStep&&!changesStep)try{const preview=cachedBuild(boundaryBase||draft);for(const r of preview.rooms.filter(v=>v.bayId))html+=`<polygon data-bay="${esc(r.bayId)}" points="${r.poly.map(p=>p.map(v=>v/s).join(',')).join(' ')}" fill="#e2dacb" stroke="#267bba" stroke-width="${stroke*2}" pointer-events="none"/>`;for(const w of preview.wins.filter(v=>v.bayId))html+=`<rect x="${w.rect[0]/s}" y="${w.rect[1]/s}" width="${(w.rect[2]-w.rect[0])/s}" height="${(w.rect[3]-w.rect[1])/s}" fill="#267bba" pointer-events="none"/>`;}catch(e){}
+      const selectBay=openingStep&&!reviewOpening&&(mode==='select'||mode==='opening');
+      let selectedBay;
+      if(!heightStep&&!changesStep)try{
+        const preview=cachedBuild(boundaryBase||draft);
+        for(const r of preview.rooms.filter(v=>v.bayId)){
+          const opening=selectBay&&draft.openings.find(o=>o.id===r.bayId&&o.bay);
+          if(opening&&selectedOpening===opening.id)selectedBay=r;
+          html+=`<polygon data-bay="${esc(r.bayId)}" points="${r.poly.map(p=>p.map(v=>v/s).join(',')).join(' ')}" fill="#e2dacb" stroke="#267bba" stroke-width="${stroke*2}" ${opening?`data-o="${esc(opening.id)}" style="cursor:pointer"`:'pointer-events="none"'}/>`;
+        }
+        for(const w of preview.wins.filter(v=>v.bayId))html+=`<rect x="${w.rect[0]/s}" y="${w.rect[1]/s}" width="${(w.rect[2]-w.rect[0])/s}" height="${(w.rect[3]-w.rect[1])/s}" fill="#267bba" pointer-events="none"/>`;
+      }catch(e){}
       const reviewMarkers=[];
       const pendingOpeningIds=openingStep?new Set(committedDraft.openings.filter(o=>o.review).map(o=>o.id)):null;
       const canvasTransform=(openingStep||heightStep)&&canvas.getScreenCTM();
@@ -461,6 +472,10 @@
       // Service points are references: keep zone fills and boundaries visible through them.
       for(const m of draft.markers||[]){const color=m.kind==='gas'?'#c35b20':'#087c9c';html+=`<g data-service="${esc(m.id)}"><title>${esc(m.name)} · ${esc(m.sourceLayer||'DXF')} · 竖管占位 Ø${FurnishDraft.serviceDiameter(m)} mm，不限制功能区边界</title><circle cx="${m.at[0]}" cy="${m.at[1]}" r="${FurnishDraft.serviceDiameter(m)/2/s}" fill="${zoneModes.includes(mode)?'none':'white'}" stroke="${color}" stroke-width="${stroke*2}"/><text x="${m.at[0]+FurnishDraft.serviceDiameter(m)/2/s+stroke*3}" y="${m.at[1]}" font-size="${stroke*12}" fill="${color}">${esc(m.name)}</text></g>`;}
       if(chosen){const w=draft.walls.find(w=>w.id===chosen.wall),axis=w.a[1]===w.b[1]?0:1,c=w.a.map((v,i)=>v+(w.b[i]-v)*chosen.t);if(!changesStep&&!(phase==='design'&&w.kind!=='n'))html+=[-1,1].map(end=>{const p=[...c];p[axis]+=end*chosen.length/s/2;return `<circle data-o="${esc(chosen.id)}" data-opening-end="${end}" cx="${p[0]}" cy="${p[1]}" r="${stroke*6}" fill="#ef5a24" stroke="white" stroke-width="${stroke*2}"/>`;}).join('');}
+      if(selectedBay&&!pendingOpening){
+        const wall=draft.walls.find(w=>w.id===chosen.wall);
+        if(phase!=='design'||wall.kind==='n')html+=bayDepthHandle(selectedBay,chosen,wall,markerUnit);
+      }
       if(anchor&&cursor&&mode==='wall')html+=`<text x="${(anchor[0]+cursor[0])/2}" y="${(anchor[1]+cursor[1])/2-stroke*8}" font-size="${stroke*12}" fill="#a33">${Math.round(Math.hypot(cursor[0]-anchor[0],cursor[1]-anchor[1])*s)} mm</text>`;
       if(anchor&&cursor&&mode==='wall'&&Math.hypot(cursor[0]-anchor[0],cursor[1]-anchor[1])*s>=FurnishDraft.minWallLength){const w={id:'trace_preview',a:anchor,b:cursor,thickness:Number(q('#trace-thickness').value),kind:newWallKind()},r=FurnishDraft.wallRect(w,s,[...draft.walls,w]).map(v=>v/s);html+=`<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="#ef5a24" fill-opacity=".2" stroke="#ef5a24" stroke-width="${stroke}" pointer-events="none"/>`;}
       if(anchor){html+=`<circle cx="${anchor[0]}" cy="${anchor[1]}" r="${stroke*5}" fill="#ef5a24"/>`;if(cursor)html+=`<line x1="${anchor[0]}" y1="${anchor[1]}" x2="${cursor[0]}" y2="${cursor[1]}" stroke="#ef5a24" stroke-width="${stroke*2}" stroke-dasharray="${stroke*6} ${stroke*4}"/>`;}
@@ -538,6 +553,29 @@
       const heightSummary=text(`${draft.walls.length} 段墙 · ${draft.beams?.length||0} 根梁`,`${draft.walls.length} walls · ${draft.beams?.length||0} beams`);
       report(needsSource?'':heightStep?heightSummary:boundaryBase?'边界预览未应用 · 面积显示上次已应用结果 · 完成调整后点击“应用边界”':draft.scale?`${draft.walls.length} 段墙 · ${draft.openings.length} 处门窗${draft.markers?.length?' · '+draft.markers.length+' 处水气点位':''}${live}${areaDrag?' · 边界联动调整中 · '+(areaSnap?.label|| (areaDrag.shift?'吸附暂停':'未吸附')):''}`:'请先校准底图比例。');
       }finally{draft=committedDraft;}
+    }
+    function bayDepthHandle(room,opening,wall,unit){
+      const axis=wall.a[1]===wall.b[1]?0:1,normal=1-axis;
+      const center=wall.a[normal]*draft.scale;
+      const side=room.bayRect[normal+2]-center>center-room.bayRect[normal]?1:-1;
+      // A room can clip the platform. Use the longest segment on the visible far edge.
+      const edge=Math.max(...room.poly.map(p=>p[normal]*side));
+      let point,longest=-1;
+      room.poly.forEach((a,i)=>{
+        if(Math.abs(a[normal]*side-edge)>1e-6)return;
+        const b=room.poly[(i+1)%room.poly.length];
+        const length=Math.abs(b[normal]*side-edge)<1e-6?Math.abs(b[axis]-a[axis]):0;
+        if(length<=longest)return;
+        longest=length;
+        point=length?a.map((v,j)=>(v+b[j])/2):a;
+      });
+      const [x,y]=point.map(v=>v/draft.scale);
+      const direction=Math.abs((normal===0?Math.cos:Math.sin)(rotation*Math.PI/180))>=Math.SQRT1_2?'ew-resize':'ns-resize';
+      const label=text('拖动调整飘窗进深','Drag to adjust bay depth');
+      return `<g transform="translate(${x} ${y}) rotate(${-rotation}) scale(${unit})">
+        <circle data-o="${esc(opening.id)}" data-bay-depth="${side}" cx="0" cy="0" r="7" fill="#ef5a24" stroke="white" stroke-width="2" style="cursor:${direction}"><title>${label}</title></circle>
+        <text x="11" y="0" dominant-baseline="central" font-size="12" font-weight="600" fill="#a53b13" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">${text('进深','Depth')} ${opening.bay.depth} mm</text>
+      </g>`;
     }
     function position(e){const p=canvas.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const m=drawing.getScreenCTM();if(!m)return [0,0];const v=p.matrixTransform(m.inverse());return [v.x,v.y];}
     function wallSnapRadius(){const m=canvas.getScreenCTM();return m?12/Math.hypot(m.a,m.b):box[2]/100;}
@@ -754,7 +792,8 @@
         const w=draft.walls.find(v=>v.id===o.wall);
         if(changesStep&&(mode!=='opening'||phase!=='design'))return;
         if(phase==='design'&&w.kind!=='n'){if(!openingStep&&!changesStep)locked();return;}
-        openingDrag={id:o.id,before:copy(draft),start:position(e),end:Number(e.target.dataset.openingEnd)||0};canvas.setPointerCapture(e.pointerId);return;
+        if(e.target.dataset.bay)return;
+        openingDrag={id:o.id,before:copy(draft),start:position(e),end:Number(e.target.dataset.openingEnd)||0,depthSide:Number(e.target.dataset.bayDepth)||0};canvas.setPointerCapture(e.pointerId);return;
       }
       const end=e.target.dataset.end;if(end&&selectedWall&&!changesStep){const w=draft.walls.find(w=>w.id===selectedWall);if(phase==='design'&&['b','e'].includes(w.kind))return locked();wallDrag={end,id:w.id,before:copy(draft)};canvas.setPointerCapture(e.pointerId);return;}
       if(changesStep&&mode==='wall'&&phase!=='design')return;
@@ -1008,13 +1047,28 @@
       }catch(err){areaDrag.error=err.message;areaSnap=null;render();report('未应用，显示最后有效边界：'+err.message,true);}return;}
       if(rectDrag){cursor=position(e);render();return;}if(areaPoints.length){cursor=position(e);render();return;}
       if(openingDrag){
-      const o=openingDrag.before.openings.find(v=>v.id===openingDrag.id),w=draft.walls.find(v=>v.id===o.wall),axis=w.a[1]===w.b[1]?0:1,p=position(e),delta=(p[axis]-openingDrag.start[axis])*draft.scale;
-      const values=openingDrag.end?{length:Math.round(o.length+delta*openingDrag.end),t:o.t+delta/2/((w.b[axis]-w.a[axis])*draft.scale)}:{t:o.t+delta/((w.b[axis]-w.a[axis])*draft.scale)};
-      try{
-        draft=changesStep?FurnishDraft.moveOpening(openingDrag.before,o.id,values.t):FurnishDraft.editOpening(openingDrag.before,o.id,values);
-        openingDrag.error=null;render();
-        report(changesStep?text('沿墙移动洞口','Moving opening along its wall'):'门窗拖动中 · 宽 '+Math.round(draft.openings.find(v=>v.id===o.id).length)+' mm');
-      }catch(err){openingDrag.error=openingError(err);report('未应用：'+openingDrag.error,true);}return;
+        const {before,id,start,end,depthSide}=openingDrag;
+        const o=before.openings.find(v=>v.id===id),w=before.walls.find(v=>v.id===o.wall);
+        const axis=w.a[1]===w.b[1]?0:1,normal=1-axis,p=position(e);
+        const delta=(p[axis]-start[axis])*before.scale;
+        let values;
+        if(depthSide){
+          const depthDelta=Math.round((p[normal]-start[normal])*before.scale*depthSide);
+          const depth=depthDelta===0?o.bay.depth:Math.max(bayDepthRange.min,Math.min(bayDepthRange.max,Math.round(o.bay.depth+depthDelta)));
+          if(depth===draft.openings.find(v=>v.id===id).bay.depth&&!openingDrag.error)return;
+          values={bay:{...o.bay,depth}};
+        }else{
+          const span=(w.b[axis]-w.a[axis])*before.scale;
+          values=end?{length:Math.round(o.length+delta*end),t:o.t+delta/2/span}:{t:o.t+delta/span};
+        }
+        try{
+          draft=changesStep?FurnishDraft.moveOpening(before,id,values.t):FurnishDraft.editOpening(before,id,values);
+          openingDrag.error=null;render();
+          if(depthSide){
+            q('#op-depth').value=String(values.bay.depth);
+            report(text(`飘窗进深 ${values.bay.depth} mm`,`Bay depth ${values.bay.depth} mm`));
+          }else report(changesStep?text('沿墙移动洞口','Moving opening along its wall'):'门窗拖动中 · 宽 '+Math.round(draft.openings.find(v=>v.id===id).length)+' mm');
+        }catch(err){openingDrag.error=openingError(err);report('未应用：'+openingDrag.error,true);}return;
     }if(wallDrag){
       const next=copy(wallDrag.before),w=next.walls.find(w=>w.id===wallDrag.id);wallSnap=null;
       if(wallDrag.type==='move'){
@@ -1066,7 +1120,16 @@
       if(pathDrag){if(e.type==='pointercancel'){areaPoints=pathDrag.before;pathEndOnBoundary=pathDrag.ended;}pathDrag=null;cursor=null;render();return;}
       if(areaDrag&&areaDrag.type!=='split'){if(!areaDrag.moved){areaDrag=null;return;}if(e.type==='pointercancel')draft=areaDrag.before;else if(JSON.stringify(draft)!==JSON.stringify(areaDrag.before)){boundaryPast.push(areaDrag.before);if(boundaryPast.length>60)boundaryPast.shift();boundaryFuture=[];}areaDrag=null;areaSnap=null;render();return;}if(areaDrag){const before=areaDrag.before,error=areaDrag.error;if(!error&&JSON.stringify(before)===JSON.stringify(draft)){areaDrag=null;areaSnap=null;return;}areaDrag=null;areaSnap=null;if(e.type==='pointercancel'||error)draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}render();if(error)report('未应用，已恢复原边界：'+error,true);return;}
       if(rectDrag){const r=rectDrag,end=position(e);rectDrag=null;cursor=null;if(e.type==='pointercancel'){render();return;}try{const a=r.start,poly=[[Math.min(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.min(a[1],end[1])],[Math.max(a[0],end[0]),Math.max(a[1],end[1])],[Math.min(a[0],end[0]),Math.max(a[1],end[1])]];createArea(poly,r.parent);}catch(err){render();report(err.message,true);}return;}
-      if(openingDrag){const before=openingDrag.before,error=openingDrag.error;openingDrag=null;if(e.type==='pointercancel')draft=before;else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}openingProperties();if(error&&e.type!=='pointercancel')report('未应用：'+error,true);}if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);
+      if(openingDrag){
+        const {before,error,depthSide}=openingDrag;
+        openingDrag=null;
+        if(e.type==='pointercancel')draft=before;
+        const changed=JSON.stringify(before)!==JSON.stringify(draft);
+        if(changed){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}
+        openingProperties();
+        if(changed&&depthSide&&guided)savePreparationProgress();
+        if(error&&e.type!=='pointercancel')report(depthSide&&changed?'已保留最后有效进深：'+error:'未应用：'+error,true);
+      }if(wallDrag){const before=wallDrag.before;wallDrag=null;wallSnap=null;if(e.type==='pointercancel'){draft=before;}else if(JSON.stringify(before)!==JSON.stringify(draft)){past.push(before);if(past.length>60)past.shift();future=[];dirty=true;}const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);else render();}};canvas.addEventListener('pointerup',endPan);canvas.addEventListener('pointercancel',endPan);
     canvas.addEventListener('wheel',e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){box=FurnishNavigation.panBox(box,canvas,action.x,action.y);render();return;}const p=FurnishDrawing.rotate(position(e),rotation),factor=1/action.factor;if(box[2]*factor<draft.width/30||box[2]*factor>draft.width*5)return;box=[p[0]+(box[0]-p[0])*factor,p[1]+(box[1]-p[1])*factor,box[2]*factor,box[3]*factor];render();},{passive:false});
     const windowType=q('#trace-window-type');
     const windowMode=()=>windowType.value==='plain'?'window':'bay';
@@ -1120,6 +1183,7 @@
         if(wall)startDemolition(wall,wall.a.map((v,k)=>(v+wall.b[k])/2),true);
         return;
       }
+      if(e.key==='Escape'&&openingDrag?.depthSide){e.preventDefault();cancelMove();draft=openingDrag.before;openingDrag=null;openingProperties();return;}
       if(e.key==='Escape'&&demolition){e.preventDefault();cancelDemolition();return;}
       if(e.key==='Escape'&&(reviewOpening||focusRoom)){e.preventDefault();close();return;}
       if(e.key==='Escape'&&mode==='wall'){e.preventDefault();endWallChain();return;}
@@ -1283,7 +1347,7 @@
               <option value="three-sided" ${o.bay&&o.bay.type!=='recessed'?'selected':''}>${text('三面玻璃飘窗（向外新增）','Three-sided bay (outward extension)')}</option>
             </select>
             <label id="op-bay-depth" ${o.bay?'':'hidden'}>${text('飘窗进深（mm）','Bay depth (mm)')}
-              <input id="op-depth" type="number" min="200" max="2000" value="${o.bay?.depth??600}">
+              <input id="op-depth" type="number" min="${bayDepthRange.min}" max="${bayDepthRange.max}" value="${o.bay?.depth??600}">
             </label>
             <small id="op-bay-note" ${o.bay?.type==='recessed'?'':'hidden'}>${text('从窗所在墙内表面量到台面前沿。','Measure from the inside wall face to the front edge of the sill.')}</small>
           </fieldset>
