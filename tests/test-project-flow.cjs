@@ -1018,6 +1018,27 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await page.getByRole('button',{name:'应用矩形划分',exact:true}).click();
  const pendingIds=await pendingRooms.locator('option:not([value=""])').evaluateAll(options=>options.map(option=>option.value));
  assert.ok(pendingIds.length>1);
+ await pendingRooms.selectOption(pendingIds[0]);
+ await boundaryTool.click();
+ const [shrinkStart,shrinkEnd]=await roomCanvas.locator('[data-area-edge]').evaluateAll(edges=>{
+  const right=edges.reduce((a,b)=>a.cx.baseVal.value>b.cx.baseVal.value?a:b);
+  const point=new DOMPoint(right.cx.baseVal.value,right.cy.baseVal.value).matrixTransform(right.getScreenCTM());
+  return [point.toJSON(),{x:point.x-24,y:point.y}];
+ });
+ await page.mouse.move(shrinkStart.x,shrinkStart.y);
+ await page.keyboard.down('Shift');
+ await page.mouse.down();
+ await page.mouse.move(shrinkEnd.x,shrinkEnd.y,{steps:5});
+ await page.mouse.up();
+ await page.keyboard.up('Shift');
+ await page.locator('#trace-boundary-preview #area-boundary-apply').click();
+ assert.ok(await page.locator('#trace-boundary-preview').isHidden());
+ await roomPanel.locator('#trace-room-back').click();
+ assert.match(await pendingRooms.locator('option').last().textContent(),/未划分空间/);
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-room-boundary-remainder.png')});
+ await floating.locator('#trace-undo').click();
+ assert.equal(await pendingRooms.locator('option:not([value=""])').count(),pendingIds.length);
+ await roomPicker.selectOption('');
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-room-pending-guide.png')});
  await pendingRooms.selectOption(pendingIds[1]);
  assert.equal(await roomPicker.inputValue(),pendingIds[1]);

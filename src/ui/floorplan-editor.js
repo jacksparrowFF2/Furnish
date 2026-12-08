@@ -620,7 +620,7 @@
             q('#area-boundary-apply').onclick=applyBoundaryPreview;
             q('#area-boundary-cancel').onclick=cancelBoundaryPreview;
           }
-          properties.insertAdjacentHTML('beforeend','<button class="btn" id="area-precision">精确边界尺寸</button><small>共用边界联动调整。拖动时吸附墙面和顶点，按住 Shift 暂停吸附。坐标原点为画布左上角，单位 mm。</small>');
+          properties.insertAdjacentHTML('beforeend','<button class="btn" id="area-precision">精确边界尺寸</button><small>共用边界联动调整，收窄后空出的面积纳入未划分空间。拖动时吸附墙面和顶点，按住 Shift 暂停吸附。坐标原点为画布左上角，单位 mm。</small>');
           q('#area-precision').onclick=areaPrecision;
         }
         if(mode==='zone-edit'&&selectedArea)q('#trace-properties').insertAdjacentHTML('beforeend',`<small id="area-vertex-hint">双击橙色边增加控制点；双击橙色控制点删除。也可右键打开就地菜单。拖动控制点形成折线，删除后连接前后两点。</small>`);
@@ -751,7 +751,7 @@
     }
     function areaPrecision(){
       const base=copy(draft),z=base.zones.find(z=>z.id===selectedArea);if(!z)return;
-      openDialog({title:'精确边界尺寸',body:`<label>调整对象 <select id="area-dimension-part">${z.poly.map((p,i)=>`<option value="edge:${i}">边 ${i+1} · 长 ${ (Math.hypot(p[0]-z.poly[(i+1)%z.poly.length][0],p[1]-z.poly[(i+1)%z.poly.length][1])*base.scale).toFixed(2)} mm</option><option value="vertex:${i}">顶点 ${i+1}</option>`).join('')}</select></label><div id="area-dimension-fields"></div><p>共用边界的相邻区域同步修改。正向偏移沿边的左法线；X 向右、Y 向下，坐标原点为画布左上角。</p><p id="area-dimension-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消'},{label:'应用精确尺寸',cls:'primary',fn:()=>{try{const [type,index]=$('#area-dimension-part').value.split(':'),i=Number(index),a=z.poly[i],b=z.poly[(i+1)%z.poly.length],read=id=>{const el=$('#'+id);if(!el.value.trim()||!Number.isFinite(Number(el.value)))throw Error('请输入有效尺寸');return Number(el.value)/base.scale;};let target;if(type==='vertex')target=[read('area-dimension-x'),read('area-dimension-y')];else{const len=Math.hypot(b[0]-a[0],b[1]-a[1]),distance=read('area-dimension-offset');target=[(a[0]+b[0])/2-(b[1]-a[1])/len*distance,(a[1]+b[1])/2+(b[0]-a[0])/len*distance];}const next=FurnishDraft.editZoneBoundary(base,z.id,boundaryPoly(z,type,i,target),type==='edge'?{edge:i}:{});checkpoint();draft=next;render();return true;}catch(e){$('#area-dimension-error').textContent=e.message;return false;}}}]});
+      openDialog({title:'精确边界尺寸',body:`<label>调整对象 <select id="area-dimension-part">${z.poly.map((p,i)=>`<option value="edge:${i}">边 ${i+1} · 长 ${ (Math.hypot(p[0]-z.poly[(i+1)%z.poly.length][0],p[1]-z.poly[(i+1)%z.poly.length][1])*base.scale).toFixed(2)} mm</option><option value="vertex:${i}">顶点 ${i+1}</option>`).join('')}</select></label><div id="area-dimension-fields"></div><p>共用边界的相邻区域同步修改。正向偏移沿边的左法线；X 向右、Y 向下，坐标原点为画布左上角。</p><p id="area-dimension-error" class="trace-error" role="alert"></p>`,actions:[{label:'取消'},{label:'应用精确尺寸',cls:'primary',fn:()=>{try{const [type,index]=$('#area-dimension-part').value.split(':'),i=Number(index),a=z.poly[i],b=z.poly[(i+1)%z.poly.length],read=id=>{const el=$('#'+id);if(!el.value.trim()||!Number.isFinite(Number(el.value)))throw Error('请输入有效尺寸');return Number(el.value)/base.scale;};let target;if(type==='vertex')target=[read('area-dimension-x'),read('area-dimension-y')];else{const len=Math.hypot(b[0]-a[0],b[1]-a[1]),distance=read('area-dimension-offset');target=[(a[0]+b[0])/2-(b[1]-a[1])/len*distance,(a[1]+b[1])/2+(b[0]-a[0])/len*distance];}const next=FurnishDraft.editZoneBoundary(base,z.id,boundaryPoly(z,type,i,target));checkpoint();draft=next;render();return true;}catch(e){$('#area-dimension-error').textContent=e.message;return false;}}}]});
       const fields=()=>{const [type,index]=$('#area-dimension-part').value.split(':'),i=Number(index),p=z.poly[i],b=z.poly[(i+1)%z.poly.length],nx=p[1]-b[1],ny=b[0]-p[0],direction=(Math.abs(nx)>1e-6?(nx>0?'右':'左'):'')+(Math.abs(ny)>1e-6?(ny>0?'下':'上'):'');$('#area-dimension-fields').innerHTML=type==='edge'?`<label>法线偏移 mm（正值向${direction}）<input id="area-dimension-offset" type="number" step="0.1" value="0"></label><small>边 ${i+1} 连接顶点 ${i+1} 与 ${(i+1)%z.poly.length+1}。</small>`:`<label>X mm <input id="area-dimension-x" type="number" step="0.1" value="${p[0]*base.scale}"></label><label>Y mm <input id="area-dimension-y" type="number" step="0.1" value="${p[1]*base.scale}"></label>`;};$('#area-dimension-part').onchange=fields;fields();
     }
     function splitPrecision(id){
@@ -773,8 +773,8 @@
     function applyBoundaryPreview(){
       if(!boundaryBase)return true;
       if(JSON.stringify(draft)===JSON.stringify(boundaryBase)){cancelBoundaryPreview();return true;}
-      try{FurnishDraft.build(draft);const base=boundaryBase,next=copy(draft),changed=(next.zones||[]).filter(z=>z.id!==selectedArea&&JSON.stringify(z.poly)!==JSON.stringify(base.zones?.find(o=>o.id===z.id)?.poly));
-        if(changed.length){const G=FurnishZoneGeometry,old=(base.zones||[]).map(z=>G.ringPath(z.rings||[z.poly])),now=(next.zones||[]).map(z=>G.ringPath(z.rings||[z.poly])),covered=(p,rs)=>rs.some(r=>G.inside(p,r));if(G.area(G.decompose([...old,...now],p=>covered(p,old)!==covered(p,now)))*draft.scale*draft.scale>.1)throw Error('共用边界产生缝隙或改变相邻区域覆盖范围，请继续调整控制点');}
+      try{
+        const base=boundaryBase,next=FurnishDraft.applyZoneBoundaryChanges(base,draft,selectedArea);
         draft=base;checkpoint();draft=next;boundaryBase=null;boundaryPast=[];boundaryFuture=[];render();report('边界已应用。');return true;
       }catch(e){
         render();
@@ -1242,7 +1242,7 @@
       if(areaDrag){areaDrag.shift=e.shiftKey;const before=areaDrag.before,p=position(e),delta=p.map((v,i)=>v-areaDrag.start[i]);if(!areaDrag.moved&&Math.hypot(...delta)*Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b)<3)return;areaDrag.moved=true;try{
         if(areaDrag.type==='split'){const z=before.zoneSplits.find(z=>z.id===areaDrag.id);let at=z.at+delta[z.axis];if(!e.shiftKey){const radius=8/Math.hypot(canvas.getScreenCTM().a,canvas.getScreenCTM().b),points=(cachedBuild(before).physicalRooms||[]).flatMap(r=>r.poly.map(p=>p[z.axis]/before.scale)).concat((before.zones||[]).flatMap(o=>o.poly.map(p=>p[z.axis]))),near=points.filter(v=>Math.abs(v-at)<radius&&Math.abs(v-z.at)>1e-6).sort((a,b)=>Math.abs(a-at)-Math.abs(b-at))[0];if(near!==undefined)at=near;}draft=FurnishDraft.editZoneSplit(before,z.id,at);}
         else{const z=before.zones.find(z=>z.id===areaDrag.id),i=areaDrag.index,a=z.poly[i],b=z.poly[(i+1)%z.poly.length],origin=areaDrag.type==='vertex'?a:a.map((v,k)=>(v+b[k])/2),target=snapBoundary(origin.map((v,k)=>v+delta[k]),areaDrag,e);
-          draft=FurnishDraft.editZoneBoundary(before,z.id,boundaryPoly(z,areaDrag.type,i,target),areaDrag.type==='edge'?{edge:i,preview:true}:{preview:true});
+          draft=FurnishDraft.editZoneBoundary(before,z.id,boundaryPoly(z,areaDrag.type,i,target),{preview:true});
           boundaryBase ||=copy(before);
         }areaDrag.error=null;render();
       }catch(err){areaDrag.error=err.message;areaSnap=null;render();report('未应用，显示最后有效边界：'+err.message,true);}return;}

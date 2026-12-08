@@ -96,3 +96,26 @@ const junction=Core.addZone(Core.addZone(d,zone('living',[[200,200],[800,200],[8
 const junctionSimple=Core.deleteZoneVertex(Core.deleteZoneVertex(junction,'area_living',2),'area_living',2);
 assert.equal(junctionSimple.zones[0].poly.length,4);assert.deepEqual(junctionSimple.zones[1],junction.zones[1]);
 assert.equal(union(junctionSimple.zones.map(z=>z.poly)),union(junction.zones.map(z=>z.poly)));
+
+// Narrow a middle band without dragging the ends of the two adjacent bands.
+const band=(id,top,bottom,right=1900)=>zone(id,[[100,top],[right,top],[right,bottom],[100,bottom]]);
+const fullBands={...d,zones:[band('upper',100,400),band('dining',400,900),band('lower',900,1400)],
+ regionSettings:[{id:'room1',name:'旧房间用途',use:'living'}]};
+const narrowedPoly=band('dining',400,900,1400).poly;
+const preview=Core.editZoneBoundary(fullBands,dining.id,narrowedPoly,{preview:true});
+const narrowed=Core.applyZoneBoundaryChanges(fullBands,preview,dining.id);
+assert.deepEqual(narrowed,Core.editZoneBoundary(fullBands,dining.id,narrowedPoly));
+assert.deepEqual(narrowed.zones[0],fullBands.zones[0]);
+assert.deepEqual(narrowed.zones[2],fullBands.zones[2]);
+const narrowedPlan=Core.build(narrowed),released=narrowedPlan.rooms.find(room=>room.remainder);
+assert.equal(released.name,'未划分空间');
+assert.equal(released.use,'unassigned');
+assert.equal(P.area(released.poly),1);
+assert.ok(G.inside([3200,1200],released.poly));
+assert.equal(P.quantities(narrowedPlan).net,P.quantities(Core.build(fullBands)).net);
+assert.deepEqual(narrowed.walls,fullBands.walls);
+const resizedWork={...work,architecture:{draft:narrowed,phase:'survey'}};
+const resizedLoaded=P.unpack(P.pack({planId:d.id,current:resizedWork,designs:[],catalog:[]}));
+assert.deepEqual(Core.build(resizedLoaded.current.architecture.draft).rooms,narrowedPlan.rooms);
+assert.equal(Core.build(Core.editZoneBoundary(narrowed,dining.id,fullBands.zones[1].poly)).rooms.some(room=>room.remainder),false);
+console.log('PASS narrowing an exposed boundary releases unassigned usable area without resizing adjacent bands');

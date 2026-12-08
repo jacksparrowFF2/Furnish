@@ -304,21 +304,22 @@
   // Node shared edges before moving them, including partial edges and T junctions.
   // Every participant is validated as one transaction; IDs and metadata stay intact.
   function editZoneBoundary(input,id,poly,options={}){
-    const d=clone(input),z=d.zones?.find(z=>z.id===id),G=zoneGeometry();if(!z)fail('功能区不存在');
+    const d=clone(input),z=d.zones?.find(z=>z.id===id);if(!z)fail('功能区不存在');
     if(poly.length!==z.poly.length)fail('调整边界时不能改变顶点数量');
     const old=z.poly,eps=1e-6,near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<eps;
     const fraction=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy);return t>=-eps&&t<=1+eps&&Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<eps?t:null;};
-    const moved=old.map((a,i)=>({a,b:old[(i+1)%old.length],c:poly[i],e:poly[(i+1)%old.length]})).filter(v=>!near(v.a,v.c)||!near(v.b,v.e));
+    const moved=old.map((a,i)=>({a,b:old[(i+1)%old.length],c:poly[i],e:poly[(i+1)%old.length]})).filter(v=>{
+      // Shortening an edge along its own line does not move that line or
+      // the neighbor on the other side. Link only lines that shift or turn.
+      const dx=v.b[0]-v.a[0],dy=v.b[1]-v.a[1],length=Math.hypot(dx,dy);
+      const distance=p=>Math.abs(dx*(p[1]-v.a[1])-dy*(p[0]-v.a[0]))/length;
+      return distance(v.c)>eps||distance(v.e)>eps;
+    });
     const map=p=>{for(const v of moved){const t=fraction(p,v.a,v.b);if(t!==null){
-      // Sliding an endpoint along a straight shared edge must not rescale
-      // stationary neighbor nodes in its interior (including T junctions).
-      const dx=v.b[0]-v.a[0],dy=v.b[1]-v.a[1],len=Math.hypot(dx,dy),tangent=q=>Math.abs((q[0]-v.a[0])*dy-(q[1]-v.a[1])*dx)<=eps*len;
-      if(t>eps&&t<1-eps&&tangent(v.c)&&tangent(v.e))return [...p];
       return v.c.map((n,k)=>Math.round((n+t*(v.e[k]-n))*d.scale*1e6)/1e6/d.scale);
     }}return [...p];};
-    const group=[z],previous=[G.ringPath(z.rings||[old])];let shared=false;
     for(const other of d.zones.filter(o=>o.id!==id&&o.parent===z.parent)){
-      const original=G.ringPath(other.rings||[other.poly]),newRings=[];let changed=false,edgeShared=false;
+      const newRings=[];let changed=false;
       for(const ring of other.rings||[other.poly]){const points=[];
       for(let i=0;i<ring.length;i++){
         const a=ring[i],b=ring[(i+1)%ring.length],cuts=[{p:a,t:0}];
@@ -326,7 +327,7 @@
         cuts.sort((a,b)=>a.t-b.t);
         const sharedSegment=(p,q)=>!near(p,q)&&moved.some(v=>fraction(p,v.a,v.b)!==null&&fraction(q,v.a,v.b)!==null);
         const push=p=>{if(!points.length||!near(points.at(-1),p))points.push([...p]);};
-        for(let k=0;k<cuts.length;k++){const p=cuts[k].p,q=k+1<cuts.length?cuts[k+1].p:b,nextShared=sharedSegment(p,q),prevShared=k?sharedSegment(cuts[k-1].p,p):sharedSegment(ring[(i+ring.length-1)%ring.length],p);if(nextShared)edgeShared=true;const next=nextShared||prevShared?map(p):[...p];changed ||= !near(p,next);
+        for(let k=0;k<cuts.length;k++){const p=cuts[k].p,q=k+1<cuts.length?cuts[k+1].p:b,nextShared=sharedSegment(p,q),prevShared=k?sharedSegment(cuts[k-1].p,p):sharedSegment(ring[(i+ring.length-1)%ring.length],p);const next=nextShared||prevShared?map(p):[...p];changed ||= !near(p,next);
           // Retain a transition corner only for movement across the neighbor edge.
           // Along-edge movement makes the old corner redundant; retaining it can
           // create a reverse overlap when the shared endpoint reaches a corner.
@@ -335,15 +336,19 @@
         }
       }
       newRings.push(points);}
-      if(changed){group.push(other);previous.push(original);other.poly=newRings[0];if(other.rings)other.rings=newRings;shared ||= edgeShared;}
+      if(changed){other.poly=newRings[0];if(other.rings)other.rings=newRings;}
     }
-    z.poly=clone(poly);if(z.rings)z.rings[0]=clone(poly);if(!options.preview)build(d);
-    let commonEdge=shared;
-    if(Number.isInteger(options.edge)){
-      const a=old[options.edge],b=old[(options.edge+1)%old.length],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy),project=p=>((p[0]-a[0])*dx+(p[1]-a[1])*dy)/length;
-      commonEdge=previous.slice(1).some(ps=>ps.some((p,i)=>{const q=ps[(i+1)%ps.length],collinear=v=>Math.abs((v[0]-a[0])*dy-(v[1]-a[1])*dx)/length<eps;return collinear(p)&&collinear(q)&&Math.min(length,Math.max(project(p),project(q)))-Math.max(0,Math.min(project(p),project(q)))>eps;}));
+    z.poly=clone(poly);if(z.rings)z.rings[0]=clone(poly);
+    return options.preview?d:applyZoneBoundaryChanges(input,d,id);
+  }
+  function applyZoneBoundaryChanges(input,d,id){
+    const parent=d.zones.find(zone=>zone.id===id)?.parent;
+    const plan=build(d);
+    // The room builder accounts for any newly released usable floor as a
+    // remainder. A previously hidden parent setting must not classify it.
+    if(plan.rooms.some(room=>room.id===parent&&room.remainder)&&!build(input).rooms.some(room=>room.id===parent)){
+      return setRegionSetting(d,parent,{name:'未划分空间',use:'unassigned'});
     }
-    if(commonEdge&&!options.preview){const next=group.map(o=>G.ringPath(o.rings||[o.poly])),all=[...previous,...next],occupied=(p,ps)=>ps.some(poly=>G.inside(p,poly)),difference=G.area(G.decompose(all,p=>occupied(p,previous)!==occupied(p,next)))*d.scale*d.scale;if(difference>.1)fail('共用边界调整不能改变相邻区域的覆盖范围或产生缝隙；请沿原边界调整');}
     return d;
   }
   function removeZone(input,id){const d=clone(input);if(!d.zones?.some(z=>z.id===id))fail('功能区不存在');d.zones=d.zones.filter(z=>z.id!==id);build(d);return d;}
@@ -384,7 +389,7 @@
       if(!options.preview)build(simplified);return simplified;
     }
     // First straighten both sides atomically, then remove redundant shared nodes.
-    const d=editZoneBoundary(input,id,poly,options),eps=1e-6/d.scale;
+    const d=editZoneBoundary(input,id,poly,{preview:true}),eps=1e-6/d.scale;
     const selected=d.zones.find(o=>o.id===id);selected.poly.splice(index,1);if(selected.rings)selected.rings[0]=clone(selected.poly);
     for(const other of d.zones.filter(o=>o.id!==id&&o.parent===z.parent)){
       const original=input.zones.find(o=>o.id===other.id);if(!(original.rings||[original.poly]).flat().some(q=>Math.hypot(q[0]-old[0],q[1]-old[1])<=eps))continue;
@@ -393,7 +398,7 @@
       if(Math.abs((q[0]-c[0])*(e[1]-c[1])-(q[1]-c[1])*(e[0]-c[0]))/Math.hypot(e[0]-c[0],e[1]-c[1])<=eps)ring.splice(i,1);}
       if(other.rings)other.poly=clone(other.rings[0]);
     }
-    if(!options.preview)build(d);return d;
+    return options.preview?d:applyZoneBoundaryChanges(input,d,id);
   }
   function regionDefinition(geometry,scale,values){
     // Rounded shared faces can leave microscopic decomposition rings. Discard
@@ -869,6 +874,6 @@
       if(openings(before)!==openings(after))fail('Bearing wall openings are locked');
     }
   }
-  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,insertZoneVertex,deleteZoneVertex,splitRegion,splitPlanRectangles,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,bayDepthEdge,bayDepthSnapTargets,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
+  root.FurnishDraft={doorKey,doorHingeRules,validateDoorHinges,build,validate,upgrade,minWallLength,bayDepthRange,wallCorners,snapWall,fitZonesToWalls,beamDefaults,editCeilingBeam,serviceDiameter,editService,beamVertical,editBeam,splitZone,removeZoneSplit,applyZoneSplits,addZone,editZone,editZoneBoundary,applyZoneBoundaryChanges,insertZoneVertex,deleteZoneVertex,splitRegion,splitPlanRectangles,mergeRegions,adjacentRegions,removeZone,setRegionSetting,editableRegion,removeRegion,editZoneSplit,applyZones,roomsFromWalls,wallRect,batchWalls,fromPlan,editOpening,moveOpening,openingWallIds,resizeWallEnd,bayDepthEdge,bayDepthSnapTargets,snapWallCut,wallRemovalRange,demolishWall,openingReferences,openingPlacement,openingDimension,assertWallEditable,assertBearingUnchanged};
   if(typeof module!=='undefined') module.exports=root.FurnishDraft;
 })(typeof window==='undefined'?globalThis:window);
