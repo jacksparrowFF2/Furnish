@@ -92,6 +92,23 @@ function core(){
   assert(ordered.every((e,i)=>!e.value.startsWith('区域 · ')||ordered[i+1]&&!ordered[i+1].value.startsWith('区域 · ')));
  }
  assert(DXF.contractor(grouped).includes('区域 · 厨房分区（续）'));
+ const pageLayout=(kitchenCount,balconyCount)=>D.drawingSet({base,plan:groupedPlan,work:{...work,furniture:[
+  ...groupedWork.furniture.slice(0,kitchenCount),
+  ...Array.from({length:balconyCount},(_,i)=>({...socket,id:'balcony-'+i,cx:4900+i*10,cy:4000})),
+  groupedWork.furniture.at(-1)
+ ]}}).sheets.filter(s=>s.number.startsWith('PL-10-')).map(s=>s.entities.flatMap(e=>{
+  if(e.value?.startsWith('区域 · '))return [e.value];
+  if(e.at?.[0]===22&&/^[A-Z]+\d+( ○)?$/.test(e.value))return [e.value.split(' ')[0]];
+  return [];
+ }));
+ const relocated=pageLayout(32,4);
+ assert.equal(relocated.length,2);
+ assert.equal(relocated[0].length,33);
+ assert.deepEqual(relocated[1],['区域 · 阳台分区','B01','B02','B03','B04','区域 · 未归属区域','C01']);
+ const continued=pageLayout(2,42);
+ assert.deepEqual(continued.map(page=>page[0]),['区域 · 厨房分区','区域 · 阳台分区','区域 · 阳台分区（续）']);
+ assert.deepEqual(continued[0],['区域 · 厨房分区','A01','A02']);
+ assert.equal(continued.flat().filter(value=>/^B\d+$/.test(value)).length,42);
  const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
  const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
  const general={kind:'manual',name:'PL-99 复核'};
