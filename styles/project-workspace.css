@@ -118,6 +118,9 @@
 .cost-group-chevron{flex:none;width:6px;height:6px;margin:0 4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
 .cost-group-toggle[aria-expanded="true"] .cost-group-chevron{transform:rotate(45deg)}
 #cost-rows tr[hidden]{display:none}
+.cost-spec .cost-group-toggle{font-weight:650}
+.cost-spec .purchase-number small{white-space:nowrap}
+#cost-rows .cost-price-detail{padding-inline-start:18px}
 .cost-editor-heading{display:flex;align-items:start;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .cost-editor-heading #cost-location{margin-top:4px}
 .cost-editor-heading .actions{display:flex;gap:5px;margin:0}

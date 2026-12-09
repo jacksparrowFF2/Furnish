@@ -310,7 +310,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const money=amount=>P.purchaseMoney(amount,2);
   const quantities=()=>P.quantities(planFor(state),state.architecture);
   let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
-  const collapsed=new Set();
+  const collapsed=new Set(),expandedSpecs=new Set();
+  const shownSpecs=new Map();
   let shownGroups=[],shownEntries=[];
   const categoryOf=row=>row.section||'unassigned';
   const draftEdited=()=>openedDraft!==JSON.stringify(read());
@@ -402,7 +403,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const groupSuggestions=new Set([...suggestions[input('section').value],...(state.renovation||[]).filter(row=>(row.section||'unassigned')===input('section').value).map(row=>row.group).filter(Boolean)]);
    input('groups').innerHTML=[...groupSuggestions].map(name=>`<option value="${esc(name)}"></option>`).join('');
   }
-  function edit(index,seed={},after=-1){
+  function edit(index,seed={},after=-1,revealSpec=false){
    editing=index;insertAfter=after;
    const rows=state.renovation||[],row=rows[index];
    origin=JSON.stringify(rows);
@@ -421,10 +422,57 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    form.querySelector('.cost-fields').scrollTop=0;
    updateGroups();updateQuantity();
    openedDraft=JSON.stringify(read());
-   render();
+   render(revealSpec?index:-1);
   }
-  function render(){
+  function panelSpecKey(row,furniture){
+   if(row.pending||row.source!=='manual'||!row.purchaseRefs?.length||row.purchaseRefs.length!==row.quantity)return null;
+   const variants=row.purchaseRefs.map(ref=>{
+    const item=furniture.get(ref.id);
+    return !ref.component&&item&&FurnishProducts.family(item,'wall-panel')?FurnishProducts.value(item,'panelVariant'):null;
+   });
+   return variants[0]&&variants.every(variant=>variant===variants[0])?JSON.stringify([row.name,row.unit,variants[0]]):null;
+  }
+  function displayItems(group,furniture){
+   const list=[],bySpec=new Map();
+   for(const item of group.items){
+    const key=panelSpecKey(item.row,furniture);
+    if(!key){list.push({items:[item]});continue;}
+    if(!bySpec.has(key)){
+     const spec={id:JSON.stringify([group.id,key]),items:[]};
+     bySpec.set(key,spec);
+     list.push(spec);
+    }
+    bySpec.get(key).items.push(item);
+   }
+   return list;
+  }
+  function detailRow({row,index},open,label=row.name){
+   return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
+     <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
+     <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):Number(row.quantity.toFixed(3))}</td>
+     <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`;
+  }
+  function specRows(spec,open,revealIndex){
+   if(spec.items.length===1)return detailRow(spec.items[0],open);
+   const first=spec.items[0],priced=spec.items.filter(({row})=>row.price!==null),prices=new Set(priced.map(({row})=>row.price));
+   shownSpecs.set(first.index,spec);
+   if(spec.items.some(({index})=>index===revealIndex))expandedSpecs.add(spec.id);
+   const expanded=expandedSpecs.has(spec.id);
+   const totalQuantity=spec.items.reduce((n,{row})=>n+row.quantity,0),pricedQuantity=priced.reduce((n,{row})=>n+row.quantity,0);
+   const total=priced.reduce((n,{row})=>n+row.total,0);
+   const countText=`已定价 ${pricedQuantity} · 待询价 ${totalQuantity-pricedQuantity}`;
+   const price=prices.size===1?money([...prices][0]):prices.size?'多个单价':'待询价';
+   return `<tr class="cost-spec" ${open?'':'hidden'}><th scope="row">
+     <button type="button" class="cost-group-toggle" data-cost-spec="${first.index}" aria-expanded="${expanded}">
+      <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(first.row.name)}</span>
+     </button></th>
+     <td>${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
+     <td class="purchase-number">${price}</td><td class="purchase-number">${priced.length?money(total):'—'}</td></tr>
+    ${spec.items.map(item=>detailRow(item,open&&expanded,item.row.price===null?'待询价明细':'已定价明细')).join('')}`;
+  }
+  function render(revealIndex=-1){
    const estimate=P.extraCosts(state.renovation||[],quantities()),rows=estimate.items,bySection=new Map();
+   const furniture=new Map(state.furniture.map(item=>[item.id,item]));
    for(const key of Object.keys(sectionLabels))bySection.set(key,new Map());
    for(const [index,row] of rows.entries()){
     const group=row.group||'未分组',groups=bySection.get(categoryOf(row));
@@ -435,7 +483,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     id:JSON.stringify([key,label]),category:key,label,items,total:items.reduce((sum,{row})=>sum+row.total,0)
    })));
    shownGroups=groups.filter(group=>section==='all'||group.category===section);
-   shownEntries=shownGroups.flatMap(group=>group.items);
+   const visibleSpecs=shownGroups.map(group=>displayItems(group,furniture));
+   shownEntries=visibleSpecs.flatMap(specs=>specs.flatMap(spec=>spec.items));
+   shownSpecs.clear();
    const summary=Object.entries(sectionLabels).map(([key,label])=>{
     const sections=groups.filter(group=>group.category===key);
     return {key,label,count:sections.reduce((sum,group)=>sum+group.items.length,0),total:sections.reduce((sum,group)=>sum+group.total,0)};
@@ -461,9 +511,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
       <button type="button" class="cost-group-toggle" data-cost-group="${i}" aria-expanded="${open}">
        <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(label(group))}</span><small>${group.items.length} 项</small>
       </button></th><td class="purchase-number">${money(group.total)}</td></tr>
-     ${group.items.map(({row,index})=>`<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
-      <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):Number(row.quantity.toFixed(3))}</td>
-      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`).join('')}`;
+     ${visibleSpecs[i].map(spec=>specRows(spec,open,revealIndex)).join('')}`;
    }).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
    const selected=state.renovation?.[editing],pos=shownEntries.findIndex(entry=>entry.index===editing);
    const location=input('location');
@@ -484,7 +532,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   function focusEntry(index,focusRow=false){
    const group=shownGroups.find(group=>group.items.some(item=>item.index===index));
    if(group)collapsed.delete(group.id);
-   edit(index);
+   edit(index,undefined,-1,true);
    const row=input('rows').querySelector(`[data-cost-row="${index}"]`);
    showInList(row);
    if(focusRow)row?.querySelector('button').focus({preventScroll:true});
@@ -569,6 +617,16 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     next.focus({preventScroll:true});
     return;
    }
+   const specToggle=e.target.closest('[data-cost-spec]');
+   if(specToggle){
+    const first=Number(specToggle.dataset.costSpec),spec=shownSpecs.get(first);
+    if(expandedSpecs.has(spec.id))expandedSpecs.delete(spec.id);else expandedSpecs.add(spec.id);
+    render();
+    const next=input('rows').querySelector(`[data-cost-spec="${first}"]`);
+    showInList(next.closest('tr'));
+    next.focus({preventScroll:true});
+    return;
+   }
    const row=e.target.closest('[data-cost-row]');
    if(row)focusEntry(Number(row.dataset.costRow),true);
   };
@@ -597,7 +655,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   input('export').onclick=exportCSV;
   budgetSettings(render);
   const first=state.renovation?.length?0:-1;
-  edit(options.seed?-1:(options.budgetIndex??first),options.seed);
+  edit(options.seed?-1:(options.budgetIndex??first),options.seed,-1,options.budgetIndex!==undefined);
   if(options.seed)input('section').focus();
   else if(options.budgetIndex!==undefined)showInList(input('rows').querySelector('[data-cost-row]:has([aria-pressed="true"])'));
  }

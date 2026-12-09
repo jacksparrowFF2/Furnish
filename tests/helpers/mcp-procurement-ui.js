@@ -96,5 +96,41 @@ module.exports=async(p,V)=>{
  assert.equal((await call('get_procurement')).budget,215);
  await p.locator('[data-budget-view="purchases"]').click();
  await p.locator('#purchase-details').getByText('¥35.00',{exact:true}).first().waitFor();
- await V.screenshot('procurement');return {passed:true,checks:['source URL parameters and unconfirmed price semantics','zero and null / clearing metadata','invalid batch atomic rejection','orders / receipt / paid / pricing / explicit removal','undo redo reload and project round trip','idempotent retry and original geometry retained']};
+ await V.screenshot('procurement');
+ await p.evaluate(()=>closeDialog());
+ const panelIds=await p.evaluate(()=>{
+  const panels=Array.from({length:4},(_,i)=>({
+   id:uid(),name:'验收开关',type:'panel_bull_g12',panelVariant:i===3?'xiaomi-2pro-3-white':'xiaomi-2pro-2-white',
+   cx:500+i*100,cy:500,w:86,d:5,h:86,rot:0,color:'#f5f5f2',mountHeight:1200
+  }));
+  mutate(()=>state.furniture.push(...panels));
+  return panels.map(panel=>panel.id);
+ });
+ const baseline=await call('get_procurement');
+ const panelRow={section:'soft',group:'开关验收',name:'同名称开关',unit:'件',source:'manual'};
+ const start=baseline.renovation.length;
+ const switchBudget=[...baseline.renovation,
+  {...panelRow,quantity:2,price:149,purchaseRefs:panelIds.slice(0,2).map(id=>({id}))},
+  {...panelRow,quantity:1,price:null,purchaseRefs:[{id:panelIds[2]}]},
+  {...panelRow,quantity:1,price:169,purchaseRefs:[{id:panelIds[3]}]}
+ ];
+ assert((await call('configure_procurement',{...args(await read()),renovation:switchBudget})).persisted);
+ await p.evaluate(()=>FurnishWorkspace.open('budget'));
+ const aggregate=p.locator('.cost-spec');
+ assert.equal(await aggregate.count(),1,'matching names alone cannot merge different specifications');
+ assert.match(await aggregate.textContent(),/已定价 2 · 待询价 1/);
+ assert.match(await aggregate.textContent(),/298\.00/);
+ assert.equal(await p.locator(`[data-cost-row="${start+1}"]`).isVisible(),false);
+ await aggregate.locator('button').click();
+ await p.locator(`[data-cost-row="${start+1}"] button`).click();
+ assert.equal(await p.locator('#cost-price').inputValue(),'');
+ await p.locator('#cost-price').fill('149');
+ await p.locator('#cost-add').click();
+ assert.match(await aggregate.textContent(),/已定价 3 · 待询价 0/);
+ const repriced=await call('get_procurement');
+ assert.equal(repriced.budget,baseline.budget+3*149+169);
+ assert.equal(repriced.renovation.length,switchBudget.length);
+ assert.deepEqual(repriced.renovation[start+1].purchaseRefs,[{id:panelIds[2]}]);
+ await V.screenshot('panel-budget-groups');
+ return {passed:true,checks:['source URL parameters and unconfirmed price semantics','zero and null / clearing metadata','invalid batch atomic rejection','orders / receipt / paid / pricing / explicit removal','undo redo reload and project round trip','idempotent retry and original geometry retained','matched panel specification grouping and individual price editing']};
 };
