@@ -345,7 +345,6 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      <thead><tr><th scope="col">项目</th><th scope="col">工艺／安装</th><th scope="col" class="cost-unit">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">预算</th><th scope="col" class="purchase-number">累计实付</th><th scope="col">备注</th></tr></thead><tbody id="cost-rows"></tbody>
     </table></div>
     <form id="cost-editor" novalidate>
-     <div class="cost-fields">
       <div class="cost-editor-heading">
        <div><h2 id="cost-heading"></h2><p id="cost-location" class="project-note" hidden></p></div>
        <div class="actions" id="cost-item-nav" role="group" aria-label="预算条目导航">
@@ -353,34 +352,45 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
         <button type="button" class="btn" id="cost-next" aria-label="下一项预算条目">下一项</button>
        </div>
       </div>
-      <p id="cost-links" class="project-note" hidden></p>
+     <div class="cost-fields">
+      <section class="cost-editor-section" aria-labelledby="cost-pricing-heading">
+       <h3 id="cost-pricing-heading">项目与计价</h3>
+       ${field('cost-name','项目名称','','text','maxlength="80"')}
+       <div class="cost-editor-meta">
+        <label>分类<select id="cost-section">${Object.entries(sectionLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+        ${field('cost-group','分组','','text','maxlength="40" list="cost-groups"')}<datalist id="cost-groups"></datalist>
+       </div>
+       <div class="cost-editor-meta">
+        <label>工程量来源<select id="cost-source">${Object.entries(sources).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label id="cost-quantity-hint" hidden>工程量待定原因<select id="cost-pending-reason">
+         <option value="site">待实测</option><option value="rule">计量规则待确认</option>
+        </select></label>
+       </div>
+       <div class="cost-editor-pricing">
+        ${field('cost-quantity','工程量',1,'number','min="0" step="any"')}
+        ${field('cost-unit','单位','项','text','maxlength="12" list="cost-units"')}<datalist id="cost-units">${['项','m','m²','根','樘','套','个','件'].map(unit=>`<option value="${unit}">`).join('')}</datalist>
+        ${field('cost-price','单价（元）','','number','min="0" step="any" placeholder="待询价"')}
+        <div class="cost-editor-subtotal"><span>预算小计</span><output id="cost-preview">—</output></div>
+       </div>
+      </section>
       <section id="cost-purchase" aria-label="购买与实付" hidden></section>
-      ${field('cost-name','项目名称','','text','maxlength="80"')}
-      <div class="project-grid order-field-grid">
-       <label>分类<select id="cost-section">${Object.entries(sectionLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
-       ${field('cost-group','分组','','text','maxlength="40" list="cost-groups"')}<datalist id="cost-groups"></datalist>
-       ${field('cost-unit','单位','项','text','maxlength="12" list="cost-units"')}<datalist id="cost-units">${['项','m','m²','根','樘','套','个','件'].map(unit=>`<option value="${unit}"></option>`).join('')}</datalist>
-      </div>
-      <label>工程量来源<select id="cost-source">${Object.entries(sources).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
-      <div class="project-grid order-field-grid">
-       ${field('cost-quantity','工程量',1,'number','min="0" step="any"')}
-       ${field('cost-price','单价（元）','','number','min="0" step="any"')}
-       <label>合计 <output id="cost-preview">—</output></label>
-      </div>
-      <label id="cost-quantity-hint" hidden>工程量待定原因<select id="cost-pending-reason">
-       <option value="site">待实测</option><option value="rule">计量规则待确认</option>
-      </select></label>
-      <p class="project-note">单价留空表示待询价，汇总暂不计入。</p>
-      ${notes.map(([key,label])=>`<label>${label}<textarea id="cost-${key}" maxlength="1000" rows="2"></textarea></label>`).join('')}
+      <section class="cost-editor-section cost-editor-notes" aria-labelledby="cost-notes-heading">
+       <h3 id="cost-notes-heading">计量与备注</h3>
+       ${notes.map(([key,label])=>`<label>${label}<textarea id="cost-${key}" maxlength="1000" rows="2"></textarea></label>`).join('')}
+      </section>
      </div>
      <div class="cost-editor-actions">
       <p id="cost-error" class="project-error" role="alert"></p>
-      <div class="actions">
+      <div class="cost-editor-controls">
+       <div class="actions">
        <button type="button" class="btn danger" id="cost-delete">删除</button>
        <button type="button" class="btn" id="cost-copy">复制</button>
+       </div>
+       <div class="actions">
        <button type="button" class="btn" id="cost-reset">取消修改</button>
        <button type="submit" class="btn" id="cost-add-next">保存并新增</button>
        <button type="submit" class="btn primary" id="cost-add">保存条目</button>
+       </div>
       </div>
      </div>
     </form>
@@ -430,8 +440,6 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const defaults={name:'',unit:'项',source:'manual',quantity:1,price:'',section:selectedSections.values().next().value||'base',group:''};
    const draft=row?{...row,section:row.section||'unassigned'}:{...defaults,...seed};
    purchaseRefs=draft.purchaseRefs;
-   input('links').hidden=!purchaseRefs;
-   input('links').textContent=purchaseRefs?`关联 ${purchaseRefs.length} 项采购需求`:'';
    input('heading').textContent=row?'编辑预算条目':'新增预算条目';
    for(const key of [...Object.keys(defaults),...notes.map(([key])=>key)])input(key).value=draft[key]??defaults[key]??'';
    if(draft.pending)input('quantity').value='';
@@ -457,18 +465,18 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const editable=!orders.length||direct;
    const directStatus=direct?(direct.lines[0].received?'received':'ordered'):'planned';
    panel.innerHTML=`<div class="cost-purchase-head">
-    <strong>购买与实付</strong>
-    <span class="project-note">${purchaseStatus[status]}${progress} · 累计实付 ${money(paid)}</span>
+    <h3>购买与实付</h3>
+    ${orders.length?`<span class="project-note">${purchaseStatus[status]}${progress} · 累计实付 ${money(paid)}</span>`:items.length?`<span class="project-note">关联 ${items.length} 项采购需求</span>`:''}
    </div>
-   ${editable?`<fieldset class="cost-purchase-status" aria-describedby="cost-purchase-status-help">
+   ${editable?`<div class="cost-actual-fields"><fieldset class="cost-purchase-status" aria-describedby="cost-purchase-status-help">
     <legend>购买状态</legend>
     <div>${['planned','ordered','received'].map(key=>`<label><input type="radio" name="cost-purchase-state" value="${key}" ${key===directStatus?'checked':''}>${purchaseStatus[key]}</label>`).join('')}</div>
-    <p id="cost-purchase-status-help" class="project-note">收齐货物或施工结束后，选「已到货／完工」。付款进度看累计实付。</p>
    </fieldset>
    <div class="cost-payment-fields">
     <label>${orders.length?'直接登记实付':'累计实付'}（元）<input id="cost-actual-paid" type="number" min="0" max="10000000" step="0.01" value="${direct?.paid??''}" placeholder="0.00"></label>
     <button type="button" class="btn" id="cost-save-actual">保存购买记录</button>
-   </div>`:''}
+   </div></div>
+   <p id="cost-purchase-status-help" class="project-note">货物收齐或施工结束后标记完工，实付金额单独登记。</p>`:''}
    ${remaining.length?`<button type="button" class="btn cost-order-link" data-cost-buy>${remaining.length>200?'按订单登记前 200 项':'按订单登记'}</button>`:''}
    ${orders.map((order,i)=>`<details class="cost-payment" ${order.id===paidOrder?'open':''}>
     <summary>${esc(order.label||'关联订单')} · ${order.shared?`本条分摊 ${money(order.share)} · 整单`:''}已付 ${money(order.paid)} / ${money(order.total)} · ${order.paid>=order.total?'已付清':'待付 '+money(order.total-order.paid)}</summary>

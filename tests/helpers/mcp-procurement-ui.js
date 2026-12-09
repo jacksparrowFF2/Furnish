@@ -79,6 +79,16 @@ module.exports=async(p,V)=>{
  await p.locator('[data-cost-row="4"] .purchase-entry').click();
  assert.equal(await p.locator('#cost-pending-reason').inputValue(),'rule');
  assert.equal(await p.locator('#cost-measurementRule').inputValue(),renovation[4].measurementRule);
+ assert.deepEqual(await p.locator('#cost-editor .cost-fields h3').allTextContents(),['项目与计价','购买与实付','计量与备注']);
+ const editorLayout=await p.locator('#cost-editor').evaluate(editor=>{
+  const field=id=>editor.querySelector('#cost-'+id);
+  return {
+   sourceAndReason:Math.abs(field('source').getBoundingClientRect().top-field('pending-reason').getBoundingClientRect().top)<1,
+   notesInTwoColumns:field('materialNote').getBoundingClientRect().left>field('measurementRule').getBoundingClientRect().left,
+   controlsOutsideScroll:['item-nav','add'].every(id=>!field(id).closest('.cost-fields'))
+  };
+ });
+ assert.deepEqual(editorLayout,{sourceAndReason:true,notesInTwoColumns:true,controlsOutsideScroll:true});
  await p.locator('#cost-add').click();
  assert.deepEqual((await call('get_procurement')).renovation[4],{...renovation[4],group:''});
  const csv=await p.evaluate(()=>quoteCSV());

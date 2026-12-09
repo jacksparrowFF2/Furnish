@@ -170,7 +170,8 @@
 .cost-spec .cost-group-toggle{font-weight:650}
 .cost-spec .purchase-number small{white-space:nowrap}
 #cost-rows .cost-price-detail{padding-inline-start:18px}
-.cost-editor-heading{display:flex;align-items:start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cost-editor-heading{display:flex;align-items:start;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line)}
+.cost-editor-heading h2{margin:0;font-size:17px}
 .cost-editor-heading #cost-location{margin-top:4px}
 .cost-editor-heading .actions{display:flex;gap:5px;margin:0}
 .cost-editor-heading [hidden]{display:none}
@@ -197,31 +198,41 @@ th>.cost-note{font-size:.9em;margin-top:2px}
 .cost-group th,.cost-group td{background:var(--soft);font-weight:650}
 .cost-group small{font-weight:400;color:var(--muted)}
 #cost-editor{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-.cost-fields{display:grid;align-content:start;gap:10px;flex:1;min-height:0;overflow:auto;padding:12px 14px}
-.cost-fields h2{margin:0;font-size:17px}
+.cost-fields{display:grid;align-content:start;gap:10px;flex:1;min-height:0;overflow:auto;padding:10px 12px}
+.cost-fields h3{margin:0;font-size:1em}
+.cost-editor-section{display:grid;gap:7px;min-width:0}
+.cost-editor-meta,.cost-editor-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.cost-editor-notes h3{grid-column:1/-1}
+.cost-editor-pricing{display:grid;grid-template-columns:minmax(0,1fr) minmax(52px,.65fr) minmax(0,1fr) minmax(80px,1fr);gap:7px}
+.cost-editor-subtotal{display:grid;align-content:start;gap:3px;min-width:0;padding:4px 7px;border-radius:6px;background:var(--soft)}
+.cost-editor-subtotal span{color:var(--muted);font-size:.9em}
 .cost-fields label{display:grid;gap:4px;min-width:0}
 .cost-fields label[hidden]{display:none}
 .cost-fields :is(input,textarea,select){min-width:0;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
 .cost-fields textarea{resize:vertical}
-.cost-fields #cost-preview{padding:7px 0;font-weight:650;font-variant-numeric:tabular-nums}
+.cost-fields #cost-preview{font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cost-fields .project-note{margin:0}
 #cost-purchase{display:grid;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
 #cost-purchase[hidden],#cost-purchase [data-cost-payment-message]:empty{display:none}
 .cost-purchase-head,.cost-payment-fields{display:flex;justify-content:space-between;align-items:end;gap:8px;flex-wrap:wrap}
+.cost-actual-fields{display:flex;align-items:end;flex-wrap:wrap;gap:6px 10px}
+.cost-actual-fields>.cost-payment-fields{margin:0;flex:1 0 180px}
+.cost-actual-fields>.cost-payment-fields label{min-width:88px}
 .cost-purchase-status{border:0;min-width:0;margin:4px 0 0;padding:0}
 .cost-purchase-status legend{padding:0;margin-bottom:4px}
 .cost-purchase-status>div{display:flex;flex-wrap:wrap;gap:6px}
 .cost-purchase-status label{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}
 .cost-purchase-status label:has(:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .cost-purchase-status input[type="radio"]{width:auto;flex:none;margin:0;padding:0;accent-color:var(--accent)}
-.cost-purchase-status .project-note{margin-top:6px}
 .cost-payment{border-top:1px solid var(--line);padding-top:6px}
 .cost-payment summary{cursor:pointer}
 .cost-payment-fields{margin-block:6px}
 .cost-payment-fields label{flex:1}
 #cost-purchase .cost-order-link{justify-self:start}
 .cost-editor-actions{padding:10px 12px;border-top:1px solid var(--line);background:var(--soft)}
-.cost-editor-actions .actions{justify-content:flex-end}
+.cost-editor-controls{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.cost-editor-controls .actions{margin:0}
+.cost-editor-controls .actions:last-child{margin-inline-start:auto;justify-content:flex-end}
 #cost-error:empty{display:none}
 #cost-settings{overflow:auto;min-height:0}
 @media(max-width:900px){.cost-browser{grid-template-columns:minmax(0,1fr);flex:none}}
