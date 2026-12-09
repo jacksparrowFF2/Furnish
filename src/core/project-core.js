@@ -242,16 +242,15 @@
   }
   for(const r of stats.mats)items.push({kind:'material',id:r.m,name:materials[r.m].name,status:Object.hasOwn(stats.settings.materials,r.m)?'confirmed':'reference',amount:r.c});
   items.push({kind:'paint',id:'paint',name:'乳胶漆',status:work.pricing?.paintPrice!==undefined?'confirmed':'reference',amount:stats.paintCost});
-  stats.extra.forEach((r,i)=>items.push({kind:'renovation',id:String(i),name:r.name,status:'confirmed',amount:r.total}));
   const totals=Object.fromEntries(['confirmed','reference','missing'].map(k=>[k,{count:items.filter(v=>v.status===k).length,amount:items.filter(v=>v.status===k).reduce((n,v)=>n+v.amount,0)}]));
-  return {items,totals,complete:totals.reference.count===0&&totals.missing.count===0,total:stats.total};
+  return {items,totals,complete:totals.reference.count===0&&totals.missing.count===0,total:Object.values(totals).reduce((n,row)=>n+row.amount,0)};
  }
  function estimate(plan,work,materials,priceOf=f=>f.price??f.referencePrice??0){
   const settings=pricing(work.pricing),q=quantities({...plan,ceilingHeight:ceilingHeight(work)},work.architecture),counted=plan.rooms.filter(r=>r.counted!==false),byMat=new Map();
   for(const r of plan.rooms){const m=work.rooms?.[r.id]?.mat||r.mat;if(!materials[m])fail('地面材料不存在：'+m);byMat.set(m,(byMat.get(m)||0)+area(r.poly));}
   const mats=[...byMat].map(([m,a])=>{const procurement=materialQuantity(a,settings,m),price=settings.materials[m]??materials[m].price;if(procurement.unit!=='m2'&&!Object.hasOwn(settings.materials,m))fail('按片／箱计价须录入对应单价');return {m,a,price,quantity:procurement.quantity,c:procurement.quantity*price,procurement};});
   const floor=mats.reduce((n,r)=>n+r.c,0),paintQuantity=q.paint*(1+settings.paintWaste/100),paintCost=paintQuantity*settings.paintPrice,furniture=work.furniture.reduce((n,f)=>n+furnitureAmount(f,priceOf),0),extra=extraCosts(work.renovation||[],q);
-  return {...q,settings,counted,tot:q.net,mats,floor,wallArea:q.wall,paintArea:q.paint,paintQuantity,paint:paintCost,paintCost,furniture,furn:furniture,extra:extra.items,renovation:extra.total,total:floor+paintCost+furniture+extra.total};
+  return {...q,settings,counted,tot:q.net,mats,floor,wallArea:q.wall,paintArea:q.paint,paintQuantity,paint:paintCost,paintCost,furniture,furn:furniture,extra:extra.items,renovation:extra.total,total:extra.total};
  }
  // Draft topology is independent of furniture positions. Keep one value-based
  // build and clone it before applying mutable opening/finish overrides.
@@ -455,17 +454,35 @@
   return validateWork(next);
  }
  function csv(rows){return '\ufeff'+rows.map(row=>row.map(value=>{let text=String(value??'');if(typeof value!=='number'&&/^\s*[=+@-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');}
- const budgetSections={base:['基础装修','Basic renovation'],materials:['主材及定制','Materials and custom work'],unassigned:['未归类','Unassigned']};
+ const budgetSections={base:['基础装修','Basic renovation'],materials:['主材及定制','Materials and custom work'],appliances:['家电','Appliances'],soft:['软装','Furnishings'],unassigned:['未归类','Unassigned']};
+ const budgetRefKey=({id,component})=>JSON.stringify([id,component||null]);
+ function budgetLinks(rows){
+  const links=new Map();
+  rows.forEach((row,index)=>{
+   if(row?.purchaseRefs===undefined)return;
+   if(!Array.isArray(row.purchaseRefs)||!row.purchaseRefs.length||row.purchaseRefs.length>500)fail('预算采购关联无效');
+   for(const ref of row.purchaseRefs){
+    if(!ref||typeof ref.id!=='string'||!ref.id.trim()||ref.id.length>200||
+     Object.keys(ref).some(key=>key!=='id'&&key!=='component')||
+     ref.component!==undefined&&!['fabric','motor','track'].includes(ref.component))fail('预算采购关联无效');
+    const key=budgetRefKey(ref);
+    if(links.has(key))fail('同一采购条目已关联到预算');
+    links.set(key,index);
+   }
+  });
+  return links;
+ }
  function extraCosts(rows,q){
-  if(!Array.isArray(rows)||rows.length>100)fail('最多 100 条装修费用');
+  if(!Array.isArray(rows)||rows.length>500)fail('最多 500 条装修费用');
+  budgetLinks(rows);
   const sources={manual:null,net:q.net,paint:q.paint,removed:q.removed,added:q.added};
   const items=rows.map(r=>{
-   if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>80||!Object.hasOwn(sources,r.source)||!num(r.price)||r.price<0||r.price>1e7||!num(r.quantity)||r.quantity<0||r.quantity>1e7||typeof r.unit!=='string'||r.unit.length>12)fail('装修费用数据无效');
+   if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>80||!Object.hasOwn(sources,r.source)||r.price!==null&&(!num(r.price)||r.price<0||r.price>1e7)||!num(r.quantity)||r.quantity<0||r.quantity>1e7||typeof r.unit!=='string'||r.unit.length>12)fail('装修费用数据无效');
    if(r.section!==undefined&&(typeof r.section!=='string'||!Object.hasOwn(budgetSections,r.section))||r.group!==undefined&&(typeof r.group!=='string'||r.group.length>40))fail('预算分类或分组无效');
    for(const key of ['materialNote','workNote','reviewNote'])if(r[key]!==undefined&&(typeof r[key]!=='string'||r[key].length>1000))fail('预算备注每项最多 1000 字');
    if(r.pending!==undefined&&(typeof r.pending!=='boolean'||r.pending&&(r.source!=='manual'||r.quantity!==0)))fail('待实测条目须使用手填工程量');
    const quantity=r.source==='manual'?r.quantity:sources[r.source];
-   return {...r,quantity,total:quantity*r.price};
+   return {...r,quantity,total:r.price===null?0:quantity*r.price};
   });
   return {items,total:items.reduce((n,r)=>n+r.total,0)};
  }
@@ -902,7 +919,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,pendingBeams,surveyReview,projectPreparation,workflowProgress,readiness,deliveryReviewScope,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,budgetSections,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,pendingBeams,surveyReview,projectPreparation,workflowProgress,readiness,deliveryReviewScope,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,budgetSections,budgetRefKey,budgetLinks,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

@@ -71,7 +71,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  function afterRender(){spaceRevision++;let g=$('#gRenovation');if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.id='gRenovation';$('#gWalls').after(g);}g.innerHTML='';if(!state.architecture?.baseline)return;const a=state.architecture,c=P.changes(a.baseline,a.draft);g.style.pointerEvents=ui.tool==='demolish'?'all':'none';g.innerHTML+=c.removed.map(w=>{const r=FurnishDraft.wallRect(w,a.baseline.scale);return `<rect data-restore-wall="${esc(w.id)}" x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="rgba(210,70,50,.12)" stroke="#c64a36" stroke-width="1.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"><title>${t('拆除墙体：拆改工具下点击可恢复','Removed wall: click with demolition tool to restore')}</title></rect>`;}).join('')+c.added.map(w=>{const r=FurnishDraft.wallRect(w,a.draft.scale);return `<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="none" stroke="#17806c" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;}).join('');}
  function planFor(work){return P.effectivePlan(PLAN,work);}
  function summary(work){const b=P.estimate(planFor(work),work,MATS,priceOf);return {...b,rooms:b.counted.length,paint:b.paintArea,extra:b.renovation};}
- const nav=[['settings','层高设置','Ceiling height'],['structure','原始结构／拆改','Structure / changes'],['compare','方案比较','Compare'],['backup','项目备份','Backup'],['space','空间核对','Space checks'],['budget','装修工程预算','Renovation costs'],['products','品牌家具／模型','Products / models']];
+ const nav=[['settings','层高设置','Ceiling height'],['structure','原始结构／拆改','Structure / changes'],['compare','方案比较','Compare'],['backup','项目备份','Backup'],['space','空间核对','Space checks'],['budget','工程预算与采购','Budget and procurement'],['products','品牌家具／模型','Products / models']];
  function open(tab='structure',options={}){
   const [,zh,en]=nav.find(([id])=>id===tab);
   openDialog({workspace:({compare:'design-compare',space:'design-space',budget:'design-budget',products:options.workspaceAction||true})[tab]||false,title:t(zh,en),wide:true,body:'<div id="project-content"></div><p id="project-error" class="project-error" role="alert"></p>',actions:[{label:options.onClose?t('返回清单','Back to checklist'):t('关闭','Close')}],
@@ -197,7 +197,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   document.querySelectorAll('#project-content svg').forEach(s=>s.classList.add('project-thumb'));$('#pr-edit').onclick=()=>{closeDialog();$('#tracePlan').click();};$('#pr-copy-survey').onclick=()=>{const draft=clone(a.baseline||a.draft);draft.id='custom_'+uid();draft.name=draft.name.slice(0,65)+t(' · 重新核对',' · New survey');const plan=FurnishDraft.build(draft);store.customPlans.push(draft);PLANS.push(plan);store.work[plan.id]=freshWork(plan);store.work[plan.id].architecture={draft,phase:'survey'};closeDialog();setPlan(plan.id);$('#tracePlan').click();};$('#pr-diff').onclick=()=>{const b=current.bounds,wall=(w,d,color,dashed)=>{const r=FurnishDraft.wallRect(w,d.scale,d.walls);return `<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" ${dashed?'stroke="#c64a36" stroke-dasharray="80 50" stroke-width="20"':''}/>`;};const drawing=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}"><title>${esc(a.draft.name)} · 红：拆除；绿：新建；灰：保留 · 单位 mm</title>${a.draft.walls.map(w=>wall(w,a.draft,'#aaa',false)).join('')}${c.removed.map(w=>wall(w,a.baseline,'#f4d4cf',true)).join('')}${c.added.map(w=>wall(w,a.draft,'#168269',false)).join('')}</svg>`;download('拆改对比.svg',new Blob([drawing],{type:'image/svg+xml'}));};
  }
  function compare(){const designs=store.designs.filter(d=>d.planId===PLAN.id&&d.editable===true),choices=[{id:'current',name:t('当前工作方案','Current work'),work:state},...designs];content(`<p>${t('比较同一原始户型的布局、净面积、拆改量和完整预算。保存方案会保留独立墙体、家具与工程费用。','Compare layout, area, wall changes and total costs; each saved design has independent geometry and costs.')}</p><div class="project-grid">${['a','b'].map((id,i)=>`<label>${t('方案','Design')} ${id.toUpperCase()}<select id="cmp-${id}">${choices.map((d,j)=>`<option value="${esc(d.id)}" ${j===Math.min(i,choices.length-1)?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>`).join('')}</div><div id="cmp-result"></div><div class="project-grid" style="margin-top:15px">${field('cmp-name',t('保存当前方案名称','Save current design name'),'方案 '+(designs.length+1))}${field('cmp-note',t('方案备注（随方案备份）','Design notes (included in backup)'),state.designNote||'','text','maxlength="500"')}<button class="btn primary" id="cmp-save">${t('保存当前方案','Save current design')}</button></div>`);
-  const show=()=>{const pair=['a','b'].map(id=>choices.find(d=>d.id===$('#cmp-'+id).value)),stats=pair.map(d=>summary(d.work)),keys=[['rooms','房间数'],['net','净面积 m²'],['removed','拆墙 m'],['added','新建墙 m'],['furniture','家具预算 ¥'],['extra','工程预算 ¥'],['total','总预算 ¥']];$('#cmp-result').innerHTML=`<div class="project-grid">${pair.map(d=>`<div><h4>${esc(d.name)}</h4>${planThumb(planFor(d.work))}<p>${d.work.furniture.length} ${t('件家具','items')} · ${esc(d.work.designNote||t('无备注','No notes'))}</p></div>`).join('')}</div><table class="project-table"><thead><tr><th>${t('指标','Metric')}</th><th>A</th><th>B</th><th>B − A</th></tr></thead><tbody>${keys.map(([k,n])=>`<tr><td>${n}</td><td>${(['furniture','extra','total'].includes(k)?Math.round(stats[0][k]).toLocaleString():stats[0][k].toFixed(2))}</td><td>${(['furniture','extra','total'].includes(k)?Math.round(stats[1][k]).toLocaleString():stats[1][k].toFixed(2))}</td><td style="font-weight:700;color:${Math.abs(stats[1][k]-stats[0][k])>.005?'var(--accent)':'inherit'}">${(['furniture','extra','total'].includes(k)?Math.round(stats[1][k]-stats[0][k]).toLocaleString():(stats[1][k]-stats[0][k]).toFixed(2))}</td></tr>`).join('')}</tbody></table>`;const addFurniture=(s,d)=>{const b=planFor(d.work).bounds;s.classList.add('project-thumb');if(d.work.architecture?.baseline){const a=d.work.architecture,c=P.changes(a.baseline,a.draft);s.innerHTML+=[...c.removed.map(w=>({w,d:a.baseline,color:'#c64a36',dash:'80 50'})),...c.added.map(w=>({w,d:a.draft,color:'#17806c',dash:''}))].map(({w,d,color,dash})=>{const r=FurnishDraft.wallRect(w,d.scale,d.walls);return `<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="none" stroke="${color}" stroke-width="25" stroke-dasharray="${dash}"/>`;}).join('');}s.innerHTML+=d.work.furniture.map(f=>`<polygon points="${P.polygon(f).map(p=>p.join(',')).join(' ')}" fill="${/^#[0-9a-f]{3,8}$/i.test(f.color)?f.color:'#cda'}" stroke="#685c4f" stroke-width="15"/>`).join('');};const drawings=[...document.querySelectorAll('#cmp-result svg')];drawings.forEach((s,i)=>addFurniture(s,pair[i]));
+  const show=()=>{const pair=['a','b'].map(id=>choices.find(d=>d.id===$('#cmp-'+id).value)),stats=pair.map(d=>summary(d.work)),keys=[['rooms','房间数'],['net','净面积 m²'],['removed','拆墙 m'],['added','新建墙 m'],['total','工程预算合计 ¥']];$('#cmp-result').innerHTML=`<div class="project-grid">${pair.map(d=>`<div><h4>${esc(d.name)}</h4>${planThumb(planFor(d.work))}<p>${d.work.furniture.length} ${t('件家具','items')} · ${esc(d.work.designNote||t('无备注','No notes'))}</p></div>`).join('')}</div><table class="project-table"><thead><tr><th>${t('指标','Metric')}</th><th>A</th><th>B</th><th>B − A</th></tr></thead><tbody>${keys.map(([k,n])=>`<tr><td>${n}</td><td>${(k==='total'?Math.round(stats[0][k]).toLocaleString():stats[0][k].toFixed(2))}</td><td>${(k==='total'?Math.round(stats[1][k]).toLocaleString():stats[1][k].toFixed(2))}</td><td style="font-weight:700;color:${Math.abs(stats[1][k]-stats[0][k])>.005?'var(--accent)':'inherit'}">${(k==='total'?Math.round(stats[1][k]-stats[0][k]).toLocaleString():(stats[1][k]-stats[0][k]).toFixed(2))}</td></tr>`).join('')}</tbody></table>`;const addFurniture=(s,d)=>{const b=planFor(d.work).bounds;s.classList.add('project-thumb');if(d.work.architecture?.baseline){const a=d.work.architecture,c=P.changes(a.baseline,a.draft);s.innerHTML+=[...c.removed.map(w=>({w,d:a.baseline,color:'#c64a36',dash:'80 50'})),...c.added.map(w=>({w,d:a.draft,color:'#17806c',dash:''}))].map(({w,d,color,dash})=>{const r=FurnishDraft.wallRect(w,d.scale,d.walls);return `<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="none" stroke="${color}" stroke-width="25" stroke-dasharray="${dash}"/>`;}).join('');}s.innerHTML+=d.work.furniture.map(f=>`<polygon points="${P.polygon(f).map(p=>p.join(',')).join(' ')}" fill="${/^#[0-9a-f]{3,8}$/i.test(f.color)?f.color:'#cda'}" stroke="#685c4f" stroke-width="15"/>`).join('');};const drawings=[...document.querySelectorAll('#cmp-result svg')];drawings.forEach((s,i)=>addFurniture(s,pair[i]));
       const boxes=drawings.map(s=>s.getAttribute('viewBox').split(' ').map(Number)),left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1])),right=Math.max(...boxes.map(b=>b[0]+b[2])),bottom=Math.max(...boxes.map(b=>b[1]+b[3]));let view=[left,top,right-left,bottom-top];const sync=()=>drawings.forEach(s=>s.setAttribute('viewBox',view.join(' ')));sync();
       drawings.forEach(s=>{s.style.touchAction='none';s.setAttribute('aria-hidden','false');s.setAttribute('aria-label','方案对比：触摸板双指同步平移、捏合同步缩放；鼠标滚轮缩放，拖动平移，双击复位');s.onwheel=e=>{e.preventDefault();const action=FurnishNavigation.wheel(e);if(action.kind==='pan'){view=FurnishNavigation.panBox(view,s,action.x,action.y);sync();return;}const factor=1/action.factor;if(view[2]*factor<100||view[2]*factor>200000)return;view=[view[0]+view[2]*(1-factor)/2,view[1]+view[3]*(1-factor)/2,view[2]*factor,view[3]*factor];sync();};let drag=null;s.onpointerdown=e=>{drag=[e.clientX,e.clientY,...view];s.setPointerCapture(e.pointerId);};s.onpointermove=e=>{if(!drag)return;const r=s.getBoundingClientRect(),scale=Math.max(view[2]/r.width,view[3]/r.height);view=[drag[2]-(e.clientX-drag[0])*scale,drag[3]-(e.clientY-drag[1])*scale,drag[4],drag[5]];sync();};s.onpointerup=s.onpointercancel=()=>drag=null;s.ondblclick=()=>{view=[left,top,right-left,bottom-top];sync();};});
       $('#cmp-result').insertAdjacentHTML('afterbegin','<p class="project-note">触摸板双指平移／捏合缩放 · 鼠标滚轮缩放 · 拖动平移 · 双击复位。承重：黑色／点线；外墙：灰色／长虚线；非承重：棕色／实线；拆除：红色虚线；新增／移动：绿色轮廓。</p>');};$('#cmp-a').onchange=$('#cmp-b').onchange=show;show();$('#cmp-save').onclick=()=>{const name=$('#cmp-name').value.trim();if(designs.length>=100)return error(Error('每个户型最多 100 份命名方案'));if(!name||name.length>80)return error(Error(t('名称须为 1–80 个字符','Name must be 1–80 characters')));try{const note=$('#cmp-note').value.trim().slice(0,500);FurnishDesignUI.createDesign(name,note);open('compare');}catch(e){error(e);}};
@@ -289,19 +289,33 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    }catch(err){error(err);}
   };
  }
- function costs(){
+ function budgetNavigation(active){
+  return `<div class="actions budget-navigation" role="group" aria-label="${t('预算与采购视图','Budget and procurement views')}">
+   <button type="button" class="btn" data-budget-view="budget" aria-pressed="${active==='budget'}">${t('预算明细','Budget items')}</button>
+   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('采购清单','Purchase list')}</button></div>`;
+ }
+ function bindBudgetNavigation(active,{returnToPurchases}={}){
+  document.querySelectorAll('.budget-navigation [data-budget-view]').forEach(button=>button.onclick=()=>{
+   if(button.dataset.budgetView===active)return;
+   if(button.dataset.budgetView==='budget')open('budget');
+   else if(returnToPurchases)returnToPurchases();
+   else FurnishPurchases.open();
+  });
+ }
+ function costs(options={}){
   const sectionLabels=Object.fromEntries(Object.entries(P.budgetSections).map(([id,label])=>[id,t(...label)]));
-  const suggestions={base:['水电施工','泥瓦施工','木工施工','油工施工','安装','其他'],materials:['主材','定制'],unassigned:[]};
+  const suggestions={base:['水电施工','泥瓦施工','木工施工','油工施工','安装','其他'],materials:['主材','定制'],appliances:['厨房电器','清洁与洗护','暖通与热水','影音与智能'],soft:['成品家具','窗帘与遮阳','床垫与床品','灯具','陈设与收纳'],unassigned:[]};
   const sources={manual:'手填工程量',net:'当前净面积',paint:'墙面涂刷面积',removed:'拆墙长度',added:'新建墙长度'};
   const notes=[['materialNote','材料备注'],['workNote','工艺／安装备注'],['reviewNote','疑问与修改意见']];
   const money=amount=>P.purchaseMoney(amount,2);
   const quantities=()=>P.quantities(planFor(state),state.architecture);
-  let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='';
+  let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs;
   content(`<div class="purchase-workspace cost-workspace">
+   ${budgetNavigation('budget')}
    <div id="cost-summary" class="purchase-overview"></div>
    <div class="cost-tools">
     <div class="actions" role="group" aria-label="预算分类">${[['all','全部'],...Object.entries(sectionLabels)].map(([key,label])=>`<button type="button" class="btn" data-cost-section="${key}" aria-pressed="${key==='all'}">${label}</button>`).join('')}</div>
-    <div class="actions"><button type="button" class="btn" id="cost-parameters" aria-pressed="false">材料单价与损耗</button><button type="button" class="btn" id="cost-export">导出完整报价 CSV</button><button type="button" class="btn primary" id="cost-new">新增条目</button></div>
+    <div class="actions"><button type="button" class="btn" id="cost-parameters" aria-pressed="false">材料用量估算</button><button type="button" class="btn" id="cost-export">导出完整报价 CSV</button><button type="button" class="btn primary" id="cost-new">新增条目</button></div>
    </div>
    <div class="purchase-browser cost-browser" id="cost-browser">
     <div id="purchase-results" tabindex="0" role="region" aria-label="工程预算明细"><table class="project-table purchase-table">
@@ -310,6 +324,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     <form id="cost-editor" novalidate>
      <div class="cost-fields">
       <h2 id="cost-heading"></h2>
+      <p id="cost-links" class="project-note" hidden></p>
       ${field('cost-name','项目名称','','text','maxlength="80"')}
       <div class="project-grid order-field-grid">
        <label>分类<select id="cost-section">${Object.entries(sectionLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -322,7 +337,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
        ${field('cost-price','单价（元）','','number','min="0" step="any"')}
        <label>合计 <output id="cost-preview">—</output></label>
       </div>
-      <p id="cost-quantity-hint" class="project-note">工程量留空表示待实测，汇总暂不计入。</p>
+      <p id="cost-quantity-hint" class="project-note">工程量留空表示待实测。</p>
+      <p class="project-note">单价留空表示待询价，汇总暂不计入。</p>
       ${notes.map(([key,label])=>`<label>${label}<textarea id="cost-${key}" maxlength="1000" rows="2"></textarea></label>`).join('')}
      </div>
      <div class="cost-editor-actions">
@@ -337,17 +353,19 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      </div>
     </form>
    </div>
-   <section id="cost-settings" aria-label="材料单价与损耗" hidden></section>
+   <section id="cost-settings" aria-label="材料用量估算" hidden></section>
   </div>`);
+  bindBudgetNavigation('budget',options);
   const input=key=>$('#cost-'+key);
   const form=input('editor');
   function read(){
    const source=input('source').value,qty=input('quantity'),price=input('price');
    const pending=source==='manual'&&!qty.value&&!qty.validity.badInput;
    const row={name:input('name').value.trim(),unit:input('unit').value.trim(),source,
-    quantity:source==='manual'?(pending?0:qty.valueAsNumber):Number(manualQuantity||0),price:price.valueAsNumber,
+    quantity:source==='manual'?(pending?0:qty.valueAsNumber):Number(manualQuantity||0),price:!price.value&&!price.validity.badInput?null:price.valueAsNumber,
     section:input('section').value,group:input('group').value.trim()};
    if(pending)row.pending=true;
+   if(purchaseRefs)row.purchaseRefs=purchaseRefs;
    for(const [key] of notes){const value=input(key).value.trim();if(value)row[key]=value;}
    return row;
   }
@@ -372,6 +390,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    origin=JSON.stringify(rows);
    const defaults={name:'',unit:'项',source:'manual',quantity:1,price:'',section:section==='all'?'base':section,group:''};
    const draft=row?{...row,section:row.section||'unassigned'}:{...defaults,...seed};
+   purchaseRefs=draft.purchaseRefs;
+   input('links').hidden=!purchaseRefs;
+   input('links').textContent=purchaseRefs?`关联 ${purchaseRefs.length} 项采购需求`:'';
    input('heading').textContent=row?'编辑预算条目':'新增预算条目';
    for(const key of [...Object.keys(defaults),...notes.map(([key])=>key)])input(key).value=draft[key]??defaults[key]??'';
    if(draft.pending)input('quantity').value='';
@@ -382,7 +403,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    updateGroups();updateQuantity();render();
   }
   function render(){
-   const estimate=budget(),rows=estimate.extra,bySection=new Map();
+   const estimate=P.extraCosts(state.renovation||[],quantities()),rows=estimate.items,bySection=new Map();
    for(const key of Object.keys(sectionLabels))bySection.set(key,new Map());
    for(const [index,row] of rows.entries()){
     const group=row.group||'未分组',groups=bySection.get(row.section||'unassigned');
@@ -390,18 +411,19 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     groups.get(group).push({row,index});
    }
    const subtotal=key=>rows.filter(row=>(row.section||'unassigned')===key).reduce((sum,row)=>sum+row.total,0);
-   const pending=rows.filter(row=>row.pending).length;
+   const pending=rows.filter(row=>row.pending).length,unpriced=rows.filter(row=>row.price===null).length;
+   const subtotals=Object.entries(sectionLabels).filter(([key])=>key!=='unassigned'||bySection.get(key).size).map(([key,label])=>[label,subtotal(key)]);
+   const notices=[pending&&`${pending} 项待实测`,unpriced&&`${unpriced} 项待询价`].filter(Boolean);
    input('summary').innerHTML=`<div class="purchase-totals">${[
-    ['基础装修',subtotal('base')],['主材及定制',subtotal('materials')],['未归类',subtotal('unassigned')],
-    ['工程明细合计',estimate.renovation],['方案参考总额',estimate.total]
+    ...subtotals,['工程预算合计',estimate.total]
    ].map(([label,value])=>`<div><small>${label}</small><strong>${money(value)}</strong></div>`).join('')}</div>
-   <p class="project-note">${pending?`${pending} 项待实测 · `:''}方案参考总额含家具、地面和乳胶漆自动估算，核对录入项目是否重复计价。</p>`;
+   <p class="project-note">合计按表内工程量和单价计算${notices.length?` · ${notices.join(' · ')}`:''}。</p>`;
    input('rows').innerHTML=[...bySection].filter(([key])=>section==='all'||section===key).flatMap(([key,groups])=>[...groups].map(([group,entries])=>
     `<tr class="cost-group"><th scope="row" colspan="4">${section==='all'?sectionLabels[key]+' · ':''}${esc(group)} <small>${entries.length} 项</small></th>
      <td class="purchase-number">${money(entries.reduce((sum,{row})=>sum+row.total,0))}</td></tr>
      ${entries.map(({row,index})=>`<tr data-cost-row="${index}"><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
       <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?'待实测':Number(row.quantity.toFixed(3))}</td>
-      <td class="purchase-number">${money(row.price)}</td><td class="purchase-number">${row.pending?'—':money(row.total)}</td></tr>`).join('')}`
+      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`).join('')}`
    )).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
   }
   function commit(rows){
@@ -452,7 +474,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   input('new').onclick=()=>{edit(-1);input('name').focus();};
   input('reset').onclick=()=>edit(editing);
   input('copy').onclick=()=>{
-   const row=state.renovation[editing];edit(-1,{...row,section:row.section||'unassigned',name:(row.name+'（副本）').slice(0,80)},editing);input('name').select();input('name').focus();
+   const row=state.renovation[editing];edit(-1,{...row,purchaseRefs:undefined,section:row.section||'unassigned',name:(row.name+'（副本）').slice(0,80)},editing);input('name').select();input('name').focus();
   };
   input('delete').onclick=()=>{
    try{const rows=[...state.renovation];rows.splice(editing,1);commit(rows);edit(-1);input('new').focus();toast('预算条目已删除，可撤销。');}
@@ -466,11 +488,13 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   input('export').onclick=exportCSV;
   budgetSettings(render);
   const first=state.renovation?.length?0:-1;
-  edit(first);
+  edit(options.seed?-1:(options.budgetIndex??first),options.seed);
+  if(options.seed)input('section').focus();
+  else if(options.budgetIndex!==undefined)input('rows').querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
  }
  function budgetSettings(refresh){
-  const rates=P.pricing(state.pricing);$('#cost-settings').innerHTML=`<h4>材料单价与损耗</h4><button class="btn" data-material-specs>材料采购规格与片／箱计价</button><p class="project-note">按当前方案保存，方案比较与报价导出同步使用；金额显示到元。留空材料单价使用默认参考价。</p><div class="project-grid">${field('rate-floor-waste','地面损耗 %',rates.floorWaste,'number','min="0" max="100"')}${field('rate-paint-waste','乳胶漆损耗 %',rates.paintWaste,'number','min="0" max="100"')}${field('rate-paint','乳胶漆单价 ¥/m²',rates.paintPrice,'number','min="0"')}${Object.entries(MATS).map(([id,m])=>field('rate-mat-'+id,nm(m.name)+' ¥/'+(rates.materialSpecs?.[id]?.unit==='piece'?'片':rates.materialSpecs?.[id]?.unit==='pack'?'箱':'m²'),rates.materials[id]??'','number','min="0" placeholder="'+Math.round(m.price)+'"')).join('')}</div><p><button class="btn primary" id="rate-save">应用预算参数</button><button class="btn" id="rate-reset">恢复默认预算参数</button></p>`;
-  $('#rate-save').onclick=()=>{try{const number=id=>{if(!$('#'+id).value.trim())throw Error('损耗率和乳胶漆单价不可留空');return Number($('#'+id).value);},next=P.pricing({...(state.pricing?.materialSpecs?{materialSpecs:state.pricing.materialSpecs}:{}),floorWaste:number('rate-floor-waste'),paintWaste:number('rate-paint-waste'),paintPrice:number('rate-paint'),materials:Object.fromEntries(Object.keys(MATS).filter(id=>$('#rate-mat-'+id).value.trim()).map(id=>[id,Number($('#rate-mat-'+id).value)]))});mutate(()=>state.pricing=next);refresh();toast('预算参数已应用。');}catch(e){error(e);}};$('#rate-reset').onclick=()=>{mutate(()=>delete state.pricing);budgetSettings(refresh);refresh();};
+  const rates=P.pricing(state.pricing);$('#cost-settings').innerHTML=`<h4>材料用量估算</h4><button class="btn" data-material-specs>材料采购规格与片／箱计价</button><p class="project-note">这些参数用于估算材料用量及采购金额。工程预算合计使用明细表内单价。留空材料单价使用默认参考价。</p><div class="project-grid">${field('rate-floor-waste','地面损耗 %',rates.floorWaste,'number','min="0" max="100"')}${field('rate-paint-waste','乳胶漆损耗 %',rates.paintWaste,'number','min="0" max="100"')}${field('rate-paint','乳胶漆单价 ¥/m²',rates.paintPrice,'number','min="0"')}${Object.entries(MATS).map(([id,m])=>field('rate-mat-'+id,nm(m.name)+' ¥/'+(rates.materialSpecs?.[id]?.unit==='piece'?'片':rates.materialSpecs?.[id]?.unit==='pack'?'箱':'m²'),rates.materials[id]??'','number','min="0" placeholder="'+Math.round(m.price)+'"')).join('')}</div><p><button class="btn primary" id="rate-save">应用估算参数</button><button class="btn" id="rate-reset">恢复默认估算参数</button></p>`;
+  $('#rate-save').onclick=()=>{try{const number=id=>{if(!$('#'+id).value.trim())throw Error('损耗率和乳胶漆单价不可留空');return Number($('#'+id).value);},next=P.pricing({...(state.pricing?.materialSpecs?{materialSpecs:state.pricing.materialSpecs}:{}),floorWaste:number('rate-floor-waste'),paintWaste:number('rate-paint-waste'),paintPrice:number('rate-paint'),materials:Object.fromEntries(Object.keys(MATS).filter(id=>$('#rate-mat-'+id).value.trim()).map(id=>[id,Number($('#rate-mat-'+id).value)]))});mutate(()=>state.pricing=next);refresh();toast('估算参数已应用。');}catch(e){error(e);}};$('#rate-reset').onclick=()=>{mutate(()=>delete state.pricing);budgetSettings(refresh);refresh();};
  }
  function products({productId,onClose}={}){const selected=(productId&&getF(productId))||selItems()[0],list=state.furniture;content(`<p>${t('为实际家具记录品牌、型号／产品名、尺寸、单价、价格日期和购买链接。正面使用空间沿家具本地“下方”展开，可旋转家具以对准柜门方向。OBJ 模型按录入宽／高／深缩放，暂不导入贴图材质。','Record brand, model, dimensions, price/date and purchase URL. Front clearance follows local +Y; rotate to match opening direction. OBJ meshes scale to your dimensions; textures/material files are not imported.')}</p><label>${t('编辑已摆放家具','Edit placed item')} <select id="prod-select"><option value="">${t('新建品牌家具','New product')}</option>${list.map(f=>`<option value="${esc(f.id)}" ${f.id===selected?.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><p class="project-note">显示名称用于区分摆放位置或用途；品牌与型号单独记录，型号未知时留空。</p><div id="prod-form"></div>`);
   let obj=null;
@@ -595,6 +619,6 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   input.click();
  }
  function locateIssue(item){closeDialog();if(item.doorIndex!==undefined){select({kind:'door',id:item.doorIndex});zoomToBox(DOORS[item.doorIndex].rect,500);}else if(item.kind==='passage'){select({kind:'room',id:item.id});zoomToBox(bbox(ROOMS.find(r=>r.id===item.id).poly),300);}else focusItem(item.id);highlightIssue(item);if($('#stage').classList.contains('is3d')){View3D.focusSelection();closeDrawers();}toast(item.message);}
- window.FurnishWorkspace={applyDraft,reviewBeam,openingPreviewPlan:()=>openingPreview?.planId===PLAN.id?openingPreview.plan:null,clearOpeningPreview,copyBuiltin,openingGeometry,locateIssue,open,demolish,afterRender,summary,restore,restoreIndependent:(payload,options)=>restore(independentProject(payload,options)),wallPanel,bayPanel,windowPanel,exportPlan,importProject};afterRender();
+ window.FurnishWorkspace={applyDraft,reviewBeam,openingPreviewPlan:()=>openingPreview?.planId===PLAN.id?openingPreview.plan:null,clearOpeningPreview,copyBuiltin,openingGeometry,locateIssue,open,budgetNavigation,bindBudgetNavigation,demolish,afterRender,summary,restore,restoreIndependent:(payload,options)=>restore(independentProject(payload,options)),wallPanel,bayPanel,windowPanel,exportPlan,importProject};afterRender();
  // repository-workspace.js arbitrates both caches and the file before restoring.
 })();

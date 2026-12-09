@@ -72,9 +72,10 @@
    ...write,orders:list(record,200),removeOrderIds:list(string,200),pricing:record,
    renovation:list(schema({
     name:{...string,maxLength:80},unit:text(12),source:pick('manual','net','paint','removed','added'),
-    quantity:positive(0,1e7),price:positive(0,1e7),section:pick('base','materials','unassigned'),group:text(40),
-    materialNote:text(1000),workNote:text(1000),reviewNote:text(1000),pending:{type:'boolean'}
-   },['name','unit','source','quantity','price']),100)
+    quantity:positive(0,1e7),price:{type:['number','null'],minimum:0,maximum:1e7},section:pick('base','materials','appliances','soft','unassigned'),group:text(40),
+    materialNote:text(1000),workNote:text(1000),reviewNote:text(1000),pending:{type:'boolean'},
+    purchaseRefs:list(schema({id:string,component:pick('fabric','motor','track')},['id']),500,1)
+   },['name','unit','source','quantity','price']),500)
   },['planId','revision','requestId'],true),
   command('switch_design','按get_current_plan返回的designId切换当前户型已有可编辑方案；先保存当前布置，沿界面切换与正式保存链，清空跨方案撤销。不能切换其它户型或恢复历史。同一方案为无变化操作；重试沿用requestId。',{...write,designId:string},['planId','revision','requestId','designId'],true),
   command('list_catalog','查询当前内置及我的家具库；用返回的 catalogKey 新增，不能凭 type 猜型号。',{query:{type:'string',minLength:1,maxLength:200}}),
@@ -127,5 +128,5 @@
   else validateReferenceSource(args.sourceUrl,args.capturedOn);
  }if(name==='compare_designs'&&args.designIds[0]===args.designIds[1])throw Error('请选择两个不同方案');if(name==='configure_building'&&!['draft','floorFinishes','wallFinishes','wallTiling','roomUpdates','surveyFileName','confirmStructure'].some(k=>Object.hasOwn(args,k)))throw Error('请提供建筑或饰面配置');if(name==='configure_cabinet_components')for(const edit of args.edits){if((edit.changes!==undefined)===(edit.position!==undefined)||edit.changes&&!Object.keys(edit.changes).length)throw Error('每次组件编辑须选择changes或绝对mm的position之一');}return args;}
  function validateCommonParameter(key,value){if(!Object.hasOwn(commonParameters,key))throw Error('不支持的通用参数');check(value,commonParameters[key],key);}
- return {capabilityVersion:7,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
+ return {capabilityVersion:8,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
 });

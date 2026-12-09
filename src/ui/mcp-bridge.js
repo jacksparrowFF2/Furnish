@@ -29,7 +29,7 @@
  async function exportArtifact(args){
   visualReady();const start=revisionSource(),format=args.format;let content,mimeType,encoding='utf8';
   if(format==='project'){const packed=packProject();FurnishProject.previewPlan(FurnishProject.unpack(packed),PLANS);content=JSON.stringify(packed,null,2);mimeType='application/json';}
-  else if(format==='quote_csv'){const {rows,B}=quoteRows();content=FurnishProject.csv([['类别','名称','规格','数量','单位','单价','小计','价格依据'],...rows,[],['','合计','','','','',B.total,'']]);mimeType='text/csv';}
+  else if(format==='quote_csv'){content=quoteCSV();mimeType='text/csv';}
   else if(format==='report_html'){content=FurnishDesignUI.reportHTML(PLAN.name+' · 装修方案',state.designNote||'',false,{dimensions:true,measurements:true,notes:true});mimeType='text/html';}
   else if(format==='plan_dxf'){content=FurnishDXFExport.drawing(FurnishProject.effectivePlan(PLAN,state),state);mimeType='application/dxf';}
   else if(format==='contractor_dxf'||format==='contractor_html'){

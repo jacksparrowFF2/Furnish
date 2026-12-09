@@ -22,7 +22,9 @@ module.exports=async(p,V)=>{
  s=await call('get_procurement');assert.equal(s.orders.find(o=>o.id===order.id).paid,50);assert.equal(s.items.find(i=>i.target===id).received,1);assert.equal(s.pricing.floorWaste,0);
  const renovation=[
   {name:'实测水电',section:'base',group:'水电施工',unit:'m',source:'manual',quantity:0,price:60,pending:true,reviewNote:'施工后复尺'},
-  {name:'主材',section:'materials',group:'主材',unit:'件',source:'manual',quantity:2,price:90,materialNote:'含配件'}
+  {name:'主材',section:'materials',group:'主材',unit:'件',source:'manual',quantity:2,price:90,materialNote:'含配件'},
+  {name:'待询家电',section:'appliances',unit:'台',source:'manual',quantity:1,price:null,purchaseRefs:[{id}]},
+  {name:'成品软装',section:'soft',unit:'套',source:'manual',quantity:1,price:0}
  ];
  const prior=await read();
  await assert.rejects(async()=>call('configure_procurement',{...args(prior),renovation:[{...renovation[0],quantity:1}]}),/待实测/);
@@ -33,6 +35,8 @@ module.exports=async(p,V)=>{
  s=await call('get_procurement');
  assert.deepEqual(s.renovation,renovation);
  assert.equal(s.renovationSummary.total,180);
+ assert.equal(s.budget,180);
+ assert.equal(s.renovation[2].quantity,1);
  assert.equal(s.pricing.floorWaste,0);
  assert.equal(s.orders.find(o=>o.id===order.id).paid,50);
  const work=(await read()).work;await p.evaluate(()=>undo());assert.notDeepEqual((await read()).work,work);await p.evaluate(()=>redo());assert.deepEqual((await read()).work,work);
@@ -44,5 +48,20 @@ module.exports=async(p,V)=>{
  await p.evaluate(()=>{window.procurementOriginalFlush=repositoryClient.flush;let count=0;repositoryClient.flush=async()=>{if(++count===2)throw Error('fixture procurement save conflict');return window.procurementOriginalFlush.call(repositoryClient);};});
  c=await read();const conflictArgs={...args(c),updates:[{ids:[id],values:{purchaseNote:'Applied in isolated memory, save receipt failed'}}]},conflict=await call('configure_product_info',conflictArgs);assert(conflict.applied);assert.equal(conflict.persisted,false);assert.match(conflict.saveError,/fixture procurement save conflict/);assert.deepEqual(await call('configure_product_info',conflictArgs),conflict);
  await p.evaluate(async()=>{repositoryClient.flush=window.procurementOriginalFlush;delete window.procurementOriginalFlush;await repositoryClient.flush();});
+ await p.evaluate(()=>FurnishWorkspace.open('budget'));
+ await p.locator('#cost-summary').getByText('工程预算合计').waitFor();
+ await p.locator('#cost-summary').getByText('1 项待询价',{exact:false}).waitFor();
+ await p.locator('[data-budget-view="purchases"]').click();
+ await p.locator('#purchase-search').fill((await read()).furniture.find(f=>f.id===id).name);
+ const related=p.locator('#purchase-details [data-purchase-budget="2"]');
+ await related.waitFor();
+ await related.click();
+ assert.equal(await p.locator('#cost-name').inputValue(),'待询家电');
+ assert.equal(await p.locator('#cost-price').inputValue(),'');
+ await p.locator('#cost-price').fill('35');
+ await p.locator('#cost-add').click();
+ assert.equal((await call('get_procurement')).budget,215);
+ await p.locator('[data-budget-view="purchases"]').click();
+ await p.locator('#purchase-details').getByText('¥35.00',{exact:true}).first().waitFor();
  await V.screenshot('procurement');return {passed:true,checks:['source URL parameters and unconfirmed price semantics','zero and null / clearing metadata','invalid batch atomic rejection','orders / receipt / paid / pricing / explicit removal','undo redo reload and project round trip','idempotent retry and original geometry retained']};
 };
