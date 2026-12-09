@@ -201,8 +201,7 @@ th>.cost-note{font-size:.9em;margin-top:2px}
 .cost-fields{display:grid;align-content:start;gap:10px;flex:1;min-height:0;overflow:auto;padding:10px 12px}
 .cost-fields h3{margin:0;font-size:1em}
 .cost-editor-section{display:grid;gap:7px;min-width:0}
-.cost-editor-meta,.cost-editor-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.cost-editor-notes h3{grid-column:1/-1}
+.cost-editor-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .cost-editor-pricing{display:grid;grid-template-columns:minmax(0,1fr) minmax(52px,.65fr) minmax(0,1fr) minmax(80px,1fr);gap:7px}
 .cost-editor-subtotal{display:grid;align-content:start;gap:3px;min-width:0;padding:4px 7px;border-radius:6px;background:var(--soft)}
 .cost-editor-subtotal span{color:var(--muted);font-size:.9em}

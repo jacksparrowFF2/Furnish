@@ -374,7 +374,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
        </div>
       </section>
       <section id="cost-purchase" aria-label="购买与实付" hidden></section>
-      <section class="cost-editor-section cost-editor-notes" aria-labelledby="cost-notes-heading">
+      <section class="cost-editor-section" aria-labelledby="cost-notes-heading">
        <h3 id="cost-notes-heading">计量与备注</h3>
        ${notes.map(([key,label])=>`<label>${label}<textarea id="cost-${key}" maxlength="1000" rows="2"></textarea></label>`).join('')}
       </section>

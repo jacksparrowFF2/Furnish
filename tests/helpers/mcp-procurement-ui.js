@@ -82,13 +82,14 @@ module.exports=async(p,V)=>{
  assert.deepEqual(await p.locator('#cost-editor .cost-fields h3').allTextContents(),['项目与计价','购买与实付','计量与备注']);
  const editorLayout=await p.locator('#cost-editor').evaluate(editor=>{
   const field=id=>editor.querySelector('#cost-'+id);
+  const notes=['measurementRule','materialNote','workNote','reviewNote'].map(id=>field(id).getBoundingClientRect());
   return {
    sourceAndReason:Math.abs(field('source').getBoundingClientRect().top-field('pending-reason').getBoundingClientRect().top)<1,
-   notesInTwoColumns:field('materialNote').getBoundingClientRect().left>field('measurementRule').getBoundingClientRect().left,
+   notesOnSeparateRows:notes.slice(1).every((box,index)=>box.top>=notes[index].bottom&&box.left===notes[0].left&&box.width===notes[0].width),
    controlsOutsideScroll:['item-nav','add'].every(id=>!field(id).closest('.cost-fields'))
   };
  });
- assert.deepEqual(editorLayout,{sourceAndReason:true,notesInTwoColumns:true,controlsOutsideScroll:true});
+ assert.deepEqual(editorLayout,{sourceAndReason:true,notesOnSeparateRows:true,controlsOutsideScroll:true});
  await p.locator('#cost-add').click();
  assert.deepEqual((await call('get_procurement')).renovation[4],{...renovation[4],group:''});
  const csv=await p.evaluate(()=>quoteCSV());
