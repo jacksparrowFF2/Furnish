@@ -164,6 +164,36 @@ function core(){
  assert(groupedFixtures.sheets.find(s=>s.number==='PL-08-02').entities.some(e=>e.value==='H 2500'));
  const fixtureDxf=DXF.contractor(groupedFixtures);
  assert(fixtureDxf.includes('PL-06-02')&&fixtureDxf.includes('PL-08-02'));
+ const switchSet=furniture=>D.drawingSet({base,plan:groupedPlan,work:{...work,furniture}});
+ const switchDetails=doc=>doc.sheets.filter(s=>s.number.startsWith('PL-09-'));
+ const switchPageValues=sheet=>sheet.entities.filter(e=>e.value!==undefined).map(e=>e.value);
+ const panelA={...panel,id:'panel-a',name:'厨房门口开关',panelVariant:'xiaomi-2pro-3-white',
+  panelActions:[{key:0,gesture:'press',action:'toggle',targetId:'lamp'},
+   {key:0,gesture:'double',action:'off',targetId:'lamp-2'},{key:1,gesture:'hold',action:'on',targetId:'missing-lamp'}],
+  panelLinks:[{targetId:'panel-b',methods:['wired','mijia']},{targetId:'panel-c',methods:[]}]};
+ const panelB={...panel,id:'panel-b',name:'阳台开关',cx:5000,panelActions:undefined};
+ const panelC={...panel,id:'panel-c',name:'未归属开关',cx:7000,panelActions:undefined};
+ const otherLamp={...lamp,id:'lamp-2',name:'第二盏灯'};
+ const controls=switchSet([panelA,panelB,panelC,lamp,otherLamp,socket]);
+ const switchValues=switchPageValues(switchDetails(controls)[0]);
+ const switchRows=controls.sheets[8].schedule;
+ assert.equal(switchRows.length,3);
+ const [a,b,c]=switchRows.map(row=>row.code);
+ for(const value of ['区域 · 厨房分区','区域 · 阳台分区','区域 · 未归属区域',a+' ○',b+' ○',c+' ○',
+  '左键 单击 切换 L1 · 走廊吸顶灯','左键 双击 关灯 L2 · 第二盏灯','中键 长按 开灯 · 目标缺失','右键 · 未记录灯具',
+  '有线双控／智能双控 '+b,'有线双控／智能双控 '+a,'双控方式待核对 '+c,'双控方式待核对 '+a])
+  assert(switchValues.includes(value),value);
+ assert(DXF.contractor(controls).includes('开关控制明细'));
+ const switchesAt=(count,cx,name)=>furnitureAt(count,cx,name).map(({id,name,cx,cy})=>({...panel,id,name,cx,cy,panelActions:undefined}));
+ const switchLayout=(k,b)=>switchDetails(switchSet([...switchesAt(k,3900,'厨房开关'),...switchesAt(b,4900,'阳台开关')]));
+ const headings=sheet=>switchPageValues(sheet).filter(value=>value.startsWith('区域 · '));
+ assert.deepEqual(switchLayout(32,4).map(headings),[['区域 · 厨房分区'],['区域 · 阳台分区']]);
+ assert.deepEqual(switchLayout(2,42).map(headings),[['区域 · 厨房分区'],['区域 · 阳台分区'],['区域 · 阳台分区（续）']]);
+ const manyLamps=Array.from({length:48},(_,i)=>({...lamp,id:'lamp-'+i,name:'联动灯具 '+i}));
+ const manyActions={...panel,panelActions:manyLamps.map(({id})=>({key:0,gesture:'press',action:'toggle',targetId:id}))};
+ const manyPages=switchDetails(switchSet([manyActions,...manyLamps]));
+ assert.deepEqual(manyPages.map(headings),[['区域 · 厨房分区'],['区域 · 厨房分区（续）']]);
+ assert.equal(manyPages.flatMap(switchPageValues).filter(value=>value.startsWith('单键 单击 切换 L')).length,48);
  const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
  const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
  const general={kind:'manual',name:'PL-99 复核'};

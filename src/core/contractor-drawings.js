@@ -20,6 +20,8 @@ const detailLayouts={
  'PL-05':{name:'家私尺寸明细',measureHeader:'宽 × 深 × 高'},
  'PL-06':{name:'给排水点位明细',measureHeader:'接口中心离完成面高度'},
  'PL-08':{name:'灯具定位明细',measureHeader:'灯具底部标高'},
+ 'PL-09':{name:'开关控制明细',limits:[20,43,91,193,251],widths:[9,21,45,25],
+  headers:['编号','开关','按键与受控灯具','双控关系'],guide:'灯具编号对应 PL-08。○ 表示主图内有开关编号。'},
  'PL-10':{name:'插座点位明细',measureHeader:'离完成面高度'}
 };
 // CAD index, print color and lineweight in hundredths of a millimetre.
@@ -142,7 +144,7 @@ function lights(plan,work){
 }
 function control(plan,work,fixtures,points){
  const byId=new Map(fixtures.map(item=>[item.id,item])),links=new Map(),
-  panels=new Map(points.map(row=>[row.id,row])),descriptions=new Map(),
+  panels=new Map(points.map(row=>[row.id,row])),switches=new Map(),
   targets=new Set(work.furniture.map(f=>f.id)),missing=new Set();
  const add=(panelId,target,point)=>{
   const from=panels.get(panelId).at,dx=point[0]-from[0],dy=point[1]-from[1];
@@ -152,29 +154,36 @@ function control(plan,work,fixtures,points){
   });
   links.set(JSON.stringify([panelId,target]),path('CONTROL',arc,true));
  };
- const describe=(id,message)=>{
-  if(!descriptions.has(id))descriptions.set(id,[]);
-  descriptions.get(id).push(message);
- };
- const gestures={press:'单击',double:'双击',hold:'长按'},actions={toggle:'切换',on:'开灯',off:'关灯'};
+ const gestures={press:'单击',double:'双击',hold:'长按'},
+  actions={toggle:'切换',on:'开灯',off:'关灯',open:'打开',close:'关闭',cycle:'循环'};
  for(const panel of work.furniture.filter(f=>panels.has(f.id))){
   const keys=products.panelKeys(panel);
+  if(!keys.length)continue;
+  const entries=keys.map(({label})=>({label,actions:[]}));
+  switches.set(panel.id,{entries,peers:[]});
   for(const action of panel.panelActions||[]){
+   const key=entries[action.key];
+   if(!key)continue;
    const light=byId.get(action.targetId);
+   const command=gestures[action.gesture]+' '+actions[action.action];
    if(light){
     add(panel.id,light.id,light.at);
-    describe(panel.id,`${keys[action.key]?.label||('键 '+(action.key+1))} ${gestures[action.gesture]} ${actions[action.action]} ${light.code}`);
-   }else if(!targets.has(action.targetId))missing.add(panel.id);
+    key.actions.push({command,light});
+   }else if(!targets.has(action.targetId)){
+    missing.add(panel.id);
+    key.actions.push({command});
+   }
   }
  }
  const peers=E.controlPairs(work.furniture,plan.rooms).links,order=new Map(points.map((p,i)=>[p.id,i])),
-  methods={mijia:'智能双控',wired:'有线双控',unknown:'双控方式待核对'};
+  methods={mijia:'智能双控',wired:'有线双控'};
  for(const p of points)for(const [id,kinds] of peers.get(p.id)||[]){
   const peer=panels.get(id);
   if(order.get(id)>order.get(p.id))add(p.id,id,peer.at);
-  describe(p.id,[...kinds].map(k=>methods[k]||methods.unknown).join('／')+' '+peer.number);
+  const method=[...kinds].map(k=>methods[k]).filter(Boolean).join('／')||'双控方式待核对';
+  switches.get(p.id).peers.push(method+' '+peer.number);
  }
- return {links:[...links.values()],descriptions,missing};
+ return {links:[...links.values()],switches,missing};
 }
 function data(base,plan,work){
  const settings={...D.settings(work.drawing),dimensions:'auto',openings:true},s=structure(base,plan,work,settings),
@@ -209,7 +218,7 @@ function data(base,plan,work){
   return {...row,at:center(f),name:E.displayName(f)};
  });
  const identified=fixtures.map((f,i)=>({...f,code:'L'+(i+1)}));
- const {links,descriptions,missing}=control(plan,work,identified,points);
+ const {links,switches,missing}=control(plan,work,identified,points);
  const ceiling=(plan.ceilings?.items||[]).flatMap((item,i)=>{
   const polys=item.kind==='flat'?[{poly:item.polygon,bottom:item.height}]:
    C.profileBands(item).flatMap(band=>band.legs.map(leg=>({poly:leg.poly,bottom:band.bottom})));
@@ -241,11 +250,21 @@ function data(base,plan,work){
  const north=settings.northAngle===null?null:D.rotate([0,-1],settings.northAngle+settings.rotation);
  const frame=(name,geometry,guide,callouts=[],legend=[],locate=false)=>({name,geometry:locate?[...geometry,datum]:geometry,guide,callouts,legend,locate});
  const fixtureGeometry=identified.flatMap(f=>f.geometry);
- const switches=points.filter(p=>p.variant.gangs);
+ const switchPoints=points.filter(p=>p.variant.gangs);
+ const switchCalls=switchPoints.map(p=>{
+  const {entries,peers}=switches.get(p.id);
+  const summary=entries.flatMap(({label,actions})=>actions.filter(({light})=>light)
+   .map(({command,light})=>`${label} ${command} ${light.code}`));
+  return {layer:'POWER',at:p.at,code:p.number,symbol:'switch',text:
+   [p.name,...summary,...peers,...(missing.has(p.id)?['另有失效目标']:[])].join('；')};
+ });
+ const switchSchedule=switchPoints.map(p=>{
+  const {entries,peers}=switches.get(p.id);
+  const commands=entries.flatMap(({label,actions})=>actions.length?actions.map(({command,light})=>light?
+   `${label} ${command} ${light.code} · ${light.name}`:`${label} ${command} · 目标缺失`):[label+' · 未记录灯具']);
+  return {at:p.at,code:p.number,area:scheduleArea(p.room),cells:[p.name,commands,peers.length?peers:'—']};
+ });
  const socketSymbol=p=>p.variant.group==='信息类'?'network':p.variant.label.includes('九孔')?'socket-nine':'socket';
- const pointCallout=(p,detail=true)=>({layer:'POWER',at:p.at,code:p.number,
-  symbol:detail?socketSymbol(p):'switch',text:detail?[p.name,p.variant.label,'H'+mm(p.finishedBottom)].filter((v,i,a)=>a.indexOf(v)===i).join(' · ')+position(p.at):
-   [p.name,...descriptions.get(p.id)||[],...(missing.has(p.id)?['另有失效目标']:[])].join('；')});
  const notes=(work.notes||[]).filter(n=>!n.serviceKind).map(n=>({layer:'LEADER',at:[Number(n.x),Number(n.y)],symbol:'none',text:n.text}));
  const fixtureCalls=identified.map(f=>({layer:'LIGHT',at:f.at,code:f.code,symbol:'none',
   roomId:f.roomId,name:f.name+(f.pending?' · 待核对':''),measure:'H '+mm(f.height),
@@ -274,10 +293,12 @@ function data(base,plan,work){
    ['H 为灯具模型绝对底标高；XY 自 O 点沿源户型轴量取。',...(fixtureCalls.length?['点位详见 PL-08 附页。']:[])],fixtureCalls,
    legend('LIGHT',[['pendant','垂灯'],['ceiling-light','吸顶灯'],['light','筒灯'],['strip','LED 灯带']]),true),
    schedule:byArea(fixtureCalls)},
-  frame('天花灯具连线图',[...context,...furnitureOutline,...fixtureGeometry,...links,...overall,
+  {...frame('天花灯具连线图',[...context,...furnitureOutline,...fixtureGeometry,...links,...overall,
    ...identified.map(f=>label('LIGHT',f.at,f.code,1.7,'above'))],
-   ['虚线为控制关系，实际线管及电气回路现场确认。',...(missing.size?['部分开关目标缺失，待复核。']:[])],
-   switches.map(p=>pointCallout(p,false)),legend('POWER',[['switch','开关面板'],['control','灯控关系']])),
+   ['虚线为控制关系，实际线管及电气回路现场确认。',...(switchCalls.length?['开关控制详见 PL-09 附页。']:[]),
+    ...(missing.size?['部分开关目标缺失，待复核。']:[])],
+   switchCalls,legend('POWER',[['switch','开关面板'],['control','灯控关系']])),
+   schedule:switchSchedule},
   {...frame('插座点位图',[...context,...layoutOutline,...rooms,...clearDimensions],
    ['图内编号对应后附 PL-10 明细。H 为面板底边距完成地面。'],[],
    legend('POWER',[['socket','插座'],['socket-nine','九孔插座'],['network','网络及信息接口']]),true),
@@ -459,8 +480,10 @@ function placePins(rows,project,geometry){
  return {out,placed};
 }
 function scheduleSheets(sheetNumber,rows,placed,metadata,index,rooms){
- const limits=[20,43,166,206,251],tableTop=30,usableBottom=181,font=2.06,line=3.1;
- const {name,measureHeader}=detailLayouts[sheetNumber];
+ const tableTop=30,usableBottom=181,font=2.06,line=3.1;
+ const {name,measureHeader,limits=[20,43,166,206,251],widths=[9,55,17,19],
+  headers=['编号','对象及备注',measureHeader,'定位 XY'],
+  guide='标注单位 mm；XY 自 O 点沿户型原始轴量取。○ 表示主图内有编号。'}=detailLayouts[sheetNumber];
  const pages=[],groups=new Map();
  let entity,y,innerTop;
  const start=()=>{
@@ -468,8 +491,7 @@ function scheduleSheets(sheetNumber,rows,placed,metadata,index,rooms){
   entity=[];
   makeStamp(entity,{...metadata,name,number,scale:'—',index});
   entity.push(label('TITLE',[20,14],sheetNumber+' · '+name,3.3),
-   label('TEXT',[20,20],'标注单位 mm；XY 自 O 点沿户型原始轴量取。○ 表示主图内有编号。',2.25));
-  const headers=['编号','对象及备注',measureHeader,'定位 XY'];
+   label('TEXT',[20,20],guide,2.25));
   headers.forEach((name,i)=>entity.push(label('TITLE',[limits[i]+2,28],name,2.25)));
   entity.push(path('TITLE',[[limits[0],24],[limits.at(-1),24]]),path('TITLE',[[limits[0],30],[limits.at(-1),30]]));
   y=tableTop;innerTop=24;
@@ -493,10 +515,11 @@ function scheduleSheets(sheetNumber,rows,placed,metadata,index,rooms){
  };
  for(const row of rows){
   if(!groups.has(row.area.id))groups.set(row.area.id,{area:row.area,rows:[],height:0});
-  const fields=[wrap(row.code+(placed.has(row.code)?' ○':''),9),wrap(row.name,55),wrap(row.measure,17),wrap(row.xy,19)];
-  const height=Math.max(...fields.map(items=>items.length),1)*line+1;
+  const fields=[row.code+(placed.has(row.code)?' ○':''),...(row.cells??[row.name,row.measure,row.xy])]
+   .map((cell,i)=>[cell].flat().flatMap(value=>String(value??'').split('\n').flatMap(text=>wrap(text,widths[i]))));
+  const lines=Math.max(...fields.map(items=>items.length),1),height=lines*line+1;
   const group=groups.get(row.area.id);
-  group.rows.push({fields,height});
+  group.rows.push({fields,lines,height});
   group.height+=height;
  }
  for(const id of [...rooms.map(room=>room.id),null]){
@@ -505,14 +528,26 @@ function scheduleSheets(sheetNumber,rows,placed,metadata,index,rooms){
   const heading=areaHeading(group.area,false);
   if(!entity||!fits(group.height+headingHeight(heading)))nextPage();
   drawHeading(heading);
-  group.rows.forEach(({fields,height},rowIndex)=>{
+  const continueArea=()=>{
+   nextPage();
+   drawHeading(areaHeading(group.area,true));
+  };
+  group.rows.forEach(({fields,lines,height},rowIndex)=>{
    if(rowIndex>0&&!fits(height)){
-    nextPage();
-    drawHeading(areaHeading(group.area,true));
+    continueArea();
    }
-   fields.forEach((items,i)=>items.forEach((text,j)=>entity.push({...label('TEXT',[limits[i]+2,y+2.9+j*line],text,font),font:'song'})));
-   y+=height;
-   rowBorder();
+   // A single switch can have more commands than one page can hold.
+   for(let offset=0;offset<lines;){
+    const count=Math.min(lines-offset,Math.max(1,Math.floor((usableBottom-y-1+1e-9)/line)));
+    fields.forEach((items,i)=>{
+     const visible=i===0&&offset?items:items.slice(offset,offset+count);
+     visible.forEach((text,j)=>entity.push({...label('TEXT',[limits[i]+2,y+2.9+j*line],text,font),font:'song'}));
+    });
+    y+=count*line+1;
+    rowBorder();
+    offset+=count;
+    if(offset<lines)continueArea();
+   }
   });
  }
  if(entity)finish();
