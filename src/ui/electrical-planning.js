@@ -342,7 +342,7 @@ globalThis.FurnishElectricalUI=(()=>{
   let redraw=false;
   for(const {targetId,target,status,value} of results){
    const product=target?.type&&FurnishProducts.definition(target);
-   if(status!=='light'||!(product?.downlight||product?.panelLight)||previewLights.get(targetId)===value)continue;
+   if(status!=='light'||!(product?.downlight||product?.panelLight||product?.heaterLight)||previewLights.get(targetId)===value)continue;
    previewLights.set(targetId,value);
    redraw=true;
   }

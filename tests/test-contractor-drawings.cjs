@@ -194,6 +194,24 @@ function core(){
  const manyPages=switchDetails(switchSet([manyActions,...manyLamps]));
  assert.deepEqual(manyPages.map(headings),[['区域 · 厨房分区'],['区域 · 厨房分区（续）']]);
  assert.equal(manyPages.flatMap(switchPageValues).filter(value=>value.startsWith('单键 单击 切换 L')).length,48);
+ const E=require('../src/core/electrical-core.js');
+ const heater={...lamp,id:'bath-heater',name:'风暖浴霸',type:'bath_heater_aopu_se2',w:300,d:600,h:112};
+ const placeholder={...heater,id:'bath-placeholder',type:'bath_heater_300x600'};
+ const bathSwitch={...panel,id:'bath-switch',panelVariant:'switch2-single',panelActions:[
+  {key:0,gesture:'press',action:'toggle',targetId:heater.id},{key:1,gesture:'press',action:'toggle',targetId:lamp.id}
+ ]};
+ const bathWork={...work,furniture:[heater,placeholder,lamp,bathSwitch]};
+ assert.deepEqual(E.panelActionTargets(bathWork,groupedPlan.rooms).map(row=>row.id),[heater.id,lamp.id]);
+ assert.equal(E.actionTargetLabel(heater),'风暖浴霸自带照明');
+ const lightTrial=E.testPanelActions(bathSwitch,0,'press',bathWork,new Map(),false).map(({targetId,status,value})=>({targetId,status,value}));
+ assert.deepEqual(lightTrial,[{targetId:heater.id,status:'light',value:true}]);
+ const bathSet=switchSet(bathWork.furniture);
+ assert.deepEqual(bathSet.sheets[7].schedule.map(({code,name})=>[code,name]),[['L1',lamp.name],['L2','风暖浴霸 · 自带照明']]);
+ const bathDetails=switchDetails(bathSet).flatMap(switchPageValues);
+ for(const value of ['左键 单击 切换 L2 · 风暖浴霸 · 自带照明（联动待核对）','右键 单击 切换 L1 · 走廊吸顶灯',
+  '随设备','原厂无线面板','安装点待确认','照明 L2 · 风暖浴霸 · 自带照明','换气／取暖'])
+  assert(bathDetails.includes(value),value);
+ assert(!bathDetails.includes('随设备 ○'));
  const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
  const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
  const general={kind:'manual',name:'PL-99 复核'};

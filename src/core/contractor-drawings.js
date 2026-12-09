@@ -134,7 +134,9 @@ function lights(plan,work){
   const {id,source,cx,cy}=target,at=[cx,cy];
   if(!id.startsWith('ceiling-light:')||source.kind!=='profile'){
    const h=B.furnitureVerticalBounds(source,plan,work.furniture);
-   return [{id,at,geometry:[mark('LIGHT',at,lightSymbol(source))],height:h?.bottom,name:source.name}];
+   const {heaterLight,factoryController}=products.definition(source)||{};
+   const name=heaterLight&&!source.name.includes('自带照明')?source.name+' · 自带照明':source.name;
+   return [{id,at,geometry:[mark('LIGHT',at,lightSymbol(source))],height:h?.bottom,name,factoryController}];
   }
   const layout=C.lightLayout(source),section=C.lightPolygon(source.section.light);
   const polys=layout.continuous?.footprints||layout.pieces.map(({path})=>C.footprint({...source,path},section.map(p=>p[0])));
@@ -217,7 +219,9 @@ function data(base,plan,work){
   const f=furnitureById.get(row.id);
   return {...row,at:center(f),name:E.displayName(f)};
  });
- const identified=fixtures.map((f,i)=>({...f,code:'L'+(i+1)}));
+ // Append integrated heater lights after the existing lighting sequence.
+ const identified=fixtures.sort((a,b)=>Number(!!a.factoryController)-Number(!!b.factoryController))
+  .map((f,i)=>({...f,code:'L'+(i+1)}));
  const {links,switches,missing}=control(plan,work,identified,points);
  const ceiling=(plan.ceilings?.items||[]).flatMap((item,i)=>{
   const polys=item.kind==='flat'?[{poly:item.polygon,bottom:item.height}]:
@@ -261,9 +265,16 @@ function data(base,plan,work){
  const switchSchedule=switchPoints.map(p=>{
   const {entries,peers}=switches.get(p.id);
   const commands=entries.flatMap(({label,actions})=>actions.length?actions.map(({command,light})=>light?
-   `${label} ${command} ${light.code} · ${light.name}`:`${label} ${command} · 目标缺失`):[label+' · 未记录灯具']);
+   `${label} ${command} ${light.code} · ${light.name}${light.factoryController?'（联动待核对）':''}`:
+   `${label} ${command} · 目标缺失`):[label+' · 未记录灯具']);
   return {at:p.at,code:p.number,area:scheduleArea(p.room),cells:[p.name,commands,peers.length?peers:'—']};
  });
+ for(const light of identified){
+  const controller=light.factoryController;
+  if(!controller)continue;
+  switchSchedule.push({at:light.at,code:'随设备',area:scheduleArea(E.roomFor(plan.rooms,...light.at)),
+   cells:[[controller.name,'安装点待确认'],[`照明 ${light.code} · ${light.name}`,controller.otherFunctions],'—']});
+ }
  const socketSymbol=p=>p.variant.group==='信息类'?'network':p.variant.label.includes('九孔')?'socket-nine':'socket';
  const notes=(work.notes||[]).filter(n=>!n.serviceKind).map(n=>({layer:'LEADER',at:[Number(n.x),Number(n.y)],symbol:'none',text:n.text}));
  const fixtureCalls=identified.map(f=>({layer:'LIGHT',at:f.at,code:f.code,symbol:'none',
@@ -295,7 +306,7 @@ function data(base,plan,work){
    schedule:byArea(fixtureCalls)},
   {...frame('天花灯具连线图',[...context,...furnitureOutline,...fixtureGeometry,...links,...overall,
    ...identified.map(f=>label('LIGHT',f.at,f.code,1.7,'above'))],
-   ['虚线为控制关系，实际线管及电气回路现场确认。',...(switchCalls.length?['开关控制详见 PL-09 附页。']:[]),
+   ['虚线为控制关系，实际线管及电气回路现场确认。',...(switchSchedule.length?['开关控制详见 PL-09 附页。']:[]),
     ...(missing.size?['部分开关目标缺失，待复核。']:[])],
    switchCalls,legend('POWER',[['switch','开关面板'],['control','灯控关系']])),
    schedule:switchSchedule},

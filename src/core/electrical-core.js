@@ -188,6 +188,7 @@ function actionTargetLabel(f,roomNames=[]){
  const segments=pointName(f.name).split(/\s*·\s*/);
  const parts=segments.map(part=>purpose(part,roomNames)).filter(Boolean);
  const label=parts[0]||kind;
+ if(products.definition(f)?.heaterLight)return label.includes('照明')?label:label+'自带照明';
  const branded=(f.brand||'').split(/[/／]/).map(brand=>brand.trim()).some(brand=>brand&&label.startsWith(brand));
  if(products.panelActionTarget(f)==='covering'){
   if(branded)return kind;
