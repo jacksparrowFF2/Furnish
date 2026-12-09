@@ -113,6 +113,28 @@
 .cost-summary-card[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink)}
 .cost-summary-card strong{font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cost-summary-card small,.cost-editor-heading #cost-location{color:var(--muted)}
+.cost-summary-footer{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin-top:-5px;min-width:0}
+.cost-summary-footer p{margin:0}
+#cost-selection{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px;margin-inline-start:auto;color:var(--muted);font-size:.92em}
+#cost-selection strong{color:var(--ink);font-size:1.08em;font-variant-numeric:tabular-nums}
+#cost-chart{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.cost-chart-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.cost-chart-header h2{margin:0;font-size:17px}
+.cost-chart-header p{margin:4px 0 0}
+.cost-chart-total{display:grid;gap:3px;text-align:end;color:var(--muted)}
+.cost-chart-total strong{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+#cost-chart>p{padding:0 16px}
+.cost-chart-bars{padding:0;margin:0;list-style:none}
+.cost-chart-bars li+li{border-top:1px solid var(--line)}
+.cost-chart-row{display:grid;grid-template-columns:minmax(110px,22%) minmax(0,1fr) minmax(98px,auto);align-items:center;gap:16px;width:100%;padding:11px 16px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+.cost-chart-row:is(:hover,:focus-visible){background:var(--accent-soft)}
+.cost-chart-row:focus-visible,.cost-summary-card:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.cost-chart-label,.cost-chart-value{display:grid;gap:3px}
+.cost-chart-label{font-weight:600;overflow-wrap:anywhere}
+.cost-chart-value{text-align:end;font-variant-numeric:tabular-nums}
+.cost-chart-row small{font-weight:400;color:var(--muted)}
+.cost-chart-track{height:8px;overflow:hidden;border-radius:4px;background:var(--soft)}
+.cost-chart-track>span{display:block;height:100%;border-radius:inherit;background:var(--accent)}
 .cost-group-jump{min-height:33px;max-width:260px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
 .cost-group-toggle{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 .cost-group-chevron{flex:none;width:6px;height:6px;margin:0 4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}

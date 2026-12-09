@@ -309,8 +309,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const notes=[['measurementRule','计量规则'],['materialNote','材料备注'],['workNote','工艺／安装备注'],['reviewNote','疑问与修改意见']];
   const money=amount=>P.purchaseMoney(amount,2);
   const quantities=()=>P.quantities(planFor(state),state.architecture);
-  let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
-  const collapsed=new Set(),expandedSpecs=new Set();
+  let editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
+  const selectedSections=new Set(),collapsed=new Set(),expandedSpecs=new Set();
   const shownSpecs=new Map();
   let shownGroups=[],shownEntries=[];
   const categoryOf=row=>row.section||'unassigned';
@@ -318,12 +318,16 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   content(`<div class="purchase-workspace cost-workspace">
    ${budgetNavigation('budget')}
    <div id="cost-summary" class="purchase-overview"></div>
+   <div class="cost-summary-footer">
+    <p id="cost-notices" class="project-note"></p>
+    <div id="cost-selection" role="status"></div>
+   </div>
    <div class="cost-tools">
     <div class="actions" id="cost-group-tools">
      <select id="cost-jump" class="cost-group-jump" aria-label="跳转预算分组"></select>
      <button type="button" class="btn" id="cost-collapse">折叠全部</button>
     </div>
-    <div class="actions"><button type="button" class="btn" id="cost-parameters" aria-pressed="false">材料用量估算</button><button type="button" class="btn" id="cost-export">导出完整报价 CSV</button><button type="button" class="btn primary" id="cost-new">新增条目</button></div>
+    <div class="actions"><button type="button" class="btn" id="cost-chart-toggle" aria-pressed="false" aria-controls="cost-chart">预算图表</button><button type="button" class="btn" id="cost-parameters" aria-pressed="false">材料用量估算</button><button type="button" class="btn" id="cost-export">导出完整报价 CSV</button><button type="button" class="btn primary" id="cost-new">新增条目</button></div>
    </div>
    <div class="purchase-browser cost-browser" id="cost-browser">
     <div id="purchase-results" tabindex="0" role="region" aria-label="工程预算明细"><table class="project-table purchase-table">
@@ -369,11 +373,13 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      </div>
     </form>
    </div>
+   <section id="cost-chart" aria-labelledby="cost-chart-heading" hidden></section>
    <section id="cost-settings" aria-label="材料用量估算" hidden></section>
   </div>`);
   bindBudgetNavigation('budget',options);
   const input=key=>$('#cost-'+key);
   const form=input('editor');
+  const inScope=section=>!selectedSections.size||selectedSections.has(section);
   function read(){
    const source=input('source').value,qty=input('quantity'),price=input('price');
    const pending=source==='manual'&&!qty.value&&!qty.validity.badInput;
@@ -407,7 +413,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    editing=index;insertAfter=after;
    const rows=state.renovation||[],row=rows[index];
    origin=JSON.stringify(rows);
-   const defaults={name:'',unit:'项',source:'manual',quantity:1,price:'',section:section==='all'?'base':section,group:''};
+   const defaults={name:'',unit:'项',source:'manual',quantity:1,price:'',section:selectedSections.values().next().value||'base',group:''};
    const draft=row?{...row,section:row.section||'unassigned'}:{...defaults,...seed};
    purchaseRefs=draft.purchaseRefs;
    input('links').hidden=!purchaseRefs;
@@ -493,25 +499,31 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const groups=[...bySection].flatMap(([key,entries])=>[...entries].map(([label,items])=>({
     id:JSON.stringify([key,label]),category:key,label,items,total:items.reduce((sum,{row})=>sum+row.total,0)
    })));
-   shownGroups=groups.filter(group=>section==='all'||group.category===section);
+   shownGroups=groups.filter(group=>inScope(group.category));
    const visibleSpecs=shownGroups.map(group=>displayItems(group,furniture));
    shownEntries=visibleSpecs.flatMap(specs=>specs.flatMap(spec=>spec.items));
    shownSpecs.clear();
    const summary=Object.entries(sectionLabels).map(([key,label])=>{
     const sections=groups.filter(group=>group.category===key);
     return {key,label,count:sections.reduce((sum,group)=>sum+group.items.length,0),total:sections.reduce((sum,group)=>sum+group.total,0)};
-   }).filter(({key,count})=>key!=='unassigned'||count||section===key);
-   const pending=rows.filter(row=>row.pending&&!row.pendingReason).length,rule=rows.filter(row=>row.pendingReason==='rule').length,unpriced=rows.filter(row=>row.price===null).length;
+   }).filter(({key,count})=>key!=='unassigned'||count||selectedSections.has(key));
+   const scoped=rows.filter(row=>inScope(categoryOf(row)));
+   const scopedTotal=selectedSections.size?scoped.reduce((sum,row)=>sum+row.total,0):estimate.total;
+   const pending=scoped.filter(row=>row.pending&&!row.pendingReason).length,rule=scoped.filter(row=>row.pendingReason==='rule').length,unpriced=scoped.filter(row=>row.price===null).length;
    const notices=[pending&&`${pending} 项待实测`,rule&&`${rule} 项计量规则待确认`,unpriced&&`${unpriced} 项待询价`].filter(Boolean);
-   input('summary').innerHTML=`<div class="cost-summary-grid" role="group" aria-label="按预算分类查看">
+   input('summary').innerHTML=`<div class="cost-summary-grid" role="group" aria-label="按预算分类查看，可多选">
     ${[...summary,{key:'all',label:'工程预算合计',count:rows.length,total:estimate.total}].map(({key,label,count,total})=>
-     `<button type="button" class="cost-summary-card" data-cost-section="${key}" aria-pressed="${section===key}" aria-controls="purchase-results">
+     `<button type="button" class="cost-summary-card" data-cost-section="${key}" aria-pressed="${key==='all'?!selectedSections.size:selectedSections.has(key)}" aria-controls="purchase-results cost-chart">
       <span>${label}</span><strong>${money(total)}</strong><small>${key==='all'?'全部 · ':''}${count} 项</small>
      </button>`).join('')}
-    </div>
-    <p class="project-note">合计按表内工程量和单价计算${notices.length?` · ${notices.join(' · ')}`:''}。</p>`;
+    </div>`;
+   input('notices').textContent=`合计按表内工程量和单价计算${notices.length?` · ${notices.join(' · ')}`:''}。`;
+   input('selection').innerHTML=selectedSections.size
+    ?`<span>已选 ${selectedSections.size} 类 · ${scoped.length} 项</span><strong>所选合计 ${money(scopedTotal)}</strong>`
+    :'<span>可多选分类计算合计</span>';
    input('jump').disabled=!shownGroups.length;
-   const label=group=>section==='all'?sectionLabels[group.category]+' · '+group.label:group.label;
+   const label=group=>selectedSections.size===1?group.label:sectionLabels[group.category]+' · '+group.label;
+   if(!input('chart').hidden)renderChart(scopedTotal);
    input('jump').innerHTML='<option value="">跳转分组…</option>'+shownGroups.map((group,i)=>`<option value="${i}">${esc(label(group))} · ${group.items.length} 项</option>`).join('');
    const expanded=shownGroups.some(group=>!collapsed.has(group.id));
    input('collapse').disabled=!shownGroups.length;
@@ -531,6 +543,20 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('item-nav').hidden=!selected;
    input('prev').disabled=pos<1;
    input('next').disabled=pos<0||pos>=shownEntries.length-1;
+  }
+  function renderChart(total){
+   const share=amount=>total?Math.min(100,100*amount/total):0;
+   const groups=shownGroups.map((group,index)=>({...group,index})).sort((a,b)=>b.total-a.total);
+   input('chart').innerHTML=`<header class="cost-chart-header">
+     <div><h2 id="cost-chart-heading">预算构成</h2><p class="project-note">按分组金额排序 · 点击分组查看明细</p></div>
+     <div class="cost-chart-total"><span>${selectedSections.size?'所选分类':'全案'}计入预算</span><strong>${money(total)}</strong></div>
+    </header>
+    ${groups.length?`<ul class="cost-chart-bars">${groups.map(group=>`
+     <li><button type="button" class="cost-chart-row" data-cost-chart-group="${group.index}">
+      <span class="cost-chart-label">${esc(group.label)}<small>${sectionLabels[group.category]} · ${group.items.length} 项</small></span>
+      <span class="cost-chart-track" aria-hidden="true"><span style="width:${share(group.total)}%"></span></span>
+      <span class="cost-chart-value"><strong>${money(group.total)}</strong><small>${share(group.total).toFixed(1)}%</small></span>
+     </button></li>`).join('')}</ul>`:'<p class="project-note">当前分类还没有预算条目。</p>'}`;
   }
   function showInList(row,alignTop=false){
    if(!row)return;
@@ -564,7 +590,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     const index=editing>=0?editing:insertAfter>=0?insertAfter+1:rows.length;
     if(editing<0)rows.splice(index,0,row);else rows[index]=row;
     commit(rows);
-    if(section!=='all')section=row.section;
+    if(selectedSections.size)selectedSections.add(row.section);
     if(e.submitter===input('add-next')){
      edit(-1,{section:row.section,group:row.group});input('name').focus();
     }else {
@@ -590,25 +616,36 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const button=e.target.closest('[data-cost-section]');
    if(!button)return;
    const next=button.dataset.costSection;
-   showSettings(false);
-   if(section===next){$('#purchase-results').scrollTop=0;return;}
-   section=next;
+   if(next==='all')selectedSections.clear();
+   else if(selectedSections.has(next))selectedSections.delete(next);
+   else selectedSections.add(next);
+   if(!input('settings').hidden)showView('details');
    $('#purchase-results').scrollTop=0;
+   input('chart').scrollTop=0;
    const current=state.renovation?.[editing];
-   const first=(state.renovation||[]).findIndex(row=>categoryOf(row)===section);
-   if(section!=='all'&&current&&categoryOf(current)!==section&&!draftEdited()){
+   const first=(state.renovation||[]).findIndex(row=>inScope(categoryOf(row)));
+   if(current&&!inScope(categoryOf(current))&&!draftEdited()){
     const row=state.renovation[first];
     if(row)collapsed.delete(JSON.stringify([categoryOf(row),row.group||'未分组']));
     edit(first);
    }else render();
-   input('summary').querySelector(`[data-cost-section="${section}"]`)?.focus({preventScroll:true});
+   input('summary').querySelector(`[data-cost-section="${next}"]`)?.focus({preventScroll:true});
   };
-  input('jump').onchange=e=>{
-   if(e.target.value==='')return;
-   const i=Number(e.target.value);
+  function jumpToGroup(i,focusGroup=false){
    collapsed.delete(shownGroups[i].id);
    render();
-   showInList(input('rows').querySelector(`[data-cost-group-heading="${i}"]`),true);
+   const heading=input('rows').querySelector(`[data-cost-group-heading="${i}"]`);
+   showInList(heading,true);
+   if(focusGroup)heading.querySelector('button').focus({preventScroll:true});
+  }
+  input('jump').onchange=e=>{
+   if(e.target.value!=='')jumpToGroup(Number(e.target.value));
+  };
+  input('chart').onclick=e=>{
+   const button=e.target.closest('[data-cost-chart-group]');
+   if(!button)return;
+   showView('details');
+   jumpToGroup(Number(button.dataset.costChartGroup),true);
   };
   input('collapse').onclick=()=>{
    const collapse=shownGroups.some(group=>!collapsed.has(group.id));
@@ -658,11 +695,15 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    try{const rows=[...state.renovation];rows.splice(editing,1);commit(rows);edit(-1);input('new').focus();toast('预算条目已删除，可撤销。');}
    catch(err){input('error').textContent=err.message;}
   };
-  function showSettings(opened){
-   input('settings').hidden=!opened;input('browser').hidden=opened;input('group-tools').hidden=opened;input('new').hidden=opened;
-   input('parameters').setAttribute('aria-pressed',String(opened));
+  function showView(view){
+   const details=view==='details',chart=view==='chart',settings=view==='settings';
+   input('settings').hidden=!settings;input('chart').hidden=!chart;
+   input('browser').hidden=input('group-tools').hidden=input('new').hidden=!details;
+   input('chart-toggle').setAttribute('aria-pressed',String(chart));
+   input('parameters').setAttribute('aria-pressed',String(settings));
   }
-  input('parameters').onclick=()=>showSettings(input('settings').hidden);
+  input('chart-toggle').onclick=()=>{showView(input('chart').hidden?'chart':'details');render();};
+  input('parameters').onclick=()=>showView(input('settings').hidden?'settings':'details');
   input('export').onclick=exportCSV;
   budgetSettings(render);
   const first=state.renovation?.length?0:-1;
