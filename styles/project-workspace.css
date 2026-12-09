@@ -197,6 +197,7 @@
 .cost-payment summary{cursor:pointer}
 .cost-payment-fields{margin-block:6px}
 .cost-payment-fields label{flex:1}
+#cost-purchase .cost-order-link{justify-self:start}
 .cost-editor-actions{padding:10px 12px;border-top:1px solid var(--line);background:var(--soft)}
 .cost-editor-actions .actions{justify-content:flex-end}
 #cost-error:empty{display:none}

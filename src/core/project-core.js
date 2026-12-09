@@ -477,9 +477,14 @@
  function extraCosts(rows,q){
   if(!Array.isArray(rows)||rows.length>500)fail('最多 500 条装修费用');
   budgetLinks(rows);
+  const ids=new Set();
   const sources={manual:null,net:q.net,paint:q.paint,removed:q.removed,added:q.added};
   const items=rows.map(r=>{
    if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>80||!Object.hasOwn(sources,r.source)||r.price!==null&&(!num(r.price)||r.price<0||r.price>1e7)||!num(r.quantity)||r.quantity<0||r.quantity>1e7||typeof r.unit!=='string'||r.unit.length>12)fail('装修费用数据无效');
+   if(r.id!==undefined){
+    if(typeof r.id!=='string'||!r.id.trim()||r.id.length>200||ids.has(r.id))fail('预算条目编号无效或重复');
+    ids.add(r.id);
+   }
    if(r.section!==undefined&&(typeof r.section!=='string'||!Object.hasOwn(budgetSections,r.section))||r.group!==undefined&&(typeof r.group!=='string'||r.group.length>40))fail('预算分类或分组无效');
    for(const key of ['materialNote','workNote','reviewNote','measurementRule'])if(r[key]!==undefined&&(typeof r[key]!=='string'||r[key].length>1000))fail('预算备注每项最多 1000 字');
    if(r.pending!==undefined&&(typeof r.pending!=='boolean'||r.pending&&(r.source!=='manual'||r.quantity!==0)))fail('待实测或待确认计量规则的条目须使用手填工程量');

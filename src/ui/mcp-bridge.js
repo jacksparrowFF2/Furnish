@@ -138,8 +138,10 @@
    const source=revisionSource(),plan=FurnishProject.effectivePlan(PLAN,state);
    const renovation=clone(state.renovation||[]);
    const renovationSummary=FurnishProject.extraCosts(renovation,FurnishProject.quantities(plan,state.architecture));
+   const {budgetActivity,...ledger}=FurnishPurchasing.summary(plan,state,MATS,priceOf);
    return {revision:await revision(source),pricing:clone(state.pricing||{}),renovation,renovationSummary,
-    ...FurnishPurchasing.summary(plan,state,MATS,priceOf),priceBasis:FurnishProject.priceBasis(plan,state,MATS,priceOf),
+    ...ledger,budgetActivity:budgetActivity.map(({status,paid,direct,orders})=>({status,paid,directOrderId:direct?.id??null,orders})),
+    priceBasis:FurnishProject.priceBasis(plan,state,MATS,priceOf),
     surfaceSelections:FurnishMaterialSchedule.report(plan,state),save:saving()};
   }
   if(name==='get_ceilings'){const source=revisionSource();return {revision:await revision(source),...ceilings()};}

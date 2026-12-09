@@ -72,11 +72,11 @@
   command('measure_clearances','复用正式实体／高度裁剪板件读取指定家具四向距离、柜内上下净距与相关空间问题；包络内边距不作为可用空腔。',{id:string,targetIds:ids,rotation:{type:'number',minimum:-360,maximum:360}},['id']),
   command('get_product_info','读取指定家具的来源、品牌型号、价格依据及采购资料；未知值保留未知，不联网或推定厂家规格。',{ids},['ids']),
   command('configure_product_info','批量记录商品来源／品牌型号／价格日期／采购备注及确认单价。价格须由调用者明确确认；页面显示价可先记入备注。沿原采购资料核心，不改尺寸。',{...write,updates:{type:'array',minItems:1,maxItems:100,items:schema({ids,values:productInfo},['ids','values'])}},['planId','revision','requestId','updates'],true),
-  command('get_procurement','读取工程预算明细和合计、材料估算配置，以及本地订单、到货、实付与历史关联警告。',{}),
+  command('get_procurement','读取工程预算明细和合计、逐条购买与实付、材料估算，以及订单、到货和历史关联警告。',{}),
   command('configure_procurement','更新本地工程预算、订单台账或材料估算。renovation 整体替换预算明细，省略则保留；先从 get_procurement 读取现有明细。orders 按 ID 更新，removeOrderIds 显式删除；pricing 整体替换。',{
    ...write,orders:list(record,200),removeOrderIds:list(string,200),pricing:record,
    renovation:list(schema({
-    name:{...string,maxLength:80},unit:text(12),source:pick('manual','net','paint','removed','added'),
+    id:{...string,maxLength:200},name:{...string,maxLength:80},unit:text(12),source:pick('manual','net','paint','removed','added'),
     quantity:positive(0,1e7),price:{type:['number','null'],minimum:0,maximum:1e7},section:pick('base','materials','appliances','soft','unassigned'),group:text(40),
     materialNote:text(1000),workNote:text(1000),reviewNote:text(1000),measurementRule:text(1000),pending:{type:'boolean'},pendingReason:pick('rule'),
     purchaseRefs:list(schema({id:string,component:pick('fabric','motor','track')},['id']),500,1)
@@ -135,5 +135,5 @@
   else validateReferenceSource(args.sourceUrl,args.capturedOn);
  }if(name==='compare_designs'&&args.designIds[0]===args.designIds[1])throw Error('请选择两个不同方案');if(name==='configure_building'&&!['draft','floorFinishes','wallFinishes','wallTiling','roomUpdates','surveyFileName','confirmStructure'].some(k=>Object.hasOwn(args,k)))throw Error('请提供建筑或饰面配置');if(name==='configure_cabinet_components')for(const edit of args.edits){if((edit.changes!==undefined)===(edit.position!==undefined)||edit.changes&&!Object.keys(edit.changes).length)throw Error('每次组件编辑须选择changes或绝对mm的position之一');}return args;}
  function validateCommonParameter(key,value){if(!Object.hasOwn(commonParameters,key))throw Error('不支持的通用参数');check(value,commonParameters[key],key);}
- return {capabilityVersion:10,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
+ return {capabilityVersion:11,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
 });

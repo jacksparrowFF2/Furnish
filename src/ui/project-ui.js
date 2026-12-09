@@ -292,8 +292,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  function budgetNavigation(active){
   return `<div class="actions budget-navigation" role="group" aria-label="${t('预算与采购视图','Budget and procurement views')}">
    <button type="button" class="btn" data-budget-view="budget" aria-pressed="${active==='budget'}">${t('预算明细','Budget items')}</button>
-   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('采购清单','Purchase list')}</button>
-   <button type="button" class="btn" data-budget-view="orders" aria-pressed="${active==='orders'}">${t('订单与到货','Orders and receipts')}</button></div>`;
+   <button type="button" class="btn" data-budget-view="orders" aria-pressed="${active==='orders'}">${t('订单台账','Order ledger')}</button>
+   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('模型采购参考','Model purchase reference')}</button></div>`;
  }
  function bindBudgetNavigation(active,{views={},capture}={}){
   const selector='#dlgBody .budget-navigation [data-budget-view]';
@@ -321,7 +321,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   let editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
   const selectedSections=new Set(),collapsed=new Set(),expandedSpecs=new Set();
   const shownSpecs=new Map();
-  let shownGroups=[],shownEntries=[],chartSection=null,chartGroupId=null;
+  let shownGroups=[],shownEntries=[],chartSection=null,chartGroupId=null,ledger;
+  const purchaseStatus={planned:'未购买',ordered:'已购买／已下单',received:'已到货／已完成','partial-receipt':'部分到货','partial-order':'部分下单'};
   const categoryOf=row=>row.section||'unassigned';
   const draftEdited=()=>openedDraft!==JSON.stringify(read());
   content(`<div class="purchase-workspace cost-workspace">
@@ -340,7 +341,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    </div>
    <div class="purchase-browser cost-browser" id="cost-browser">
     <div id="purchase-results" tabindex="0" role="region" aria-label="工程预算明细"><table class="project-table purchase-table">
-     <thead><tr><th scope="col">项目</th><th scope="col">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">合计</th></tr></thead><tbody id="cost-rows"></tbody>
+     <thead><tr><th scope="col">项目</th><th scope="col">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">预算</th><th scope="col" class="purchase-number">累计实付</th></tr></thead><tbody id="cost-rows"></tbody>
     </table></div>
     <form id="cost-editor" novalidate>
      <div class="cost-fields">
@@ -401,6 +402,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     if(input('pending-reason').value==='rule')row.pendingReason='rule';
    }
    if(purchaseRefs)row.purchaseRefs=purchaseRefs;
+   const id=state.renovation?.[editing]?.id;
+   if(id)row.id=id;
    for(const [key] of notes){const value=input(key).value.trim();if(value)row[key]=value;}
    return row;
   }
@@ -438,30 +441,54 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    form.querySelector('.cost-fields').scrollTop=0;
    updateGroups();updateQuantity();
    openedDraft=JSON.stringify(read());
-   renderPurchase(row?.purchaseRefs);
    render(revealSpec?index:-1);
+   renderPurchase();
   }
-  function renderPurchase(refs,paidOrder){
+  function renderPurchase(message='',paidOrder){
    const panel=input('purchase');
-   panel.hidden=!refs?.length;
+   const activity=ledger.budgetActivity[editing];
+   panel.hidden=!activity;
    if(panel.hidden)return;
-   const {items,orders}=FurnishPurchasingUI.budgetActivity(refs);
-   const remaining=items.filter(item=>item.remaining>0);
+   const {items,orders,direct,paid,status}=activity;
+   const remaining=direct?[]:items.filter(item=>item.remaining>0);
    const ordered=items.filter(item=>item.ordered>=item.quantity).length,received=items.filter(item=>item.received>=item.quantity).length;
-   const status=items.length?`已下单 ${ordered}/${items.length} · 已到货 ${received}/${items.length} 项需求`:'关联商品已不可用';
+   const progress=orders.length&&items.length?` · 已下单 ${ordered}/${items.length} · 已到货 ${received}/${items.length}`:'';
+   const editable=!orders.length||direct;
+   const directStatus=direct?(direct.lines[0].received?'received':'ordered'):'planned';
    panel.innerHTML=`<div class="cost-purchase-head">
-    <div><strong>购买与付款</strong><div class="project-note">${status}</div></div>
-    ${remaining.length?`<button type="button" class="btn" data-cost-buy>${remaining.length>200?'登记前 200 项':'登记购买'}</button>`:''}
+    <strong>购买与实付</strong>
+    <span class="project-note">${purchaseStatus[status]}${progress} · 累计实付 ${money(paid)}</span>
    </div>
+   ${editable?`<div class="cost-payment-fields">
+    <label>购买状态<select id="cost-purchase-state">${['planned','ordered','received'].map(key=>`<option value="${key}" ${key===directStatus?'selected':''}>${purchaseStatus[key]}</option>`).join('')}</select></label>
+    <label>${orders.length?'直接登记实付':'累计实付'}（元）<input id="cost-actual-paid" type="number" min="0" max="10000000" step="0.01" value="${direct?.paid??''}" placeholder="0.00"></label>
+    <button type="button" class="btn" id="cost-save-actual">保存购买记录</button>
+   </div>`:''}
+   ${remaining.length?`<button type="button" class="btn cost-order-link" data-cost-buy>${remaining.length>200?'按订单登记前 200 项':'按订单登记'}</button>`:''}
    ${orders.map((order,i)=>`<details class="cost-payment" ${order.id===paidOrder?'open':''}>
-    <summary>${esc(order.label)} · ${order.shared?'整单':''}已付 ${money(order.paid)} / ${money(order.total)} · ${order.paid>=order.total?'已付清':'待付 '+money(order.total-order.paid)}</summary>
+    <summary>${esc(order.label||'关联订单')} · ${order.shared?`本条分摊 ${money(order.share)} · 整单`:''}已付 ${money(order.paid)} / ${money(order.total)} · ${order.paid>=order.total?'已付清':'待付 '+money(order.total-order.paid)}</summary>
     <div class="cost-payment-fields">
      <label>订单累计实付（元）<input type="number" min="0" max="${order.total}" step="0.01" value="${order.paid}"></label>
      <button type="button" class="btn" data-cost-save-payment="${i}">保存付款</button>
     </div>
-    ${order.shared?'<p class="project-note">此订单包含其他条目，这里显示并编辑整单金额。</p>':''}
+    ${order.shared?'<p class="project-note">按订单各行金额比例分摊累计实付。</p>':''}
    </details>`).join('')}
-   <p class="project-note" role="status" data-cost-payment-message>${paidOrder?'付款已登记。':''}</p>`;
+   <p class="project-note" role="status" data-cost-payment-message>${message}</p>`;
+   const notify=text=>{panel.querySelector('[data-cost-payment-message]').textContent=text;};
+   const actual=input('actual-paid'),saveActual=input('save-actual');
+   if(saveActual){
+    saveActual.onclick=()=>{
+     try{
+      if(draftEdited()||origin!==JSON.stringify(state.renovation||[]))throw Error('请先保存或取消预算条目的修改。');
+      if(!actual.validity.valid)throw Error('请输入有效的累计实付，金额保留两位小数。');
+      FurnishPurchasingUI.saveBudgetPurchase(editing,{status:input('purchase-state').value,paid:actual.value?actual.valueAsNumber:0});
+      edit(editing,undefined,-1,true);
+      notify('购买记录已保存。');
+      input('save-actual')?.focus({preventScroll:true});
+     }catch(error){notify(error.message);}
+    };
+    actual.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();saveActual.click();}};
+   }
    const buy=panel.querySelector('[data-cost-buy]');
    if(buy)buy.onclick=()=>{
     if(draftEdited()){toast('请先保存或取消预算条目的修改。');return;}
@@ -476,9 +503,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      try{
       if(!amount.value||!amount.validity.valid)throw Error('请输入有效的累计实付，金额不能超过订单总额。');
       FurnishPurchasingUI.savePayment(order.id,amount.valueAsNumber,order);
-      renderPurchase(refs,order.id);
+      render();
+      renderPurchase('付款已登记。',order.id);
       panel.querySelector(`[data-cost-save-payment="${button.dataset.costSavePayment}"]`)?.closest('details')?.querySelector('summary').focus();
-     }catch(error){panel.querySelector('[data-cost-payment-message]').textContent=error.message;}
+     }catch(error){notify(error.message);}
     };
     amount.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();button.click();}};
    });
@@ -515,12 +543,21 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   }
   function detailRow({row,index},open,label=row.name){
    const quantity=P.budgetQuantity(row);
+   const activity=ledger.budgetActivity[index];
    const priceCounts=label===row.name&&!row.pending&&row.purchaseRefs?.length&&['soft','appliances'].includes(row.section)
     ?(row.price===null?`已定价 0 · 待询价 ${quantity}`:`已定价 ${quantity} · 待询价 0`):'';
    return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
      <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
      <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
-     <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`;
+     <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td>
+     <td class="purchase-number">${actualCell([activity])}</td></tr>`;
+  }
+  function actualCell(activities){
+   const total=activities.reduce((sum,activity)=>sum+activity.paid,0);
+   const statuses=new Set(activities.map(activity=>activity.status));
+   const recorded=activities.some(activity=>activity.direct||activity.orders.length);
+   const label=statuses.size===1?purchaseStatus[activities[0].status]:'进度不一';
+   return `${recorded?money(total):'—'}<small>${label}</small>`;
   }
   function specRows(spec,open,revealIndex){
    if(spec.items.length===1)return detailRow(spec.items[0],open);
@@ -537,10 +574,12 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
       <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(first.row.name)}</span>
      </button></th>
      <td>${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
-     <td class="purchase-number">${price}</td><td class="purchase-number">${priced.length?money(total):'—'}</td></tr>
+    <td class="purchase-number">${price}</td><td class="purchase-number">${priced.length?money(total):'—'}</td>
+    <td class="purchase-number">${actualCell(spec.items.map(({index})=>ledger.budgetActivity[index]))}</td></tr>
     ${spec.items.map(item=>detailRow(item,open&&expanded,item.row.price===null?'待询价明细':'已定价明细')).join('')}`;
   }
   function render(revealIndex=-1){
+   ledger=FurnishPurchasingUI.budgetLedger();
    const estimate=P.extraCosts(state.renovation||[],quantities()),rows=estimate.items,bySection=new Map();
    const furniture=new Map(state.furniture.map(item=>[item.id,item]));
    for(const key of Object.keys(sectionLabels))bySection.set(key,new Map());
@@ -571,9 +610,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      </button>`).join('')}
     </div>`;
    input('notices').textContent=`合计按表内工程量和单价计算${notices.length?` · ${notices.join(' · ')}`:''}。`;
+   const scopedPaid=rows.reduce((sum,row,index)=>inScope(categoryOf(row))?sum+ledger.budgetActivity[index].paid:sum,0);
    input('selection').innerHTML=selectedSections.size
-    ?`<span>已选 ${selectedSections.size} 类 · ${scoped.length} 项</span><strong>所选合计 ${money(scopedTotal)}</strong>`
-    :'<span>可多选分类计算合计</span>';
+    ?`<span>已选 ${selectedSections.size} 类 · ${scoped.length} 项</span><strong>所选合计 ${money(scopedTotal)}</strong><strong>所选实付 ${money(scopedPaid)}</strong>`
+    :`<span>可多选分类</span><strong>条目累计实付 ${money(scopedPaid)}</strong>${ledger.paid-scopedPaid>=0.005?`<span>未归入预算条目的实付 ${money(ledger.paid-scopedPaid)}</span>`:''}`;
    input('jump').disabled=!shownGroups.length;
    const label=group=>selectedSections.size===1?group.label:sectionLabels[group.category]+' · '+group.label;
    if(!input('chart').hidden)renderChart(scopedTotal,summary.filter(item=>inScope(item.key)),visibleSpecs);
@@ -586,9 +626,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     return `<tr class="cost-group" data-cost-group-heading="${i}"><th scope="row" colspan="4">
       <button type="button" class="cost-group-toggle" data-cost-group="${i}" aria-expanded="${open}">
        <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(label(group))}</span><small>${group.items.length} 项</small>
-      </button></th><td class="purchase-number">${money(group.total)}</td></tr>
+      </button></th><td class="purchase-number">${money(group.total)}</td><td class="purchase-number">${money(group.items.reduce((sum,{index})=>sum+ledger.budgetActivity[index].paid,0))}</td></tr>
      ${visibleSpecs[i].map(spec=>specRows(spec,open,revealIndex)).join('')}`;
-   }).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
+   }).join('')||'<tr><td colspan="6">当前分类还没有预算条目。</td></tr>';
    const selected=state.renovation?.[editing],pos=shownEntries.findIndex(entry=>entry.index===editing);
    const location=input('location');
    location.hidden=!selected;
@@ -818,10 +858,14 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   input('new').onclick=()=>{edit(-1);input('name').focus();};
   input('reset').onclick=()=>edit(editing);
   input('copy').onclick=()=>{
-   const row=state.renovation[editing];edit(-1,{...row,purchaseRefs:undefined,section:row.section||'unassigned',name:(row.name+'（副本）').slice(0,80)},editing);input('name').select();input('name').focus();
+   const row=state.renovation[editing];edit(-1,{...row,id:undefined,purchaseRefs:undefined,section:row.section||'unassigned',name:(row.name+'（副本）').slice(0,80)},editing);input('name').select();input('name').focus();
   };
   input('delete').onclick=()=>{
-   try{const rows=[...state.renovation];rows.splice(editing,1);commit(rows);edit(-1);input('new').focus();toast('预算条目已删除，可撤销。');}
+   try{
+    const {direct,orders}=ledger.budgetActivity[editing],rows=[...state.renovation];
+    rows.splice(editing,1);commit(rows);edit(-1);input('new').focus();
+    toast(direct||orders.length?'预算条目已删除，付款记录仍保存在台账中。可撤销。':'预算条目已删除，可撤销。');
+   }
    catch(err){input('error').textContent=err.message;}
   };
   function showView(view){

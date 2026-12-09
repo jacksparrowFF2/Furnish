@@ -29,7 +29,7 @@ function orderRows(orders,activeId){
  </tr></thead><tbody>${orders.map(order=>{
   const {status,detail}=receiptStatus(order),total=C.orderTotal(order);
   return `<tr data-ledger-order="${esc(order.id)}">
-   <th scope="row"><button type="button" class="purchase-entry" aria-pressed="${order.id===activeId}">${esc(order.number||order.id)}
+   <th scope="row"><button type="button" class="purchase-entry" aria-pressed="${order.id===activeId}">${esc(C.directOrder(order)?order.lines[0].name:order.number||order.id)}
    <small>${esc([order.vendor,order.date].filter(Boolean).join(' · ')||'—')}</small></button></th>
    <td>${status}<small>${detail}</small></td>
    <td class="purchase-number">${money(total)}</td>
@@ -37,19 +37,14 @@ function orderRows(orders,activeId){
   </tr>`;
  }).join('')}</tbody></table>`;
 }
-function budgetActivity(refs){
- const ledger=stats(),itemsByRef=new Map();
- for(const item of ledger.items){
-  if(item.kind==='material')continue;
-  const id=item.kind==='curtain'?JSON.parse(item.target)[0]:item.target;
-  itemsByRef.set(P.budgetRefKey({id,component:item.component}),item);
- }
- const items=refs.map(ref=>itemsByRef.get(P.budgetRefKey(ref))).filter(Boolean);
- const matches=line=>items.some(item=>item.kind===line.kind&&item.target===line.target&&item.signature===line.signature&&item.unit===line.unit);
- const orders=ledger.orders.filter(order=>order.lines.some(matches)).map(order=>({
-  id:order.id,label:order.number||order.vendor||t('未填写单号','No order number'),paid:order.paid,total:C.orderTotal(order),shared:!order.lines.every(matches)
- }));
- return {items,orders};
+function saveBudgetPurchase(index,values){
+ const rows=[...(state.renovation||[])],row=rows[index];
+ const activity=stats().budgetActivity[index];
+ if(!row||activity.orders.length&&!activity.direct)throw Error('此条目已有订单，请在关联订单中登记付款。');
+ rows[index]={...row,id:row.id||uid()};
+ const orders=C.recordBudgetPurchase(state.purchaseOrders||[],rows[index],values,()=>newOrder([]));
+ if(values.status==='planned'&&!row.id)return;
+ mutate(()=>{state.renovation=rows;state.purchaseOrders=orders;});
 }
 function savePayment(id,paid,expected){
  const orders=state.purchaseOrders||[],previous=orders.find(order=>order.id===id);
@@ -60,6 +55,7 @@ function savePayment(id,paid,expected){
 function open({views={},resume,purchaseItems}={}){
  let ledger=stats(),activeId=resume?resume.activeId:ledger.orders[0]?.id??null,tab=resume?.tab??'orders';
  const drafts=resume?.drafts??new Map();
+ if(!drafts.has(activeId)&&!ledger.orders.some(order=>order.id===activeId))activeId=ledger.orders[0]?.id??null;
  if(purchaseItems?.length){
   const draft=newOrder(purchaseItems.map(newLine));
   activeId=draft.id;tab='orders';
@@ -108,7 +104,18 @@ function open({views={},resume,purchaseItems}={}){
    entry={draft:clone(existing),original:JSON.stringify(existing)};
    drafts.set(id,entry);
   }
-  if(entry)editOrder(entry,ledger,{save,remove,reset});
+  if(existing&&C.directOrder(existing)){
+   const [line]=existing.lines,index=(state.renovation||[]).findIndex(row=>row.id===line.target);
+   $('#order-editor').innerHTML=`<div class="order-empty">
+    <h2>${esc(index<0?line.name:state.renovation[index].name)}</h2>
+    <p>${line.received?t('已到货／已完成','Received / complete'):t('已购买／已下单','Purchased / ordered')} · ${t('累计实付','Cumulative paid')} ${money(existing.paid)}</p>
+    ${index<0?`<p>${t('原预算条目已移除。','The original budget item was removed.')}</p>`:`<button type="button" id="order-budget-entry" class="btn">${t('打开预算条目','Open budget item')}</button>`}
+   </div>`;
+   const see=$('#order-budget-entry');
+   if(see)see.onclick=()=>FurnishWorkspace.open('budget',{budgetIndex:index,views:{...views,
+    orders:(next,{purchaseItems}={})=>open({views:next,resume:{activeId,tab,drafts},purchaseItems})}});
+  }
+  else if(entry)editOrder(entry,ledger,{save,remove,reset});
   else $('#order-editor').innerHTML=`<p class="order-empty">${t('新增一张订单，登记明细、到货和付款。','Add an order to record its items, deliveries and payments.')}</p>`;
   renderList();
  }
@@ -277,5 +284,5 @@ function editOrder(entry,ledger,{save,remove,reset}){
 function exportCSV(){const s=stats(),rows=[['记录类型','订单号','商家','日期','项目','关联类型','关联编号','单位','需求／下单数量','到货数量','还需下单','实际单价','行金额','订单总额','累计实付','关联核对']];for(const d of s.items)rows.push(['需求','','','',d.name,d.kind,d.target,unit(d.unit),d.quantity,d.received,d.remaining,'','','','','']);for(const o of s.orders)o.lines.forEach((l,i)=>{const w=s.warnings.find(w=>w.orderId===o.id&&w.lineIndex===i);rows.push(['订单',o.number||o.id,o.vendor,o.date,l.name,l.kind,l.target,unit(l.unit),l.quantity,l.received,'',l.unitPrice,C.lineTotal(l),i===0?C.orderTotal(o):'',i===0?o.paid:'',w?warning(w):'']);});download(PLAN.name+'-purchase-orders.csv',new Blob([P.csv(rows)],{type:'text/csv;charset=utf-8'}));}
 function reportHTML(){const s=stats();return `<h2>采购订单与到货</h2>${summaryHTML(s)}${demandHTML(s)}<table><thead><tr><th>订单号／商家</th><th>日期</th><th>总额</th><th>累计实付</th></tr></thead><tbody>${s.orders.map(o=>`<tr><td>${esc(o.number||o.id)} · ${esc(o.vendor)}</td><td>${esc(o.date)}</td><td>${money(C.orderTotal(o))}</td><td>${money(o.paid)}</td></tr>`).join('')}</tbody></table>${s.warnings.map(w=>`<p>${esc(w.name)} · ${warning(w)}</p>`).join('')}`;}
 document.addEventListener('click',e=>{if(e.target.closest('[data-purchase-ledger]'))open();});
-window.FurnishPurchasingUI={open,reportHTML,budgetActivity,savePayment};
+window.FurnishPurchasingUI={open,reportHTML,budgetLedger:stats,saveBudgetPurchase,savePayment};
 })();
