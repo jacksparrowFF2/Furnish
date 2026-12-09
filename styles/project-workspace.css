@@ -125,8 +125,8 @@
 .cost-chart-ring{position:relative;max-width:235px;margin:10px auto 12px}
 .cost-chart-ring svg{display:block;width:100%;fill:none;stroke-width:23}
 .cost-chart-ring-track{stroke:var(--soft)}
-.cost-chart-ring [data-cost-chart-section]{stroke:var(--budget-chart-color);pointer-events:stroke;cursor:pointer}
-.cost-chart-ring [data-cost-chart-section]:is(:hover,.is-active){stroke-width:28}
+.cost-chart-ring :is([data-cost-chart-section],[data-cost-chart-drill]){stroke:var(--budget-chart-color);pointer-events:stroke;cursor:pointer}
+.cost-chart-ring :is([data-cost-chart-section],[data-cost-chart-drill]):is(:hover,.is-active){stroke-width:28}
 .cost-chart-total{position:absolute;inset:30% 15%;display:grid;place-content:center;gap:3px;text-align:center;color:var(--muted);pointer-events:none}
 .cost-chart-total strong{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .cost-chart-legend{margin:0;padding:0;list-style:none}
@@ -153,6 +153,7 @@
 .cost-chart-row:focus-visible,.cost-chart-legend button:focus-visible,.cost-summary-card:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .cost-chart-label,.cost-chart-value{display:grid;gap:3px}
 .cost-chart-label{font-weight:600;overflow-wrap:anywhere}
+.cost-chart-row[data-cost-chart-entry]{grid-template-columns:minmax(140px,55%) minmax(0,1fr) minmax(98px,auto)}
 .cost-chart-value{text-align:end;font-variant-numeric:tabular-nums}
 .cost-chart-row small{font-weight:400;color:var(--muted)}
 .cost-chart-track{height:8px;overflow:hidden;border-radius:4px;background:var(--soft)}
