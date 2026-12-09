@@ -193,6 +193,13 @@
 #cost-purchase{display:grid;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
 #cost-purchase[hidden],#cost-purchase [data-cost-payment-message]:empty{display:none}
 .cost-purchase-head,.cost-payment-fields{display:flex;justify-content:space-between;align-items:end;gap:8px;flex-wrap:wrap}
+.cost-purchase-status{border:0;min-width:0;margin:4px 0 0;padding:0}
+.cost-purchase-status legend{padding:0;margin-bottom:4px}
+.cost-purchase-status>div{display:flex;flex-wrap:wrap;gap:6px}
+.cost-purchase-status label{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}
+.cost-purchase-status label:has(:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.cost-purchase-status input[type="radio"]{width:auto;flex:none;margin:0;padding:0;accent-color:var(--accent)}
+.cost-purchase-status .project-note{margin-top:6px}
 .cost-payment{border-top:1px solid var(--line);padding-top:6px}
 .cost-payment summary{cursor:pointer}
 .cost-payment-fields{margin-block:6px}

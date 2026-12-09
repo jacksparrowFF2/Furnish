@@ -145,7 +145,11 @@ module.exports=async(p,V)=>{
  await p.locator('#order-remove').click();
  await p.locator('[data-budget-view="budget"]').click();
  await p.locator('[data-cost-row="0"] button').click();
- await p.locator('#cost-purchase-state').selectOption('received');
+ const purchaseState=purchase.getByRole('group',{name:'购买状态'});
+ assert.equal(await purchaseState.getByRole('radio',{name:'未购买'}).isChecked(),true);
+ await purchaseState.getByRole('radio',{name:'已下单',exact:true}).check();
+ await purchaseState.getByRole('radio',{name:'已下单',exact:true}).press('ArrowRight');
+ assert.equal(await purchaseState.getByRole('radio',{name:'已到货／完工'}).isChecked(),true);
  await p.locator('#cost-actual-paid').fill('36.28');
  await p.locator('#cost-actual-paid').press('Enter');
  assert.match(await p.locator('[data-cost-row="0"]').textContent(),/¥36\.28/);
@@ -157,6 +161,7 @@ module.exports=async(p,V)=>{
  await V.screenshot('budget-record-actual');
  await p.locator('[data-budget-view="orders"]').click();
  await p.locator('#order-budget-entry').click();
+ assert.equal(await purchaseState.getByRole('radio',{name:'已到货／完工'}).isChecked(),true);
  assert.equal(await p.locator('#cost-actual-paid').inputValue(),'36.28');
  await p.locator('#cost-actual-paid').fill('65');
  await p.locator('#cost-save-actual').click();

@@ -108,7 +108,7 @@ function open({views={},resume,purchaseItems}={}){
    const [line]=existing.lines,index=(state.renovation||[]).findIndex(row=>row.id===line.target);
    $('#order-editor').innerHTML=`<div class="order-empty">
     <h2>${esc(index<0?line.name:state.renovation[index].name)}</h2>
-    <p>${line.received?t('已到货／已完成','Received / complete'):t('已购买／已下单','Purchased / ordered')} · ${t('累计实付','Cumulative paid')} ${money(existing.paid)}</p>
+    <p>${line.received?t('已到货／完工','Received / complete'):t('已下单','Ordered')} · ${t('累计实付','Cumulative paid')} ${money(existing.paid)}</p>
     ${index<0?`<p>${t('原预算条目已移除。','The original budget item was removed.')}</p>`:`<button type="button" id="order-budget-entry" class="btn">${t('打开预算条目','Open budget item')}</button>`}
    </div>`;
    const see=$('#order-budget-entry');

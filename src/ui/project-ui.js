@@ -322,7 +322,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const selectedSections=new Set(),collapsed=new Set(),expandedSpecs=new Set();
   const shownSpecs=new Map();
   let shownGroups=[],shownEntries=[],chartSection=null,chartGroupId=null,ledger;
-  const purchaseStatus={planned:'未购买',ordered:'已购买／已下单',received:'已到货／已完成','partial-receipt':'部分到货','partial-order':'部分下单'};
+  const purchaseStatus={planned:'未购买',ordered:'已下单',received:'已到货／完工','partial-receipt':'部分到货','partial-order':'部分下单'};
   const categoryOf=row=>row.section||'unassigned';
   const draftEdited=()=>openedDraft!==JSON.stringify(read());
   content(`<div class="purchase-workspace cost-workspace">
@@ -353,7 +353,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
        </div>
       </div>
       <p id="cost-links" class="project-note" hidden></p>
-      <section id="cost-purchase" aria-label="购买与付款" hidden></section>
+      <section id="cost-purchase" aria-label="购买与实付" hidden></section>
       ${field('cost-name','项目名称','','text','maxlength="80"')}
       <div class="project-grid order-field-grid">
        <label>分类<select id="cost-section">${Object.entries(sectionLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -459,8 +459,12 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     <strong>购买与实付</strong>
     <span class="project-note">${purchaseStatus[status]}${progress} · 累计实付 ${money(paid)}</span>
    </div>
-   ${editable?`<div class="cost-payment-fields">
-    <label>购买状态<select id="cost-purchase-state">${['planned','ordered','received'].map(key=>`<option value="${key}" ${key===directStatus?'selected':''}>${purchaseStatus[key]}</option>`).join('')}</select></label>
+   ${editable?`<fieldset class="cost-purchase-status" aria-describedby="cost-purchase-status-help">
+    <legend>购买状态</legend>
+    <div>${['planned','ordered','received'].map(key=>`<label><input type="radio" name="cost-purchase-state" value="${key}" ${key===directStatus?'checked':''}>${purchaseStatus[key]}</label>`).join('')}</div>
+    <p id="cost-purchase-status-help" class="project-note">收齐货物或施工结束后，选「已到货／完工」。付款进度看累计实付。</p>
+   </fieldset>
+   <div class="cost-payment-fields">
     <label>${orders.length?'直接登记实付':'累计实付'}（元）<input id="cost-actual-paid" type="number" min="0" max="10000000" step="0.01" value="${direct?.paid??''}" placeholder="0.00"></label>
     <button type="button" class="btn" id="cost-save-actual">保存购买记录</button>
    </div>`:''}
@@ -481,7 +485,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      try{
       if(draftEdited()||origin!==JSON.stringify(state.renovation||[]))throw Error('请先保存或取消预算条目的修改。');
       if(!actual.validity.valid)throw Error('请输入有效的累计实付，金额保留两位小数。');
-      FurnishPurchasingUI.saveBudgetPurchase(editing,{status:input('purchase-state').value,paid:actual.value?actual.valueAsNumber:0});
+      const status=panel.querySelector('input[name="cost-purchase-state"]:checked').value;
+      FurnishPurchasingUI.saveBudgetPurchase(editing,{status,paid:actual.value?actual.valueAsNumber:0});
       edit(editing,undefined,-1,true);
       notify('购买记录已保存。');
       input('save-actual')?.focus({preventScroll:true});
@@ -733,7 +738,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   }
   form.onkeydown=e=>{
    if(e.key==='Enter'&&e.target.matches('input')){
-    e.preventDefault();e.stopPropagation();form.requestSubmit(input('add'));
+    e.preventDefault();e.stopPropagation();
+    if(e.target.type!=='radio')form.requestSubmit(input('add'));
    }
   };
   form.onsubmit=e=>{
