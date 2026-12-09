@@ -523,7 +523,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     :'<span>可多选分类计算合计</span>';
    input('jump').disabled=!shownGroups.length;
    const label=group=>selectedSections.size===1?group.label:sectionLabels[group.category]+' · '+group.label;
-   if(!input('chart').hidden)renderChart(scopedTotal);
+   if(!input('chart').hidden)renderChart(scopedTotal,summary.filter(item=>inScope(item.key)));
    input('jump').innerHTML='<option value="">跳转分组…</option>'+shownGroups.map((group,i)=>`<option value="${i}">${esc(label(group))} · ${group.items.length} 项</option>`).join('');
    const expanded=shownGroups.some(group=>!collapsed.has(group.id));
    input('collapse').disabled=!shownGroups.length;
@@ -544,19 +544,44 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('prev').disabled=pos<1;
    input('next').disabled=pos<0||pos>=shownEntries.length-1;
   }
-  function renderChart(total){
+  function renderChart(total,sections){
    const share=amount=>total?Math.min(100,100*amount/total):0;
    const groups=shownGroups.map((group,index)=>({...group,index})).sort((a,b)=>b.total-a.total);
-   input('chart').innerHTML=`<header class="cost-chart-header">
-     <div><h2 id="cost-chart-heading">预算构成</h2><p class="project-note">按分组金额排序 · 点击分组查看明细</p></div>
-     <div class="cost-chart-total"><span>${selectedSections.size?'所选分类':'全案'}计入预算</span><strong>${money(total)}</strong></div>
-    </header>
-    ${groups.length?`<ul class="cost-chart-bars">${groups.map(group=>`
-     <li><button type="button" class="cost-chart-row" data-cost-chart-group="${group.index}">
+   let angle=-Math.PI/2;
+   const point=angle=>`${100+82*Math.cos(angle)} ${100+82*Math.sin(angle)}`;
+   const pricedSections=sections.filter(({total})=>total>0);
+   const sectors=pricedSections.map(({key,total:amount})=>{
+    const sweep=2*Math.PI*share(amount)/100,start=angle;angle+=sweep;
+    const target=`data-cost-chart-section="${key}"`;
+    if(pricedSections.length===1||sweep>=2*Math.PI)return `<circle ${target} cx="100" cy="100" r="82"/>`;
+    return `<path ${target} d="M ${point(start)} A 82 82 0 ${sweep>Math.PI?1:0} 1 ${point(angle)}"/>`;
+   }).join('');
+   input('chart').innerHTML=`<div class="cost-chart-layout">
+    <section class="cost-chart-overview" aria-labelledby="cost-chart-heading">
+     <h2 id="cost-chart-heading">分类总览</h2>
+     <div class="cost-chart-ring">
+      <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+       <circle class="cost-chart-ring-track" cx="100" cy="100" r="82"/>
+       ${sectors}
+      </svg>
+      <div class="cost-chart-total"><span>${selectedSections.size?'所选合计':'工程预算合计'}</span><strong>${money(total)}</strong></div>
+     </div>
+     <ul class="cost-chart-legend" aria-label="按分类查看预算明细">
+      ${sections.map(({key,label,count,total:amount})=>`<li><button type="button" data-cost-chart-section="${key}" ${count?'':'disabled'}>
+       <span class="cost-chart-swatch" aria-hidden="true"></span><span>${label}</span><strong>${money(amount)}</strong><small>${share(amount).toFixed(1)}%</small>
+      </button></li>`).join('')}
+     </ul>
+    </section>
+    <section class="cost-chart-breakdown" aria-labelledby="cost-chart-breakdown-heading">
+     <header class="cost-chart-header"><h2 id="cost-chart-breakdown-heading">分组明细</h2><p class="project-note">按金额排序 · 可点击查看条目</p></header>
+     ${groups.length?`<ul class="cost-chart-bars">${groups.map(group=>`
+     <li><button type="button" class="cost-chart-row" data-cost-chart-group="${group.index}" data-cost-category="${group.category}">
       <span class="cost-chart-label">${esc(group.label)}<small>${sectionLabels[group.category]} · ${group.items.length} 项</small></span>
       <span class="cost-chart-track" aria-hidden="true"><span style="width:${share(group.total)}%"></span></span>
       <span class="cost-chart-value"><strong>${money(group.total)}</strong><small>${share(group.total).toFixed(1)}%</small></span>
-     </button></li>`).join('')}</ul>`:'<p class="project-note">当前分类还没有预算条目。</p>'}`;
+     </button></li>`).join('')}</ul>`:'<p class="cost-chart-empty project-note">当前分类还没有预算条目。</p>'}
+    </section>
+   </div>`;
   }
   function showInList(row,alignTop=false){
    if(!row)return;
@@ -642,10 +667,13 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    if(e.target.value!=='')jumpToGroup(Number(e.target.value));
   };
   input('chart').onclick=e=>{
-   const button=e.target.closest('[data-cost-chart-group]');
-   if(!button)return;
+   const target=e.target.closest('[data-cost-chart-section],[data-cost-chart-group]');
+   if(!target||target.disabled)return;
+   const {costChartSection,costChartGroup}=target.dataset;
+   const index=costChartSection?shownGroups.findIndex(group=>group.category===costChartSection):Number(costChartGroup);
+   if(index<0)return;
    showView('details');
-   jumpToGroup(Number(button.dataset.costChartGroup),true);
+   jumpToGroup(index,true);
   };
   input('collapse').onclick=()=>{
    const collapse=shownGroups.some(group=>!collapsed.has(group.id));

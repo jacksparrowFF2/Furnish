@@ -117,24 +117,50 @@
 .cost-summary-footer p{margin:0}
 #cost-selection{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px;margin-inline-start:auto;color:var(--muted);font-size:.92em}
 #cost-selection strong{color:var(--ink);font-size:1.08em;font-variant-numeric:tabular-nums}
-#cost-chart{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-.cost-chart-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
-.cost-chart-header h2{margin:0;font-size:17px}
-.cost-chart-header p{margin:4px 0 0}
-.cost-chart-total{display:grid;gap:3px;text-align:end;color:var(--muted)}
+#cost-chart{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.cost-chart-layout{display:grid;grid-template-columns:minmax(280px,34%) minmax(0,1fr);min-height:100%}
+.cost-chart-overview{min-width:0;padding:14px 16px;border-inline-end:1px solid var(--line)}
+.cost-chart-breakdown{min-width:0}
+.cost-chart-overview h2,.cost-chart-header h2{margin:0;font-size:17px}
+.cost-chart-ring{position:relative;max-width:235px;margin:10px auto 12px}
+.cost-chart-ring svg{display:block;width:100%;fill:none;stroke-width:23}
+.cost-chart-ring-track{stroke:var(--soft)}
+.cost-chart-ring [data-cost-chart-section]{stroke:var(--budget-chart-color);pointer-events:stroke;cursor:pointer}
+.cost-chart-ring [data-cost-chart-section]:hover{stroke-width:28}
+.cost-chart-total{position:absolute;inset:30% 15%;display:grid;place-content:center;gap:3px;text-align:center;color:var(--muted);pointer-events:none}
 .cost-chart-total strong{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
-#cost-chart>p{padding:0 16px}
+.cost-chart-legend{margin:0;padding:0;list-style:none}
+.cost-chart-legend li+li{border-top:1px solid var(--line)}
+.cost-chart-legend button{display:grid;grid-template-columns:10px minmax(0,1fr) auto 42px;align-items:center;gap:7px;width:100%;padding:9px 4px;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;text-align:start}
+.cost-chart-legend button:enabled{cursor:pointer}
+.cost-chart-legend button:enabled:is(:hover,:focus-visible){background:var(--accent-soft)}
+.cost-chart-legend button:disabled{color:var(--muted)}
+.cost-chart-legend :is(strong,small){text-align:end;font-variant-numeric:tabular-nums}
+.cost-chart-legend small{color:var(--muted)}
+.cost-chart-swatch{width:9px;height:9px;border-radius:50%;background:var(--budget-chart-color)}
+#cost-chart :is([data-cost-chart-section],[data-cost-category]){--budget-chart-color:#72685d}
+#cost-chart :is([data-cost-chart-section="base"],[data-cost-category="base"]){--budget-chart-color:#ba5326}
+#cost-chart :is([data-cost-chart-section="materials"],[data-cost-category="materials"]){--budget-chart-color:#237870}
+#cost-chart :is([data-cost-chart-section="appliances"],[data-cost-category="appliances"]){--budget-chart-color:#3b64a3}
+#cost-chart :is([data-cost-chart-section="soft"],[data-cost-category="soft"]){--budget-chart-color:#886093}
+.cost-chart-header{position:sticky;top:0;z-index:1;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.cost-chart-header p{margin:4px 0 0}
+.cost-chart-empty{padding:0 16px}
 .cost-chart-bars{padding:0;margin:0;list-style:none}
 .cost-chart-bars li+li{border-top:1px solid var(--line)}
 .cost-chart-row{display:grid;grid-template-columns:minmax(110px,22%) minmax(0,1fr) minmax(98px,auto);align-items:center;gap:16px;width:100%;padding:11px 16px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
 .cost-chart-row:is(:hover,:focus-visible){background:var(--accent-soft)}
-.cost-chart-row:focus-visible,.cost-summary-card:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.cost-chart-row:focus-visible,.cost-chart-legend button:focus-visible,.cost-summary-card:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .cost-chart-label,.cost-chart-value{display:grid;gap:3px}
 .cost-chart-label{font-weight:600;overflow-wrap:anywhere}
 .cost-chart-value{text-align:end;font-variant-numeric:tabular-nums}
 .cost-chart-row small{font-weight:400;color:var(--muted)}
 .cost-chart-track{height:8px;overflow:hidden;border-radius:4px;background:var(--soft)}
-.cost-chart-track>span{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.cost-chart-track>span{display:block;height:100%;border-radius:inherit;background:var(--budget-chart-color)}
+@media(max-width:760px){
+ .cost-chart-layout{grid-template-columns:minmax(0,1fr)}
+ .cost-chart-overview{border-inline-end:0;border-bottom:1px solid var(--line)}
+}
 .cost-group-jump{min-height:33px;max-width:260px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
 .cost-group-toggle{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 .cost-group-chevron{flex:none;width:6px;height:6px;margin:0 4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
