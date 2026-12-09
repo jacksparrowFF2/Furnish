@@ -118,6 +118,7 @@
 .cost-fields{display:grid;align-content:start;gap:10px;flex:1;min-height:0;overflow:auto;padding:12px 14px}
 .cost-fields h2{margin:0;font-size:17px}
 .cost-fields label{display:grid;gap:4px;min-width:0}
+.cost-fields label[hidden]{display:none}
 .cost-fields :is(input,textarea,select){min-width:0;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
 .cost-fields textarea{resize:vertical}
 .cost-fields #cost-preview{padding:7px 0;font-weight:650;font-variant-numeric:tabular-nums}

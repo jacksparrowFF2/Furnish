@@ -306,7 +306,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const sectionLabels=Object.fromEntries(Object.entries(P.budgetSections).map(([id,label])=>[id,t(...label)]));
   const suggestions={base:['水电施工','泥瓦施工','木工施工','油工施工','安装','其他'],materials:['主材','定制'],appliances:['厨房电器','清洁与洗护','暖通与热水','影音与智能'],soft:['成品家具','窗帘与遮阳','床垫与床品','灯具','陈设与收纳'],unassigned:[]};
   const sources={manual:'手填工程量',net:'当前净面积',paint:'墙面涂刷面积',removed:'拆墙长度',added:'新建墙长度'};
-  const notes=[['materialNote','材料备注'],['workNote','工艺／安装备注'],['reviewNote','疑问与修改意见']];
+  const notes=[['measurementRule','计量规则'],['materialNote','材料备注'],['workNote','工艺／安装备注'],['reviewNote','疑问与修改意见']];
   const money=amount=>P.purchaseMoney(amount,2);
   const quantities=()=>P.quantities(planFor(state),state.architecture);
   let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs;
@@ -337,7 +337,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
        ${field('cost-price','单价（元）','','number','min="0" step="any"')}
        <label>合计 <output id="cost-preview">—</output></label>
       </div>
-      <p id="cost-quantity-hint" class="project-note">工程量留空表示待实测。</p>
+      <label id="cost-quantity-hint" hidden>工程量待定原因<select id="cost-pending-reason">
+       <option value="site">待实测</option><option value="rule">计量规则待确认</option>
+      </select></label>
       <p class="project-note">单价留空表示待询价，汇总暂不计入。</p>
       ${notes.map(([key,label])=>`<label>${label}<textarea id="cost-${key}" maxlength="1000" rows="2"></textarea></label>`).join('')}
      </div>
@@ -364,7 +366,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const row={name:input('name').value.trim(),unit:input('unit').value.trim(),source,
     quantity:source==='manual'?(pending?0:qty.valueAsNumber):Number(manualQuantity||0),price:!price.value&&!price.validity.badInput?null:price.valueAsNumber,
     section:input('section').value,group:input('group').value.trim()};
-   if(pending)row.pending=true;
+   if(pending){
+    row.pending=true;
+    if(input('pending-reason').value==='rule')row.pendingReason='rule';
+   }
    if(purchaseRefs)row.purchaseRefs=purchaseRefs;
    for(const [key] of notes){const value=input(key).value.trim();if(value)row[key]=value;}
    return row;
@@ -372,7 +377,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   function updateQuantity(){
    const source=input('source').value,automatic=source!=='manual';
    input('quantity').disabled=automatic;
-   input('quantity-hint').hidden=automatic;
+   input('quantity-hint').hidden=automatic||!!input('quantity').value||input('quantity').validity.badInput;
    if(automatic){
     const q=quantities();
     input('quantity').value=q[source]??0;
@@ -396,6 +401,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('heading').textContent=row?'编辑预算条目':'新增预算条目';
    for(const key of [...Object.keys(defaults),...notes.map(([key])=>key)])input(key).value=draft[key]??defaults[key]??'';
    if(draft.pending)input('quantity').value='';
+   input('pending-reason').value=draft.pendingReason||'site';
    manualQuantity=input('quantity').value;
    input('delete').hidden=input('copy').hidden=!row;
    input('error').textContent='';
@@ -411,9 +417,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     groups.get(group).push({row,index});
    }
    const subtotal=key=>rows.filter(row=>(row.section||'unassigned')===key).reduce((sum,row)=>sum+row.total,0);
-   const pending=rows.filter(row=>row.pending).length,unpriced=rows.filter(row=>row.price===null).length;
+   const pending=rows.filter(row=>row.pending&&!row.pendingReason).length,rule=rows.filter(row=>row.pendingReason==='rule').length,unpriced=rows.filter(row=>row.price===null).length;
    const subtotals=Object.entries(sectionLabels).filter(([key])=>key!=='unassigned'||bySection.get(key).size).map(([key,label])=>[label,subtotal(key)]);
-   const notices=[pending&&`${pending} 项待实测`,unpriced&&`${unpriced} 项待询价`].filter(Boolean);
+   const notices=[pending&&`${pending} 项待实测`,rule&&`${rule} 项计量规则待确认`,unpriced&&`${unpriced} 项待询价`].filter(Boolean);
    input('summary').innerHTML=`<div class="purchase-totals">${[
     ...subtotals,['工程预算合计',estimate.total]
    ].map(([label,value])=>`<div><small>${label}</small><strong>${money(value)}</strong></div>`).join('')}</div>
@@ -421,8 +427,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('rows').innerHTML=[...bySection].filter(([key])=>section==='all'||section===key).flatMap(([key,groups])=>[...groups].map(([group,entries])=>
     `<tr class="cost-group"><th scope="row" colspan="4">${section==='all'?sectionLabels[key]+' · ':''}${esc(group)} <small>${entries.length} 项</small></th>
      <td class="purchase-number">${money(entries.reduce((sum,{row})=>sum+row.total,0))}</td></tr>
-     ${entries.map(({row,index})=>`<tr data-cost-row="${index}"><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
-      <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?'待实测':Number(row.quantity.toFixed(3))}</td>
+     ${entries.map(({row,index})=>`<tr data-cost-row="${index}"><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
+      <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):Number(row.quantity.toFixed(3))}</td>
       <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`).join('')}`
    )).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
   }

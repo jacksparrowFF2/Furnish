@@ -16,7 +16,7 @@
    const consistent=!missing.length&&unitRows.every(row=>row.source==='manual'&&!row.pending&&row.quantity===row.purchaseRefs.length&&['件','台','套','个','樘'].includes(row.unit));
    const price=consistent&&unitRows.every(row=>row.price===unitRows[0].price)?unitRows[0].price:null;
    const subtotal=consistent&&unitRows.every(row=>row.price!==null)?indices.reduce((sum,i)=>sum+rows[i].price,0):null;
-   const label=!linked.length?'未列入预算':missing.length?'部分已列入':unitRows.some(row=>row.pending)?'待实测':unitRows.some(row=>row.price===null)?'待询价':price===null?'见预算条目':'预算单价';
+   const label=!linked.length?'未列入预算':missing.length?'部分已列入':unitRows.some(row=>row.pending)?tr(...P.budgetPendingLabel(unitRows.find(row=>row.pending))):unitRows.some(row=>row.price===null)?'待询价':price===null?'见预算条目':'预算单价';
    return {linked,missing,price,subtotal,label};
   };
  }

@@ -24,7 +24,8 @@ module.exports=async(p,V)=>{
   {name:'实测水电',section:'base',group:'水电施工',unit:'m',source:'manual',quantity:0,price:60,pending:true,reviewNote:'施工后复尺'},
   {name:'主材',section:'materials',group:'主材',unit:'件',source:'manual',quantity:2,price:90,materialNote:'含配件'},
   {name:'待询家电',section:'appliances',unit:'台',source:'manual',quantity:1,price:null,purchaseRefs:[{id}]},
-  {name:'成品软装',section:'soft',unit:'套',source:'manual',quantity:1,price:0}
+  {name:'成品软装',section:'soft',unit:'套',source:'manual',quantity:1,price:0},
+  {name:'L 形地柜',section:'materials',unit:'m',source:'manual',quantity:0,price:90,pending:true,pendingReason:'rule',measurementRule:'确认转角是否重复计长。'}
  ];
  const prior=await read();
  await assert.rejects(async()=>call('configure_procurement',{...args(prior),renovation:[{...renovation[0],quantity:1}]}),/待实测/);
@@ -51,6 +52,15 @@ module.exports=async(p,V)=>{
  await p.evaluate(()=>FurnishWorkspace.open('budget'));
  await p.locator('#cost-summary').getByText('工程预算合计').waitFor();
  await p.locator('#cost-summary').getByText('1 项待询价',{exact:false}).waitFor();
+ await p.locator('#cost-summary').getByText('1 项计量规则待确认',{exact:false}).waitFor();
+ await p.locator('[data-cost-row="4"] button').click();
+ assert.equal(await p.locator('#cost-pending-reason').inputValue(),'rule');
+ assert.equal(await p.locator('#cost-measurementRule').inputValue(),renovation[4].measurementRule);
+ await p.locator('#cost-add').click();
+ assert.deepEqual((await call('get_procurement')).renovation[4],{...renovation[4],group:''});
+ const csv=await p.evaluate(()=>quoteCSV());
+ assert(csv.includes('计量规则待确认')&&csv.includes(renovation[4].measurementRule));
+ await V.screenshot('measurement-rules');
  await p.locator('[data-budget-view="purchases"]').click();
  await p.locator('#purchase-search').fill((await read()).furniture.find(f=>f.id===id).name);
  const related=p.locator('#purchase-details [data-purchase-budget="2"]');

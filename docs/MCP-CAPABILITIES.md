@@ -28,7 +28,7 @@
 
 `get_procurement()` 返回原采购核心的需求、商品规格signature、订单、到货、实付、预算和历史关联警告，以及**原始** `pricing`。不把缺失参考价格写成确认价。
 
-`get_procurement` 同时返回工程预算原始 `renovation` 和计算后的 `renovationSummary`。以最新方案 revision 提交完整 `configure_procurement({renovation:[…]})`，一批校验并走原撤销／保存；省略保留原预算，空数组显式清空。保留分类、分组、三类备注及自动工程量来源；未实测用 `source:"manual", quantity:0, pending:true`。 分类支持家电与软装，`price:null` 表示待询价，可通过 `purchaseRefs` 关联家具 ID 及可选窗帘分项。总预算只汇总工程预算表。
+`get_procurement` 同时返回工程预算原始 `renovation` 和计算后的 `renovationSummary`。以最新方案 revision 提交完整 `configure_procurement({renovation:[…]})`，一批校验并走原撤销／保存；省略保留原预算，空数组显式清空。保留分类、分组、三类备注及自动工程量来源；未实测用 `source:"manual", quantity:0, pending:true`。 分类支持家电与软装，`price:null` 表示待询价，可通过 `purchaseRefs` 关联家具 ID 及可选窗帘分项。总预算只汇总工程预算表。 条目可记录 `measurementRule`；`pendingReason:"rule"` 与 `pending:true` 一起使用，表示计量规则待确认，旧 `pending:true` 仍表示待实测。
 
 `configure_procurement` 接受 `orders:[完整订单]` 按id新增／替换、`removeOrderIds` 显式删除、或完整 `pricing` 替换。先读再改，保留无关订单、历史行和未编辑的pricing键。不能同批更新又删除同一订单；不存在的删除ID拒绝。订单字段、分金额、部分到货、累计实付、材料单位、规格失配均由原采购核心校验，不另建订单格式。它只维护本地台账，不向商家下单或付款。
 

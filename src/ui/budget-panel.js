@@ -86,9 +86,9 @@ function listPanel(){
 function quoteRows(){
   const B=budget();
   const rows=B.extra.map(r=>[tr(...FurnishProject.budgetSections[r.section||'unassigned']),r.name,
-    r.pending?tr('待实测','Awaiting measurement'):r.source==='manual'?tr('手填工程量','Manual quantity'):tr('随户型自动计算','Auto quantity'),
+    r.pending?tr(...FurnishProject.budgetPendingLabel(r)):r.source==='manual'?tr('手填工程量','Manual quantity'):tr('随户型自动计算','Auto quantity'),
     r.pending?'':+r.quantity.toFixed(3),r.unit,r.price,r.pending||r.price===null?'':r.total,
-    r.price===null?'missing':'budget',r.group,r.materialNote,r.workNote,r.reviewNote]);
+    r.price===null?'missing':'budget',r.group,r.materialNote,r.workNote,r.reviewNote,r.measurementRule]);
   return {rows,B};
 }
 function quotePanel(){
@@ -103,8 +103,8 @@ function quotePanel(){
 }
 function quoteCSV(){
   const {rows, B} = quoteRows();
-  const head = [tr('类别','Category'), tr('名称','Item'), tr('规格','Spec'), tr('数量','Qty'), tr('单位','Unit'), tr('单价','Unit price'), tr('小计','Subtotal'),tr('价格依据','Price basis'),tr('分组','Group'),tr('材料备注','Material notes'),tr('工艺／安装备注','Work notes'),tr('疑问与修改意见','Review notes')];
-  const lines = [head, ...rows.map(r => [...r.slice(0, 5), r[7]==='missing'?'':Number(r[5].toFixed(2)),r[7]==='missing'||r[6]===''?'':Number(r[6].toFixed(2)),r[7]==='missing'?tr('待询价','Price pending'):tr('表内单价','Budget price'),r[8]??'',r[9]??'',r[10]??'',r[11]??'']), [], ['', tr('合计','Total'), '', '', '', '', Number(B.total.toFixed(2)),'','','','','']];
+  const head = [tr('类别','Category'), tr('名称','Item'), tr('规格','Spec'), tr('数量','Qty'), tr('单位','Unit'), tr('单价','Unit price'), tr('小计','Subtotal'),tr('价格依据','Price basis'),tr('分组','Group'),tr('材料备注','Material notes'),tr('工艺／安装备注','Work notes'),tr('疑问与修改意见','Review notes'),tr('计量规则','Measurement rule')];
+  const lines = [head, ...rows.map(r => [...r.slice(0, 5), r[7]==='missing'?'':Number(r[5].toFixed(2)),r[7]==='missing'||r[6]===''?'':Number(r[6].toFixed(2)),r[7]==='missing'?tr('待询价','Price pending'):tr('表内单价','Budget price'),r[8]??'',r[9]??'',r[10]??'',r[11]??'',r[12]??'']), [], ['', tr('合计','Total'), '', '', '', '', Number(B.total.toFixed(2)),'','','','','','']];
   return FurnishProject.csv(lines);
 }
 function exportCSV(){

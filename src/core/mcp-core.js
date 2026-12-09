@@ -78,7 +78,7 @@
    renovation:list(schema({
     name:{...string,maxLength:80},unit:text(12),source:pick('manual','net','paint','removed','added'),
     quantity:positive(0,1e7),price:{type:['number','null'],minimum:0,maximum:1e7},section:pick('base','materials','appliances','soft','unassigned'),group:text(40),
-    materialNote:text(1000),workNote:text(1000),reviewNote:text(1000),pending:{type:'boolean'},
+    materialNote:text(1000),workNote:text(1000),reviewNote:text(1000),measurementRule:text(1000),pending:{type:'boolean'},pendingReason:pick('rule'),
     purchaseRefs:list(schema({id:string,component:pick('fabric','motor','track')},['id']),500,1)
    },['name','unit','source','quantity','price']),500)
   },['planId','revision','requestId'],true),
@@ -135,5 +135,5 @@
   else validateReferenceSource(args.sourceUrl,args.capturedOn);
  }if(name==='compare_designs'&&args.designIds[0]===args.designIds[1])throw Error('请选择两个不同方案');if(name==='configure_building'&&!['draft','floorFinishes','wallFinishes','wallTiling','roomUpdates','surveyFileName','confirmStructure'].some(k=>Object.hasOwn(args,k)))throw Error('请提供建筑或饰面配置');if(name==='configure_cabinet_components')for(const edit of args.edits){if((edit.changes!==undefined)===(edit.position!==undefined)||edit.changes&&!Object.keys(edit.changes).length)throw Error('每次组件编辑须选择changes或绝对mm的position之一');}return args;}
  function validateCommonParameter(key,value){if(!Object.hasOwn(commonParameters,key))throw Error('不支持的通用参数');check(value,commonParameters[key],key);}
- return {capabilityVersion:9,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
+ return {capabilityVersion:10,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
 });
