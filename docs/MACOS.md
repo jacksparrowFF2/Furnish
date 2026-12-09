@@ -2,7 +2,7 @@
 
 # Mac mini 迁移与实机验证
 
-Furnish 1.0 的 Apple Silicon 便携包可从 [GitHub Releases](https://github.com/jacksparrowFF2/Furnish/releases/tag/v1.0) 下载。用 Finder 将 ZIP 完整解压到有写入权限的位置，双击其中的 `Furnish.app`，保留同目录的程序资源。便携包内置运行时，可直接离线启动。源码安装及本机工作区迁移见下文。
+Furnish 1.0 的 Apple Silicon 便携包发布状态见 [GitHub Releases](https://github.com/jacksparrowFF2/Furnish/releases/tag/v1.0)。下载后用 Finder 将 ZIP 完整解压到有写入权限的位置，双击其中的 `Furnish.app`，保留同目录的程序资源。便携包内置运行时，可直接离线启动。源码安装及本机工作区迁移见下文。
 
 应用使用 ad-hoc 签名，未经 Apple 公证。如果首次启动时提示开发者无法验证，可在确认下载来源和 SHA-256 后，在「系统设置 → 隐私与安全性」中对该应用选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
 
