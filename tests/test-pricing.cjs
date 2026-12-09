@@ -20,5 +20,7 @@ assert.equal(P.estimate(plan,categorized,mats).renovation,540);
 assert.deepEqual(P.unpack(P.pack({...payload,current:categorized})).current.renovation,categorized.renovation);
 for(const patch of [{pending:'yes'},{quantity:1},{source:'net'},{section:'unknown'},{group:[]},{materialNote:'x'.repeat(1001)},{measurementRule:'x'.repeat(1001)},{pendingReason:'unknown'},{pending:false,pendingReason:'rule'}])
  assert.throws(()=>P.validateWork({...work,renovation:[{...pending,...patch}]}),/预算|待实测|计量规则/);
+assert.equal(P.budgetQuantity({unit:'m',quantity:10.8535}),10.8535);
+assert.equal(P.budgetQuantity({unit:'m²',quantity:10.8535}),10.854);
 console.log('PASS shared estimate defaults, rates, zero prices, version isolation, roundtrip and invalid parameter rejection');
 

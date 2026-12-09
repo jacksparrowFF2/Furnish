@@ -112,7 +112,8 @@ module.exports=async(p,V)=>{
  const switchBudget=[...baseline.renovation,
   {...panelRow,quantity:2,price:149,purchaseRefs:panelIds.slice(0,2).map(id=>({id}))},
   {...panelRow,quantity:1,price:null,purchaseRefs:[{id:panelIds[2]}]},
-  {...panelRow,quantity:1,price:169,purchaseRefs:[{id:panelIds[3]}]}
+  {...panelRow,quantity:1,price:169,purchaseRefs:[{id:panelIds[3]}]},
+  {name:'布帘',section:'soft',group:'窗帘与遮阳',unit:'m',source:'manual',quantity:10.8535,price:55}
  ];
  assert((await call('configure_procurement',{...args(await read()),renovation:switchBudget})).persisted);
  await p.evaluate(()=>FurnishWorkspace.open('budget'));
@@ -128,7 +129,9 @@ module.exports=async(p,V)=>{
  await p.locator('#cost-add').click();
  assert.match(await aggregate.textContent(),/已定价 3 · 待询价 0/);
  const repriced=await call('get_procurement');
- assert.equal(repriced.budget,baseline.budget+3*149+169);
+ assert.equal(repriced.budget,baseline.budget+3*149+169+10.8535*55);
+ assert.match(await p.locator(`[data-cost-row="${start+3}"]`).textContent(),/10\.8535/);
+ assert((await p.evaluate(()=>quoteCSV())).includes('"10.8535","m","55"'));
  assert.equal(repriced.renovation.length,switchBudget.length);
  assert.deepEqual(repriced.renovation[start+1].purchaseRefs,[{id:panelIds[2]}]);
  await V.screenshot('panel-budget-groups');

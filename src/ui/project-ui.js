@@ -449,7 +449,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   function detailRow({row,index},open,label=row.name){
    return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
      <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
-     <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):Number(row.quantity.toFixed(3))}</td>
+     <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):P.budgetQuantity(row)}</td>
      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`;
   }
   function specRows(spec,open,revealIndex){

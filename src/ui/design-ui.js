@@ -901,7 +901,7 @@
   const sourcing=purchase.items.map(f=>[nm(f.name),f.rooms.join('、'),f.priceDate||'未记录',f.sourceUrl||'未记录',f.note]);
   const budgetRows=P.extraCosts(state.renovation||[],q).items;
   const costs=budgetRows.map(r=>[tr(...P.budgetSections[r.section||'unassigned'])+(r.group?' · '+r.group:''),r.name,
-   r.pending?tr(...P.budgetPendingLabel(r)):Number(r.quantity.toFixed(3))+' '+r.unit,r.price===null?'待询价':P.purchaseMoney(r.price,2),r.pending||r.price===null?'—':P.purchaseMoney(r.total,2),
+   r.pending?tr(...P.budgetPendingLabel(r)):P.budgetQuantity(r)+' '+r.unit,r.price===null?'待询价':P.purchaseMoney(r.price,2),r.pending||r.price===null?'—':P.purchaseMoney(r.total,2),
    r.measurementRule||'', [r.materialNote,r.workNote,r.reviewNote].filter(Boolean).join('；')]);
   const openings=P.openingSchedule(plan,state).map(o=>[o.name,o.type,o.width,o.height,o.sill,o.depth??'—']);
   const readiness=P.readiness(plan,state).items,scope=P.deliveryReviewScope;

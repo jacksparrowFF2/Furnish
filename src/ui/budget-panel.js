@@ -87,7 +87,7 @@ function quoteRows(){
   const B=budget();
   const rows=B.extra.map(r=>[tr(...FurnishProject.budgetSections[r.section||'unassigned']),r.name,
     r.pending?tr(...FurnishProject.budgetPendingLabel(r)):r.source==='manual'?tr('手填工程量','Manual quantity'):tr('随户型自动计算','Auto quantity'),
-    r.pending?'':+r.quantity.toFixed(3),r.unit,r.price,r.pending||r.price===null?'':r.total,
+    r.pending?'':FurnishProject.budgetQuantity(r),r.unit,r.price,r.pending||r.price===null?'':r.total,
     r.price===null?'missing':'budget',r.group,r.materialNote,r.workNote,r.reviewNote,r.measurementRule]);
   return {rows,B};
 }
