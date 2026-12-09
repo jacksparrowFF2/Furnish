@@ -69,6 +69,18 @@
 
 `rename_design` 调用界面同一saveDesignAction／manageDesign链，拒绝重名、外户型或历史目标；保留内容，回执undoable:false。`history_action({action:undo|redo,...})` 使用当前原撤销栈，一次动作后等待保存，无记录时拒绝。复制和切换方案的原跨方案撤销语义保持。
 
+### 房间与功能区编辑
+
+能力版本 9 新增 `edit_room_regions`。先用 `get_building` 读取 `planId`、`revision`、`plan.rooms`、`roomSettings` 和材料键。每次带唯一 `requestId`，提交下表中的一项操作。
+
+| 操作 | 参数 |
+| --- | --- |
+| `split` | `roomId`、`line` 和两个 `parts`。折线两端落在原区域外边界上。第一项对应沿外圈顶点顺序从折线起点走到终点所围的区域，第二项对应另一侧。 |
+| `merge` | 至少两个 `roomIds` 和一个 `result`。同一物理空间内的所选区域须通过共边连通。 |
+| `boundary` | `roomId` 和 `vertices`。从 `roomBoundaries` 取指定功能区的外圈坐标，保留顶点数量、起点和顺序。共用边发生位移时相邻功能区同步变化。 |
+
+`line` 和 `vertices` 由 `{x,y}` 组成，使用模型 mm。禁止将原始草稿坐标直接传入。拆分的 `parts`、合并的 `result` 填写新 `area_` 前缀 ID、`name`、`use` 和可选 `mat`。校验和面积守恒沿户型核心，适用于已有可编辑建筑草稿。一次操作进入原撤销栈和正式保存链。拆分和合并产生新区域 ID，提交后应复核依赖旧 ID 的地面完成层、选材及交付记录。
+
 ## 连接诊断与重载
 
 `get_connection_status()` 在stdio侧读取当前服务工具快照，分别对照活动桌面的**传输层**与**页面**工具快照；旧桌面缺少元数据、仅刷新页面或名称／数量不一致均报告needsDesktopReload。另报保存状态和精修Blender工程是否登记；不打开／退出／接管任何窗口。新连接检查仍不能证明当前Codex聊天清单已经刷新。

@@ -4,7 +4,9 @@
 
 方案操作技能源文件位于 [furnish-operation](../skills/operations/furnish-operation/SKILL.md)。安装到 Codex 技能目录后可用 `$furnish-operation`，也可由方案操作请求自动匹配；内容覆盖读取／复制／编辑、revision 与请求去重、空间与目视复核、保存异常处理及按需采购／交付。技能不替代工具当前 schema，也不因安装而刷新已有聊天的工具或技能清单。
 
-当前能力版本为 **6**，共 **41** 项工具。`export_artifact` 支持 `contractor_dxf` 与 `contractor_html` 专业交底图册。已登记户型的导出随项目收在 `deliverables/mcp/`，1601 使用本机登记的外部项目目录。返回的绝对文件路径、字节数和 SHA256 可用于交付核对。详见[导出契约](MCP-CAPABILITIES.md#成果文件)。
+当前能力版本为 **9**，共 **42** 项工具。`edit_room_regions` 支持房间拆分、合并和功能区边界调整，先用 `get_building` 读取方案版本与模型坐标。详见[房间与功能区编辑](MCP-CAPABILITIES.md#房间与功能区编辑)。
+
+`export_artifact` 支持 `contractor_dxf` 与 `contractor_html` 专业交底图册。已登记户型的导出随项目收在 `deliverables/mcp/`，1601 使用本机登记的外部项目目录。返回的绝对文件路径、字节数和 SHA256 可用于交付核对。详见[导出契约](MCP-CAPABILITIES.md#成果文件)。
 
 能力版本 5 增加 `get_current_plan.workMode` 和 `set_work_mode`，支持家具、插座与吊顶工作模式。
 
@@ -84,11 +86,11 @@ node scripts/register-codex-mcp.cjs --no-automatic
 
 工具会从 PATH 和本机 Codex 安装目录发现 CLI；特殊位置可用 `FURNISH_CODEX_CLI` 或 `--codex` 指定实际程序，桌面程序可用 `--desktop` 指定，工作目录可用 `--root` 指定。已有同目录注册直接保留命令、超时、工具限制和禁用设置，不重复注册；同名 `furnish` 指向其它目录时拒绝覆盖。首次写入前备份现有 Codex 配置到被 Git 忽略的 `.local/codex-mcp-backups`，实际写入交给 `codex mcp add`，不自行重写 TOML，也不把全局配置纳入仓库。
 
-菜单“检查 Codex 注册与工具”及 CLI `--status` 为只读注册检查，验证的是**新 stdio 连接**。注册／启动不等于刷新当前 Codex 聊天：已经加载的旧进程仍可能只显示4工具，需由 Codex 重载 MCP。新服务应返回当前 41 项工具；若已有 `enabled_tools/disabled_tools` 限制，另报有效数量并保留原限制。自动检查失败只记录诊断，不妨碍 Furnish 编辑；可随时再次点击连接入口。`FURNISH_MCP_DISABLE=1` 继续禁止桌面端点和一键启动。
+菜单“检查 Codex 注册与工具”及 CLI `--status` 为只读注册检查，验证的是**新 stdio 连接**。已打开的 Codex 聊天需重载 MCP 才能发现新版工具。若有 `enabled_tools/disabled_tools` 限制，另报有效数量并保留原限制。自动检查失败只记录诊断，不妨碍 Furnish 编辑。`FURNISH_MCP_DISABLE=1` 继续禁止桌面端点和一键启动。
 
 ## 连接与本机配置
 
-入口为 `node scripts/furnish-mcp.cjs`，或 `npm run mcp`。它使用 MCP 2025-11-25 的 stdio 生命周期和换行 JSON-RPC，协商兼容 2025-06-18、2025-03-26、2024-11-05；宣告当前 41 项工具，不提供脚本执行、任意文件或远程网络访问工具。无新增 npm 依赖。
+入口为 `node scripts/furnish-mcp.cjs`，或 `npm run mcp`。它使用 MCP 2025-11-25 的 stdio 生命周期和换行 JSON-RPC，协商兼容 2025-06-18、2025-03-26、2024-11-05。工具清单以 `tools/list` 为准。
 
 也可通过 Codex CLI 手动添加 stdio 服务。将路径换为本机实际源码目录，含空格时保留引号。
 

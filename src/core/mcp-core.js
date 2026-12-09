@@ -20,6 +20,7 @@
  const positive=(minimum,maximum)=>({type:'number',minimum,maximum});
  const list=(items,maxItems,minItems=0)=>({type:'array',items,maxItems,minItems});
  const pick=(...values)=>({type:'string',enum:values});
+ const region=schema({id:{...string,maxLength:80,pattern:'^area_[a-z0-9_]+$'},name:{...string,maxLength:80},use:string,mat:string},['id','name','use']);
  const fileName={...string,pattern:'^[^/\\\\:*?"<>|\\u0000-\\u001f]+\\.(?:dxf|json)$'};
  const layerMap=schema({name:string,role:pick('bearing','partition','exterior','window','beam','service'),thickness:positive(60,600)},['name','role']);
  const source={fileName,surveyFileName:{...fileName,pattern:'^[^/\\\\:*?"<>|\\u0000-\\u001f]+\\.json$'},options:schema({
@@ -53,11 +54,15 @@
   command('get_connection_status','只读检查stdio源码与活动桌面工具清单／保存状态是否一致，以及Blender精修工程是否登记；不打开或重启窗口。',{}),
   command('get_product_dossier','读取项目已有产品asset.json档案及资料版本；不读取任意文件或联网。',{productId:{type:'string',pattern:'^[a-z0-9][a-z0-9-]{0,99}$'}},['productId']),
   command('archive_product_reference','将已采集的来源链接、日期、备注、可选商品标题及人民币页面价、可选原图归档到已有产品档案。capture.priceFen 使用分，未知填 null。须先读取dossierRevision，重试沿用requestId。',{productId:{type:'string',pattern:'^[a-z0-9][a-z0-9-]{0,99}$'},dossierRevision:{type:'string',pattern:'^[a-f0-9]{64}$'},requestId:string,sourceUrl:text(4000),capturedOn:text(10),note:text(10000),capture:productCapture,imageBase64:{type:'string',minLength:1,maxLength:2700000},imageType:{type:'string',enum:['png','jpeg','webp']}},['productId','dossierRevision','requestId'],true),
-  command('get_building','读取建筑草稿、结构阶段、墙地完成层和铺贴原始设置及派生平面；未知值不推定为厂家要求。',{}),
+  command('get_building','读取建筑草稿、结构阶段、墙地完成层、铺贴及派生平面。roomBoundaries 提供可调整功能区的外圈顶点，单位 mm。',{}),
   command('configure_building','完整替换已有建筑 draft 或墙地完成层／铺贴，null 清除可选饰面。可替换量房证据附件并将测绘阶段原始结构锁定。先 get_building 保留身份，沿原结构保护、映射与保存。',{...write,
    draft:record,floorFinishes:{...record,type:['object','null']},wallFinishes:{...record,type:['object','null']},wallTiling:{...record,type:['object','null']},
    roomUpdates:list(schema({id:string,name:{...string,maxLength:80},use:string,mat:string,ceilingHeight:{...positive(1000,10000),type:['number','null']}},['id']),100,1),
    surveyFileName:source.surveyFileName,confirmStructure:{type:'boolean'}},['planId','revision','requestId'],true),
+  command('edit_room_regions','先读取 get_building。选择一项：split 沿折线拆分，parts 按折线结果顺序指定两个新区域；merge 合并共边相邻区域；boundary 按原顶点顺序调整指定功能区外圈并同步共边。坐标使用模型 mm，沿原结构保护、撤销和保存。',{...write,
+   split:schema({roomId:string,line:list(xy,100,2),parts:list(region,2,2)},['roomId','line','parts']),
+   merge:schema({roomIds:list(string,50,2),result:region},['roomIds','result']),
+   boundary:schema({roomId:string,vertices:list(xy,100,3)},['roomId','vertices'])},['planId','revision','requestId'],true),
   command('compare_designs','只读比较当前户型两个已有可编辑方案的家具增删改、预算及采购总额；不切换或改写方案。',{designIds:{type:'array',minItems:2,maxItems:2,items:string}},['designIds']),
   command('rename_design','通过界面同一方案管理核心重命名当前户型的已有可编辑方案；不恢复历史、不修改方案内容、不可通过家具撤销。',{...write,designId:string,name:{type:'string',minLength:1,maxLength:80}},['planId','revision','requestId','designId','name'],true),
   command('history_action','对当前方案执行一次原有撤销或重做，再等待正式保存；无可用记录时拒绝。',{...write,action:{type:'string',enum:['undo','redo']}},['planId','revision','requestId','action'],true),
@@ -121,12 +126,14 @@
  function validateReferenceSource(sourceUrl,capturedOn){
   if(sourceUrl||capturedOn)validateInfo('configure_product_info',{planId:'dossier',revision:'dossier',requestId:'dossier',updates:[{ids:['dossier'],values:{...(sourceUrl?{sourceUrl}:{}),...(capturedOn?{priceDate:capturedOn}:{})}}]});
  }
- function validateAutomation(name,args){validateInfo(name,args);if(name==='archive_product_reference'){
+ function validateAutomation(name,args){validateInfo(name,args);
+ if(name==='edit_room_regions'&&[args.split,args.merge,args.boundary].filter(Boolean).length!==1)throw Error('请选择一种区域操作：split、merge 或 boundary');
+ if(name==='archive_product_reference'){
   if(!args.sourceUrl&&!args.note&&!args.imageBase64&&!args.capture)throw Error('请提供资料');
   if(!!args.imageBase64!==!!args.imageType)throw Error('图片内容与类型须同时提供');
   if(args.capture)validateCapture(args.capture,args.sourceUrl,args.capturedOn);
   else validateReferenceSource(args.sourceUrl,args.capturedOn);
  }if(name==='compare_designs'&&args.designIds[0]===args.designIds[1])throw Error('请选择两个不同方案');if(name==='configure_building'&&!['draft','floorFinishes','wallFinishes','wallTiling','roomUpdates','surveyFileName','confirmStructure'].some(k=>Object.hasOwn(args,k)))throw Error('请提供建筑或饰面配置');if(name==='configure_cabinet_components')for(const edit of args.edits){if((edit.changes!==undefined)===(edit.position!==undefined)||edit.changes&&!Object.keys(edit.changes).length)throw Error('每次组件编辑须选择changes或绝对mm的position之一');}return args;}
  function validateCommonParameter(key,value){if(!Object.hasOwn(commonParameters,key))throw Error('不支持的通用参数');check(value,commonParameters[key],key);}
- return {capabilityVersion:8,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
+ return {capabilityVersion:9,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
 });

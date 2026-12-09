@@ -7,7 +7,7 @@ const Core=require('../src/core/mcp-core.js'),Bridge=require('../scripts/desktop
  const message=async(method,params={},id=1)=>{text='';input.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');await session.idle();return JSON.parse(text);};
  assert.equal((await message('tools/list')).error.code,-32002);
  assert.equal((await message('initialize',{protocolVersion:'2025-11-25'})).result.protocolVersion,'2025-11-25');
- const discovered=(await message('tools/list')).result.tools;assert.equal(discovered.length,Core.tools.length);for(const name of ['get_ceilings','configure_ceilings','remove_furniture','configure_scene','set_work_mode'])assert(discovered.some(t=>t.name===name));
+ const discovered=(await message('tools/list')).result.tools;assert.equal(discovered.length,Core.tools.length);for(const name of ['get_ceilings','configure_ceilings','remove_furniture','configure_scene','set_work_mode','edit_room_regions'])assert(discovered.some(t=>t.name===name));
  assert.equal((await message('execute_code')).error.code,-32601);
  const dossier=path.join(root,'projects/1601/assets/models/mcp-example');fs.mkdirSync(dossier,{recursive:true});fs.writeFileSync(path.join(dossier,'asset.json'),JSON.stringify({format:1,id:'mcp-example',references:[],sourceLinks:[]}));
  const reference=(await message('tools/call',{name:'get_product_dossier',arguments:{productId:'mcp-example'}})).result;assert.equal(reference.structuredContent.product.id,'mcp-example');
@@ -29,6 +29,11 @@ const Core=require('../src/core/mcp-core.js'),Bridge=require('../scripts/desktop
   assert.throws(()=>Core.validate('update_furniture',{planId:'p',revision:'r',requestId:'i',updates:[{id:'f',cx:1},{id:'f',cy:2}]}));
   assert.throws(()=>Core.validate('copy_design',{name:'x'}));
   const write={planId:'p',revision:'r',requestId:'i'};
+  const merge={roomIds:['a','b'],result:{id:'area_merged',name:'客餐厅',use:'living'}};
+  const regionEdit=(await message('tools/call',{name:'edit_room_regions',arguments:{...write,merge}})).result;
+  assert(!regionEdit.isError);assert.deepEqual(regionEdit.structuredContent.args.merge,merge);
+  for(const args of [{},{merge,boundary:{roomId:'a',vertices:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]}},{merge:{...merge,result:{...merge.result,id:'no-prefix'}}}])
+   assert.throws(()=>Core.validate('edit_room_regions',{...write,...args}));
   Core.validate('switch_design',{...write,designId:'design-a'});for(const args of [{...write},{...write,designId:''},{...write,designId:'a',name:'ambiguous'}])assert.throws(()=>Core.validate('switch_design',args));
   const switched=(await message('tools/call',{name:'switch_design',arguments:{...write,designId:'design-a'}})).result;assert(!switched.isError);assert.equal(switched.structuredContent.name,'switch_design');assert.equal(switched.structuredContent.args.designId,'design-a');
   assert((await message('tools/call',{name:'switch_design',arguments:{...write,requestId:'unsaved-noop',designId:'design-a'}})).result.isError,'explicit persisted:false must surface even for a same-design no-op');

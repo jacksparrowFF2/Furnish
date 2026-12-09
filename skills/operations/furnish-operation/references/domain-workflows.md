@@ -11,6 +11,8 @@
 
 ## 建筑、饰面与吊顶
 
+- 拆分、合并或调整功能区边界时，先用 `get_building` 读取 `planId`、`revision`、房间边界及当前用途。调用 `edit_room_regions` 时只选一种操作。拆分折线和边界顶点使用模型 mm。调整已有功能区时沿 `roomBoundaries` 返回的顶点顺序提交，检查共边另一侧和可能出现的未划分区域。拆分及合并会产生新 ID，保存后重新读取，再复核地面完成层、选材及图纸等依附原 ID 的记录。
+
 - `get_building` 读取完整 draft、结构阶段及饰面；`configure_building` 仅对已有可编辑草稿或支持的饰面字段做完整替换。省略保持，适用 null 删除饰面覆盖。保留稳定 ID 与无关配置，不修改内置原图或承重 baseline。
 - draft 坐标遵循工具返回的原 scale 语义，不能把普通家具 mm 坐标直接套入；梁底／梁顶是绝对离地 mm，不随 XY 标定缩放。未知梁高保留未知。复杂操作参考 `docs/BEAM-HEIGHTS.md`。
 - `get_ceilings` 后修改完整 regions，保留原 id/partIds/centerId；`configure_ceilings` 用 regions 新增／替换、removeIds 明确删除，同 ID 不可同时编辑与删除。未知截面先依据返回示例和实际产品配置处理，不猜字段。

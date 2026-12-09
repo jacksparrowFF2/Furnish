@@ -21,6 +21,19 @@
  function cabinetModules(f){return f.kitchen?FurnishCabinetAssembly.modules(f).map(r=>({moduleId:r.id,label:r.label,editable:!!r.furniture&&FurnishCabinetBuilder.is(r.furniture),furniture:r.furniture})): [{moduleId:'body',label:f.name,editable:FurnishCabinetBuilder.is(f),furniture:f}];}
  async function camera(){const r=$('#stage').getBoundingClientRect();return {view:is3D()?'3d':'2d',camera:is3D()?await window.View3D.automationCamera():null,planView:clone(view),viewport:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};}
  function applyWork(work){FurnishElectrical.migratePointNames(work.furniture);FurnishProject.validateWork(work);const preview=clone(work);normalizeFurnitureEdit(preview,state);FurnishLayers.assertEditable(state,preview);FurnishProject.validateWork(preview);FurnishProject.validatePlanWork(PLAN,preview);mutate(()=>{state.furniture=work.furniture;if(work.objectLayers)state.objectLayers=work.objectLayers;else delete state.objectLayers;});}
+ function editRoomDraft(draft,{split,merge,boundary}){
+  const draftPoints=points=>points.map(({x,y})=>[x/draft.scale,y/draft.scale]);
+  const regionValues=({id,name,use,mat})=>{
+   if(mat!==undefined&&!Object.hasOwn(MATS,mat))throw Error('地面材料不存在');
+   return {id,name:name.trim(),use,...(mat===undefined?{}:{mat,materialExplicit:true})};
+  };
+  if(split){
+   const parts=split.parts.map(regionValues);
+   return FurnishDraft.splitRegion(draft,split.roomId,{line:draftPoints(split.line),ids:parts.map(p=>p.id),parts});
+  }
+  if(merge)return FurnishDraft.mergeRegions(draft,merge.roomIds,regionValues(merge.result));
+  return FurnishDraft.editZoneBoundary(draft,boundary.roomId,draftPoints(boundary.vertices));
+ }
  function ceilings(){
   const plan=FurnishProject.effectivePlan(PLAN,state),data=clone(state.ceilings||{version:1,items:[]});
   return {ceilings:data,measurements:(data.regions||[]).map(r=>({id:r.id,...FurnishCeiling.heightMeasurements(plan,r.polygon,FurnishCeiling.regionItems(r).map(c=>c.kind==='flat'?c.height:c.height-Math.max(...FurnishCeiling.sectionPoints(c.section).map(v=>v.d))))})),sectionPresets:{plain:FurnishCeiling.sectionPreset('plain'),up:FurnishCeiling.sectionPreset('upMount')},heightSemantics:'region.height及构件标高为模型绝对mm；measurements为完成面派生读数，不直接回写height'};
@@ -111,7 +124,12 @@
     schemes:FurnishStylePresets.map(({id,zh,en})=>({id,name:tr(zh,en)})),doorStyles:FurnishProducts.styleAppearance.interiorDoorAppearance,
     procurement:FurnishMaterialSchedule.report(FurnishProject.effectivePlan(PLAN,state),state)};
   }
-  if(name==='get_building')return {revision:await revision(),architecture:state.architecture?clone(state.architecture):null,floorFinishes:state.floorFinishes?clone(state.floorFinishes):null,wallFinishes:state.wallFinishes?clone(state.wallFinishes):null,wallTiling:state.wallTiling?clone(state.wallTiling):null,surveyEvidence:FurnishProjectIntake.readEvidence(state),roomSettings:clone(state.rooms),roomUses:FurnishDesign.uses,materials:Object.fromEntries(Object.entries(MATS).map(([id,material])=>[id,nm(material.name)])),plan:FurnishProject.effectivePlan(PLAN,state),unit:'mm',limit:'draft坐标仍沿其scale，梁上下标高为绝对mm；已确认承重基线不可改写。'};
+  if(name==='get_building'){
+   const source=revisionSource(),draft=state.architecture?.draft;
+   const roomBoundaries=(draft?.zones||[]).map(({id,poly})=>({roomId:id,vertices:poly.map(([x,y])=>({x:x*draft.scale,y:y*draft.scale}))}));
+   const result={planId:PLAN.id,architecture:state.architecture?clone(state.architecture):null,floorFinishes:state.floorFinishes?clone(state.floorFinishes):null,wallFinishes:state.wallFinishes?clone(state.wallFinishes):null,wallTiling:state.wallTiling?clone(state.wallTiling):null,surveyEvidence:FurnishProjectIntake.readEvidence(state),roomSettings:clone(state.rooms),roomUses:FurnishDesign.uses,materials:Object.fromEntries(Object.entries(MATS).map(([id,material])=>[id,nm(material.name)])),plan:FurnishProject.effectivePlan(PLAN,state),roomBoundaries,unit:'mm',limit:'draft坐标仍沿其scale，梁上下标高为绝对mm；已确认承重基线不可改写。'};
+   return {revision:await revision(source),...result};
+  }
   if(name==='compare_designs'){const selected=args.designIds.map(id=>{const d=store.designs.find(d=>d.id===id&&d.planId===PLAN.id&&d.editable);if(!d)throw Error('只能比较当前户型已有的可编辑方案');const work=store.activeDesigns?.[PLAN.id]===id?clone(state):clone(d.work);FurnishProject.validateWork(work);return {id,name:d.name,work};}),[a,b]=selected,m1=new Map(a.work.furniture.map(f=>[f.id,f])),m2=new Map(b.work.furniture.map(f=>[f.id,f]));return {revision:await revision(),designs:selected.map(d=>({id:d.id,name:d.name,furnitureCount:d.work.furniture.length,budget:FurnishProject.estimate(FurnishProject.effectivePlan(PLAN,d.work),d.work,MATS,priceOf).total,procurement:FurnishPurchasing.summary(FurnishProject.effectivePlan(PLAN,d.work),d.work,MATS,priceOf).orderedAmount})),added:b.work.furniture.filter(f=>!m1.has(f.id)),removed:a.work.furniture.filter(f=>!m2.has(f.id)),changed:a.work.furniture.filter(f=>m2.has(f.id)&&JSON.stringify(f)!==JSON.stringify(m2.get(f.id))).map(f=>({id:f.id,before:f,after:m2.get(f.id)})),changedWorkFields:[...new Set([...Object.keys(a.work),...Object.keys(b.work)])].filter(k=>k!=='furniture'&&JSON.stringify(a.work[k])!==JSON.stringify(b.work[k]))};}
   if(name==='get_cabinet_components'){const f=getF(args.id);if(!f)throw Error('家具不存在');return {revision:await revision(),id:f.id,modules:cabinetModules(f).map(r=>({moduleId:r.moduleId,label:r.label,editable:r.editable,...(r.editable?{dimensions:{w:r.furniture.w,d:r.furniture.d,h:r.furniture.h},boxes:clone(r.furniture.cabinet.boxes)}:{})})),unit:'mm',limit:'编辑仅用于明确列出的v2组件；旧结构通过原升级或完整配置接口处理。'};}
   if(name==='measure_clearances'){const f=getF(args.id);if(!f)throw Error('家具不存在');if(args.targetIds?.some(id=>id===f.id||!getF(id))||args.targetIds&&new Set(args.targetIds).size!==args.targetIds.length)throw Error('目标家具不存在、重复或为自身');const plan=FurnishProject.effectivePlan(PLAN,state),furniture=args.targetIds?[f,...args.targetIds.map(getF)]:state.furniture;return {revision:await revision(),unit:'mm',directions:FurnishSnapping.directional(f,{plan,furniture,rotation:args.rotation??0}),interior:FurnishSnapping.cabinetInterior(f,{plan,furniture}),issues:space({focusIds:[f.id]}),limit:'directional沿给定rotation坐标系；targetIds限制家具目标，墙仍参与。containedBoundary是包络内边距，不证明柜内净空；未知高度保持未知。'};}
@@ -137,7 +155,7 @@
   if(name==='check_space'){const source=revisionSource(),result=space(args);return {revision:await revision(source),...result,save:saving()};}
   await assertRevision(args);
   if(name==='export_artifact')return exportArtifact(args);
-  if(['configure_presentation','configure_product_info','configure_procurement','configure_cabinet_components','configure_building','rename_design','history_action','import_project_source','configure_material_surfaces'].includes(name))visualReady();
+  if(['configure_presentation','configure_product_info','configure_procurement','configure_cabinet_components','configure_building','edit_room_regions','rename_design','history_action','import_project_source','configure_material_surfaces'].includes(name))visualReady();
   if(name==='set_work_mode'){
    visualReady();
    if(switching)throw Error('请等待2D／3D视图切换结束');
@@ -190,9 +208,31 @@
   else if(name==='copy_design')FurnishDesignUI.createDesign(args.name);
   else if(name==='rename_design'){const target=store.designs.find(d=>d.id===args.designId&&d.planId===PLAN.id&&d.editable);if(!target)throw Error('目标须为当前户型已有可编辑方案');FurnishDesignUI.renameDesign(args.designId,args.name);}
   else if(name==='history_action'){if(!(args.action==='undo'?undoStack:redoStack).length)throw Error('当前没有可用的撤销／重做记录');if(args.action==='undo')undo();else redo();}
-  else if(name==='configure_building'){
-   const work=clone(state),keys=[];let rooms=ROOMS;
-   if(args.draft){if(!work.architecture)throw Error('请先通过原界面创建可编辑户型副本，不自动改写内置图纸');FurnishDraft.validate(args.draft);if(args.draft.id!==work.architecture.draft.id)throw Error('建筑户型ID不能改变');if(work.architecture.phase==='design')FurnishProject.assertStructure(work.architecture.baseline,args.draft);const plan=FurnishDraft.build(args.draft);rooms=plan.rooms;work.architecture={...work.architecture,draft:clone(args.draft)};work.rooms=FurnishProject.remapRooms(ROOMS,rooms,state.rooms);work.demolished=[];work.open=FurnishProject.remapOpenings(PLAN,plan,state.open);keys.push('architecture','rooms','demolished','open');}
+  else if(name==='configure_building'||name==='edit_room_regions'){
+   const work=clone(state),keys=[],roomEdit=name==='edit_room_regions';let rooms=ROOMS;
+   if(args.draft||roomEdit){
+    if(!work.architecture)throw Error('请先通过原界面创建可编辑户型副本，不自动改写内置图纸');
+    const previous=work.architecture.draft,draft=roomEdit?editRoomDraft(previous,args):clone(args.draft);
+    if(!roomEdit)FurnishDraft.validate(draft);
+    if(draft.id!==previous.id)throw Error('建筑户型ID不能改变');
+    if(work.architecture.phase==='design')FurnishProject.assertStructure(work.architecture.baseline,draft);
+    const plan=FurnishDraft.build(draft);
+    rooms=plan.rooms;work.architecture={...work.architecture,draft};
+    work.rooms=FurnishProject.remapRooms(ROOMS,rooms,state.rooms);
+    keys.push('architecture','rooms');
+    if(roomEdit){
+     const previousSettings=new Map((previous.regionSettings||[]).map(setting=>[setting.id,setting]));
+     for(const room of rooms)if(state.rooms[room.id])work.rooms[room.id]=clone(state.rooms[room.id]);
+     for(const setting of draft.regionSettings||[]){
+      const before=previousSettings.get(setting.id);
+      if(work.rooms[setting.id]&&(before?.name!==setting.name||before?.use!==setting.use))
+       Object.assign(work.rooms[setting.id],{name:setting.name,use:setting.use});
+     }
+    }else{
+     work.demolished=[];work.open=FurnishProject.remapOpenings(PLAN,plan,state.open);
+     keys.push('demolished','open');
+    }
+   }
    const updated=new Set();
    for(const {id,...patch} of args.roomUpdates||[]){
     const room=rooms.find(room=>room.id===id),settings=work.rooms[id];
