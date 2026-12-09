@@ -321,10 +321,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   let editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
   const selectedSections=new Set(),collapsed=new Set(),expandedSpecs=new Set();
   const shownSpecs=new Map();
-  let shownGroups=[],shownEntries=[],chartSection=null,chartGroupId=null,ledger;
+  let shownGroups=[],shownEntries=[],chartSection=null,chartGroupId=null,ledger,renderedBudget,inlineNote;
   const purchaseStatus={planned:'未购买',ordered:'已下单',received:'已到货／完工','partial-receipt':'部分到货','partial-order':'部分下单'};
   const categoryOf=row=>row.section||'unassigned';
-  const draftEdited=()=>openedDraft!==JSON.stringify(read());
+  const draftEdited=()=>FurnishPurchasing.signature(openedDraft)!==FurnishPurchasing.signature(read());
   content(`<div class="purchase-workspace cost-workspace">
    ${budgetNavigation('budget')}
    <div id="cost-summary" class="purchase-overview"></div>
@@ -341,7 +341,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    </div>
    <div class="purchase-browser cost-browser" id="cost-browser">
     <div id="purchase-results" tabindex="0" role="region" aria-label="工程预算明细"><table class="project-table purchase-table">
-     <thead><tr><th scope="col">项目</th><th scope="col">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">预算</th><th scope="col" class="purchase-number">累计实付</th></tr></thead><tbody id="cost-rows"></tbody>
+     <colgroup><col class="cost-item-column"><col class="cost-work-column"><col class="cost-unit-column"><col class="cost-quantity-column"><col class="cost-price-column"><col class="cost-budget-column"><col class="cost-paid-column"><col class="cost-review-column"></colgroup>
+     <thead><tr><th scope="col">项目</th><th scope="col">工艺／安装</th><th scope="col">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">预算</th><th scope="col" class="purchase-number">累计实付</th><th scope="col">备注</th></tr></thead><tbody id="cost-rows"></tbody>
     </table></div>
     <form id="cost-editor" novalidate>
      <div class="cost-fields">
@@ -440,7 +441,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('error').textContent='';
    form.querySelector('.cost-fields').scrollTop=0;
    updateGroups();updateQuantity();
-   openedDraft=JSON.stringify(read());
+   openedDraft=read();
    render(revealSpec?index:-1);
    renderPurchase();
   }
@@ -546,16 +547,21 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    }
    return list;
   }
+  function noteButton(row,key){
+   const label=notes.find(([field])=>field===key)[1];
+   return `<button type="button" class="cost-note" data-cost-note="${key}" aria-label="${label}：${esc(row[key]||'未填写')}" aria-description="按回车编辑"><span>${esc(row[key]||'—')}</span></button>`;
+  }
   function detailRow({row,index},open,label=row.name){
    const quantity=P.budgetQuantity(row);
    const activity=ledger.budgetActivity[index];
    const priceCounts=label===row.name&&!row.pending&&row.purchaseRefs?.length&&['soft','appliances'].includes(row.section)
     ?(row.price===null?`已定价 0 · 待询价 ${quantity}`:`已定价 ${quantity} · 待询价 0`):'';
    return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
-     <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
-     <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
+     <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}</button>
+     ${noteButton(row,'materialNote')}</th>
+     <td>${noteButton(row,'workNote')}</td><td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td>
-     <td class="purchase-number">${actualCell([activity])}</td></tr>`;
+     <td class="purchase-number">${actualCell([activity])}</td><td>${noteButton(row,'reviewNote')}</td></tr>`;
   }
   function actualCell(activities){
    const total=activities.reduce((sum,activity)=>sum+activity.paid,0);
@@ -578,12 +584,13 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      <button type="button" class="cost-group-toggle" data-cost-spec="${first.index}" aria-expanded="${expanded}">
       <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(first.row.name)}</span>
      </button></th>
-     <td>${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
+    <td></td><td>${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
     <td class="purchase-number">${price}</td><td class="purchase-number">${priced.length?money(total):'—'}</td>
-    <td class="purchase-number">${actualCell(spec.items.map(({index})=>ledger.budgetActivity[index]))}</td></tr>
+    <td class="purchase-number">${actualCell(spec.items.map(({index})=>ledger.budgetActivity[index]))}</td><td></td></tr>
     ${spec.items.map(item=>detailRow(item,open&&expanded,item.row.price===null?'待询价明细':'已定价明细')).join('')}`;
   }
   function render(revealIndex=-1){
+   renderedBudget=JSON.stringify(state.renovation||[]);
    ledger=FurnishPurchasingUI.budgetLedger();
    const estimate=P.extraCosts(state.renovation||[],quantities()),rows=estimate.items,bySection=new Map();
    const furniture=new Map(state.furniture.map(item=>[item.id,item]));
@@ -628,12 +635,12 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('collapse').textContent=expanded?'折叠全部':'展开全部';
    input('rows').innerHTML=shownGroups.map((group,i)=>{
     const open=!collapsed.has(group.id);
-    return `<tr class="cost-group" data-cost-group-heading="${i}"><th scope="row" colspan="4">
+    return `<tr class="cost-group" data-cost-group-heading="${i}"><th scope="row" colspan="5">
       <button type="button" class="cost-group-toggle" data-cost-group="${i}" aria-expanded="${open}">
        <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(label(group))}</span><small>${group.items.length} 项</small>
-      </button></th><td class="purchase-number">${money(group.total)}</td><td class="purchase-number">${money(group.items.reduce((sum,{index})=>sum+ledger.budgetActivity[index].paid,0))}</td></tr>
+      </button></th><td class="purchase-number">${money(group.total)}</td><td class="purchase-number">${money(group.items.reduce((sum,{index})=>sum+ledger.budgetActivity[index].paid,0))}</td><td></td></tr>
      ${visibleSpecs[i].map(spec=>specRows(spec,open,revealIndex)).join('')}`;
-   }).join('')||'<tr><td colspan="6">当前分类还没有预算条目。</td></tr>';
+   }).join('')||'<tr><td colspan="8">当前分类还没有预算条目。</td></tr>';
    const selected=state.renovation?.[editing],pos=shownEntries.findIndex(entry=>entry.index===editing);
    const location=input('location');
    location.hidden=!selected;
@@ -732,9 +739,60 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    showInList(row);
    if(focusRow)row?.querySelector('button').focus({preventScroll:true});
   }
-  function commit(rows){
-   if(origin!==JSON.stringify(state.renovation||[]))throw Error('预算条目已变更，请重新选择后再保存。');
+  function commit(rows,base=origin){
+   if(base!==JSON.stringify(state.renovation||[]))throw Error('预算条目已变更，请重新选择后再保存。');
    P.extraCosts(rows,quantities());mutate(()=>state.renovation=rows);
+  }
+  function editNote(button){
+   if(inlineNote?.isConnected){inlineNote.querySelector('textarea').focus();return;}
+   const baseline=renderedBudget,rows=[...(state.renovation||[])];
+   if(baseline!==JSON.stringify(rows)){render();toast('预算条目已变更，请重新打开备注。');return;}
+   const index=Number(button.closest('[data-cost-row]').dataset.costRow),key=button.dataset.costNote;
+   const label=notes.find(([field])=>field===key)[1];
+   const editor=document.createElement('div');
+   editor.className='cost-inline-note';
+   editor.innerHTML=`<textarea aria-label="${label}" maxlength="1000" rows="3"></textarea>
+    <div class="actions"><button class="btn primary" type="button">保存</button><button class="btn" type="button">取消</button></div>
+    <p class="project-error" role="alert" hidden></p>`;
+   const field=editor.querySelector('textarea'),[save,cancel]=editor.querySelectorAll('button');
+   const useRightDraft=editing===index&&origin===baseline;
+   field.value=useRightDraft?input(key).value:rows[index][key]||'';
+   const initial=field.value;
+   inlineNote=editor;
+   button.hidden=true;
+   button.after(editor);
+   field.focus();
+   field.select();
+   cancel.onclick=()=>{editor.remove();button.hidden=false;button.focus({preventScroll:true});};
+   save.onclick=()=>{
+    try{
+     if(baseline!==JSON.stringify(state.renovation||[]))throw Error('预算条目已变更，请取消后重新编辑。');
+     const value=field.value.trim();
+     if(value!==(rows[index][key]||'')){
+      rows[index]={...rows[index]};
+      if(value)rows[index][key]=value;else delete rows[index][key];
+      commit(rows,baseline);
+     }
+     if(origin===baseline){
+      origin=JSON.stringify(rows);
+      if(editing===index){
+       if(input(key).value===initial)input(key).value=value;
+       if(value)openedDraft[key]=value;else delete openedDraft[key];
+      }
+     }
+     render(index);
+     input('rows').querySelector(`[data-cost-row="${index}"] [data-cost-note="${key}"]`)?.focus({preventScroll:true});
+     toast('备注已保存。');
+    }catch(error){
+     const message=editor.querySelector('[role="alert"]');
+     message.textContent=error.message;message.hidden=false;
+    }
+   };
+   editor.onkeydown=e=>{
+    e.stopPropagation();
+    if(e.key==='Escape'){e.preventDefault();cancel.click();}
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target===field){e.preventDefault();save.click();}
+   };
   }
   form.onkeydown=e=>{
    if(e.key==='Enter'&&e.target.matches('input')){
@@ -830,6 +888,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    render();
   };
   input('rows').onclick=e=>{
+   if(e.target.closest('.cost-inline-note'))return;
+   const note=e.target.closest('[data-cost-note]');
+   if(note){if(e.detail===0)editNote(note);return;}
    const toggle=e.target.closest('[data-cost-group]')||e.target.closest('[data-cost-group-heading]')?.querySelector('[data-cost-group]');
    if(toggle){
     const i=Number(toggle.dataset.costGroup),group=shownGroups[i];
@@ -852,6 +913,10 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    }
    const row=e.target.closest('[data-cost-row]');
    if(row)focusEntry(Number(row.dataset.costRow),true);
+  };
+  input('rows').ondblclick=e=>{
+   const note=e.target.closest('[data-cost-note]');
+   if(note)editNote(note);
   };
   function moveEntry(direction){
    const pos=shownEntries.findIndex(entry=>entry.index===editing),target=shownEntries[pos+direction];

@@ -178,6 +178,24 @@
 .cost-tools{justify-content:space-between}
 .cost-tools [aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
 .cost-browser{grid-template-columns:minmax(0,1fr) minmax(360px,34%)}
+.cost-browser .purchase-table{table-layout:fixed;min-width:740px}
+.cost-browser :is(td,th){overflow-wrap:anywhere}
+.cost-item-column{width:24%}
+.cost-work-column{width:17%}
+.cost-unit-column{width:6%}
+.cost-quantity-column,.cost-price-column{width:9%}
+.cost-budget-column,.cost-paid-column{width:10%}
+.cost-review-column{width:15%}
+.cost-note{display:block;width:100%;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-weight:400;text-align:start;cursor:text}
+.cost-note[hidden]{display:none}
+.cost-note span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+th>.cost-note{font-size:.9em;margin-top:2px}
+th>.cost-note span{-webkit-line-clamp:1}
+.cost-note:hover{color:var(--ink)}
+.cost-inline-note textarea{display:block;width:100%;min-width:0;padding:5px;border:1px solid var(--accent);border-radius:5px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
+.cost-inline-note .actions{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 0}
+.cost-inline-note .btn{padding:3px 6px}
+.cost-inline-note .project-error{margin:4px 0 0}
 .cost-browser[hidden],.cost-tools [hidden],.cost-editor-actions [hidden]{display:none}
 .cost-group th,.cost-group td{background:var(--soft);font-weight:650}
 .cost-group small{font-weight:400;color:var(--muted)}
