@@ -97,6 +97,37 @@ module.exports=async(p,V)=>{
  await p.locator('[data-budget-view="purchases"]').click();
  await p.locator('#purchase-details').getByText('¥35.00',{exact:true}).first().waitFor();
  await V.screenshot('procurement');
+ assert.equal(await p.locator('#project-stage-actions [data-project-action="design-orders"]').count(),0);
+ assert.equal(await p.locator('#project-stage-actions [data-project-action="design-budget"][aria-current="page"]').count(),1);
+ const purchaseQuery=await p.locator('#purchase-search').inputValue();
+ await p.locator('[data-budget-view="orders"]').click();
+ assert.equal(await p.locator('#dlg').getAttribute('data-workspace-action'),'design-budget');
+ assert.equal(await p.locator('#dlgTitle').textContent(),'工程预算与采购');
+ assert.equal(await p.locator('[data-budget-view="orders"]').getAttribute('aria-pressed'),'true');
+ await p.locator('#purchase-new').click();
+ await p.locator('#order-number').fill('合并工作区验收');
+ await p.locator('#order-vendor').fill('验收商家');
+ await p.locator('#order-lines [data-line-quantity]').first().fill('2');
+ await p.locator('#order-lines [data-line-received]').first().fill('1');
+ await p.locator('#order-lines [data-line-unitPrice]').first().fill('25');
+ await p.locator('#order-paid').fill('20');
+ await p.locator('[data-ledger-view="demand"]').click();
+ await p.locator('[data-budget-view="budget"]').click();
+ assert.equal(await p.locator('#cost-editor').isVisible(),true);
+ await p.locator('[data-budget-view="purchases"]').click();
+ assert.equal(await p.locator('#purchase-search').inputValue(),purchaseQuery);
+ await p.locator('[data-budget-view="orders"]').click();
+ assert.equal(await p.locator('[data-ledger-view="demand"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await p.locator('#order-number').inputValue(),'合并工作区验收');
+ assert.equal(await p.locator('#order-lines [data-line-received]').first().inputValue(),'1');
+ assert.equal(await p.locator('#order-paid').inputValue(),'20');
+ await p.locator('#order-save').click();
+ const unifiedOrder=(await call('get_procurement')).orders.find(order=>order.number==='合并工作区验收');
+ assert.equal(unifiedOrder.paid,20);
+ assert.equal(unifiedOrder.lines[0].received,1);
+ await p.locator('[data-ledger-view="orders"]').click();
+ await p.locator('#order-directory-content').getByRole('button',{name:/合并工作区验收/}).waitFor();
+ await V.screenshot('budget-order-workspace');
  await p.evaluate(()=>closeDialog());
  const panelIds=await p.evaluate(()=>{
   const panels=Array.from({length:4},(_,i)=>({

@@ -292,14 +292,23 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  function budgetNavigation(active){
   return `<div class="actions budget-navigation" role="group" aria-label="${t('预算与采购视图','Budget and procurement views')}">
    <button type="button" class="btn" data-budget-view="budget" aria-pressed="${active==='budget'}">${t('预算明细','Budget items')}</button>
-   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('采购清单','Purchase list')}</button></div>`;
+   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('采购清单','Purchase list')}</button>
+   <button type="button" class="btn" data-budget-view="orders" aria-pressed="${active==='orders'}">${t('订单与到货','Orders and receipts')}</button></div>`;
  }
- function bindBudgetNavigation(active,{returnToPurchases}={}){
-  document.querySelectorAll('.budget-navigation [data-budget-view]').forEach(button=>button.onclick=()=>{
-   if(button.dataset.budgetView===active)return;
-   if(button.dataset.budgetView==='budget')open('budget');
-   else if(returnToPurchases)returnToPurchases();
-   else FurnishPurchases.open();
+ function bindBudgetNavigation(active,{views={},capture}={}){
+  const selector='#dlgBody .budget-navigation [data-budget-view]';
+  document.querySelectorAll(selector).forEach(button=>button.onclick=()=>{
+   const view=button.dataset.budgetView;
+   if(view===active)return;
+   const nextViews={...views};
+   if(capture)nextViews[active]=capture();
+   const openView=nextViews[view]||({
+    budget:views=>open('budget',{views}),
+    purchases:views=>FurnishPurchases.open('all',{views}),
+    orders:views=>FurnishPurchasingUI.open({views})
+   })[view];
+   openView(nextViews);
+   $(`#dlgBody .budget-navigation [data-budget-view="${view}"]`)?.focus({preventScroll:true});
   });
  }
  function costs(options={}){

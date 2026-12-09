@@ -1257,11 +1257,12 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  assert.equal(await designButton.getAttribute('aria-current'),'step');
  assert.equal(await page.evaluate(()=>FurnishProject.projectPreparation(PLAN,state).ready),true);
  const stageWorkspace=page.locator('.app > #dlg.stage-workspace');
- for(const [id,content] of [
+ for(const [id,content,view] of [
   ['design-compare','#cmp-result svg'],['design-budget','#project-content table'],
-  ['design-purchases','#purchase-filter'],['design-orders','#purchase-new']
+  ['design-budget','#purchase-filter','purchases'],['design-budget','#purchase-new','orders']
  ]){
   await action(page,id);
+  if(view)await stageWorkspace.locator(`[data-budget-view="${view}"]`).click();
   assert.ok(await stageWorkspace.locator(content).first().isVisible());
   assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),id);
   assert.equal(await stageWorkspace.locator('.dlg-box').getAttribute('role'),'region');
@@ -1750,8 +1751,9 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await open();assert.match(await list.innerText(),/原始基线一致/);await close();
  await action(page,'design-space');
  assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-space');
- await action(page,'design-purchases');
- assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-purchases');
+ await action(page,'design-budget');
+ await page.locator('[data-budget-view="purchases"]').click();
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-budget');
  const purchaseSearch=page.locator('#purchase-search'),purchaseRows=page.locator('#purchase-rows tr');
  assert.equal(await purchaseRows.count(),2);
  await purchaseSearch.fill('梁下');
@@ -1767,7 +1769,7 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await page.locator('#purchase-filter').selectOption('ordered');
  assert.equal(await purchaseRows.count(),1);
  await page.locator('#purchase-group-edit').click();
- assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-purchases');
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-budget');
  await page.getByRole('button',{name:'返回清单',exact:true}).click();
  assert.equal(await purchaseSearch.inputValue(),'梁下');
  assert.equal(await page.locator('#purchase-note').inputValue(),'核对采购备注');
@@ -1776,7 +1778,7 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-purchase-workspace.png')});
  await page.locator('#purchase-locate').click();
  assert.equal(await page.evaluate(()=>ui.sel.id),'near');
- assert.equal(await page.locator('[data-project-action="design-purchases"]').getAttribute('aria-current'),null);
+ assert.equal(await page.locator('[data-project-action="design-budget"]').getAttribute('aria-current'),null);
  await page.locator('#undo').click();
  assert.notEqual(await page.evaluate(()=>getF('near').purchaseNote),'核对采购备注');
  const sheet=number=>page.locator(`[data-drawing-sheet="${number}"]`);
@@ -1938,8 +1940,9 @@ async function walkOrders(page,job,mode,download){
  const line=name=>page.locator('#order-lines [data-line-'+name+']').first();
  const save=()=>field('save').click();
  await stage(page,'design');
- await action(page,'design-orders');
- assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-orders');
+ await action(page,'design-budget');
+ await page.locator('[data-budget-view="orders"]').click();
+ assert.equal(await page.locator('#project-stage-actions [aria-current="page"]').getAttribute('data-project-action'),'design-budget');
  await page.locator('#purchase-new').click();
  await field('number').fill('A-001');
  await field('vendor').fill('家具商家');
@@ -1995,7 +1998,7 @@ async function walkOrders(page,job,mode,download){
  await page.locator('#redo').click();
  assert.equal(await page.evaluate(()=>saveNow()),true);
  await page.reload();await ready(page);
- await stage(page,'design');await action(page,'design-orders');
+ await stage(page,'design');await action(page,'design-budget');await page.locator('[data-budget-view="orders"]').click();
  assert.equal(await orderButton(/A-001/).getAttribute('aria-pressed'),'true');
  assert.equal(await line('received').inputValue(),'2');
  assert.equal(await field('paid').inputValue(),'100');

@@ -37,10 +37,11 @@ function orderRows(orders,activeId){
   </tr>`;
  }).join('')}</tbody></table>`;
 }
-function open(){
- let ledger=stats(),activeId=ledger.orders[0]?.id??null,tab='orders';
- const drafts=new Map();
+function open({views={},resume}={}){
+ let ledger=stats(),activeId=resume?resume.activeId:ledger.orders[0]?.id??null,tab=resume?.tab??'orders';
+ const drafts=resume?.drafts??new Map();
  const body=`<div class="purchase-workspace order-workspace">
+  ${FurnishWorkspace.budgetNavigation('orders')}
   <div id="order-summary"></div>
   <div class="purchase-browser order-browser">
    <section class="order-directory" aria-label="${t('订单及到货进度','Orders and delivery progress')}">
@@ -115,7 +116,8 @@ function open(){
   selectOrder(ledger.orders[index]?.id??ledger.orders.at(-1)?.id??null);
   toast(t('已删除订单，可撤销。','Order removed; undo available.'));
  }
- openDialog({workspace:'design-orders',title:t('采购订单与到货','Orders and receipts'),body,onOpen:()=>{
+ openDialog({workspace:'design-budget',title:t('工程预算与采购','Budget and procurement'),body,onOpen:()=>{
+   FurnishWorkspace.bindBudgetNavigation('orders',{views,capture:()=>nextViews=>open({views:nextViews,resume:{activeId,tab,drafts}})});
    $('#purchase-csv').onclick=exportCSV;
    $('#purchase-new').onclick=()=>{
     if(!drafts.has(null)){

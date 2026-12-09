@@ -34,12 +34,17 @@
    if(Object.keys(patch).length){const next=P.updatePurchaseGroup(state,item.ids,patch,item.component);mutate(()=>state.furniture=next.furniture);}back();toast(tr('本组采购资料已保存，可撤销。','Group details saved; undo is available.'));return false;
   }catch(e){$('#purchase-group-error').textContent=e.message;return false;}}}],onOpen:()=>{for(const [key] of fields)$('#purchase-group-'+key).oninput=()=>edited.add(key);$('#purchase-group-price').oninput=()=>priceEdited=true;$('#purchase-group-reference').onchange=e=>$('#purchase-group-price').disabled=e.target.checked;}});
  }
- function open(filter='all',{query='',selection,scroll=0,focus,position=0}={}){
+ function open(filter='all',{query='',selection,scroll=0,focus,position=0,views={}}={}){
   const items=list().items,budget=budgetView(),budgetRows=state.renovation||[];
   const statuses=Object.entries(P.purchaseStates);
   let selected,visible=[];
   const matches=(item,target)=>target?.component===item.component&&item.ids.includes(target?.id);
   const identity=item=>item&&{id:item.ids[0],component:item.component};
+  const resume=focus=>({query,selection:identity(selected),scroll:$('#purchase-results').scrollTop,focus,position:Math.max(0,visible.indexOf(selected)),views});
+  function capture(focus){
+   const view=resume(focus);
+   return nextViews=>open(filter,{...view,views:nextViews});
+  }
   const body=`<div class="purchase-workspace">
    ${FurnishWorkspace.budgetNavigation('purchases')}
    <div class="purchase-filters">
@@ -90,15 +95,13 @@
      <button type="button" class="btn" id="purchase-locate">定位首件</button>
      ${/^https?:\/\//i.test(item.sourceUrl)?`<a class="btn" href="${esc(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">价格来源</a>`:''}
     </div>`;
-   const resume=focus=>({query,selection:identity(item),scroll:$('#purchase-results').scrollTop,focus,position:visible.indexOf(item)});
-   const view=resume('#purchase-group-edit');
-   const backToPurchases=()=>open(filter,view);
-   details.querySelectorAll('[data-purchase-budget]').forEach(button=>button.onclick=()=>FurnishWorkspace.open('budget',{budgetIndex:Number(button.dataset.purchaseBudget),returnToPurchases:backToPurchases}));
+   const budgetViews=()=>({...views,purchases:capture('#purchase-group-edit')});
+   details.querySelectorAll('[data-purchase-budget]').forEach(button=>button.onclick=()=>FurnishWorkspace.open('budget',{budgetIndex:Number(button.dataset.purchaseBudget),views:budgetViews()}));
    const addBudget=$('#purchase-add-budget');
    if(addBudget)addBudget.onclick=()=>{
     const note=[item.basis==='missing'?'':`商品资料单价 ${cash(item.price)}，请核对后填入预算单价。`,item.sourceUrl].filter(Boolean).join(' ');
     FurnishWorkspace.open('budget',{seed:{name:nm(item.name).slice(0,80),unit:item.component?'套':'件',section:'unassigned',
-     quantity:linked.missing.length,purchaseRefs:linked.missing,materialNote:[item.brand,item.model].filter(Boolean).join(' ').slice(0,1000),reviewNote:note.slice(0,1000)},returnToPurchases:backToPurchases});
+     quantity:linked.missing.length,purchaseRefs:linked.missing,materialNote:[item.brand,item.model].filter(Boolean).join(' ').slice(0,1000),reviewNote:note.slice(0,1000)},views:budgetViews()});
    };
    $('#purchase-group-edit').onclick=()=>{const view=resume('#purchase-group-edit');editGroup(item,()=>open(filter,view));};
    $('#purchase-apply').onclick=()=>{
@@ -137,7 +140,7 @@
    renderDetails();
   }
   openDialog({workspace:'design-budget',title:tr('工程预算与采购','Budget and procurement'),body,onOpen:()=>{
-   FurnishWorkspace.bindBudgetNavigation('purchases');
+   FurnishWorkspace.bindBudgetNavigation('purchases',{views,capture:()=>capture()});
    const search=$('#purchase-search'),status=$('#purchase-filter'),rows=$('#purchase-rows');
    status.value=filter;
    search.oninput=()=>{query=search.value;scroll=position=0;render();};
