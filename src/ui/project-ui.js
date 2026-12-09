@@ -312,7 +312,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   let editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
   const selectedSections=new Set(),collapsed=new Set(),expandedSpecs=new Set();
   const shownSpecs=new Map();
-  let shownGroups=[],shownEntries=[];
+  let shownGroups=[],shownEntries=[],chartSection=null;
   const categoryOf=row=>row.section||'unassigned';
   const draftEdited=()=>openedDraft!==JSON.stringify(read());
   content(`<div class="purchase-workspace cost-workspace">
@@ -546,13 +546,15 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   }
   function renderChart(total,sections){
    const share=amount=>total?Math.min(100,100*amount/total):0;
-   const groups=shownGroups.map((group,index)=>({...group,index})).sort((a,b)=>b.total-a.total);
+   if(chartSection&&!sections.some(({key,count})=>key===chartSection&&count))chartSection=null;
+   const groups=shownGroups.map((group,index)=>({...group,index}))
+    .filter(group=>!chartSection||group.category===chartSection).sort((a,b)=>b.total-a.total);
    let angle=-Math.PI/2;
    const point=angle=>`${100+82*Math.cos(angle)} ${100+82*Math.sin(angle)}`;
    const pricedSections=sections.filter(({total})=>total>0);
    const sectors=pricedSections.map(({key,total:amount})=>{
     const sweep=2*Math.PI*share(amount)/100,start=angle;angle+=sweep;
-    const target=`data-cost-chart-section="${key}"`;
+    const target=`data-cost-chart-section="${key}" class="${key===chartSection?'is-active':''}"`;
     if(pricedSections.length===1||sweep>=2*Math.PI)return `<circle ${target} cx="100" cy="100" r="82"/>`;
     return `<path ${target} d="M ${point(start)} A 82 82 0 ${sweep>Math.PI?1:0} 1 ${point(angle)}"/>`;
    }).join('');
@@ -566,14 +568,18 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
       </svg>
       <div class="cost-chart-total"><span>${selectedSections.size?'所选合计':'工程预算合计'}</span><strong>${money(total)}</strong></div>
      </div>
-     <ul class="cost-chart-legend" aria-label="按分类查看预算明细">
-      ${sections.map(({key,label,count,total:amount})=>`<li><button type="button" data-cost-chart-section="${key}" ${count?'':'disabled'}>
+     <ul class="cost-chart-legend" aria-label="按分类筛选分组图表">
+      ${sections.map(({key,label,count,total:amount})=>`<li><button type="button" data-cost-chart-section="${key}" aria-pressed="${key===chartSection}" aria-controls="cost-chart-breakdown" ${count?'':'disabled'}>
        <span class="cost-chart-swatch" aria-hidden="true"></span><span>${label}</span><strong>${money(amount)}</strong><small>${share(amount).toFixed(1)}%</small>
       </button></li>`).join('')}
      </ul>
     </section>
-    <section class="cost-chart-breakdown" aria-labelledby="cost-chart-breakdown-heading">
-     <header class="cost-chart-header"><h2 id="cost-chart-breakdown-heading">分组明细</h2><p class="project-note">按金额排序 · 可点击查看条目</p></header>
+    <section id="cost-chart-breakdown" class="cost-chart-breakdown" aria-labelledby="cost-chart-breakdown-heading">
+     <header class="cost-chart-header">
+      <div><h2 id="cost-chart-breakdown-heading">${chartSection?sectionLabels[chartSection]+'分组明细':'分组明细'}</h2>
+      <p class="project-note">${chartSection?'占当前预算范围的比例 · 点击分组查看条目':'按金额排序 · 点击分类可筛选分组'}</p></div>
+      ${chartSection?'<button type="button" class="btn" data-cost-chart-clear>清除筛选</button>':''}
+     </header>
      ${groups.length?`<ul class="cost-chart-bars">${groups.map(group=>`
      <li><button type="button" class="cost-chart-row" data-cost-chart-group="${group.index}" data-cost-category="${group.category}">
       <span class="cost-chart-label">${esc(group.label)}<small>${sectionLabels[group.category]} · ${group.items.length} 项</small></span>
@@ -667,13 +673,18 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    if(e.target.value!=='')jumpToGroup(Number(e.target.value));
   };
   input('chart').onclick=e=>{
-   const target=e.target.closest('[data-cost-chart-section],[data-cost-chart-group]');
+   const target=e.target.closest('[data-cost-chart-section],[data-cost-chart-group],[data-cost-chart-clear]');
    if(!target||target.disabled)return;
    const {costChartSection,costChartGroup}=target.dataset;
-   const index=costChartSection?shownGroups.findIndex(group=>group.category===costChartSection):Number(costChartGroup);
-   if(index<0)return;
+   if(costChartGroup===undefined){
+    const focusSection=costChartSection||chartSection;
+    chartSection=costChartSection&&costChartSection!==chartSection?costChartSection:null;
+    render();
+    input('chart').querySelector(`button[data-cost-chart-section="${focusSection}"]`)?.focus({preventScroll:true});
+    return;
+   }
    showView('details');
-   jumpToGroup(index,true);
+   jumpToGroup(Number(costChartGroup),true);
   };
   input('collapse').onclick=()=>{
    const collapse=shownGroups.some(group=>!collapsed.has(group.id));

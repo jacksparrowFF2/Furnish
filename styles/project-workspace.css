@@ -126,14 +126,14 @@
 .cost-chart-ring svg{display:block;width:100%;fill:none;stroke-width:23}
 .cost-chart-ring-track{stroke:var(--soft)}
 .cost-chart-ring [data-cost-chart-section]{stroke:var(--budget-chart-color);pointer-events:stroke;cursor:pointer}
-.cost-chart-ring [data-cost-chart-section]:hover{stroke-width:28}
+.cost-chart-ring [data-cost-chart-section]:is(:hover,.is-active){stroke-width:28}
 .cost-chart-total{position:absolute;inset:30% 15%;display:grid;place-content:center;gap:3px;text-align:center;color:var(--muted);pointer-events:none}
 .cost-chart-total strong{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .cost-chart-legend{margin:0;padding:0;list-style:none}
 .cost-chart-legend li+li{border-top:1px solid var(--line)}
 .cost-chart-legend button{display:grid;grid-template-columns:10px minmax(0,1fr) auto 42px;align-items:center;gap:7px;width:100%;padding:9px 4px;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;text-align:start}
 .cost-chart-legend button:enabled{cursor:pointer}
-.cost-chart-legend button:enabled:is(:hover,:focus-visible){background:var(--accent-soft)}
+.cost-chart-legend button:enabled:is(:hover,:focus-visible,[aria-pressed="true"]){background:var(--accent-soft)}
 .cost-chart-legend button:disabled{color:var(--muted)}
 .cost-chart-legend :is(strong,small){text-align:end;font-variant-numeric:tabular-nums}
 .cost-chart-legend small{color:var(--muted)}
@@ -143,7 +143,7 @@
 #cost-chart :is([data-cost-chart-section="materials"],[data-cost-category="materials"]){--budget-chart-color:#237870}
 #cost-chart :is([data-cost-chart-section="appliances"],[data-cost-category="appliances"]){--budget-chart-color:#3b64a3}
 #cost-chart :is([data-cost-chart-section="soft"],[data-cost-category="soft"]){--budget-chart-color:#886093}
-.cost-chart-header{position:sticky;top:0;z-index:1;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.cost-chart-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
 .cost-chart-header p{margin:4px 0 0}
 .cost-chart-empty{padding:0 16px}
 .cost-chart-bars{padding:0;margin:0;list-style:none}
