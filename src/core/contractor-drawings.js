@@ -263,6 +263,7 @@ function data(base,plan,work){
    legend('POWER',[['socket','插座'],['socket-nine','九孔插座'],['network','网络及信息接口']]),true),
    schedule:points.filter(p=>!p.variant.gangs).map(p=>({layer:'POWER',at:p.at,code:p.number,
     symbol:socketSymbol(p),pin:true,name:[p.name,p.variant.label].filter((v,i,a)=>a.indexOf(v)===i).join(' · '),
+    area:{id:p.room?.id??null,name:p.room?.name||'未归属区域'},
     measure:'H '+mm(p.finishedBottom)}))}
 
  ]};
@@ -440,7 +441,7 @@ function placePins(rows,project,geometry){
 function scheduleSheets(sheet,rows,placed,metadata,index){
  const limits=[20,43,166,206,251],usableBottom=181,font=2.06,line=3.1;
  const pages=[];
- let entity,y;
+ let entity,y,innerTop,previousArea;
  const start=()=>{
   const number=sheet.number+'-'+String(pages.length+1).padStart(2,'0');
   const name=sheet.name==='家私尺寸图'?'家私尺寸明细':'插座点位明细';
@@ -451,17 +452,33 @@ function scheduleSheets(sheet,rows,placed,metadata,index){
   const headers=['编号','对象及备注',sheet.name==='家私尺寸图'?'宽 × 深 × 高':'离完成面高度','定位 XY'];
   headers.forEach((name,i)=>entity.push(label('TITLE',[limits[i]+2,28],name,2.25)));
   entity.push(path('TITLE',[[limits[0],24],[limits.at(-1),24]]),path('TITLE',[[limits[0],30],[limits.at(-1),30]]));
-  y=30;
+  y=30;innerTop=24;
   pages.push({number,name,entities:entity});
  };
- const finish=()=>limits.forEach(x=>entity.push(path('TITLE',[[x,24],[x,y]])));
+ const innerBorders=()=>limits.slice(1,-1).forEach(x=>entity.push(path('TITLE',[[x,innerTop],[x,y]])));
+ const rowBorder=()=>entity.push(path('TITLE',[[limits[0],y],[limits.at(-1),y]]));
+ const finish=()=>{
+  innerBorders();
+  for(const x of [limits[0],limits.at(-1)])entity.push(path('TITLE',[[x,24],[x,y]]));
+ };
  for(const row of rows){
   const fields=[wrap(row.code+(placed.has(row.code)?' ○':''),9),wrap(row.name,55),wrap(row.measure,17),wrap(row.xy,19)];
   const height=Math.max(...fields.map(items=>items.length),1)*line+1;
-  if(!entity||y+height>usableBottom){if(entity)finish();start();}
+  const sameArea=row.area&&previousArea===row.area.id;
+  const heading=row.area?wrap('区域 · '+row.area.name+(sameArea?'（续）':''),94):[];
+  const areaHeight=heading.length?heading.length*line+2.1:0;
+  const newPage=!entity||y+height+(sameArea?0:areaHeight)>usableBottom;
+  if(newPage){if(entity)finish();start();}
+  if(row.area&&(newPage||!sameArea)){
+   innerBorders();
+   heading.forEach((text,i)=>entity.push({...label('TITLE',[limits[0]+2,y+3.6+i*line],text,2.25),font:'hei'}));
+   y+=areaHeight;innerTop=y;
+   rowBorder();
+   previousArea=row.area.id;
+  }
   fields.forEach((items,i)=>items.forEach((text,j)=>entity.push({...label('TEXT',[limits[i]+2,y+2.9+j*line],text,font),font:'song'})));
   y+=height;
-  entity.push(path('TITLE',[[limits[0],y],[limits.at(-1),y]]));
+  rowBorder();
  }
  if(entity)finish();
  return pages;

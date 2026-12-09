@@ -72,6 +72,26 @@ function core(){
  assert(electric.schedule.some(c=>c.name.includes('厨房插座')));
  const outletDetails=set.sheets.filter(s=>s.number.startsWith('PL-10-'));
  assert(outletDetails.some(sheet=>sheet.entities.some(e=>e.value?.includes('厨房插座'))));
+ const groupedPlan={...plan,rooms:[
+  {id:'k',name:'厨房分区',poly:[[3800,3800],[4800,3800],[4800,4800],[3800,4800]]},
+  {id:'b',name:'阳台分区',poly:[[4800,3800],[5800,3800],[5800,4800],[4800,4800]]}
+ ]};
+ const groupedWork={...work,furniture:[
+  ...Array.from({length:42},(_,i)=>({...socket,id:'grouped-'+i,name:'台面插座 '+i,cx:3950+i*10,cy:4000})),
+  {...socket,id:'balcony',cx:5000,cy:4000},{...socket,id:'outside',cx:7500,cy:9000}
+ ]};
+ const grouped=D.drawingSet({base,plan:groupedPlan,work:groupedWork});
+ const groupedDetails=grouped.sheets.filter(s=>s.number.startsWith('PL-10-'));
+ const headingText=groupedDetails.flatMap(s=>s.entities.filter(e=>e.value?.startsWith('区域 · ')).map(e=>e.value));
+ assert.deepEqual(headingText,['区域 · 厨房分区','区域 · 厨房分区（续）','区域 · 阳台分区','区域 · 未归属区域']);
+ const printedCodes=groupedDetails.flatMap(s=>s.entities.filter(e=>/^[A-Z]+\d+([ ]○)?$/.test(e.value)&&e.at[0]===22).map(e=>e.value.split(' ')[0]));
+ assert.deepEqual(printedCodes,grouped.sheets[9].schedule.map(row=>row.code));
+ for(const sheet of groupedDetails){
+  const ordered=sheet.entities.filter(e=>e.value?.startsWith('区域 · ')||printedCodes.includes(e.value?.split(' ')[0])&&e.at[0]===22);
+  assert(ordered[0].value.startsWith('区域 · '));
+  assert(ordered.every((e,i)=>!e.value.startsWith('区域 · ')||ordered[i+1]&&!ordered[i+1].value.startsWith('区域 · ')));
+ }
+ assert(DXF.contractor(grouped).includes('区域 · 厨房分区（续）'));
  const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
  const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
  const general={kind:'manual',name:'PL-99 复核'};
