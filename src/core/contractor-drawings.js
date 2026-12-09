@@ -16,6 +16,12 @@ const D=root.FurnishDrawing||require('./drawing-core.js'),
  Presentation=root.FurnishPresentation||require('./presentation-core.js');
 const page={w:297,h:210,pitch:315.92,plot:[17,11,254,181]};
 const {serviceKinds}=B;
+const detailLayouts={
+ 'PL-05':{name:'家私尺寸明细',measureHeader:'宽 × 深 × 高'},
+ 'PL-06':{name:'给排水点位明细',measureHeader:'接口中心离完成面高度'},
+ 'PL-08':{name:'灯具定位明细',measureHeader:'灯具底部标高'},
+ 'PL-10':{name:'插座点位明细',measureHeader:'离完成面高度'}
+};
 // CAD index, print color and lineweight in hundredths of a millimetre.
 const palette={
  FRAME:['#25435b',161,25], BORDER:['#858585',251,9], WALL:['#3f3f3f',252,20],
@@ -131,7 +137,7 @@ function lights(plan,work){
   const layout=C.lightLayout(source),section=C.lightPolygon(source.section.light);
   const polys=layout.continuous?.footprints||layout.pieces.map(({path})=>C.footprint({...source,path},section.map(p=>p[0])));
   return [{id,at:polys[0]?middle(polys[0][0],polys[0][2]):at,geometry:polys.map(poly=>closed('LIGHT',poly)),
-   height:source.height-Math.max(...section.map(p=>p[1])),name:source.name,pending:layout.pending.length>0}];
+   height:source.height-Math.max(...section.map(p=>p[1])),name:source.name,roomId:source.roomId,pending:layout.pending.length>0}];
  });
 }
 function control(plan,work,fixtures,points){
@@ -184,12 +190,19 @@ function data(base,plan,work){
  const furnitureOutline=outlines.flat(),layoutOutline=furniture.flatMap((f,i)=>layoutFurniture(f)?outlines[i]:[]);
  const position=at=>'；X '+mm(at[0]-s.origin[0])+' Y '+mm(at[1]-s.origin[1]);
  const datum=mark('DIM',s.origin,'datum');
- const service=(work.notes||[]).filter(n=>Object.hasOwn(serviceKinds,n.serviceKind)).map((n,index)=>({
-  layer:{cold:'WATER',hot:'HOT',drain:'DRAIN'}[n.serviceKind],at:[Number(n.x),Number(n.y)],
-  code:'W'+(index+1),symbol:n.serviceKind,text:serviceKinds[n.serviceKind][0]+' '+n.text+' H'+mm(n.serviceHeight)+position([Number(n.x),Number(n.y)])
- }));
+ const service=(work.notes||[]).filter(n=>Object.hasOwn(serviceKinds,n.serviceKind)).map((n,index)=>{
+  const at=[Number(n.x),Number(n.y)],name=serviceKinds[n.serviceKind][0]+' '+n.text,height=mm(n.serviceHeight);
+  return {layer:{cold:'WATER',hot:'HOT',drain:'DRAIN'}[n.serviceKind],at,code:'W'+(index+1),symbol:n.serviceKind,
+   name,measure:'H '+height,text:name+' H'+height+position(at)};
+ });
  const risers=(plan.markers||[]).filter(m=>m.kind==='drain');
- const water=risers.map((m,i)=>({layer:'DRAIN',at:m.at,code:'R'+(i+1),symbol:'riser',text:m.name+' Ø'+mm(A.serviceDiameter(m))+position(m.at)}));
+ const water=risers.map((m,i)=>{
+  const name=m.name+' Ø'+mm(A.serviceDiameter(m));
+  return {layer:'DRAIN',at:m.at,code:'R'+(i+1),symbol:'riser',name,measure:'—',text:name+position(m.at)};
+ });
+ const plumbing=[...service,...water];
+ const byArea=rows=>rows.map(row=>({...row,area:scheduleArea(
+  plan.rooms?.find(room=>room.id===row.roomId)??E.roomFor(plan.rooms,...row.at))}));
  const furnitureById=new Map(work.furniture.map(f=>[f.id,f]));
  const fixtures=lights(plan,work),points=E.points(work,plan).map(row=>{
   const f=furnitureById.get(row.id);
@@ -234,7 +247,9 @@ function data(base,plan,work){
   symbol:detail?socketSymbol(p):'switch',text:detail?[p.name,p.variant.label,'H'+mm(p.finishedBottom)].filter((v,i,a)=>a.indexOf(v)===i).join(' · ')+position(p.at):
    [p.name,...descriptions.get(p.id)||[],...(missing.has(p.id)?['另有失效目标']:[])].join('；')});
  const notes=(work.notes||[]).filter(n=>!n.serviceKind).map(n=>({layer:'LEADER',at:[Number(n.x),Number(n.y)],symbol:'none',text:n.text}));
- const fixtureCalls=identified.map(f=>({layer:'LIGHT',at:f.at,code:f.code,symbol:'none',text:f.name+' H'+mm(f.height)+position(f.at)+(f.pending?' 待核对':'')}));
+ const fixtureCalls=identified.map(f=>({layer:'LIGHT',at:f.at,code:f.code,symbol:'none',
+  roomId:f.roomId,name:f.name+(f.pending?' · 待核对':''),measure:'H '+mm(f.height),
+  text:f.name+' H'+mm(f.height)+position(f.at)+(f.pending?' 待核对':'')}));
  const legend=(layer,items)=>items.map(([shape,title])=>({layer,shape,title}));
  return {rotation:settings.rotation,north,origin,sheets:[
   frame('原始平面图',s.original,s.originalKnown?[]:['原始结构待确认，暂列当前轮廓。']),
@@ -245,17 +260,20 @@ function data(base,plan,work){
   frame('平面布置图',[...dark,...furnitureOutline,...rooms,...overall],[],[...notes,...windows]),
   {...frame('家私尺寸图',[...context,...layoutOutline,...rooms,...clearDimensions],
    ['主要家具在图内编号；详见后附 PL-05 明细。'],[],[],true),
-   schedule:furniture.map((f,i)=>{
+   schedule:byArea(furniture.map((f,i)=>{
     const vertical=B.furnitureVerticalBounds(f),at=center(f);
     return {layer:'FURN',at,code:'F'+(i+1),symbol:'none',pin:layoutFurniture(f)&&!hidden.has(f.id),
-     area:scheduleArea(E.roomFor(plan.rooms,...at)),name:f.name,
-     measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
-   })},
-  frame('给排水点位图',[...context,...furnitureOutline,...overall],['H 为接口中心距完成地面；XY 自 O 点沿源户型轴量取。'],[...service,...water],[],true),
+     name:f.name,measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
+   }))},
+  {...frame('给排水点位图',[...context,...furnitureOutline,...overall],
+   ['H 为接口中心距完成地面；XY 自 O 点沿源户型轴量取。',...(plumbing.length?['点位详见 PL-06 附页。']:[])],plumbing,[],true),
+   schedule:byArea(plumbing)},
   frame('天花综合布置图',[...context,...ceiling,...beamGeometry,...overall],
    ['吊顶底为模型绝对标高。',...(beamGeometry.length?['梁体虚线为投影，标高以完成地面为基准。']:[]),...(ceiling.length?[]:['当前无吊顶构件记录。'])],beamCalls),
-  frame('天花灯具定位图',[...context,...ceiling,...fixtureGeometry,...overall],['H 为灯具模型绝对底标高；XY 自 O 点沿源户型轴量取。'],fixtureCalls,
+  {...frame('天花灯具定位图',[...context,...ceiling,...fixtureGeometry,...overall],
+   ['H 为灯具模型绝对底标高；XY 自 O 点沿源户型轴量取。',...(fixtureCalls.length?['点位详见 PL-08 附页。']:[])],fixtureCalls,
    legend('LIGHT',[['pendant','垂灯'],['ceiling-light','吸顶灯'],['light','筒灯'],['strip','LED 灯带']]),true),
+   schedule:byArea(fixtureCalls)},
   frame('天花灯具连线图',[...context,...furnitureOutline,...fixtureGeometry,...links,...overall,
    ...identified.map(f=>label('LIGHT',f.at,f.code,1.7,'above'))],
    ['虚线为控制关系，实际线管及电气回路现场确认。',...(missing.size?['部分开关目标缺失，待复核。']:[])],
@@ -440,18 +458,18 @@ function placePins(rows,project,geometry){
  }
  return {out,placed};
 }
-function scheduleSheets(sheet,rows,placed,metadata,index,rooms){
+function scheduleSheets(sheetNumber,rows,placed,metadata,index,rooms){
  const limits=[20,43,166,206,251],tableTop=30,usableBottom=181,font=2.06,line=3.1;
+ const {name,measureHeader}=detailLayouts[sheetNumber];
  const pages=[],groups=new Map();
  let entity,y,innerTop;
  const start=()=>{
-  const number=sheet.number+'-'+String(pages.length+1).padStart(2,'0');
-  const name=sheet.name==='家私尺寸图'?'家私尺寸明细':'插座点位明细';
+  const number=sheetNumber+'-'+String(pages.length+1).padStart(2,'0');
   entity=[];
   makeStamp(entity,{...metadata,name,number,scale:'—',index});
-  entity.push(label('TITLE',[20,14],sheet.number+' · '+name,3.3),
+  entity.push(label('TITLE',[20,14],sheetNumber+' · '+name,3.3),
    label('TEXT',[20,20],'标注单位 mm；XY 自 O 点沿户型原始轴量取。○ 表示主图内有编号。',2.25));
-  const headers=['编号','对象及备注',sheet.name==='家私尺寸图'?'宽 × 深 × 高':'离完成面高度','定位 XY'];
+  const headers=['编号','对象及备注',measureHeader,'定位 XY'];
   headers.forEach((name,i)=>entity.push(label('TITLE',[limits[i]+2,28],name,2.25)));
   entity.push(path('TITLE',[[limits[0],24],[limits.at(-1),24]]),path('TITLE',[[limits[0],30],[limits.at(-1),30]]));
   y=tableTop;innerTop=24;
@@ -531,7 +549,8 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
    const rows=s.schedule.map(row=>({...row,xy:'X '+mm(row.at[0]-source.origin[0])+' Y '+mm(row.at[1]-source.origin[1])}));
    const pins=placePins(rows,projectPoint,entities);
    entities.push(...pins.out);
-   details.push(...scheduleSheets({name,number},rows,pins.placed,metadata,i,plan.rooms||[]));
+   for(const call of s.callouts)if(call.code)pins.placed.add(call.code);
+   details.push(...scheduleSheets(number,rows,pins.placed,metadata,i,plan.rooms||[]));
   }
   entities.push(...drawLegend(s.legend));
   if(s.locate)entities.push(label('DIM',add(projectPoint(source.origin),[1.4,-1]),'O',1.65));

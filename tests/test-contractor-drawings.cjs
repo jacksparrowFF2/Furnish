@@ -131,6 +131,39 @@ function core(){
  const furnitureContinued=furniturePages(furnitureSet([...kitchenFurniture.slice(0,2),...furnitureAt(42,4900,'阳台家具')]));
  assert.deepEqual(furnitureContinued.map(page=>page[0]),['区域 · 厨房分区','区域 · 阳台分区','区域 · 阳台分区（续）']);
  assert.equal(furnitureContinued.flat().filter(e=>/^F\d+/.test(e)).length,44);
+ const fixtureSet=(kitchenCount,balconyCount)=>{
+  const points=[...furnitureAt(balconyCount,4900,'阳台点位'),...furnitureAt(kitchenCount,3900,'厨房点位')];
+  const fixturePlan={...groupedPlan,markers:[{kind:'drain',name:'原有排水立管',at:[7500,9000],pipeDiameter:75}]};
+  const fixtureWork={...work,
+   furniture:points.map(({id,name,cx,cy})=>({...lamp,id,name,cx,cy})),
+   notes:points.map(({id,name,cx,cy},i)=>({...svc,id,text:name,x:cx,y:cy,
+    serviceKind:['cold','hot','drain'][i%3],serviceHeight:i%3===0?0:undefined}))
+  };
+  return D.drawingSet({base,plan:fixturePlan,work:fixtureWork});
+ };
+ const groupedFixtures=fixtureSet(32,4),longFixtures=fixtureSet(2,42);
+ for(const [sheet,prefix,detailName] of [[5,'W','给排水点位明细'],[7,'L','灯具定位明细']]){
+  const main=groupedFixtures.sheets[sheet],pattern=new RegExp('^'+prefix+'\\d+ ○$');
+  const pages=doc=>doc.sheets.filter(s=>s.number.startsWith(main.number+'-'));
+  const codes=page=>page.entities.filter(e=>e.at?.[0]===22&&pattern.test(e.value)).map(e=>withoutCircle(e.value));
+  const detail=pages(groupedFixtures);
+  assert.deepEqual(detail.map(s=>s.name),[detailName,detailName]);
+  assert.deepEqual(codes(detail[0]),Array.from({length:32},(_,i)=>prefix+(i+5)));
+  assert.deepEqual(codes(detail[1]),[1,2,3,4].map(i=>prefix+i));
+  const mainCodes=main.entities.filter(e=>e.layer==='LEADER'&&e.value?.match(new RegExp('^'+prefix+'\\d+  ')))
+   .map(e=>e.value.split(' ')[0]);
+  assert.deepEqual(mainCodes,main.schedule.filter(row=>row.code.startsWith(prefix)).map(row=>row.code));
+  const continuation=pages(longFixtures);
+  assert.deepEqual(continuation.map(s=>s.entities.find(e=>e.value?.startsWith('区域 · ')).value),
+   ['区域 · 厨房分区','区域 · 阳台分区','区域 · 阳台分区（续）']);
+  assert.equal(new Set(continuation.flatMap(codes)).size,44);
+ }
+ const plumbingDetail=groupedFixtures.sheets.find(s=>s.number==='PL-06-02').entities.map(e=>e.value);
+ for(const value of ['区域 · 未归属区域','R1 ○','原有排水立管 Ø75','冷水 阳台点位','热水 阳台点位','排水 阳台点位','H 0','H 待核对'])
+  assert(plumbingDetail.includes(value),value);
+ assert(groupedFixtures.sheets.find(s=>s.number==='PL-08-02').entities.some(e=>e.value==='H 2500'));
+ const fixtureDxf=DXF.contractor(groupedFixtures);
+ assert(fixtureDxf.includes('PL-06-02')&&fixtureDxf.includes('PL-08-02'));
  const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
  const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
  const general={kind:'manual',name:'PL-99 复核'};
