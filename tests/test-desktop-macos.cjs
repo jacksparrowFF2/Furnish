@@ -33,7 +33,7 @@ try{
  const cwd=process.cwd();try{process.chdir(job.dir);assert.equal(workspaceRoot({appRoot:applicationRoot({packaged:false,executable:binary,sourceRoot:resources,platform:'darwin'})}),fs.realpathSync(out));}finally{process.chdir(cwd);}
  assert.equal(applicationRoot({packaged:false,executable:binary,sourceRoot:job.dir,platform:'darwin'}),job.dir,'Source mode must keep its source root even with a macOS runtime');
  const applications=path.join(job.dir,'Applications');fs.mkdirSync(applications);job.discard('Applications');
- const shortcut=path.join(applications,'Furnish.app');fs.symlinkSync(app,shortcut,'dir');
+ const shortcut=path.join(applications,'Furnish.app');fs.symlinkSync(app,shortcut,process.platform==='win32'?'junction':'dir');
  try{assert.equal(applicationRoot({packaged:false,executable:path.join(shortcut,'Contents/MacOS/Electron'),sourceRoot:resources,platform:'darwin'}),out,'A Finder symlink and the loaded code must resolve to the same bundle');}finally{fs.unlinkSync(shortcut);}
  assert.equal(workspaceRoot({appRoot:out}),fs.realpathSync(out));
  assert.equal(applicationRoot({packaged:false,sourceRoot:out,platform:'darwin'}),out);
@@ -49,6 +49,11 @@ try{
  assert(commands.some(c=>c.file.endsWith('codesign')&&c.args.includes('--sign')));
  assert(commands.some(c=>c.file.endsWith('codesign')&&c.args.includes('--verify')));
  assert(commands.some(c=>c.args.includes('Add :CFBundleName string Furnish Helper (GPU)')));
+ const {version}=require('../package.json');
+ assert.equal(JSON.parse(fs.readFileSync(path.join(resources,'app/package.json'),'utf8')).version,version);
+ for(const key of ['CFBundleShortVersionString','CFBundleVersion']){
+  assert(commands.some(c=>c.args.includes(`Set :${key} ${version}`)&&c.args.at(-1)===path.join(app,'Contents/Info.plist')));
+ }
  for(const name of ['start-furnish.command','start-furnish-desktop.command','connect-codex.command']){
   const text=fs.readFileSync(path.join(out,name),'utf8');assert(text.startsWith('#!/bin/bash\n'));assert(!text.includes('\r'));assert(text.includes('$HOME/.local/bin:'),'Finder launcher includes user-installed tools');assert(text.includes('cd -- "$(dirname -- "$0")"'));
  }

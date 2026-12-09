@@ -2,6 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const projectModels=require('./project-models.cjs');
+const {version}=require('../package.json');
 const root=path.resolve(__dirname,'..');
 const runtimeFiles=['serve.cjs','server-runtime.cjs','server-recovery.cjs','backend-update.cjs','repository-server.cjs','workspace-files.cjs','project-models.cjs','blender-server.cjs','blender-render.py','blender-sync-server.cjs','zip-archive.cjs','interactive-demo-server.cjs','export-interactive-demo.cjs','blender-sync-addon.py','blender-project.cjs','blender-refined.py','desktop-mcp.cjs','furnish-mcp.cjs','mcp-artifacts.cjs','mcp-references.cjs','register-codex-mcp.cjs','launch-desktop.cjs','windows-integrity.cjs','windows-integrity.ps1'];
 function macArchitecture(file){
@@ -20,6 +21,9 @@ function macIdentity(out,{run=execFileSync}={}){
   // DisplayName is optional in upstream plists. Delete+Add works in either case.
   try{run('/usr/libexec/PlistBuddy',['-c','Delete :'+key,file],{stdio:'pipe'});}catch{}
   run('/usr/libexec/PlistBuddy',['-c',`Add :${key} string ${value}`,file],{stdio:'pipe'});
+ }
+ for(const key of ['CFBundleShortVersionString','CFBundleVersion']){
+  run('/usr/libexec/PlistBuddy',['-c',`Set :${key} ${version}`,plists[0][0]],{stdio:'pipe'});
  }
  run('/usr/libexec/PlistBuddy',['-c','Set :CFBundleIconFile electron.icns',plists[0][0]],{stdio:'pipe'});
  const png=fs.readFileSync(path.join(root,'assets/icons/icon-512.png')),icns=Buffer.alloc(16);
@@ -65,7 +69,7 @@ function build({out,portable=false,runtimeOnly=false,withProject,platform=proces
  for(const name of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(out,'scripts',name));
  const appDir=path.join(out,mac?'Furnish.app/Contents/Resources/app':'resources/app');fs.mkdirSync(appDir,{recursive:true});
  for(const name of ['main.cjs','preload.cjs','policy.cjs','backend.cjs','diagnostics.cjs'])fs.copyFileSync(path.join(root,'desktop',name),path.join(appDir,name));
- fs.writeFileSync(path.join(appDir,'package.json'),JSON.stringify({name:'furnish-desktop',version:'1.0.0',main:'main.cjs'},null,2)+'\n');
+ fs.writeFileSync(path.join(appDir,'package.json'),JSON.stringify({name:'furnish-desktop',version,main:'main.cjs'},null,2)+'\n');
  if(!portable)fs.writeFileSync(path.join(out,'furnish-desktop.json'),JSON.stringify({root},null,2)+'\n');
  fs.writeFileSync(path.join(out,'桌面版使用说明.txt'),`双击 ${mac?'Furnish.app':'Furnish.exe'} 启动。整个文件夹需要一起保留。\n`+(portable?'本目录为独立工作目录；设计保存在 projects/workspace.furnish.json。\n':'本机版本连接源码工作目录：'+root+'\n')+'直接打开 index.html 保留离线入口。跨机器请从原应用导出最新项目，再在新电脑导入；不要复制 Windows 的 .local 配置或 node_modules。\n缓存不读取其他浏览器；Blender 工程需在新电脑重新登记。\n'+(runtimeOnly?'本包保留离线运行模型及商品参考图。查阅或编辑档案链接中的 Blender 源与发布 GLB，请使用完整仓库。\n':'')+(mac?'本包为本机 ad-hoc 签名，未经公证；请放在用户可写目录，并保留 app 旁的文件。\n':''));
  const executable=path.join(out,mac?'Furnish.app/Contents/MacOS/Electron':'Furnish.exe');

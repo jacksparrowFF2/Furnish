@@ -6,7 +6,11 @@
 
 Codex 建模插件：[Furnish × Blender](plugins/furnish-blender/README.md) 将 DSH 的独立建模引擎适配为本机 MCP，提供参考图测量、GUI／后台 Blender 操作和 Furnish 单配置生产整链路验证。安装与验收见 [Codex Blender 工作流](docs/CODEX-BLENDER-PLUGIN.md)。
 
-Mac mini / Apple Silicon：已准备原生 `.app` 打包、双击启动和环境预检，首次安装及实机验收见 [macOS 迁移与验证](docs/MACOS.md)，新机器的 AI 从 [Mac AI 交接说明](docs/MAC-AI-HANDOFF.md) 接手。macOS 实机结果待验证，不以 Windows 回归代替。
+## 下载桌面版
+
+在 [Furnish 1.0 下载页](https://github.com/jacksparrowFF2/Furnish/releases/tag/v1.0) 选择 Windows x64 或 macOS Apple Silicon 的 ZIP。完整解压到可写目录，双击 `Furnish.exe` 或 `Furnish.app` 启动。继续使用旧方案时，从旧版导出完整项目，再在新版导入。
+
+安装、签名与迁移说明见 [Windows 桌面版](docs/DESKTOP.md) 和 [macOS 桌面版](docs/MACOS.md)。
 
 ## 本 fork 的升级：DXF 优先，图片描图辅助
 

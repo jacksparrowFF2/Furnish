@@ -191,7 +191,7 @@ function activateMainWindow(){
  createWindow().catch(e=>{dialog.showErrorBox('Furnish 无法打开窗口',e.message);app.quit();});
 }
 function aboutFurnish(){
- const options={title:'Furnish 桌面版',message:'Furnish 本地装修设计',detail:'工作目录：'+root+'\n在“保存／导出 → 保存位置与历史备份”查看或修改正式文件位置。\n桌面缓存：'+app.getPath('userData')+'\nElectron '+process.versions.electron+'；离线可用。',buttons:['确定']};
+ const options={title:'Furnish 桌面版',message:'Furnish 本地装修设计 '+app.getVersion(),detail:'工作目录：'+root+'\n在“保存／导出 → 保存位置与历史备份”查看或修改正式文件位置。\n桌面缓存：'+app.getPath('userData')+'\nElectron '+process.versions.electron+'；离线可用。',buttons:['确定']};
  return mainWindow&&!mainWindow.isDestroyed()?dialog.showMessageBox(mainWindow,options):dialog.showMessageBox(options);
 }
 
