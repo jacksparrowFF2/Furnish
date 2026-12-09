@@ -190,6 +190,13 @@
 .cost-fields textarea{resize:vertical}
 .cost-fields #cost-preview{padding:7px 0;font-weight:650;font-variant-numeric:tabular-nums}
 .cost-fields .project-note{margin:0}
+#cost-purchase{display:grid;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
+#cost-purchase[hidden],#cost-purchase [data-cost-payment-message]:empty{display:none}
+.cost-purchase-head,.cost-payment-fields{display:flex;justify-content:space-between;align-items:end;gap:8px;flex-wrap:wrap}
+.cost-payment{border-top:1px solid var(--line);padding-top:6px}
+.cost-payment summary{cursor:pointer}
+.cost-payment-fields{margin-block:6px}
+.cost-payment-fields label{flex:1}
 .cost-editor-actions{padding:10px 12px;border-top:1px solid var(--line);background:var(--soft)}
 .cost-editor-actions .actions{justify-content:flex-end}
 #cost-error:empty{display:none}

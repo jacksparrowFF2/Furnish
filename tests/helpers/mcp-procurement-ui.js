@@ -128,6 +128,29 @@ module.exports=async(p,V)=>{
  await p.locator('[data-ledger-view="orders"]').click();
  await p.locator('#order-directory-content').getByRole('button',{name:/合并工作区验收/}).waitFor();
  await V.screenshot('budget-order-workspace');
+ await p.locator('[data-budget-view="budget"]').click();
+ await p.locator('[data-cost-row="2"] button').click();
+ const purchase=p.locator('#cost-purchase');
+ assert.match(await purchase.textContent(),/已下单 1\/1 · 已到货 1\/1/);
+ assert.equal(await purchase.getByRole('button',{name:'登记购买'}).count(),0);
+ await purchase.locator('summary').click();
+ await purchase.locator('input').fill('50');
+ await purchase.locator('input').press('Enter');
+ assert.match(await purchase.textContent(),/已付清/);
+ assert.equal((await call('get_procurement')).orders.find(order=>order.id===unifiedOrder.id).paid,50);
+ assert.equal((await call('get_procurement')).budget,215);
+ await V.screenshot('budget-purchase-status');
+ await p.locator('[data-budget-view="orders"]').click();
+ assert.equal(await p.locator('#order-paid').inputValue(),'50');
+ await p.locator('#order-remove').click();
+ await p.locator('[data-budget-view="budget"]').click();
+ await p.locator('[data-cost-row="2"] button').click();
+ await purchase.getByRole('button',{name:'登记购买'}).click();
+ assert.equal(await p.locator('[data-budget-view="orders"]').getAttribute('aria-pressed'),'true');
+ assert.match(await p.locator('#order-lines [data-line-target] option:checked').textContent(),new RegExp(id.slice(-8)));
+ assert.equal(await p.locator('#order-lines [data-line-unitPrice]').inputValue(),'');
+ await p.locator('[data-budget-view="budget"]').click();
+ assert.equal(await p.locator('#cost-name').inputValue(),'待询家电');
  await p.evaluate(()=>closeDialog());
  const panelIds=await p.evaluate(()=>{
   const panels=Array.from({length:4},(_,i)=>({

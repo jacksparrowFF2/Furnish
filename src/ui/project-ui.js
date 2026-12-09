@@ -352,6 +352,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
        </div>
       </div>
       <p id="cost-links" class="project-note" hidden></p>
+      <section id="cost-purchase" aria-label="购买与付款" hidden></section>
       ${field('cost-name','项目名称','','text','maxlength="80"')}
       <div class="project-grid order-field-grid">
        <label>分类<select id="cost-section">${Object.entries(sectionLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -437,7 +438,50 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    form.querySelector('.cost-fields').scrollTop=0;
    updateGroups();updateQuantity();
    openedDraft=JSON.stringify(read());
+   renderPurchase(row?.purchaseRefs);
    render(revealSpec?index:-1);
+  }
+  function renderPurchase(refs,paidOrder){
+   const panel=input('purchase');
+   panel.hidden=!refs?.length;
+   if(panel.hidden)return;
+   const {items,orders}=FurnishPurchasingUI.budgetActivity(refs);
+   const remaining=items.filter(item=>item.remaining>0);
+   const ordered=items.filter(item=>item.ordered>=item.quantity).length,received=items.filter(item=>item.received>=item.quantity).length;
+   const status=items.length?`已下单 ${ordered}/${items.length} · 已到货 ${received}/${items.length} 项需求`:'关联商品已不可用';
+   panel.innerHTML=`<div class="cost-purchase-head">
+    <div><strong>购买与付款</strong><div class="project-note">${status}</div></div>
+    ${remaining.length?`<button type="button" class="btn" data-cost-buy>${remaining.length>200?'登记前 200 项':'登记购买'}</button>`:''}
+   </div>
+   ${orders.map((order,i)=>`<details class="cost-payment" ${order.id===paidOrder?'open':''}>
+    <summary>${esc(order.label)} · ${order.shared?'整单':''}已付 ${money(order.paid)} / ${money(order.total)} · ${order.paid>=order.total?'已付清':'待付 '+money(order.total-order.paid)}</summary>
+    <div class="cost-payment-fields">
+     <label>订单累计实付（元）<input type="number" min="0" max="${order.total}" step="0.01" value="${order.paid}"></label>
+     <button type="button" class="btn" data-cost-save-payment="${i}">保存付款</button>
+    </div>
+    ${order.shared?'<p class="project-note">此订单包含其他条目，这里显示并编辑整单金额。</p>':''}
+   </details>`).join('')}
+   <p class="project-note" role="status" data-cost-payment-message>${paidOrder?'付款已登记。':''}</p>`;
+   const buy=panel.querySelector('[data-cost-buy]');
+   if(buy)buy.onclick=()=>{
+    if(draftEdited()){toast('请先保存或取消预算条目的修改。');return;}
+    const index=editing,views={...options.views,budget:views=>open('budget',{views,budgetIndex:index})};
+    const purchaseItems=remaining.slice(0,200);
+    if(views.orders)views.orders(views,{purchaseItems});
+    else FurnishPurchasingUI.open({views,purchaseItems});
+   };
+   panel.querySelectorAll('[data-cost-save-payment]').forEach(button=>{
+    const order=orders[Number(button.dataset.costSavePayment)],amount=button.parentElement.querySelector('input');
+    button.onclick=()=>{
+     try{
+      if(!amount.value||!amount.validity.valid)throw Error('请输入有效的累计实付，金额不能超过订单总额。');
+      FurnishPurchasingUI.savePayment(order.id,amount.valueAsNumber,order);
+      renderPurchase(refs,order.id);
+      panel.querySelector(`[data-cost-save-payment="${button.dataset.costSavePayment}"]`)?.closest('details')?.querySelector('summary').focus();
+     }catch(error){panel.querySelector('[data-cost-payment-message]').textContent=error.message;}
+    };
+    amount.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();button.click();}};
+   });
   }
   function productSpecKey(row,furniture){
    if(row.pending||row.source!=='manual'||!row.purchaseRefs?.length||row.purchaseRefs.length!==row.quantity)return null;
