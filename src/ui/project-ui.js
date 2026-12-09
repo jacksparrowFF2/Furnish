@@ -309,12 +309,19 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const notes=[['measurementRule','计量规则'],['materialNote','材料备注'],['workNote','工艺／安装备注'],['reviewNote','疑问与修改意见']];
   const money=amount=>P.purchaseMoney(amount,2);
   const quantities=()=>P.quantities(planFor(state),state.architecture);
-  let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs;
+  let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='',purchaseRefs,openedDraft;
+  const collapsed=new Set();
+  let shownGroups=[],shownEntries=[];
+  const categoryOf=row=>row.section||'unassigned';
+  const draftEdited=()=>openedDraft!==JSON.stringify(read());
   content(`<div class="purchase-workspace cost-workspace">
    ${budgetNavigation('budget')}
    <div id="cost-summary" class="purchase-overview"></div>
    <div class="cost-tools">
-    <div class="actions" role="group" aria-label="预算分类">${[['all','全部'],...Object.entries(sectionLabels)].map(([key,label])=>`<button type="button" class="btn" data-cost-section="${key}" aria-pressed="${key==='all'}">${label}</button>`).join('')}</div>
+    <div class="actions" id="cost-group-tools">
+     <select id="cost-jump" class="cost-group-jump" aria-label="跳转预算分组"></select>
+     <button type="button" class="btn" id="cost-collapse">折叠全部</button>
+    </div>
     <div class="actions"><button type="button" class="btn" id="cost-parameters" aria-pressed="false">材料用量估算</button><button type="button" class="btn" id="cost-export">导出完整报价 CSV</button><button type="button" class="btn primary" id="cost-new">新增条目</button></div>
    </div>
    <div class="purchase-browser cost-browser" id="cost-browser">
@@ -323,7 +330,13 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     </table></div>
     <form id="cost-editor" novalidate>
      <div class="cost-fields">
-      <h2 id="cost-heading"></h2>
+      <div class="cost-editor-heading">
+       <div><h2 id="cost-heading"></h2><p id="cost-location" class="project-note" hidden></p></div>
+       <div class="actions" id="cost-item-nav" role="group" aria-label="预算条目导航">
+        <button type="button" class="btn" id="cost-prev" aria-label="上一项预算条目">上一项</button>
+        <button type="button" class="btn" id="cost-next" aria-label="下一项预算条目">下一项</button>
+       </div>
+      </div>
       <p id="cost-links" class="project-note" hidden></p>
       ${field('cost-name','项目名称','','text','maxlength="80"')}
       <div class="project-grid order-field-grid">
@@ -406,31 +419,75 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    input('delete').hidden=input('copy').hidden=!row;
    input('error').textContent='';
    form.querySelector('.cost-fields').scrollTop=0;
-   updateGroups();updateQuantity();render();
+   updateGroups();updateQuantity();
+   openedDraft=JSON.stringify(read());
+   render();
   }
   function render(){
    const estimate=P.extraCosts(state.renovation||[],quantities()),rows=estimate.items,bySection=new Map();
    for(const key of Object.keys(sectionLabels))bySection.set(key,new Map());
    for(const [index,row] of rows.entries()){
-    const group=row.group||'未分组',groups=bySection.get(row.section||'unassigned');
+    const group=row.group||'未分组',groups=bySection.get(categoryOf(row));
     if(!groups.has(group))groups.set(group,[]);
     groups.get(group).push({row,index});
    }
-   const subtotal=key=>rows.filter(row=>(row.section||'unassigned')===key).reduce((sum,row)=>sum+row.total,0);
+   const groups=[...bySection].flatMap(([key,entries])=>[...entries].map(([label,items])=>({
+    id:JSON.stringify([key,label]),category:key,label,items,total:items.reduce((sum,{row})=>sum+row.total,0)
+   })));
+   shownGroups=groups.filter(group=>section==='all'||group.category===section);
+   shownEntries=shownGroups.flatMap(group=>group.items);
+   const summary=Object.entries(sectionLabels).map(([key,label])=>{
+    const sections=groups.filter(group=>group.category===key);
+    return {key,label,count:sections.reduce((sum,group)=>sum+group.items.length,0),total:sections.reduce((sum,group)=>sum+group.total,0)};
+   }).filter(({key,count})=>key!=='unassigned'||count||section===key);
    const pending=rows.filter(row=>row.pending&&!row.pendingReason).length,rule=rows.filter(row=>row.pendingReason==='rule').length,unpriced=rows.filter(row=>row.price===null).length;
-   const subtotals=Object.entries(sectionLabels).filter(([key])=>key!=='unassigned'||bySection.get(key).size).map(([key,label])=>[label,subtotal(key)]);
    const notices=[pending&&`${pending} 项待实测`,rule&&`${rule} 项计量规则待确认`,unpriced&&`${unpriced} 项待询价`].filter(Boolean);
-   input('summary').innerHTML=`<div class="purchase-totals">${[
-    ...subtotals,['工程预算合计',estimate.total]
-   ].map(([label,value])=>`<div><small>${label}</small><strong>${money(value)}</strong></div>`).join('')}</div>
-   <p class="project-note">合计按表内工程量和单价计算${notices.length?` · ${notices.join(' · ')}`:''}。</p>`;
-   input('rows').innerHTML=[...bySection].filter(([key])=>section==='all'||section===key).flatMap(([key,groups])=>[...groups].map(([group,entries])=>
-    `<tr class="cost-group"><th scope="row" colspan="4">${section==='all'?sectionLabels[key]+' · ':''}${esc(group)} <small>${entries.length} 项</small></th>
-     <td class="purchase-number">${money(entries.reduce((sum,{row})=>sum+row.total,0))}</td></tr>
-     ${entries.map(({row,index})=>`<tr data-cost-row="${index}"><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
+   input('summary').innerHTML=`<div class="cost-summary-grid" role="group" aria-label="按预算分类查看">
+    ${[...summary,{key:'all',label:'工程预算合计',count:rows.length,total:estimate.total}].map(({key,label,count,total})=>
+     `<button type="button" class="cost-summary-card" data-cost-section="${key}" aria-pressed="${section===key}" aria-controls="purchase-results">
+      <span>${label}</span><strong>${money(total)}</strong><small>${key==='all'?'全部 · ':''}${count} 项</small>
+     </button>`).join('')}
+    </div>
+    <p class="project-note">合计按表内工程量和单价计算${notices.length?` · ${notices.join(' · ')}`:''}。</p>`;
+   input('jump').disabled=!shownGroups.length;
+   const label=group=>section==='all'?sectionLabels[group.category]+' · '+group.label:group.label;
+   input('jump').innerHTML='<option value="">跳转分组…</option>'+shownGroups.map((group,i)=>`<option value="${i}">${esc(label(group))} · ${group.items.length} 项</option>`).join('');
+   const expanded=shownGroups.some(group=>!collapsed.has(group.id));
+   input('collapse').disabled=!shownGroups.length;
+   input('collapse').textContent=expanded?'折叠全部':'展开全部';
+   input('rows').innerHTML=shownGroups.map((group,i)=>{
+    const open=!collapsed.has(group.id);
+    return `<tr class="cost-group" data-cost-group-heading="${i}"><th scope="row" colspan="4">
+      <button type="button" class="cost-group-toggle" data-cost-group="${i}" aria-expanded="${open}">
+       <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(label(group))}</span><small>${group.items.length} 项</small>
+      </button></th><td class="purchase-number">${money(group.total)}</td></tr>
+     ${group.items.map(({row,index})=>`<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
       <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):Number(row.quantity.toFixed(3))}</td>
-      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`).join('')}`
-   )).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
+      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`).join('')}`;
+   }).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
+   const selected=state.renovation?.[editing],pos=shownEntries.findIndex(entry=>entry.index===editing);
+   const location=input('location');
+   location.hidden=!selected;
+   location.textContent=selected?`${sectionLabels[categoryOf(selected)]} · ${selected.group||'未分组'}${pos<0?'':` · 第 ${pos+1}／${shownEntries.length} 项`}`:'';
+   input('item-nav').hidden=!selected;
+   input('prev').disabled=pos<1;
+   input('next').disabled=pos<0||pos>=shownEntries.length-1;
+  }
+  function showInList(row,alignTop=false){
+   if(!row)return;
+   const scroller=$('#purchase-results');
+   const bounds=scroller.getBoundingClientRect(),item=row.getBoundingClientRect();
+   const top=bounds.top+scroller.clientTop+scroller.querySelector('thead').getBoundingClientRect().height;
+   if(alignTop||item.top<top)scroller.scrollTop+=item.top-top;
+   else if(item.bottom>bounds.bottom)scroller.scrollTop+=item.bottom-bounds.bottom;
+  }
+  function focusEntry(index,focusRow=false){
+   const group=shownGroups.find(group=>group.items.some(item=>item.index===index));
+   if(group)collapsed.delete(group.id);
+   edit(index);
+   const row=input('rows').querySelector(`[data-cost-row="${index}"]`);
+   showInList(row);
+   if(focusRow)row?.querySelector('button').focus({preventScroll:true});
   }
   function commit(rows){
    if(origin!==JSON.stringify(state.renovation||[]))throw Error('预算条目已变更，请重新选择后再保存。');
@@ -449,10 +506,15 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     if(editing<0)rows.splice(index,0,row);else rows[index]=row;
     commit(rows);
     if(section!=='all')section=row.section;
-    syncSection();
     if(e.submitter===input('add-next')){
      edit(-1,{section:row.section,group:row.group});input('name').focus();
-    }else {edit(index);input('add').focus({preventScroll:true});}
+    }else {
+     const group=JSON.stringify([categoryOf(row),row.group||'未分组']);
+     collapsed.delete(group);
+     edit(index);
+     showInList(input('rows').querySelector(`[data-cost-row="${index}"]`));
+     input('add').focus({preventScroll:true});
+    }
     toast('预算条目已保存。');
    }catch(err){input('error').textContent=err.message;}
   };
@@ -465,18 +527,59 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    else input('quantity').value=manualQuantity;
    updateQuantity();
   };
-  function syncSection(){
-   document.querySelectorAll('[data-cost-section]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.costSection===section)));
-  }
-  document.querySelectorAll('[data-cost-section]').forEach(button=>button.onclick=()=>{
-   section=button.dataset.costSection;showSettings(false);syncSection();render();
-  });
-  input('rows').onclick=e=>{
-   const row=e.target.closest('[data-cost-row]');
-   if(!row)return;
-   const index=Number(row.dataset.costRow);edit(index);
-   input('rows').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  input('summary').onclick=e=>{
+   const button=e.target.closest('[data-cost-section]');
+   if(!button)return;
+   const next=button.dataset.costSection;
+   showSettings(false);
+   if(section===next){$('#purchase-results').scrollTop=0;return;}
+   section=next;
+   $('#purchase-results').scrollTop=0;
+   const current=state.renovation?.[editing];
+   const first=(state.renovation||[]).findIndex(row=>categoryOf(row)===section);
+   if(section!=='all'&&current&&categoryOf(current)!==section&&!draftEdited()){
+    const row=state.renovation[first];
+    if(row)collapsed.delete(JSON.stringify([categoryOf(row),row.group||'未分组']));
+    edit(first);
+   }else render();
+   input('summary').querySelector(`[data-cost-section="${section}"]`)?.focus({preventScroll:true});
   };
+  input('jump').onchange=e=>{
+   if(e.target.value==='')return;
+   const i=Number(e.target.value);
+   collapsed.delete(shownGroups[i].id);
+   render();
+   showInList(input('rows').querySelector(`[data-cost-group-heading="${i}"]`),true);
+  };
+  input('collapse').onclick=()=>{
+   const collapse=shownGroups.some(group=>!collapsed.has(group.id));
+   for(const group of shownGroups){
+    if(collapse)collapsed.add(group.id);else collapsed.delete(group.id);
+   }
+   render();
+  };
+  input('rows').onclick=e=>{
+   const toggle=e.target.closest('[data-cost-group]')||e.target.closest('[data-cost-group-heading]')?.querySelector('[data-cost-group]');
+   if(toggle){
+    const i=Number(toggle.dataset.costGroup),group=shownGroups[i];
+    if(collapsed.has(group.id))collapsed.delete(group.id);else collapsed.add(group.id);
+    render();
+    const next=input('rows').querySelector(`[data-cost-group="${i}"]`);
+    showInList(next.closest('tr'));
+    next.focus({preventScroll:true});
+    return;
+   }
+   const row=e.target.closest('[data-cost-row]');
+   if(row)focusEntry(Number(row.dataset.costRow),true);
+  };
+  function moveEntry(direction){
+   const pos=shownEntries.findIndex(entry=>entry.index===editing),target=shownEntries[pos+direction];
+   if(pos<0||!target)return;
+   focusEntry(target.index);
+   if(input(direction<0?'prev':'next').disabled)input('name').focus({preventScroll:true});
+  }
+  input('prev').onclick=()=>moveEntry(-1);
+  input('next').onclick=()=>moveEntry(1);
   input('new').onclick=()=>{edit(-1);input('name').focus();};
   input('reset').onclick=()=>edit(editing);
   input('copy').onclick=()=>{
@@ -487,7 +590,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    catch(err){input('error').textContent=err.message;}
   };
   function showSettings(opened){
-   input('settings').hidden=!opened;input('browser').hidden=opened;input('new').hidden=opened;
+   input('settings').hidden=!opened;input('browser').hidden=opened;input('group-tools').hidden=opened;input('new').hidden=opened;
    input('parameters').setAttribute('aria-pressed',String(opened));
   }
   input('parameters').onclick=()=>showSettings(input('settings').hidden);
@@ -496,7 +599,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   const first=state.renovation?.length?0:-1;
   edit(options.seed?-1:(options.budgetIndex??first),options.seed);
   if(options.seed)input('section').focus();
-  else if(options.budgetIndex!==undefined)input('rows').querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+  else if(options.budgetIndex!==undefined)showInList(input('rows').querySelector('[data-cost-row]:has([aria-pressed="true"])'));
  }
  function budgetSettings(refresh){
   const rates=P.pricing(state.pricing);$('#cost-settings').innerHTML=`<h4>材料用量估算</h4><button class="btn" data-material-specs>材料采购规格与片／箱计价</button><p class="project-note">这些参数用于估算材料用量及采购金额。工程预算合计使用明细表内单价。留空材料单价使用默认参考价。</p><div class="project-grid">${field('rate-floor-waste','地面损耗 %',rates.floorWaste,'number','min="0" max="100"')}${field('rate-paint-waste','乳胶漆损耗 %',rates.paintWaste,'number','min="0" max="100"')}${field('rate-paint','乳胶漆单价 ¥/m²',rates.paintPrice,'number','min="0"')}${Object.entries(MATS).map(([id,m])=>field('rate-mat-'+id,nm(m.name)+' ¥/'+(rates.materialSpecs?.[id]?.unit==='piece'?'片':rates.materialSpecs?.[id]?.unit==='pack'?'箱':'m²'),rates.materials[id]??'','number','min="0" placeholder="'+Math.round(m.price)+'"')).join('')}</div><p><button class="btn primary" id="rate-save">应用估算参数</button><button class="btn" id="rate-reset">恢复默认估算参数</button></p>`;
