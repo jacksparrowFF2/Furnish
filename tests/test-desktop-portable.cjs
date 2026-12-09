@@ -35,7 +35,12 @@ async function main() {
     if (mac) {
       execFileSync('/usr/bin/ditto', ['-x', '-k', path.resolve(zip), extracted]);
     } else {
-      execFileSync('tar.exe', ['-xf', path.resolve(zip), '-C', extracted]);
+      execFileSync('pwsh.exe', [
+        '-NoProfile', '-NonInteractive', '-Command',
+        '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath $env:FURNISH_RELEASE_ZIP -DestinationPath $env:FURNISH_RELEASE_EXTRACTED',
+      ], {
+        env: { ...process.env, FURNISH_RELEASE_ZIP: path.resolve(zip), FURNISH_RELEASE_EXTRACTED: extracted },
+      });
     }
     const root = path.join(extracted, name);
     for (const entry of ['projects', '.local', 'furnish-desktop.json', 'node_modules']) {

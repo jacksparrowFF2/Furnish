@@ -31,7 +31,7 @@ jobs:
         run: |
           node scripts/package-desktop.cjs --portable --out release/Furnish-windows-x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          tar.exe -a -cf release/Furnish-windows-x64.zip -C release Furnish-windows-x64
+          Compress-Archive -LiteralPath release/Furnish-windows-x64 -DestinationPath release/Furnish-windows-x64.zip
       - run: node tests/test-desktop-portable.cjs release/Furnish-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
