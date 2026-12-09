@@ -32,6 +32,7 @@ const mark=(layer,at,shape)=>({layer,at,shape});
 const middle=(a,b)=>a.map((v,i)=>(v+b[i])/2);
 const mm=v=>Number.isFinite(v)?String(Math.round(v*10)/10):'待核对';
 const center=f=>[f.cx,f.cy];
+const scheduleArea=room=>({id:room?.id??null,name:room?.name||'未归属区域'});
 function walls(plan,layer){
  const windows=[...(plan.wins||[]),...(plan.slides||[])].flatMap(o=>{
   const [x,y,X,Y]=o.rect,horizontal=X-x>=Y-y;
@@ -247,7 +248,8 @@ function data(base,plan,work){
    schedule:furniture.map((f,i)=>{
     const vertical=B.furnitureVerticalBounds(f),at=center(f);
     return {layer:'FURN',at,code:'F'+(i+1),symbol:'none',pin:layoutFurniture(f)&&!hidden.has(f.id),
-     name:f.name,measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
+     area:scheduleArea(E.roomFor(plan.rooms,...at)),name:f.name,
+     measure:[f.w,f.d,vertical&&vertical.top-vertical.bottom].map(mm).join(' × ')};
    })},
   frame('给排水点位图',[...context,...furnitureOutline,...overall],['H 为接口中心距完成地面；XY 自 O 点沿源户型轴量取。'],[...service,...water],[],true),
   frame('天花综合布置图',[...context,...ceiling,...beamGeometry,...overall],
@@ -263,7 +265,7 @@ function data(base,plan,work){
    legend('POWER',[['socket','插座'],['socket-nine','九孔插座'],['network','网络及信息接口']]),true),
    schedule:points.filter(p=>!p.variant.gangs).map(p=>({layer:'POWER',at:p.at,code:p.number,
     symbol:socketSymbol(p),pin:true,name:[p.name,p.variant.label].filter((v,i,a)=>a.indexOf(v)===i).join(' · '),
-    area:{id:p.room?.id??null,name:p.room?.name||'未归属区域'},
+    area:scheduleArea(p.room),
     measure:'H '+mm(p.finishedBottom)}))}
 
  ]};
@@ -438,9 +440,9 @@ function placePins(rows,project,geometry){
  }
  return {out,placed};
 }
-function scheduleSheets(sheet,rows,placed,metadata,index){
+function scheduleSheets(sheet,rows,placed,metadata,index,rooms){
  const limits=[20,43,166,206,251],tableTop=30,usableBottom=181,font=2.06,line=3.1;
- const pages=[],groups=[];
+ const pages=[],groups=new Map();
  let entity,y,innerTop;
  const start=()=>{
   const number=sheet.number+'-'+String(pages.length+1).padStart(2,'0');
@@ -463,26 +465,27 @@ function scheduleSheets(sheet,rows,placed,metadata,index){
  };
  const nextPage=()=>{if(entity)finish();start();};
  const fits=height=>y+height<=usableBottom+1e-9;
- const areaHeading=(area,continued)=>area?wrap('区域 · '+area.name+(continued?'（续）':''),94):[];
- const headingHeight=heading=>heading.length?heading.length*line+2.1:0;
+ const areaHeading=(area,continued)=>wrap('区域 · '+area.name+(continued?'（续）':''),94);
+ const headingHeight=heading=>heading.length*line+2.1;
  const drawHeading=heading=>{
-  if(!heading.length)return;
   innerBorders();
   heading.forEach((text,i)=>entity.push({...label('TITLE',[limits[0]+2,y+3.6+i*line],text,2.25),font:'hei'}));
   y+=headingHeight(heading);innerTop=y;
   rowBorder();
  };
  for(const row of rows){
-  if(!groups.length||groups.at(-1).area?.id!==row.area?.id)groups.push({area:row.area,rows:[],height:0});
+  if(!groups.has(row.area.id))groups.set(row.area.id,{area:row.area,rows:[],height:0});
   const fields=[wrap(row.code+(placed.has(row.code)?' ○':''),9),wrap(row.name,55),wrap(row.measure,17),wrap(row.xy,19)];
   const height=Math.max(...fields.map(items=>items.length),1)*line+1;
-  const group=groups.at(-1);
+  const group=groups.get(row.area.id);
   group.rows.push({fields,height});
   group.height+=height;
  }
- for(const group of groups){
+ for(const id of [...rooms.map(room=>room.id),null]){
+  const group=groups.get(id);
+  if(!group)continue;
   const heading=areaHeading(group.area,false);
-  if(!entity||group.area&&!fits(group.height+headingHeight(heading)))nextPage();
+  if(!entity||!fits(group.height+headingHeight(heading)))nextPage();
   drawHeading(heading);
   group.rows.forEach(({fields,height},rowIndex)=>{
    if(rowIndex>0&&!fits(height)){
@@ -528,7 +531,7 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
    const rows=s.schedule.map(row=>({...row,xy:'X '+mm(row.at[0]-source.origin[0])+' Y '+mm(row.at[1]-source.origin[1])}));
    const pins=placePins(rows,projectPoint,entities);
    entities.push(...pins.out);
-   details.push(...scheduleSheets({name,number},rows,pins.placed,metadata,i));
+   details.push(...scheduleSheets({name,number},rows,pins.placed,metadata,i,plan.rooms||[]));
   }
   entities.push(...drawLegend(s.legend));
   if(s.locate)entities.push(label('DIM',add(projectPoint(source.origin),[1.4,-1]),'O',1.65));

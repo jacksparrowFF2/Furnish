@@ -109,6 +109,28 @@ function core(){
  assert.deepEqual(continued.map(page=>page[0]),['区域 · 厨房分区','区域 · 阳台分区','区域 · 阳台分区（续）']);
  assert.deepEqual(continued[0],['区域 · 厨房分区','A01','A02']);
  assert.equal(continued.flat().filter(value=>/^B\d+$/.test(value)).length,42);
+ const chair={type:'chair',w:550,d:550,h:800,rot:0,color:'#fff'};
+ const furnitureAt=(count,cx,name)=>Array.from({length:count},(_,i)=>({
+  ...chair,id:name+i,name,cx:cx+i%7*100,cy:3900+Math.floor(i/7)*100
+ }));
+ const kitchenFurniture=furnitureAt(32,3900,'厨房家具'),balconyFurniture=furnitureAt(4,4900,'阳台家具');
+ const outsideFurniture=furnitureAt(1,7000,'未归属家具');
+ const furnitureSet=items=>D.drawingSet({base,plan:groupedPlan,work:{...work,furniture:items}});
+ const furniturePages=set=>set.sheets.filter(s=>s.number.startsWith('PL-05-')).map(s=>s.entities
+  .filter(e=>e.value?.startsWith('区域 · ')||e.at?.[0]===22&&/^F\d+( ○)?$/.test(e.value)).map(e=>e.value));
+ // The work order is interleaved. Main-sheet numbers survive the area order of the appendix.
+ const furnitureGrouped=furnitureSet([balconyFurniture[0],...kitchenFurniture,...balconyFurniture.slice(1),...outsideFurniture]);
+ const furnitureDetails=furniturePages(furnitureGrouped);
+ assert.equal(furnitureDetails.length,2);
+ const withoutCircle=text=>text.replace(/ ○$/,'');
+ assert.deepEqual(furnitureDetails[0].map(withoutCircle),['区域 · 厨房分区',...kitchenFurniture.map((_,i)=>'F'+(i+2))]);
+ assert.deepEqual(furnitureDetails[1].map(withoutCircle),['区域 · 阳台分区','F1','F34','F35','F36','区域 · 未归属区域','F37']);
+ const marked=new Set(furnitureGrouped.sheets[4].entities.filter(e=>e.layer==='FURN'&&/^F\d+$/.test(e.value)).map(e=>e.value));
+ assert(marked.size>0);
+ assert.deepEqual(new Set(furnitureDetails.flat().filter(e=>e.endsWith(' ○')).map(withoutCircle)),marked);
+ const furnitureContinued=furniturePages(furnitureSet([...kitchenFurniture.slice(0,2),...furnitureAt(42,4900,'阳台家具')]));
+ assert.deepEqual(furnitureContinued.map(page=>page[0]),['区域 · 厨房分区','区域 · 阳台分区','区域 · 阳台分区（续）']);
+ assert.equal(furnitureContinued.flat().filter(e=>/^F\d+/.test(e)).length,44);
  const baselineIssue={kind:'structure'},detail=outletDetails[0].number;
  const tagged={kind:'manual',name:`${detail.toLowerCase()}、PL-04、${detail} 复核`};
  const general={kind:'manual',name:'PL-99 复核'};
