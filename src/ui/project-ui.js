@@ -567,7 +567,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
      <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}</button>
      ${noteButton(row,'materialNote')}</th>
-     <td>${noteButton(row,'workNote')}</td><td class="cost-unit">${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
+     <td>${noteButton(row,'workNote')}</td><td class="cost-unit"><span>${esc(row.unit||'—')}</span></td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td>
      <td class="purchase-number">${actualCell([activity])}</td><td>${noteButton(row,'reviewNote')}</td></tr>`;
   }
@@ -592,7 +592,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      <button type="button" class="cost-group-toggle" data-cost-spec="${first.index}" aria-expanded="${expanded}">
       <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(first.row.name)}</span>
      </button></th>
-    <td></td><td class="cost-unit">${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
+    <td></td><td class="cost-unit"><span>${esc(first.row.unit||'—')}</span></td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
     <td class="purchase-number">${price}</td><td class="purchase-number">${priced.length?money(total):'—'}</td>
     <td class="purchase-number">${actualCell(spec.items.map(({index})=>ledger.budgetActivity[index]))}</td><td></td></tr>
     ${spec.items.map(item=>detailRow(item,open&&expanded,item.row.price===null?'待询价明细':'已定价明细')).join('')}`;

@@ -180,10 +180,12 @@
 .cost-tools [aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
 .cost-browser{grid-template-columns:minmax(0,1fr) minmax(360px,34%)}
 .cost-browser .purchase-table{table-layout:auto}
-.cost-text-column{width:30%}
-/* Keep value columns at their intrinsic width so descriptions can use the remaining space. */
+.cost-text-column{width:calc(100% / 3)}
+/* The text columns claim the surplus after the value columns take their intrinsic widths. */
 .cost-value-column{width:1px}
-.cost-browser :is(.cost-unit,.purchase-number){white-space:nowrap}
+.cost-browser :is(th.cost-unit,.purchase-number){white-space:nowrap}
+.cost-browser .purchase-table .cost-unit{padding-inline:5px}
+.cost-unit span{display:inline-block;max-inline-size:2.5em;overflow-wrap:anywhere}
 .cost-browser .purchase-number small{white-space:normal;overflow-wrap:normal}
 .cost-note{display:block;width:100%;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-weight:400;text-align:start;cursor:text}
 .cost-note[hidden]{display:none}

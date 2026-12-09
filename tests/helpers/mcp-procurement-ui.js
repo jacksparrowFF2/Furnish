@@ -392,6 +392,7 @@ module.exports=async(p,V)=>{
   return {widths,fits:list.scrollWidth<=list.clientWidth+1};
  });
  assert.ok(columnLayout.fits,'Content-driven columns fit the desktop table');
+ assert.ok(columnLayout.widths[2]<=48,'Units stay compact while the text columns use the surplus space');
  assert.ok(columnLayout.widths[2]<columnLayout.widths[1]&&columnLayout.widths[4]<columnLayout.widths[7],'Units and prices leave space for notes');
  await V.screenshot('budget-inline-notes');
  await p.evaluate(()=>undo());
