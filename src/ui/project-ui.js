@@ -424,18 +424,26 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    openedDraft=JSON.stringify(read());
    render(revealSpec?index:-1);
   }
-  function panelSpecKey(row,furniture){
+  function productSpecKey(row,furniture){
    if(row.pending||row.source!=='manual'||!row.purchaseRefs?.length||row.purchaseRefs.length!==row.quantity)return null;
-   const variants=row.purchaseRefs.map(ref=>{
+   const products=FurnishProducts;
+   const keys=row.purchaseRefs.map(ref=>{
     const item=furniture.get(ref.id);
-    return !ref.component&&item&&FurnishProducts.family(item,'wall-panel')?FurnishProducts.value(item,'panelVariant'):null;
+    if(ref.component||!item)return null;
+    if(products.family(item,'wall-panel'))return JSON.stringify(['panel',products.value(item,'panelVariant')]);
+    if(!['soft','appliances'].includes(row.section)||item.cabinet||item.kitchen)return null;
+    const brand=item.brand?.trim().toLowerCase(),model=item.model?.trim().toLowerCase();
+    if(!brand||!model)return null;
+    // IKEA article numbers identify the exact variant even when imported mesh bounds differ.
+    if(/(^|[ /])ikea($|[ /])/.test(brand)&&/^\d{3}\.\d{3}\.\d{2}$/.test(model))return JSON.stringify(['ikea',model]);
+    return JSON.stringify([item.type,brand,model,item.w,item.d,products.height(item),item.color?.toLowerCase(),products.downlightSpec(item)]);
    });
-   return variants[0]&&variants.every(variant=>variant===variants[0])?JSON.stringify([row.name,row.unit,variants[0]]):null;
+   return keys[0]&&keys.every(key=>key===keys[0])?JSON.stringify([row.unit,keys[0]]):null;
   }
   function displayItems(group,furniture){
    const list=[],bySpec=new Map();
    for(const item of group.items){
-    const key=panelSpecKey(item.row,furniture);
+    const key=productSpecKey(item.row,furniture);
     if(!key){list.push({items:[item]});continue;}
     if(!bySpec.has(key)){
      const spec={id:JSON.stringify([group.id,key]),items:[]};
@@ -447,9 +455,12 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    return list;
   }
   function detailRow({row,index},open,label=row.name){
+   const quantity=P.budgetQuantity(row);
+   const priceCounts=label===row.name&&!row.pending&&row.purchaseRefs?.length&&['soft','appliances'].includes(row.section)
+    ?(row.price===null?`已定价 0 · 待询价 ${quantity}`:`已定价 ${quantity} · 待询价 0`):'';
    return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
      <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}${row.measurementRule?'<small>有计量规则</small>':row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
-     <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):P.budgetQuantity(row)}</td>
+     <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td></tr>`;
   }
   function specRows(spec,open,revealIndex){

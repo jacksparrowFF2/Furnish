@@ -135,5 +135,35 @@ module.exports=async(p,V)=>{
  assert.equal(repriced.renovation.length,switchBudget.length);
  assert.deepEqual(repriced.renovation[start+1].purchaseRefs,[{id:panelIds[2]}]);
  await V.screenshot('panel-budget-groups');
- return {passed:true,checks:['source URL parameters and unconfirmed price semantics','zero and null / clearing metadata','invalid batch atomic rejection','orders / receipt / paid / pricing / explicit removal','undo redo reload and project round trip','idempotent retry and original geometry retained','matched panel specification grouping and individual price editing']};
+ await p.evaluate(()=>closeDialog());
+ const productIds=await p.evaluate(()=>{
+  const products=Array.from({length:6},(_,i)=>({
+   id:uid(),name:'验收商品',type:'custom',brand:i<3?'宜家/IKEA':'验收电器',
+   model:i<2?'803.767.25':i===2?'903.767.25':'ABC-2',
+   cx:500+i*400,cy:1000,w:i===1?330:i===5?400:350,d:260,h:50,rot:0,
+   color:i===1?'#aabbcc':'#f5f5f2'
+  }));
+  mutate(()=>state.furniture.push(...products));
+  return products.map(product=>product.id);
+ });
+ const productBudget=productIds.map((id,i)=>({
+  section:i<3?'soft':'appliances',group:'商品验收',name:i<3?'验收托盘':'验收家电',
+  unit:'件',source:'manual',quantity:1,price:[49.99,null,79,0,null,21][i],
+  purchaseRefs:[{id}],workNote:i===1?'玄关收纳':''
+ }));
+ assert((await call('configure_procurement',{...args(await read()),renovation:[...repriced.renovation,...productBudget]})).persisted);
+ await p.evaluate(()=>FurnishWorkspace.open('budget'));
+ const tray=p.locator('.cost-spec').filter({hasText:'验收托盘'});
+ const appliance=p.locator('.cost-spec').filter({hasText:'验收家电'});
+ assert.equal(await tray.count(),1);
+ assert.equal(await appliance.count(),1);
+ assert.match(await tray.textContent(),/已定价 1 · 待询价 1.*49\.99/s);
+ assert.match(await appliance.textContent(),/已定价 1 · 待询价 1.*0\.00/s);
+ assert.match(await p.locator(`[data-cost-row="${switchBudget.length+5}"]`).textContent(),/已定价 1 · 待询价 0.*21\.00/s);
+ await tray.locator('button').click();
+ await p.locator(`[data-cost-row="${switchBudget.length+1}"] button`).click();
+ assert.equal(await p.locator('#cost-workNote').inputValue(),'玄关收纳');
+ assert.equal(Math.round((await call('get_procurement')).budget*100),Math.round((repriced.budget+49.99+79+21)*100));
+ await V.screenshot('product-budget-groups');
+ return {passed:true,checks:['source URL parameters and unconfirmed price semantics','zero and null / clearing metadata','invalid batch atomic rejection','orders / receipt / paid / pricing / explicit removal','undo redo reload and project round trip','idempotent retry and original geometry retained','matched panel and product specifications, individual price editing, IKEA article identity, and separate variants']};
 };
