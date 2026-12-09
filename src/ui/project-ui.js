@@ -562,7 +562,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    if(chartSection&&!sections.some(({key,count})=>key===chartSection&&count))chartSection=null;
    const groups=shownGroups.map((group,index)=>({...group,index}))
     .filter(group=>single||!chartSection||group.category===chartSection).sort((a,b)=>b.total-a.total);
-   const focused=single?groups.find(group=>group.id===chartGroupId):null;
+   const focused=groups.find(group=>group.id===chartGroupId);
    if(!focused)chartGroupId=null;
    const groupColors=['#73538c','#267e78','#bd592d','#416f9f','#957126','#a84e70','#5e7540','#78655e','#5469a6','#9a6440'];
    const groupStyle=group=>`style="--budget-chart-color:${groupColors[group.index%groupColors.length]}"`;
@@ -571,7 +571,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    })):sections.map(section=>({
     ...section,active:section.key===chartSection,target:`data-cost-chart-section="${section.key}"`
    }));
-   const entries=focused?chartItems(specs[focused.index]).map(item=>({...item,color:groupStyle(focused)})):groups.map(group=>({
+   const entries=focused?chartItems(specs[focused.index]).map(item=>({
+    ...item,target:`${item.target} data-cost-category="${focused.category}"`,color:single?groupStyle(focused):''
+   })):groups.map(group=>({
     ...group,detail:`${sectionLabels[group.category]} · ${group.items.length} 项`,
     target:`data-cost-chart-group="${group.index}" data-cost-category="${group.category}"`,color:single?groupStyle(group):''
    }));
@@ -602,7 +604,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     </section>
     <section id="cost-chart-breakdown" class="cost-chart-breakdown" aria-labelledby="cost-chart-breakdown-heading">
      <header class="cost-chart-header">
-      <div><h2 id="cost-chart-breakdown-heading">${focused?esc(focused.label)+'条目':!single&&chartSection?sectionLabels[chartSection]+'分组明细':'分组明细'}</h2>
+      <div><h2 id="cost-chart-breakdown-heading" tabindex="-1">${focused?esc(focused.label)+'条目':!single&&chartSection?sectionLabels[chartSection]+'分组明细':'分组明细'}</h2>
       <p class="project-note">${focused?'点击条目可定位到预算表':single?'点击环形图分组查看具体条目':chartSection?'占当前预算范围的比例 · 点击分组查看条目':'按金额排序 · 点击分类可筛选分组'}</p></div>
       ${focused?'<button type="button" class="btn" data-cost-chart-back>返回分组</button>':!single&&chartSection?'<button type="button" class="btn" data-cost-chart-clear>清除筛选</button>':''}
      </header>
@@ -689,15 +691,12 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    }else render();
    input('summary').querySelector(`[data-cost-section="${next}"]`)?.focus({preventScroll:true});
   };
-  function jumpToGroup(i,focusGroup=false){
+  input('jump').onchange=e=>{
+   if(e.target.value==='')return;
+   const i=Number(e.target.value);
    collapsed.delete(shownGroups[i].id);
    render();
-   const heading=input('rows').querySelector(`[data-cost-group-heading="${i}"]`);
-   showInList(heading,true);
-   if(focusGroup)heading.querySelector('button').focus({preventScroll:true});
-  }
-  input('jump').onchange=e=>{
-   if(e.target.value!=='')jumpToGroup(Number(e.target.value));
+   showInList(input('rows').querySelector(`[data-cost-group-heading="${i}"]`),true);
   };
   input('chart').onclick=e=>{
    const target=e.target.closest('[data-cost-chart-section],[data-cost-chart-group],[data-cost-chart-clear],[data-cost-chart-drill],[data-cost-chart-back],[data-cost-chart-entry]');
@@ -708,23 +707,21 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     focusEntry(Number(costChartEntry),true,true);
     return;
    }
-   if(costChartDrill!==undefined||costChartBack!==undefined){
-    const index=costChartBack!==undefined?shownGroups.findIndex(group=>group.id===chartGroupId):Number(costChartDrill);
+   if(costChartDrill!==undefined||costChartGroup!==undefined||costChartBack!==undefined){
+    const index=costChartBack!==undefined?shownGroups.findIndex(group=>group.id===chartGroupId):Number(costChartDrill??costChartGroup);
     const group=shownGroups[index];
     chartGroupId=group&&group.id!==chartGroupId?group.id:null;
     render();
-    input('chart').querySelector(`button[data-cost-chart-drill="${index}"]`)?.focus({preventScroll:true});
+    const selector=costChartDrill!==undefined?`button[data-cost-chart-drill="${index}"]`:
+     chartGroupId?'#cost-chart-breakdown-heading':`button[data-cost-chart-group="${index}"]`;
+    input('chart').querySelector(selector)?.focus();
     return;
    }
-   if(costChartGroup===undefined){
-    const focusSection=costChartSection||chartSection;
-    chartSection=costChartSection&&costChartSection!==chartSection?costChartSection:null;
-    render();
-    input('chart').querySelector(`button[data-cost-chart-section="${focusSection}"]`)?.focus({preventScroll:true});
-    return;
-   }
-   showView('details');
-   jumpToGroup(Number(costChartGroup),true);
+   const focusSection=costChartSection||chartSection;
+   chartSection=costChartSection&&costChartSection!==chartSection?costChartSection:null;
+   chartGroupId=null;
+   render();
+   input('chart').querySelector(`button[data-cost-chart-section="${focusSection}"]`)?.focus({preventScroll:true});
   };
   input('collapse').onclick=()=>{
    const collapse=shownGroups.some(group=>!collapsed.has(group.id));
