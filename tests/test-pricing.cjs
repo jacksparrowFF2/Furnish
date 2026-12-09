@@ -4,5 +4,12 @@ const before=JSON.stringify(work),b=P.estimate(plan,work,mats);assert(Math.abs(b
 const next={...work,pricing:{floorWaste:0,paintWaste:0,paintPrice:30,materials:{wood:130}}},v=P.estimate(plan,next,mats);assert.equal(v.floor,1560);assert.equal(v.paintCost,v.paintArea*30);assert.equal(v.mats[0].price,130);assert.equal(P.estimate(plan,{...next,pricing:{paintPrice:0,materials:{wood:0}}},mats).floor,0);
 const payload={planId:'p',current:next,designs:[{name:'默认',work}],catalog:[]};assert.deepEqual(P.unpack(P.pack(payload)),payload);for(const pricing of [[],null,{floorWaste:-1},{paintWaste:101},{paintPrice:'30'},{materials:{wood:-1}},{materials:[]}])assert.throws(()=>P.validateWork({...work,pricing}),/无效|损耗/);
 assert(Math.abs(P.estimate(plan,work,mats).floor-1260)<1e-8);assert.equal(P.estimate(plan,next,mats).floor,1560);
+const pending={name:'给水改造',unit:'m',source:'manual',quantity:0,price:80,section:'base',group:'水电施工',pending:true,reviewNote:'按实量结算'};
+const categorized={...work,renovation:[...work.renovation,pending]};
+assert.equal(P.budgetSections.base[0],'基础装修');
+assert.equal(P.estimate(plan,categorized,mats).renovation,b.renovation);
+assert.deepEqual(P.unpack(P.pack({...payload,current:categorized})).current.renovation,categorized.renovation);
+for(const patch of [{pending:'yes'},{quantity:1},{source:'net'},{section:'unknown'},{group:[]},{materialNote:'x'.repeat(1001)}])
+ assert.throws(()=>P.validateWork({...work,renovation:[{...pending,...patch}]}),/预算|待实测/);
 console.log('PASS shared estimate defaults, rates, zero prices, version isolation, roundtrip and invalid parameter rejection');
 

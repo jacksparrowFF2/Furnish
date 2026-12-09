@@ -104,6 +104,29 @@
  .order-browser{grid-template-columns:minmax(0,1fr);flex:none}
  .order-directory .order-scroll{max-height:40dvh}
 }
+#project-content:has(.cost-workspace){display:flex;flex:1;min-height:0}
+.dlg-body:has(.cost-workspace){flex-direction:column}
+.dlg-body:has(.cost-workspace) #project-error:empty{display:none}
+.cost-tools,.cost-tools .actions,.cost-editor-actions .actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cost-tools{justify-content:space-between}
+.cost-tools [aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+.cost-browser{grid-template-columns:minmax(0,1fr) minmax(360px,34%)}
+.cost-browser[hidden],.cost-tools [hidden],.cost-editor-actions [hidden]{display:none}
+.cost-group th,.cost-group td{background:var(--soft);font-weight:650}
+.cost-group small{font-weight:400;color:var(--muted)}
+#cost-editor{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.cost-fields{display:grid;align-content:start;gap:10px;flex:1;min-height:0;overflow:auto;padding:12px 14px}
+.cost-fields h2{margin:0;font-size:17px}
+.cost-fields label{display:grid;gap:4px;min-width:0}
+.cost-fields :is(input,textarea,select){min-width:0;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+.cost-fields textarea{resize:vertical}
+.cost-fields #cost-preview{padding:7px 0;font-weight:650;font-variant-numeric:tabular-nums}
+.cost-fields .project-note{margin:0}
+.cost-editor-actions{padding:10px 12px;border-top:1px solid var(--line);background:var(--soft)}
+.cost-editor-actions .actions{justify-content:flex-end}
+#cost-error:empty{display:none}
+#cost-settings{overflow:auto;min-height:0}
+@media(max-width:900px){.cost-browser{grid-template-columns:minmax(0,1fr);flex:none}}
 .contractor-preview{display:grid;gap:10px}
 .contractor-source,.contractor-compare{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .contractor-source h1{margin:0 0 4px;font-size:22px}

@@ -455,10 +455,18 @@
   return validateWork(next);
  }
  function csv(rows){return '\ufeff'+rows.map(row=>row.map(value=>{let text=String(value??'');if(typeof value!=='number'&&/^\s*[=+@-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');}
+ const budgetSections={base:['基础装修','Basic renovation'],materials:['主材及定制','Materials and custom work'],unassigned:['未归类','Unassigned']};
  function extraCosts(rows,q){
   if(!Array.isArray(rows)||rows.length>100)fail('最多 100 条装修费用');
   const sources={manual:null,net:q.net,paint:q.paint,removed:q.removed,added:q.added};
-  const items=rows.map(r=>{if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>80||!Object.hasOwn(sources,r.source)||!num(r.price)||r.price<0||r.price>1e7||!num(r.quantity)||r.quantity<0||r.quantity>1e7||typeof r.unit!=='string'||r.unit.length>12)fail('装修费用数据无效');const quantity=r.source==='manual'?r.quantity:sources[r.source];return {...r,quantity,total:quantity*r.price};});
+  const items=rows.map(r=>{
+   if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>80||!Object.hasOwn(sources,r.source)||!num(r.price)||r.price<0||r.price>1e7||!num(r.quantity)||r.quantity<0||r.quantity>1e7||typeof r.unit!=='string'||r.unit.length>12)fail('装修费用数据无效');
+   if(r.section!==undefined&&(typeof r.section!=='string'||!Object.hasOwn(budgetSections,r.section))||r.group!==undefined&&(typeof r.group!=='string'||r.group.length>40))fail('预算分类或分组无效');
+   for(const key of ['materialNote','workNote','reviewNote'])if(r[key]!==undefined&&(typeof r[key]!=='string'||r[key].length>1000))fail('预算备注每项最多 1000 字');
+   if(r.pending!==undefined&&(typeof r.pending!=='boolean'||r.pending&&(r.source!=='manual'||r.quantity!==0)))fail('待实测条目须使用手填工程量');
+   const quantity=r.source==='manual'?r.quantity:sources[r.source];
+   return {...r,quantity,total:quantity*r.price};
+  });
   return {items,total:items.reduce((n,r)=>n+r.total,0)};
  }
  function remapRooms(oldRooms,newRooms,settings){
@@ -894,7 +902,7 @@
   for(const [label,work] of [['当前方案',data.current],...data.designs.map(d=>['命名方案「'+d.name+'」',d.work])])if(work.plan!==undefined&&work.plan!==data.planId)fail(label+'：方案户型编号与项目不一致');
   const catalogIds=new Set();for(const c of data.catalog){if(c?.id!==undefined){if(typeof c.id!=='string'||!c.id||c.id.length>200||catalogIds.has(c.id))fail('家具库编号无效或重复');catalogIds.add(c.id);}if(!c||typeof c.name!=='string'||c.name.length>80||![c.w,c.d,c.h,c.price].every(num)||c.w<design().products().catalogMinimum(c,'w')||c.d<design().products().catalogMinimum(c,'d')||c.w>20000||c.d>20000||c.h<=0||c.h>20000||c.price<0)fail('家具库数据无效');validateWork({furniture:[{...c,id:'model',cx:0,cy:0,rot:0}]});}return data;
  }
- root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,pendingBeams,surveyReview,projectPreparation,workflowProgress,readiness,deliveryReviewScope,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
+ root.FurnishProject={dishwasherChecks,roomCeilingHeight,ceilingAt,ceilingHeight,validateBeamCeiling,pendingBeams,surveyReview,projectPreparation,workflowProgress,readiness,deliveryReviewScope,pricing,materialQuantity,curtainFabricFormula,curtainMotorOffer,curtainPurchaseParts,furnitureAmount,archivedFurniturePrice,furniturePriceBasis,priceBasis,estimate,architecture,assertStructure,protectOriginal,changes,renovationImpact,quantities,effectivePlan,validatePlanWork,previewPlan,checkFingerprint,review,openingSchedule,purchaseStates,purchaseMoney,procurement,updatePurchaseGroup,csv,historyEntries,recoveryEntry,mergeDesigns,mergeCatalog,budgetSections,extraCosts,remapRooms,remapOpenings,spaceCheck,reviewSteps,parseOBJ,formatVersion,pack,unpack,validateWorkspacePayload,validateWork,copyProject,area,polygon,fitsInRooms,intersects};
  Object.assign(root.FurnishProject,{materialBreakdown,explainIssue,withDraftCache,furnitureOpeningZones});
  if(typeof module!=='undefined')module.exports=root.FurnishProject;
 })(typeof window==='undefined'?globalThis:window);

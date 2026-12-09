@@ -92,14 +92,16 @@ function quoteRows(){
   const rows = purchases.items.sort((a,b)=>b.total-a.total).map(f=>[tr('家具家电','Furniture'),nm(f.name)+([f.brand,f.model].filter(Boolean).length?' · '+[f.brand,f.model].filter(Boolean).join(' '):''),`${[f.w,f.d,f.h].filter(v=>v!==null).join('×')||'尺寸待确认'} · ${FurnishProject.purchaseStates[f.status]}${f.fabricEstimate?` · ${FurnishProject.curtainFabricFormula(f.fabricEstimate)}`:''}`,f.quantity,tr('件','pcs'),f.price,f.total,f.basis]);
   B.mats.forEach(({m, quantity, price, c,procurement:p}) => rows.push([tr('地面', 'Flooring'), nm(MATS[m].name), `${p.waste}%${p.spec?` · ${p.spec.length}×${p.spec.width} mm${p.spec.pack?` · ${p.spec.pack}片/箱`:''}`:''}`, +quantity.toFixed(2), p.unit==='piece'?tr('片','pcs'):p.unit==='pack'?tr('箱','packs'):'m²', price, c,Object.hasOwn(B.settings.materials,m)?'confirmed':'reference']));
   rows.push([tr('墙面', 'Walls'), tr('乳胶漆', 'Latex paint'), `${B.settings.paintWaste}%`, +B.paintQuantity.toFixed(2), 'm²', B.settings.paintPrice, B.paint,state.pricing?.paintPrice!==undefined?'confirmed':'reference']);
-  B.extra.forEach(r=>rows.push([tr('装修工程','Renovation'),r.name,r.source==='manual'?tr('手填工程量','Manual quantity'):tr('随户型自动计算','Auto quantity'),+r.quantity.toFixed(2),r.unit,r.price,r.total,'confirmed']));
+  B.extra.forEach(r=>rows.push([tr(...FurnishProject.budgetSections[r.section||'unassigned']),r.name,
+    r.pending?tr('待实测','Awaiting measurement'):r.source==='manual'?tr('手填工程量','Manual quantity'):tr('随户型自动计算','Auto quantity'),
+    r.pending?'':+r.quantity.toFixed(3),r.unit,r.price,r.pending?'':r.total,'confirmed',r.group,r.materialNote,r.workNote,r.reviewNote]));
   return {rows, B};
 }
 function quotePanel(){
   const {rows, B} = quoteRows();
   let cat = '', s = '';
   rows.forEach(r => { if (r[0] !== cat){ cat = r[0]; s += `<tr class="sub"><td colspan="3">${esc(cat)}</td></tr>`; }
-    s += `<tr><td>${esc(r[1])}<br><small class="muted">${esc(r[2])} · ${r[7]==='confirmed'?tr('已确认价','Confirmed'):r[7]==='missing'?tr('未填写','Missing'):tr('参考价','Reference')}</small></td><td class="num">${r[3]} ${r[4]}<br><small class="muted">@ ${r[7]==='missing'?tr('待填写','Not entered'):FurnishProject.purchaseMoney(r[5],2)}</small></td><td class="num">${r[7]==='missing'?'—':FurnishProject.purchaseMoney(r[6],2)}</td></tr>`; });
+    s += `<tr><td>${esc(r[1])}<br><small class="muted">${esc(r[2])} · ${r[7]==='confirmed'?tr('已确认价','Confirmed'):r[7]==='missing'?tr('未填写','Missing'):tr('参考价','Reference')}</small></td><td class="num">${r[3]===''?'—':r[3]} ${r[4]}<br><small class="muted">@ ${r[7]==='missing'?tr('待填写','Not entered'):FurnishProject.purchaseMoney(r[5],2)}</small></td><td class="num">${r[7]==='missing'||r[6]===''?'—':FurnishProject.purchaseMoney(r[6],2)}</td></tr>`; });
   return `<section><h3>${tr('报价明细','Quote')} <small>${tr('参考价，可在家具属性中改单价','reference prices — edit unit price in item properties')}</small></h3>
     <table class="qt">${s}</table>
     <div class="total"><span>${tr('家具家电','Furniture')}</span><b>${FurnishProject.purchaseMoney(B.furn,2)}</b></div>
@@ -110,7 +112,7 @@ function quotePanel(){
 }
 function exportCSV(){
   const {rows, B} = quoteRows();
-  const head = [tr('类别','Category'), tr('名称','Item'), tr('规格','Spec'), tr('数量','Qty'), tr('单位','Unit'), tr('单价','Unit price'), tr('小计','Subtotal'),tr('价格依据','Price basis')];
-  const lines = [head, ...rows.map(r => [...r.slice(0, 5), r[7]==='missing'?'':Number(r[5].toFixed(2)),r[7]==='missing'?'':Number(r[6].toFixed(2)),r[7]==='confirmed'?tr('已确认价','Confirmed'):r[7]==='missing'?tr('未填写','Missing'):tr('参考价','Reference')]), [], ['', tr('合计','Total'), '', '', '', '', Number(B.total.toFixed(2)),'']];
+  const head = [tr('类别','Category'), tr('名称','Item'), tr('规格','Spec'), tr('数量','Qty'), tr('单位','Unit'), tr('单价','Unit price'), tr('小计','Subtotal'),tr('价格依据','Price basis'),tr('分组','Group'),tr('材料备注','Material notes'),tr('工艺／安装备注','Work notes'),tr('疑问与修改意见','Review notes')];
+  const lines = [head, ...rows.map(r => [...r.slice(0, 5), r[7]==='missing'?'':Number(r[5].toFixed(2)),r[7]==='missing'||r[6]===''?'':Number(r[6].toFixed(2)),r[7]==='confirmed'?tr('已确认价','Confirmed'):r[7]==='missing'?tr('未填写','Missing'):tr('参考价','Reference'),r[8]??'',r[9]??'',r[10]??'',r[11]??'']), [], ['', tr('合计','Total'), '', '', '', '', Number(B.total.toFixed(2)),'','','','','']];
   download(`${tr('报价清单','quote')}-${nm(PLAN.name)}.csv`, new Blob([FurnishProject.csv(lines)], {type:'text/csv;charset=utf-8'}));
 }

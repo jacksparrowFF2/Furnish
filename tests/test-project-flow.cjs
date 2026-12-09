@@ -1603,6 +1603,7 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  await walkSurvey(page,job,mode,surveyCopy,chooseFile);
  await walkImpact(page,job,mode,impactCopy,download,chooseFile);
  await walkOrders(page,job,mode,download);
+ await walkBudget(page,job,mode,download);
  assert.deepEqual(errors,[]);
 }
 function surveyFixture(job){
@@ -2000,6 +2001,66 @@ async function walkOrders(page,job,mode,download){
  assert.equal(await field('paid').inputValue(),'100');
  await page.locator('#dlgClose').click();
  console.log('PASS '+mode+' inline order editing, split receipts, payment, draft switching, export, undo and reload');
+}
+async function walkBudget(page,job,mode,download){
+ const field=id=>page.locator('#cost-'+id),rows=field('rows'),selected=()=>rows.locator('button[aria-pressed="true"]');
+ await page.evaluate(()=>mutate(()=>state.renovation=[{name:'旧格式条目',unit:'项',source:'manual',quantity:1,price:50}]));
+ await stage(page,'design');await action(page,'design-budget');
+ assert.equal(await field('section').inputValue(),'unassigned');
+ await field('new').click();
+ await field('name').fill('水路改造验收');
+ await field('group').fill('水电施工');
+ await field('unit').fill('m');
+ await field('quantity').fill('');
+ await field('price').fill('55');
+ await field('reviewNote').fill('完工后按实量核对');
+ await field('add-next').click();
+ assert.equal(await field('name').inputValue(),'');
+ assert.equal(await field('section').inputValue(),'base');
+ assert.equal(await field('group').inputValue(),'水电施工');
+ assert.match(await rows.innerText(),/水路改造验收[\s\S]*待实测/);
+ await field('name').fill('木门验收');
+ await field('section').selectOption('materials');
+ await field('group').fill('主材');
+ await field('unit').fill('樘');
+ await field('quantity').fill('2');
+ await field('price').fill('1300.50');
+ await field('materialNote').fill('含五金');
+ await field('workNote').fill('包含安装');
+ await field('add').click();
+ assert.match(await selected().innerText(),/木门验收/);
+ await field('copy').click();
+ await field('name').fill('复制条目验收');
+ await field('source').selectOption('net');
+ assert.equal(await field('quantity').isDisabled(),true);
+ await field('add').click();
+ assert.equal(await page.evaluate(()=>state.renovation.at(-1).source),'net');
+ await field('delete').click();
+ assert.equal(await rows.getByText('复制条目验收').count(),0);
+ await field('parameters').click();
+ assert.ok(await page.locator('#rate-save').isVisible());
+ await field('parameters').click();
+ assert.ok(await rows.isVisible());
+ await rows.getByRole('button',{name:'木门验收'}).click();
+ await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-budget-workspace.png')});
+ const file=path.join(job.dir,mode+'-grouped-budget.csv');
+ await download(file,()=>field('export').click());
+ const csv=fs.readFileSync(file,'utf8');
+ assert.match(csv,/"主材及定制","木门验收"[\s\S]*"2601","已确认价","主材","含五金","包含安装"/);
+ assert.match(csv,/"基础装修","水路改造验收","待实测","","m","55",""/);
+ assert.match(await page.evaluate(()=>FurnishDesignUI.reportHTML('预算验收','',false,{})),/主材及定制 · 主材[\s\S]*含五金；包含安装/);
+ await page.locator('#dlgClose').click();
+ await page.locator('#undo').click();
+ assert.equal(await page.evaluate(()=>state.renovation.at(-1).name),'复制条目验收');
+ await page.locator('#redo').click();
+ assert.equal(await page.evaluate(()=>saveNow()),true);
+ await page.reload();await ready(page);
+ await stage(page,'design');await action(page,'design-budget');
+ assert.match(await rows.innerText(),/水路改造验收[\s\S]*待实测/);
+ await rows.getByRole('button',{name:'木门验收'}).click();
+ assert.equal(await field('materialNote').inputValue(),'含五金');
+ await page.locator('#dlgClose').click();
+ console.log('PASS '+mode+' grouped budget, legacy rows, pending measurement, repeat entry, copy, delete, CSV, undo and reload');
 }
 function projectFixture(directory,name,id){
  fs.mkdirSync(directory,{recursive:true});

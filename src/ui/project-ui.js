@@ -289,10 +289,188 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    }catch(err){error(err);}
   };
  }
- function costs(){const q=P.quantities(planFor(state),state.architecture),rows=P.extraCosts(state.renovation||[],q);content(`<p>${t('家具、地面和乳胶漆由原报价计算。这里补充人工、拆改、水电、吊顶、防水、定制柜等费用，避免重复计价；单价由你输入。','Add labor, demolition, utilities, ceilings, waterproofing and cabinetry. Furniture/floors/paint are already included; enter your own rates and avoid double counting.')}</p><table class="project-table"><thead><tr><th>项目</th><th>工程量</th><th>单价</th><th>金额</th><th></th></tr></thead><tbody>${rows.items.map((r,i)=>`<tr><td>${esc(r.name)}<small> ${r.source==='manual'?'手填':'自动更新'}</small></td><td>${r.quantity.toFixed(2)} ${esc(r.unit)}</td><td>${yen(r.price)}</td><td>${yen(r.total)}</td><td><button class="btn" data-cost-edit="${i}">编辑</button><button class="btn" data-cost-delete="${i}">删除</button></td></tr>`).join('')}</tbody></table><p>${t('工程费用','Renovation costs')} ${yen(rows.total)} · ${t('全部预算','Total budget')} ${yen(budget().total)}</p><div class="project-grid">${field('cost-name',t('项目名称','Item name'),'人工')}${field('cost-unit',t('单位','Unit'),'项')}<label>${t('工程量来源','Quantity source')}<select id="cost-source"><option value="manual">手填工程量</option><option value="net">当前净面积 m²</option><option value="paint">墙面涂刷面积 m²</option><option value="removed">拆墙长度 m</option><option value="added">新建墙长度 m</option></select></label>${field('cost-quantity',t('手填工程量','Manual quantity'),1,'number','min="0" step="0.01"')}${field('cost-price',t('单价 ¥','Unit price ¥'),0,'number','min="0" step="0.01"')}<button class="btn primary" id="cost-add">${t('添加工程费用','Add cost')}</button></div><button class="btn" id="cost-export">${t('导出完整报价 CSV','Export full quote CSV')}</button>`);
-  const rates=P.pricing(state.pricing);$('#project-content').insertAdjacentHTML('afterbegin',`<h4>材料单价与损耗</h4><button class="btn" data-material-specs>材料采购规格与片／箱计价</button><p class="project-note">按当前方案保存，方案比较与报价导出同步使用；金额显示到元。留空材料单价使用默认参考价。</p><div class="project-grid">${field('rate-floor-waste','地面损耗 %',rates.floorWaste,'number','min="0" max="100"')}${field('rate-paint-waste','乳胶漆损耗 %',rates.paintWaste,'number','min="0" max="100"')}${field('rate-paint','乳胶漆单价 ¥/m²',rates.paintPrice,'number','min="0"')}${Object.entries(MATS).map(([id,m])=>field('rate-mat-'+id,nm(m.name)+' ¥/'+(rates.materialSpecs?.[id]?.unit==='piece'?'片':rates.materialSpecs?.[id]?.unit==='pack'?'箱':'m²'),rates.materials[id]??'','number','min="0" placeholder="'+Math.round(m.price)+'"')).join('')}</div><p><button class="btn primary" id="rate-save">应用预算参数</button><button class="btn" id="rate-reset">恢复默认预算参数</button></p>`);
-  $('#rate-save').onclick=()=>{try{const number=id=>{if(!$('#'+id).value.trim())throw Error('损耗率和乳胶漆单价不可留空');return Number($('#'+id).value);},next=P.pricing({...(state.pricing?.materialSpecs?{materialSpecs:state.pricing.materialSpecs}:{}),floorWaste:number('rate-floor-waste'),paintWaste:number('rate-paint-waste'),paintPrice:number('rate-paint'),materials:Object.fromEntries(Object.keys(MATS).filter(id=>$('#rate-mat-'+id).value.trim()).map(id=>[id,Number($('#rate-mat-'+id).value)]))});mutate(()=>state.pricing=next);open('budget');}catch(e){error(e);}};$('#rate-reset').onclick=()=>{mutate(()=>delete state.pricing);open('budget');};
-  let editing=-1;$('#cost-source').onchange=()=>{const s=$('#cost-source').value;$('#cost-quantity').disabled=s!=='manual';if(s!=='manual')$('#cost-unit').value=['net','paint'].includes(s)?'m²':'m';};$('#cost-add').onclick=()=>{try{const row={name:$('#cost-name').value.trim(),unit:$('#cost-unit').value.trim(),source:$('#cost-source').value,quantity:Number($('#cost-quantity').value),price:Number($('#cost-price').value)},next=clone(state.renovation||[]);if(editing<0)next.push(row);else next[editing]=row;P.extraCosts(next,q);mutate(()=>state.renovation=next);open('budget');}catch(e){error(e);}};document.querySelectorAll('[data-cost-delete]').forEach(b=>b.onclick=()=>{mutate(()=>state.renovation.splice(+b.dataset.costDelete,1));open('budget');});document.querySelectorAll('[data-cost-edit]').forEach(b=>b.onclick=()=>{editing=+b.dataset.costEdit;const r=state.renovation[editing];for(const key of ['name','unit','source','quantity','price'])$('#cost-'+key).value=r[key];$('#cost-source').onchange();$('#cost-add').textContent=t('保存工程费用','Save cost');});$('#cost-export').onclick=exportCSV;
+ function costs(){
+  const sectionLabels=Object.fromEntries(Object.entries(P.budgetSections).map(([id,label])=>[id,t(...label)]));
+  const suggestions={base:['水电施工','泥瓦施工','木工施工','油工施工','安装','其他'],materials:['主材','定制'],unassigned:[]};
+  const sources={manual:'手填工程量',net:'当前净面积',paint:'墙面涂刷面积',removed:'拆墙长度',added:'新建墙长度'};
+  const notes=[['materialNote','材料备注'],['workNote','工艺／安装备注'],['reviewNote','疑问与修改意见']];
+  const money=amount=>P.purchaseMoney(amount,2);
+  const quantities=()=>P.quantities(planFor(state),state.architecture);
+  let section='all',editing=-1,insertAfter=-1,origin,manualQuantity='';
+  content(`<div class="purchase-workspace cost-workspace">
+   <div id="cost-summary" class="purchase-overview"></div>
+   <div class="cost-tools">
+    <div class="actions" role="group" aria-label="预算分类">${[['all','全部'],...Object.entries(sectionLabels)].map(([key,label])=>`<button type="button" class="btn" data-cost-section="${key}" aria-pressed="${key==='all'}">${label}</button>`).join('')}</div>
+    <div class="actions"><button type="button" class="btn" id="cost-parameters" aria-pressed="false">材料单价与损耗</button><button type="button" class="btn" id="cost-export">导出完整报价 CSV</button><button type="button" class="btn primary" id="cost-new">新增条目</button></div>
+   </div>
+   <div class="purchase-browser cost-browser" id="cost-browser">
+    <div id="purchase-results" tabindex="0" role="region" aria-label="工程预算明细"><table class="project-table purchase-table">
+     <thead><tr><th scope="col">项目</th><th scope="col">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">合计</th></tr></thead><tbody id="cost-rows"></tbody>
+    </table></div>
+    <form id="cost-editor" novalidate>
+     <div class="cost-fields">
+      <h2 id="cost-heading"></h2>
+      ${field('cost-name','项目名称','','text','maxlength="80"')}
+      <div class="project-grid order-field-grid">
+       <label>分类<select id="cost-section">${Object.entries(sectionLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+       ${field('cost-group','分组','','text','maxlength="40" list="cost-groups"')}<datalist id="cost-groups"></datalist>
+       ${field('cost-unit','单位','项','text','maxlength="12" list="cost-units"')}<datalist id="cost-units">${['项','m','m²','根','樘','套','个','件'].map(unit=>`<option value="${unit}"></option>`).join('')}</datalist>
+      </div>
+      <label>工程量来源<select id="cost-source">${Object.entries(sources).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+      <div class="project-grid order-field-grid">
+       ${field('cost-quantity','工程量',1,'number','min="0" step="any"')}
+       ${field('cost-price','单价（元）','','number','min="0" step="any"')}
+       <label>合计 <output id="cost-preview">—</output></label>
+      </div>
+      <p id="cost-quantity-hint" class="project-note">工程量留空表示待实测，汇总暂不计入。</p>
+      ${notes.map(([key,label])=>`<label>${label}<textarea id="cost-${key}" maxlength="1000" rows="2"></textarea></label>`).join('')}
+     </div>
+     <div class="cost-editor-actions">
+      <p id="cost-error" class="project-error" role="alert"></p>
+      <div class="actions">
+       <button type="button" class="btn danger" id="cost-delete">删除</button>
+       <button type="button" class="btn" id="cost-copy">复制</button>
+       <button type="button" class="btn" id="cost-reset">取消修改</button>
+       <button type="submit" class="btn" id="cost-add-next">保存并新增</button>
+       <button type="submit" class="btn primary" id="cost-add">保存条目</button>
+      </div>
+     </div>
+    </form>
+   </div>
+   <section id="cost-settings" aria-label="材料单价与损耗" hidden></section>
+  </div>`);
+  const input=key=>$('#cost-'+key);
+  const form=input('editor');
+  function read(){
+   const source=input('source').value,qty=input('quantity'),price=input('price');
+   const pending=source==='manual'&&!qty.value&&!qty.validity.badInput;
+   const row={name:input('name').value.trim(),unit:input('unit').value.trim(),source,
+    quantity:source==='manual'?(pending?0:qty.valueAsNumber):Number(manualQuantity||0),price:price.valueAsNumber,
+    section:input('section').value,group:input('group').value.trim()};
+   if(pending)row.pending=true;
+   for(const [key] of notes){const value=input(key).value.trim();if(value)row[key]=value;}
+   return row;
+  }
+  function updateQuantity(){
+   const source=input('source').value,automatic=source!=='manual';
+   input('quantity').disabled=automatic;
+   input('quantity-hint').hidden=automatic;
+   if(automatic){
+    const q=quantities();
+    input('quantity').value=q[source]??0;
+   }
+   const qty=input('quantity').valueAsNumber,price=input('price').valueAsNumber;
+   input('preview').textContent=Number.isFinite(qty)&&Number.isFinite(price)?money(qty*price):'—';
+  }
+  function updateGroups(){
+   const groupSuggestions=new Set([...suggestions[input('section').value],...(state.renovation||[]).filter(row=>(row.section||'unassigned')===input('section').value).map(row=>row.group).filter(Boolean)]);
+   input('groups').innerHTML=[...groupSuggestions].map(name=>`<option value="${esc(name)}"></option>`).join('');
+  }
+  function edit(index,seed={},after=-1){
+   editing=index;insertAfter=after;
+   const rows=state.renovation||[],row=rows[index];
+   origin=JSON.stringify(rows);
+   const defaults={name:'',unit:'项',source:'manual',quantity:1,price:'',section:section==='all'?'base':section,group:''};
+   const draft=row?{...row,section:row.section||'unassigned'}:{...defaults,...seed};
+   input('heading').textContent=row?'编辑预算条目':'新增预算条目';
+   for(const key of [...Object.keys(defaults),...notes.map(([key])=>key)])input(key).value=draft[key]??defaults[key]??'';
+   if(draft.pending)input('quantity').value='';
+   manualQuantity=input('quantity').value;
+   input('delete').hidden=input('copy').hidden=!row;
+   input('error').textContent='';
+   form.querySelector('.cost-fields').scrollTop=0;
+   updateGroups();updateQuantity();render();
+  }
+  function render(){
+   const estimate=budget(),rows=estimate.extra,bySection=new Map();
+   for(const key of Object.keys(sectionLabels))bySection.set(key,new Map());
+   for(const [index,row] of rows.entries()){
+    const group=row.group||'未分组',groups=bySection.get(row.section||'unassigned');
+    if(!groups.has(group))groups.set(group,[]);
+    groups.get(group).push({row,index});
+   }
+   const subtotal=key=>rows.filter(row=>(row.section||'unassigned')===key).reduce((sum,row)=>sum+row.total,0);
+   const pending=rows.filter(row=>row.pending).length;
+   input('summary').innerHTML=`<div class="purchase-totals">${[
+    ['基础装修',subtotal('base')],['主材及定制',subtotal('materials')],['未归类',subtotal('unassigned')],
+    ['工程明细合计',estimate.renovation],['方案参考总额',estimate.total]
+   ].map(([label,value])=>`<div><small>${label}</small><strong>${money(value)}</strong></div>`).join('')}</div>
+   <p class="project-note">${pending?`${pending} 项待实测 · `:''}方案参考总额含家具、地面和乳胶漆自动估算，核对录入项目是否重复计价。</p>`;
+   input('rows').innerHTML=[...bySection].filter(([key])=>section==='all'||section===key).flatMap(([key,groups])=>[...groups].map(([group,entries])=>
+    `<tr class="cost-group"><th scope="row" colspan="4">${section==='all'?sectionLabels[key]+' · ':''}${esc(group)} <small>${entries.length} 项</small></th>
+     <td class="purchase-number">${money(entries.reduce((sum,{row})=>sum+row.total,0))}</td></tr>
+     ${entries.map(({row,index})=>`<tr data-cost-row="${index}"><th scope="row"><button type="button" class="purchase-entry" aria-pressed="${editing===index}">${esc(row.name)}${row.reviewNote?'<small>有疑问或修改意见</small>':''}</button></th>
+      <td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?'待实测':Number(row.quantity.toFixed(3))}</td>
+      <td class="purchase-number">${money(row.price)}</td><td class="purchase-number">${row.pending?'—':money(row.total)}</td></tr>`).join('')}`
+   )).join('')||'<tr><td colspan="5">当前分类还没有预算条目。</td></tr>';
+  }
+  function commit(rows){
+   if(origin!==JSON.stringify(state.renovation||[]))throw Error('预算条目已变更，请重新选择后再保存。');
+   P.extraCosts(rows,quantities());mutate(()=>state.renovation=rows);
+  }
+  form.onkeydown=e=>{
+   if(e.key==='Enter'&&e.target.matches('input')){
+    e.preventDefault();e.stopPropagation();form.requestSubmit(input('add'));
+   }
+  };
+  form.onsubmit=e=>{
+   e.preventDefault();
+   try{
+    const row=read(),rows=[...(state.renovation||[])];
+    const index=editing>=0?editing:insertAfter>=0?insertAfter+1:rows.length;
+    if(editing<0)rows.splice(index,0,row);else rows[index]=row;
+    commit(rows);
+    if(section!=='all')section=row.section;
+    syncSection();
+    if(e.submitter===input('add-next')){
+     edit(-1,{section:row.section,group:row.group});input('name').focus();
+    }else {edit(index);input('add').focus({preventScroll:true});}
+    toast('预算条目已保存。');
+   }catch(err){input('error').textContent=err.message;}
+  };
+  form.oninput=updateQuantity;
+  input('quantity').oninput=()=>{manualQuantity=input('quantity').value;};
+  input('section').onchange=updateGroups;
+  input('source').onchange=()=>{
+   const source=input('source').value;
+   if(source!=='manual')input('unit').value=['net','paint'].includes(source)?'m²':'m';
+   else input('quantity').value=manualQuantity;
+   updateQuantity();
+  };
+  function syncSection(){
+   document.querySelectorAll('[data-cost-section]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.costSection===section)));
+  }
+  document.querySelectorAll('[data-cost-section]').forEach(button=>button.onclick=()=>{
+   section=button.dataset.costSection;showSettings(false);syncSection();render();
+  });
+  input('rows').onclick=e=>{
+   const row=e.target.closest('[data-cost-row]');
+   if(!row)return;
+   const index=Number(row.dataset.costRow);edit(index);
+   input('rows').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+  input('new').onclick=()=>{edit(-1);input('name').focus();};
+  input('reset').onclick=()=>edit(editing);
+  input('copy').onclick=()=>{
+   const row=state.renovation[editing];edit(-1,{...row,section:row.section||'unassigned',name:(row.name+'（副本）').slice(0,80)},editing);input('name').select();input('name').focus();
+  };
+  input('delete').onclick=()=>{
+   try{const rows=[...state.renovation];rows.splice(editing,1);commit(rows);edit(-1);input('new').focus();toast('预算条目已删除，可撤销。');}
+   catch(err){input('error').textContent=err.message;}
+  };
+  function showSettings(opened){
+   input('settings').hidden=!opened;input('browser').hidden=opened;input('new').hidden=opened;
+   input('parameters').setAttribute('aria-pressed',String(opened));
+  }
+  input('parameters').onclick=()=>showSettings(input('settings').hidden);
+  input('export').onclick=exportCSV;
+  budgetSettings(render);
+  const first=state.renovation?.length?0:-1;
+  edit(first);
+ }
+ function budgetSettings(refresh){
+  const rates=P.pricing(state.pricing);$('#cost-settings').innerHTML=`<h4>材料单价与损耗</h4><button class="btn" data-material-specs>材料采购规格与片／箱计价</button><p class="project-note">按当前方案保存，方案比较与报价导出同步使用；金额显示到元。留空材料单价使用默认参考价。</p><div class="project-grid">${field('rate-floor-waste','地面损耗 %',rates.floorWaste,'number','min="0" max="100"')}${field('rate-paint-waste','乳胶漆损耗 %',rates.paintWaste,'number','min="0" max="100"')}${field('rate-paint','乳胶漆单价 ¥/m²',rates.paintPrice,'number','min="0"')}${Object.entries(MATS).map(([id,m])=>field('rate-mat-'+id,nm(m.name)+' ¥/'+(rates.materialSpecs?.[id]?.unit==='piece'?'片':rates.materialSpecs?.[id]?.unit==='pack'?'箱':'m²'),rates.materials[id]??'','number','min="0" placeholder="'+Math.round(m.price)+'"')).join('')}</div><p><button class="btn primary" id="rate-save">应用预算参数</button><button class="btn" id="rate-reset">恢复默认预算参数</button></p>`;
+  $('#rate-save').onclick=()=>{try{const number=id=>{if(!$('#'+id).value.trim())throw Error('损耗率和乳胶漆单价不可留空');return Number($('#'+id).value);},next=P.pricing({...(state.pricing?.materialSpecs?{materialSpecs:state.pricing.materialSpecs}:{}),floorWaste:number('rate-floor-waste'),paintWaste:number('rate-paint-waste'),paintPrice:number('rate-paint'),materials:Object.fromEntries(Object.keys(MATS).filter(id=>$('#rate-mat-'+id).value.trim()).map(id=>[id,Number($('#rate-mat-'+id).value)]))});mutate(()=>state.pricing=next);refresh();toast('预算参数已应用。');}catch(e){error(e);}};$('#rate-reset').onclick=()=>{mutate(()=>delete state.pricing);budgetSettings(refresh);refresh();};
  }
  function products({productId,onClose}={}){const selected=(productId&&getF(productId))||selItems()[0],list=state.furniture;content(`<p>${t('为实际家具记录品牌、型号／产品名、尺寸、单价、价格日期和购买链接。正面使用空间沿家具本地“下方”展开，可旋转家具以对准柜门方向。OBJ 模型按录入宽／高／深缩放，暂不导入贴图材质。','Record brand, model, dimensions, price/date and purchase URL. Front clearance follows local +Y; rotate to match opening direction. OBJ meshes scale to your dimensions; textures/material files are not imported.')}</p><label>${t('编辑已摆放家具','Edit placed item')} <select id="prod-select"><option value="">${t('新建品牌家具','New product')}</option>${list.map(f=>`<option value="${esc(f.id)}" ${f.id===selected?.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><p class="project-note">显示名称用于区分摆放位置或用途；品牌与型号单独记录，型号未知时留空。</p><div id="prod-form"></div>`);
   let obj=null;
