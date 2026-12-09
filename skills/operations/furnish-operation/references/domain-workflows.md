@@ -26,6 +26,8 @@
 
 ## 采购台账与预算
 
+- 工程预算使用 `get_procurement().renovation` 读取原始明细，再通过 `configure_procurement({renovation:[…]})` 一次替换。追加或局部修改先保留其余条目；省略该字段不改，空数组清空。待实测使用 `source:"manual", quantity:0, pending:true`，保留单价。
+
 - `get_procurement` 读取需求、signature、订单、实付、到货、预算及原始 pricing；`configure_procurement` 按 id 提交完整订单、用 removeOrderIds 显式删除，或整体替换 pricing。保留历史行及未编辑配置。
 - 新订单行采用读取的当前规格 signature；产品规格变化不悄悄重写历史关联或金额。采购状态不等于已付款，页面标价不等于实付。部分到货、累计实付及单位沿核心验证结果说明。
 - 仅维护本地台账，不向商家下单、付款或发送消息。台账写入同样检查正式保存回执。

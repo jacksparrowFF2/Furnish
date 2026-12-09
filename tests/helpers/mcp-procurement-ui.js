@@ -20,10 +20,26 @@ module.exports=async(p,V)=>{
  c=await read();const bad=JSON.parse(JSON.stringify(order));bad.lines[0].received=2;await assert.rejects(async()=>call('configure_procurement',{...args(c),orders:[bad]}));assert.equal((await read()).revision,c.revision);
  order.paid=50;order.lines[0].received=1;c=await read();await call('configure_procurement',{...args(c),orders:[order],pricing:{...s.pricing,floorWaste:0,materials:{...s.pricing.materials,wood:0}}});
  s=await call('get_procurement');assert.equal(s.orders.find(o=>o.id===order.id).paid,50);assert.equal(s.items.find(i=>i.target===id).received,1);assert.equal(s.pricing.floorWaste,0);
+ const renovation=[
+  {name:'实测水电',section:'base',group:'水电施工',unit:'m',source:'manual',quantity:0,price:60,pending:true,reviewNote:'施工后复尺'},
+  {name:'主材',section:'materials',group:'主材',unit:'件',source:'manual',quantity:2,price:90,materialNote:'含配件'}
+ ];
+ const prior=await read();
+ await assert.rejects(async()=>call('configure_procurement',{...args(prior),renovation:[{...renovation[0],quantity:1}]}),/待实测/);
+ assert.equal((await read()).revision,prior.revision);
+ const budgetArgs={...args(prior),renovation},budget=await call('configure_procurement',budgetArgs);
+ assert.ok(budget.applied&&budget.persisted);
+ assert.deepEqual(await call('configure_procurement',budgetArgs),budget);
+ s=await call('get_procurement');
+ assert.deepEqual(s.renovation,renovation);
+ assert.equal(s.renovationSummary.total,180);
+ assert.equal(s.pricing.floorWaste,0);
+ assert.equal(s.orders.find(o=>o.id===order.id).paid,50);
  const work=(await read()).work;await p.evaluate(()=>undo());assert.notDeepEqual((await read()).work,work);await p.evaluate(()=>redo());assert.deepEqual((await read()).work,work);
- const packed=await p.evaluate(()=>FurnishProject.unpack(FurnishProject.pack({planId:PLAN.id,current:state,designs:store.designs.filter(d=>d.planId===PLAN.id),catalog:store.custom||[]})).current);assert.deepEqual(packed.purchaseOrders,work.purchaseOrders);assert.deepEqual(packed.pricing,work.pricing);
+ const packed=await p.evaluate(()=>FurnishProject.unpack(FurnishProject.pack({planId:PLAN.id,current:state,designs:store.designs.filter(d=>d.planId===PLAN.id),catalog:store.custom||[]})).current);assert.deepEqual(packed.purchaseOrders,work.purchaseOrders);assert.deepEqual(packed.pricing,work.pricing);assert.deepEqual(packed.renovation,renovation);
  await p.evaluate(()=>repositoryClient.flush());await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>!repositoryBooting);s=await call('get_procurement');assert.equal(s.orders.find(o=>o.id===order.id).paid,50);assert.equal((await call('get_product_info',{ids:[id]})).items[0].sourceUrl,source);
- c=await read();await call('configure_procurement',{...args(c),removeOrderIds:[order.id]});assert(!(await call('get_procurement')).orders.some(o=>o.id===order.id));
+ assert.deepEqual(s.renovation,renovation);
+ c=await read();await call('configure_procurement',{...args(c),removeOrderIds:[order.id]});s=await call('get_procurement');assert(!s.orders.some(o=>o.id===order.id));assert.deepEqual(s.renovation,renovation);
  assert.equal((await read()).furniture.find(f=>f.id===id).cx,before.furniture.find(f=>f.id===id).cx);
  await p.evaluate(()=>{window.procurementOriginalFlush=repositoryClient.flush;let count=0;repositoryClient.flush=async()=>{if(++count===2)throw Error('fixture procurement save conflict');return window.procurementOriginalFlush.call(repositoryClient);};});
  c=await read();const conflictArgs={...args(c),updates:[{ids:[id],values:{purchaseNote:'Applied in isolated memory, save receipt failed'}}]},conflict=await call('configure_product_info',conflictArgs);assert(conflict.applied);assert.equal(conflict.persisted,false);assert.match(conflict.saveError,/fixture procurement save conflict/);assert.deepEqual(await call('configure_product_info',conflictArgs),conflict);

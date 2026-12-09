@@ -67,8 +67,15 @@
   command('measure_clearances','复用正式实体／高度裁剪板件读取指定家具四向距离、柜内上下净距与相关空间问题；包络内边距不作为可用空腔。',{id:string,targetIds:ids,rotation:{type:'number',minimum:-360,maximum:360}},['id']),
   command('get_product_info','读取指定家具的来源、品牌型号、价格依据及采购资料；未知值保留未知，不联网或推定厂家规格。',{ids},['ids']),
   command('configure_product_info','批量记录商品来源／品牌型号／价格日期／采购备注及确认单价。价格须由调用者明确确认；页面显示价可先记入备注。沿原采购资料核心，不改尺寸。',{...write,updates:{type:'array',minItems:1,maxItems:100,items:schema({ids,values:productInfo},['ids','values'])}},['planId','revision','requestId','updates'],true),
-  command('get_procurement','读取当前预算、材料规格、家具需求、订单、到货与实付汇总及历史关联警告。',{}),
-  command('configure_procurement','更新本地订单台账或完整pricing配置。orders按id新增／替换，removeOrderIds显式删除；历史快照须保留，新行从get_procurement读取signature。不会向商家下单付款。',{...write,orders:{type:'array',maxItems:200,items:{type:'object',additionalProperties:true}},removeOrderIds:{type:'array',maxItems:200,items:string},pricing:{type:'object',additionalProperties:true}},['planId','revision','requestId'],true),
+  command('get_procurement','读取工程预算明细和合计、材料估算配置，以及本地订单、到货、实付与历史关联警告。',{}),
+  command('configure_procurement','更新本地工程预算、订单台账或材料估算。renovation 整体替换预算明细，省略则保留；先从 get_procurement 读取现有明细。orders 按 ID 更新，removeOrderIds 显式删除；pricing 整体替换。',{
+   ...write,orders:list(record,200),removeOrderIds:list(string,200),pricing:record,
+   renovation:list(schema({
+    name:{...string,maxLength:80},unit:text(12),source:pick('manual','net','paint','removed','added'),
+    quantity:positive(0,1e7),price:positive(0,1e7),section:pick('base','materials','unassigned'),group:text(40),
+    materialNote:text(1000),workNote:text(1000),reviewNote:text(1000),pending:{type:'boolean'}
+   },['name','unit','source','quantity','price']),100)
+  },['planId','revision','requestId'],true),
   command('switch_design','按get_current_plan返回的designId切换当前户型已有可编辑方案；先保存当前布置，沿界面切换与正式保存链，清空跨方案撤销。不能切换其它户型或恢复历史。同一方案为无变化操作；重试沿用requestId。',{...write,designId:string},['planId','revision','requestId','designId'],true),
   command('list_catalog','查询当前内置及我的家具库；用返回的 catalogKey 新增，不能凭 type 猜型号。',{query:{type:'string',minLength:1,maxLength:200}}),
   command('add_furniture','按 catalogKey 在精确模型中心 cx/cy（mm）新增库条目，含完整关联组合；不自动避让。返回 addedIds，一次撤销，显式保存。',{...write,catalogKey:{type:'string',minLength:1,maxLength:2000},cx:{type:'number'},cy:{type:'number'}},['planId','revision','requestId','catalogKey','cx','cy'],true),
@@ -99,7 +106,7 @@
  const validateBase=validate;
  function validateCommand(name,args){validateBase(name,args);if(name==='configure_scene'&&!Object.keys(args.settings).length)throw Error('请填写三维展示设置');if(name==='remove_furniture'&&new Set(args.ids).size!==args.ids.length)throw Error('家具 ID 重复');if(name==='configure_ceilings'){const regions=args.regions||[],removed=args.removeIds||[],ids=regions.map(r=>r.id);if(!regions.length&&!removed.length)throw Error('请提供吊顶区域或待删除ID');if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length||new Set(removed).size!==removed.length||removed.some(id=>ids.includes(id)))throw Error('吊顶区域 ID 缺失、重复或同时删除');}return args;}
  const validatePrevious=validateCommand;
- function validateExtended(name,args){validatePrevious(name,args);if(name==='get_product_info'&&new Set(args.ids).size!==args.ids.length)throw Error('家具 ID 重复');if(name==='configure_product_info'){const seen=new Set();for(const u of args.updates){if(!Object.keys(u.values).length)throw Error('请填写商品资料');for(const id of u.ids){if(seen.has(id))throw Error('家具 ID 重复');seen.add(id);}const v=u.values;if(v.sourceUrl){let url;try{url=new URL(v.sourceUrl);}catch{throw Error('商品来源须为完整HTTP(S)链接');}if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('商品来源须为无账号密码的HTTP(S)链接');}if(v.priceDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(v.priceDate)||!Number.isFinite(Date.parse(v.priceDate))||new Date(v.priceDate).toISOString().slice(0,10)!==v.priceDate))throw Error('价格日期须为有效YYYY-MM-DD');}}if(name==='configure_procurement'){const orders=args.orders||[],removed=args.removeOrderIds||[],keys=orders.map(o=>o.id);if(!orders.length&&!removed.length&&!args.pricing)throw Error('请提供订单或pricing');if(keys.some(k=>typeof k!=='string'||!k)||new Set(keys).size!==keys.length||new Set(removed).size!==removed.length||keys.some(k=>removed.includes(k)))throw Error('订单 ID 缺失、重复或同时删除');}return args;}
+ function validateExtended(name,args){validatePrevious(name,args);if(name==='get_product_info'&&new Set(args.ids).size!==args.ids.length)throw Error('家具 ID 重复');if(name==='configure_product_info'){const seen=new Set();for(const u of args.updates){if(!Object.keys(u.values).length)throw Error('请填写商品资料');for(const id of u.ids){if(seen.has(id))throw Error('家具 ID 重复');seen.add(id);}const v=u.values;if(v.sourceUrl){let url;try{url=new URL(v.sourceUrl);}catch{throw Error('商品来源须为完整HTTP(S)链接');}if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('商品来源须为无账号密码的HTTP(S)链接');}if(v.priceDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(v.priceDate)||!Number.isFinite(Date.parse(v.priceDate))||new Date(v.priceDate).toISOString().slice(0,10)!==v.priceDate))throw Error('价格日期须为有效YYYY-MM-DD');}}if(name==='configure_procurement'){const orders=args.orders||[],removed=args.removeOrderIds||[],keys=orders.map(o=>o.id);if(!orders.length&&!removed.length&&args.pricing===undefined&&args.renovation===undefined)throw Error('请提供订单、pricing 或 renovation');if(keys.some(k=>typeof k!=='string'||!k)||new Set(keys).size!==keys.length||new Set(removed).size!==removed.length||keys.some(k=>removed.includes(k)))throw Error('订单 ID 缺失、重复或同时删除');}return args;}
  const validateInfo=validateExtended;
  function validateCapture(capture,sourceUrl,capturedOn){
   check(capture,productCapture,'capture');
@@ -120,5 +127,5 @@
   else validateReferenceSource(args.sourceUrl,args.capturedOn);
  }if(name==='compare_designs'&&args.designIds[0]===args.designIds[1])throw Error('请选择两个不同方案');if(name==='configure_building'&&!['draft','floorFinishes','wallFinishes','wallTiling','roomUpdates','surveyFileName','confirmStructure'].some(k=>Object.hasOwn(args,k)))throw Error('请提供建筑或饰面配置');if(name==='configure_cabinet_components')for(const edit of args.edits){if((edit.changes!==undefined)===(edit.position!==undefined)||edit.changes&&!Object.keys(edit.changes).length)throw Error('每次组件编辑须选择changes或绝对mm的position之一');}return args;}
  function validateCommonParameter(key,value){if(!Object.hasOwn(commonParameters,key))throw Error('不支持的通用参数');check(value,commonParameters[key],key);}
- return {capabilityVersion:6,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
+ return {capabilityVersion:7,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
 });

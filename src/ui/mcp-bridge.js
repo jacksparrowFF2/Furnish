@@ -116,7 +116,14 @@
   if(name==='get_cabinet_components'){const f=getF(args.id);if(!f)throw Error('家具不存在');return {revision:await revision(),id:f.id,modules:cabinetModules(f).map(r=>({moduleId:r.moduleId,label:r.label,editable:r.editable,...(r.editable?{dimensions:{w:r.furniture.w,d:r.furniture.d,h:r.furniture.h},boxes:clone(r.furniture.cabinet.boxes)}:{})})),unit:'mm',limit:'编辑仅用于明确列出的v2组件；旧结构通过原升级或完整配置接口处理。'};}
   if(name==='measure_clearances'){const f=getF(args.id);if(!f)throw Error('家具不存在');if(args.targetIds?.some(id=>id===f.id||!getF(id))||args.targetIds&&new Set(args.targetIds).size!==args.targetIds.length)throw Error('目标家具不存在、重复或为自身');const plan=FurnishProject.effectivePlan(PLAN,state),furniture=args.targetIds?[f,...args.targetIds.map(getF)]:state.furniture;return {revision:await revision(),unit:'mm',directions:FurnishSnapping.directional(f,{plan,furniture,rotation:args.rotation??0}),interior:FurnishSnapping.cabinetInterior(f,{plan,furniture}),issues:space({focusIds:[f.id]}),limit:'directional沿给定rotation坐标系；targetIds限制家具目标，墙仍参与。containedBoundary是包络内边距，不证明柜内净空；未知高度保持未知。'};}
   if(name==='get_product_info'){const source=revisionSource();return {revision:await revision(source),items:args.ids.map(id=>{const f=getF(id);if(!f)throw Error('家具不存在：'+id);return {id,name:f.name,brand:f.brand??null,model:f.model??null,sourceUrl:f.sourceUrl??null,priceDate:f.priceDate??null,price:f.price??null,referencePrice:f.referencePrice??null,effectivePrice:priceOf(f),priceBasis:FurnishProject.furniturePriceBasis(f,priceOf(f)),purchaseStatus:f.purchaseStatus||'planned',purchaseNote:f.purchaseNote??'',dimensions:{w:f.w,d:f.d,h:f.h??null,unit:'mm'}};}),limit:'尺寸为当前模型记录；来源或备注不自动证明厂家尺寸，页面显示价不自动确认为单价。'};}
-  if(name==='get_procurement'){const source=revisionSource(),plan=FurnishProject.effectivePlan(PLAN,state);return {revision:await revision(source),pricing:clone(state.pricing||{}),...FurnishPurchasing.summary(plan,state,MATS,priceOf),priceBasis:FurnishProject.priceBasis(plan,state,MATS,priceOf),surfaceSelections:FurnishMaterialSchedule.report(plan,state),save:saving()};}
+  if(name==='get_procurement'){
+   const source=revisionSource(),plan=FurnishProject.effectivePlan(PLAN,state);
+   const renovation=clone(state.renovation||[]);
+   const renovationSummary=FurnishProject.extraCosts(renovation,FurnishProject.quantities(plan,state.architecture));
+   return {revision:await revision(source),pricing:clone(state.pricing||{}),renovation,renovationSummary,
+    ...FurnishPurchasing.summary(plan,state,MATS,priceOf),priceBasis:FurnishProject.priceBasis(plan,state,MATS,priceOf),
+    surfaceSelections:FurnishMaterialSchedule.report(plan,state),save:saving()};
+  }
   if(name==='get_ceilings'){const source=revisionSource();return {revision:await revision(source),...ceilings()};}
   if(name==='list_catalog')return {items:catalog().filter(c=>!args.query||[...c.it,c.category,FurnishProducts.kind(c.it[0])].join(' ').toLowerCase().includes(args.query.toLowerCase())).map(({it,...c})=>({...c,type:it[0],name:it[1],w:it[2],d:it[3],h:FurnishCatalogData.itemHeight(it)??null,kind:FurnishProducts.kind(it[0]),assembly:FurnishCatalogData.isAssemblyItem(it)}))};
   if(name==='get_furniture_parameters'){const source=revisionSource(),result=parameters(args.id);return {revision:await revision(source),...result};}
@@ -219,9 +226,11 @@
    const work=clone(state),orders=clone(work.purchaseOrders||[]),removed=new Set(args.removeOrderIds||[]);for(const id of removed)if(!orders.some(o=>o.id===id))throw Error('订单不存在：'+id);
    for(const order of args.orders||[]){const i=orders.findIndex(o=>o.id===order.id);if(i<0)orders.push(clone(order));else orders[i]=clone(order);}
    if(args.orders?.length||removed.size)work.purchaseOrders=FurnishPurchasing.validate(orders.filter(o=>!removed.has(o.id)));
-   if(args.pricing!==undefined)work.pricing=clone(args.pricing);
+   const keys=[];
+   if(args.orders?.length||removed.size)keys.push('purchaseOrders');
+   for(const key of ['pricing','renovation'])if(args[key]!==undefined){work[key]=clone(args[key]);keys.push(key);}
    FurnishProject.validateWork(work);FurnishProject.validatePlanWork(PLAN,work);
-   mutate(()=>{if(args.orders?.length||removed.size)state.purchaseOrders=work.purchaseOrders;if(args.pricing!==undefined)state.pricing=work.pricing;});
+   mutate(()=>{for(const key of keys)state[key]=work[key];});
   }
   else if(name==='configure_ceilings')applyCeilings(args);
   else if(name==='configure_scene'){
