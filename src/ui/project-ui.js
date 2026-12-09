@@ -341,8 +341,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    </div>
    <div class="purchase-browser cost-browser" id="cost-browser">
     <div id="purchase-results" tabindex="0" role="region" aria-label="工程预算明细"><table class="project-table purchase-table">
-     <colgroup><col class="cost-item-column"><col class="cost-work-column"><col class="cost-unit-column"><col class="cost-quantity-column"><col class="cost-price-column"><col class="cost-budget-column"><col class="cost-paid-column"><col class="cost-review-column"></colgroup>
-     <thead><tr><th scope="col">项目</th><th scope="col">工艺／安装</th><th scope="col">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">预算</th><th scope="col" class="purchase-number">累计实付</th><th scope="col">备注</th></tr></thead><tbody id="cost-rows"></tbody>
+     <colgroup><col class="cost-text-column" span="2"><col class="cost-value-column" span="5"><col class="cost-text-column"></colgroup>
+     <thead><tr><th scope="col">项目</th><th scope="col">工艺／安装</th><th scope="col" class="cost-unit">单位</th><th scope="col" class="purchase-number">工程量</th><th scope="col" class="purchase-number">单价</th><th scope="col" class="purchase-number">预算</th><th scope="col" class="purchase-number">累计实付</th><th scope="col">备注</th></tr></thead><tbody id="cost-rows"></tbody>
     </table></div>
     <form id="cost-editor" novalidate>
      <div class="cost-fields">
@@ -559,7 +559,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    return `<tr data-cost-row="${index}" ${open?'':'hidden'}><th scope="row">
      <button type="button" class="purchase-entry${label===row.name?'':' cost-price-detail'}" aria-pressed="${editing===index}">${esc(label)}</button>
      ${noteButton(row,'materialNote')}</th>
-     <td>${noteButton(row,'workNote')}</td><td>${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
+     <td>${noteButton(row,'workNote')}</td><td class="cost-unit">${esc(row.unit||'—')}</td><td class="purchase-number">${row.pending?t(...P.budgetPendingLabel(row)):quantity}${priceCounts?`<small>${priceCounts}</small>`:''}</td>
      <td class="purchase-number">${row.price===null?'待询价':money(row.price)}</td><td class="purchase-number">${row.pending||row.price===null?'—':money(row.total)}</td>
      <td class="purchase-number">${actualCell([activity])}</td><td>${noteButton(row,'reviewNote')}</td></tr>`;
   }
@@ -584,7 +584,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
      <button type="button" class="cost-group-toggle" data-cost-spec="${first.index}" aria-expanded="${expanded}">
       <span class="cost-group-chevron" aria-hidden="true"></span><span>${esc(first.row.name)}</span>
      </button></th>
-    <td></td><td>${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
+    <td></td><td class="cost-unit">${esc(first.row.unit||'—')}</td><td class="purchase-number">${totalQuantity}<small>${countText}</small></td>
     <td class="purchase-number">${price}</td><td class="purchase-number">${priced.length?money(total):'—'}</td>
     <td class="purchase-number">${actualCell(spec.items.map(({index})=>ledger.budgetActivity[index]))}</td><td></td></tr>
     ${spec.items.map(item=>detailRow(item,open&&expanded,item.row.price===null?'待询价明细':'已定价明细')).join('')}`;

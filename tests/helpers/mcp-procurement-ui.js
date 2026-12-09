@@ -357,7 +357,8 @@ module.exports=async(p,V)=>{
  await noteEditor.press('Escape');
  assert.equal(await workNote.textContent(),'—');
  await workNote.dblclick();
- await noteEditor.fill('按图定位后安装');
+ const longWorkNote='按图定位后安装。'.repeat(16)+'核对完成。';
+ await noteEditor.fill(longWorkNote);
  await p.locator('.cost-inline-note').getByRole('button',{name:'保存',exact:true}).click();
  await reviewNote.dblclick();
  await noteEditor.fill('施工后复尺\n确认工程量');
@@ -365,8 +366,22 @@ module.exports=async(p,V)=>{
  assert.equal(await p.locator('#cost-name').inputValue(),'尚未保存的名称');
  const savedNotes=await call('get_procurement');
  assert.equal(savedNotes.renovation[1].name,'主材');
- assert.equal(savedNotes.renovation[1].workNote,'按图定位后安装');
+ assert.equal(savedNotes.renovation[1].workNote,longWorkNote);
  assert.equal(savedNotes.renovation[0].reviewNote,'施工后复尺\n确认工程量');
+ const noteLayout=await workNote.locator('span').evaluate(span=>{
+  const range=document.createRange();
+  range.selectNodeContents(span);
+  const lines=[...range.getClientRects()],box=span.getBoundingClientRect();
+  return {lines:lines.length,full:lines.every(line=>line.bottom<=box.bottom+1&&line.right<=box.right+1)};
+ });
+ assert.ok(noteLayout.lines>2&&noteLayout.full,'Long work notes wrap with their final line visible');
+ const columnLayout=await p.locator('#cost-browser thead').evaluate(head=>{
+  const widths=[...head.querySelectorAll('th')].map(cell=>cell.getBoundingClientRect().width);
+  const list=head.closest('#purchase-results');
+  return {widths,fits:list.scrollWidth<=list.clientWidth+1};
+ });
+ assert.ok(columnLayout.fits,'Content-driven columns fit the desktop table');
+ assert.ok(columnLayout.widths[2]<columnLayout.widths[1]&&columnLayout.widths[4]<columnLayout.widths[7],'Units and prices leave space for notes');
  await V.screenshot('budget-inline-notes');
  await p.evaluate(()=>undo());
  assert.equal((await call('get_procurement')).renovation[0].reviewNote,'施工后复尺');
