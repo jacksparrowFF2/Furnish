@@ -21,7 +21,7 @@ done
 test -f "$source_dir/index.html"
 test -f "$source_dir/scripts/serve.cjs"
 /usr/bin/codesign --verify --deep --strict "$source_dir/Furnish.app"
-/usr/bin/lipo -verify_arch arm64 "$source_dir/Furnish.app/Contents/MacOS/Electron"
+/usr/bin/lipo "$source_dir/Furnish.app/Contents/MacOS/Electron" -verify_arch arm64
 
 mkdir -p "$(dirname "$output")"
 output_dir="$(cd "$(dirname "$output")" && pwd -P)"
