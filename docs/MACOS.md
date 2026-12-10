@@ -55,6 +55,24 @@ node scripts/package-desktop.cjs --portable --out "$HOME/Documents/Furnish-porta
 
 打包按 [Electron 手工分发结构](https://www.electronjs.org/docs/latest/tutorial/application-distribution) 放置 `Contents/Resources/app`，更新应用及 Helper 标识，写入 Furnish 图标并执行本机 ad-hoc 签名与校验。签名或校验失败即打包失败，保留失败目录以便排查，不把它作为有效包继续使用；再次打包选择新路径。**未提供 Developer ID 签名、公证、安装器或跨平台预制 Mac 二进制**。首次本机启动的系统提示待实测，不通过关闭 Gatekeeper 或沙箱处理故障。
 
+## DMG 打包与本机更新
+
+从最新本地 `main` 在 Apple Silicon Mac 上执行。每次选择全新的打包工作目录。
+
+```bash
+revision="$(git rev-parse --short HEAD)"
+version="$(node -p 'require("./package.json").version')"
+staging="release/build-${revision}.noindex"
+image="release/dmg/Furnish-${version}-${revision}.dmg"
+node scripts/package-desktop.cjs --portable --out "$staging/Furnish-macos-arm64" &&
+  bash scripts/package-macos-dmg.sh "$staging/Furnish-macos-arm64" "$image" &&
+  node tests/test-desktop-portable.cjs "$image"
+```
+
+挂载 DMG 后，把整个 `Furnish-macos-arm64` 目录复制到用户可写位置，再打开目录中的 `Furnish.app`。应用使用同目录的运行资源和工作区。
+
+本机日常版另用 `node scripts/package-desktop.cjs --out "release/Furnish-darwin-arm64-${revision}.noindex"` 构建，核对包旁的 `furnish-desktop.json` 指向现用工作目录。在隔离副本中验证新版后，正常退出旧应用，同步切换 Applications 快捷入口和 Dock，再启动并核对工作目录。安装验收完成后按 Git 提交先后在 `release/dmg/` 中保留最近两个通过验证的版本，删除此目录更早的 Furnish DMG。便携构建副本属于当次打包，可在验收后清理。
+
 ## 从 Windows 迁移
 
 1. 从原应用导出最新完整项目，备份原正式文件、恢复副本及重要 Blender 工程；不要用仓库示例覆盖它们。

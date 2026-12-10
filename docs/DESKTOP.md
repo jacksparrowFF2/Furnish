@@ -85,7 +85,7 @@ Windows x64 同时提供单文件 `Furnish-1.0-windows-x64.exe`。双击后，�
 node scripts/package-windows-standalone.cjs release/Furnish-windows-x64.zip release/Furnish-1.0-windows-x64.exe
 ```
 
-`.github/workflows/desktop-release.yml` 在 `main` 更新时生成 Windows x64 便携 ZIP。手动运行或推送 `v*` 标签时，同时在 Apple Silicon runner 生成 macOS 便携 ZIP。两个作业都解压本次生成的 ZIP 并启动其中的桌面程序。Actions 中的 ZIP 保留 14 天。标签与 `package.json` 版本匹配且两个作业通过后，流程一次发布两个 ZIP 和 `SHA256SUMS.txt`。发布名用 `1.0`，Git 标签用 `v1.0`，应用内部版本用 `1.0.0`。已存在的 Release 拒绝覆盖。
+`.github/workflows/desktop-release.yml` 在 `main` 更新时生成 Windows x64 便携 ZIP。手动运行或推送 `v*` 标签时，在 `macos-15` Apple Silicon runner 上同时生成 macOS 便携 ZIP 和 `Furnish.dmg`。两个作业都从 ZIP 解压并启动桌面程序。当前版本还会挂载 DMG，复制目录并启动验收。Actions 构建产物保留 14 天。标签与 `package.json` 版本匹配且两个作业通过后，流程一次发布两个 ZIP、DMG 和 `SHA256SUMS.txt`。发布名用 `1.0`，Git 标签用 `v1.0`，应用内部版本用 `1.0.0`。已存在的 Release 拒绝覆盖。
 
 下载后须完整解压再运行 Furnish.exe。便携包提供公开的离线运行资源。继续原方案请先从旧应用导出完整项目再导入。Windows 包未做代码签名；macOS 包使用 ad-hoc 签名，未经 Apple 公证。便携包解压即用。自动流程覆盖桌面后台、程序版本和原生 2D 启动。
 

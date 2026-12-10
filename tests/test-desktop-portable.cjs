@@ -17,10 +17,12 @@ async function freePort() {
 }
 
 async function main() {
-  const [zip] = process.argv.slice(2);
-  assert(zip, 'Pass a Furnish release ZIP');
+  const [archive] = process.argv.slice(2);
+  assert(archive, 'Pass a Furnish release ZIP or macOS DMG');
   const mac = process.platform === 'darwin';
   assert(mac || process.platform === 'win32', 'Run on the release target platform');
+  const dmg = path.extname(archive) === '.dmg';
+  assert(!dmg || mac, 'Mount the DMG on macOS');
   const name = mac ? 'Furnish-macos-arm64' : 'Furnish-windows-x64';
   const job = createRun({
     parent: path.resolve(__dirname, '../verification.noindex/desktop-verification'),
@@ -32,14 +34,25 @@ async function main() {
   let passed = false;
   try {
     fs.mkdirSync(extracted);
-    if (mac) {
-      execFileSync('/usr/bin/ditto', ['-x', '-k', path.resolve(zip), extracted]);
+    if (dmg) {
+      // Launch a writable copy, as users do after mounting the read-only image.
+      const mount = path.join(job.dir, 'mount');
+      fs.mkdirSync(mount);
+      execFileSync('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, path.resolve(archive)]);
+      try {
+        execFileSync('/usr/bin/ditto', [path.join(mount, name), path.join(extracted, name)]);
+      } finally {
+        execFileSync('hdiutil', ['detach', mount]);
+        fs.rmdirSync(mount);
+      }
+    } else if (mac) {
+      execFileSync('/usr/bin/ditto', ['-x', '-k', path.resolve(archive), extracted]);
     } else {
       execFileSync('pwsh.exe', [
         '-NoProfile', '-NonInteractive', '-Command',
         '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath $env:FURNISH_RELEASE_ZIP -DestinationPath $env:FURNISH_RELEASE_EXTRACTED',
       ], {
-        env: { ...process.env, FURNISH_RELEASE_ZIP: path.resolve(zip), FURNISH_RELEASE_EXTRACTED: extracted },
+        env: { ...process.env, FURNISH_RELEASE_ZIP: path.resolve(archive), FURNISH_RELEASE_EXTRACTED: extracted },
       });
     }
     const root = path.join(extracted, name);
@@ -74,10 +87,13 @@ async function main() {
     assert.deepEqual(errors, []);
     await window.screenshot({ path: path.join(job.dir, 'portable-2d.png') });
     passed = true;
-    console.log(`PASS ${name} ${version}: extracted ZIP, native launch and 2D workspace.`);
+    console.log(`PASS ${name} ${version}: ${dmg ? 'mounted DMG and copied folder' : 'extracted ZIP'}, native launch and 2D workspace.`);
   } finally {
     try {
       if (desktop) await desktop.close();
+      // Electron's signed framework contains symlinks. Remove only this test's
+      // program copy so the artifact manager can still clean the profile caches.
+      fs.rmSync(extracted, { recursive: true, force: true });
     } finally {
       job.finish(passed);
     }

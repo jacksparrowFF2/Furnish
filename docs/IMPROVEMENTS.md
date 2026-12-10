@@ -1,3 +1,5 @@
+2026-12-10（macOS DMG 打包）。现有便携包经签名检查后生成只读 `Furnish.dmg`。从挂载卷复制整目录可启动离线桌面并保留可写工作区。远端早期 Windows 压缩失败已用 PowerShell ZIP 修复。macOS 失败作业在任何构建步骤之前因 ARM 托管 runner 容量不足而取消，工作流改用 `macos-15`，仍受 GitHub 排队容量约束。本机正式版连接已有工作目录，更新后保留最近两个验证通过的 DMG。见 [DMG 打包与本机更新](MACOS.md#dmg-打包与本机更新)。
+
 2026-12-10（Windows 单文件 EXE）。将已验收的 1.0 Windows x64 ZIP 嵌入启动器，首次打开在当前用户目录完成解压并启动，后续复用同一工作目录和原有保存流程。单文件入口另附 SHA-256，可与便携 ZIP 同时下载。见 [桌面发布流程](DESKTOP.md#双平台下载包与-release)。
 
 2026-12-09（Furnish 1.0 双平台发布）。Windows x64 与 macOS Apple Silicon 便携 ZIP 在各自原生 runner 打包并从成品 ZIP 验证启动，两个作业通过后共同发布 SHA-256 校验文件。应用内部版本为 1.0.0。Windows 包未做代码签名，macOS 使用 ad-hoc 签名且未经 Apple 公证。见 [桌面发布流程](DESKTOP.md#双平台下载包与-release)。
