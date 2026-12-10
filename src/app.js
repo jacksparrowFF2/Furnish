@@ -191,7 +191,7 @@ function saveNow(){
       }else{
         const cached=await cacheWrite;
         if(!cached.cached&&!cached.durable)throw Error('本机恢复缓存保存失败，请导出项目备份');
-        syncSaved();toast('已保存到本浏览器；直接打开 HTML 请通过导出项目保留文件备份。');
+        syncSaved();toast(tr('已保存到本浏览器。可导出项目文件备份。','Saved in this browser. Export the project to keep a backup.'));
       }
       return true;
     }catch(e){syncSaved();toast('保存未完成：'+e.message);return false;}

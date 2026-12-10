@@ -256,7 +256,7 @@ function initialize(){
  }
  addEventListener('resize',positionMenus);
  const buttons=[
-  ...(location.protocol==='file:'?[]:[['file-demo','导出交互式演示','Export interactive demo',exportInteractiveDemo]]),
+  ...(location.protocol==='file:'||document.documentElement.hasAttribute('data-furnish-static')?[]:[['file-demo','导出交互式演示','Export interactive demo',exportInteractiveDemo]]),
   ['file-dxf','导出 DXF 布局图','Export DXF layout',exportDXF]
  ];
  for(const [id,zh,en,fn] of buttons){

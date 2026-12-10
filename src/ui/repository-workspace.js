@@ -2,6 +2,7 @@
 (function(){
  'use strict';
  const C=FurnishRepositoryCore,clone=v=>JSON.parse(JSON.stringify(v));
+ const staticSite=document.documentElement.hasAttribute('data-furnish-static');
  let repositoryFile,repositoryDirectory,activeProjectName;
  const cacheReceipt=(revision,clean)=>({revision,clean,...(repositoryFile?{file:repositoryFile}:{})});
  const openingKey='furnish-opening-workspace';
@@ -285,14 +286,14 @@
  }
  async function initialize(){
   const loading=$('#repository-loading'),status=$('#repository-loading-status'),progress=loading.querySelector('progress');
-  const offline=location.protocol==='file:';
-  progress.max=offline?2:4;
+  const browserOnly=location.protocol==='file:'||staticSite;
+  progress.max=browserOnly?2:4;
   function stage(value,zh,en){
    progress.value=value;
    status.textContent=tr(zh,en);
   }
   async function showDrawing(zh='正在绘制当前方案…',en='Drawing the current design…'){
-   stage(Math.max(progress.value,offline?1:2),zh,en);
+   stage(Math.max(progress.value,browserOnly?1:2),zh,en);
    // Let the browser show the stage before starting synchronous geometry work.
    await new Promise(resolve=>setTimeout(resolve,0));
   }
@@ -307,7 +308,7 @@
   }
   try{
    try{saved=await window.FurnishStorage.ready;}catch{/* Use localStorage if IndexedDB is unavailable. */}
-   if(offline){
+   if(browserOnly){
     await showDrawing();
     if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))applyWorkspace(saved);
     await globalThis.FurnishModelAssets?.discover(PLAN.id);
@@ -345,7 +346,7 @@
    if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))try{applyWorkspace(saved);}catch{/* Leave invalid data untouched for manual recovery. */}
    const message='本地正式文件未能加载，已暂停文件保存。可在“保存位置与历史备份”恢复版本，或重启 start-furnish.cmd 后刷新：'+e.message;
    repositoryClient={status:{mode:'error',message},schedule(){},get pending(){return false;},stop(){}};toast(message);
-  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);if(location.protocol!=='file:'){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();
+  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();if(!staticSite){const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);}if(!browserOnly){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();
 
   }
  }

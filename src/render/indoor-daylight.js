@@ -2802,10 +2802,12 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   if(local||worker)return;
   if(location.protocol==='file:'||typeof Worker!=='function'){local=true;return;}
   try{
-   worker=new Worker(workerUrl);
-   worker.onmessage=e=>receive(e.data);
-   worker.onerror=()=>{
-    const failed=flight;worker.terminate();worker=null;local=true;geometryKey=null;flight=null;
+   const activeWorker=new Worker(workerUrl);
+   worker=activeWorker;
+   activeWorker.onmessage=e=>{if(worker===activeWorker)receive(e.data);};
+   activeWorker.onerror=()=>{
+    if(worker!==activeWorker)return;
+    const failed=flight;activeWorker.terminate();worker=null;local=true;geometryKey=null;flight=null;
     if(failed&&next)enqueue();
    };
   }catch{local=true;}

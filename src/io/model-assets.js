@@ -39,6 +39,7 @@
    return result;
   }
   function discover(selected){
+   if(window.document?.documentElement?.hasAttribute('data-furnish-static'))return pending;
    if(!discovery){
     discovery=(async()=>{
      if(offline){try{await script('projects/offline-models.js');}catch{return;}}

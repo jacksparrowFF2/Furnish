@@ -102,35 +102,42 @@ function sampleWorkspace(directory) {
   write(directory, 'projects/workspace.furnish.json', core.text(workspace,{validated:true}));
 }
 
-function build(output) {
+function build(output, {pages=false}={}) {
   output = path.resolve(output);
-  assert.ok(output.endsWith('.zip'), 'Pass a new .zip output path');
-  assert.ok(!fs.existsSync(output), 'Share ZIP already exists');
+  assert.ok(pages||output.endsWith('.zip'), 'Pass a new .zip output path');
+  assert.ok(!fs.lstatSync(output,{throwIfNoEntry:false}), 'Output already exists');
   assert.deepEqual(stock.files, [], 'Review new public static models before adding them to this package');
   assert.deepEqual([...new Set(library.flatMap(category=>category.items.map(item=>item[0])))].sort(), [...stock.builtInTypes].sort());
   assert.ok(new Set(manifest.include).size===manifest.include.length);
+  const include = pages ? manifest.include.filter(name=>/^(?:index\.html$|manifest\.webmanifest$|LICENSE$|(?:assets|src|styles|vendor)\/)/.test(name)) : manifest.include;
   fs.mkdirSync(path.dirname(output), {recursive:true});
   const staging = fs.mkdtempSync(path.join(path.dirname(output), '.share-build-'));
   try {
-    for (const name of manifest.include) {
+    for (const name of include) {
       assert.match(name,/^(?:index\.html|manifest\.webmanifest|LICENSE|(?:assets|src|styles|vendor|scripts|templates\/interactive-demo)\/[\w./-]+)$/);
       assert.ok(!name.split('/').some(segment=>segment.startsWith('.'))&&!privateReference.test(name), name);
       const file = path.join(root, name);
       assert.equal(fs.realpathSync(file), file);
       assert.ok(fs.statSync(file).isFile());
-      write(staging, name, projectSource(name, fs.readFileSync(file)));
+      const content = projectSource(name, fs.readFileSync(file));
+      write(staging, name, pages&&name==='index.html'
+        ? replace(content, /<html lang="zh-CN">/, '<html lang="zh-CN" data-furnish-static>')
+        : content);
     }
-    write(staging, 'README.md', fs.readFileSync(path.join(__dirname, 'share/README.md')));
-    write(staging, 'package.json', JSON.stringify({name:'furnish-share',private:true,scripts:{start:'node scripts/serve.cjs --open'}},null,2)+'\n');
     write(staging, 'src/data/plans.js', `;(function(root){const plans=${JSON.stringify([plan],null,2)};if(typeof module==='object'&&module.exports)module.exports=plans;else root.FurnishPlans=plans;})(globalThis);\n`);
-    write(staging, 'projects/demo/project.json', JSON.stringify({format:1,planId:plan.id},null,2)+'\n');
-    sampleWorkspace(staging);
-    const entries = [...manifest.include,...generated].sort().map(name=>{
+    if (!pages) {
+      write(staging, 'README.md', fs.readFileSync(path.join(__dirname, 'share/README.md')));
+      write(staging, 'package.json', JSON.stringify({name:'furnish-share',private:true,scripts:{start:'node scripts/serve.cjs --open'}},null,2)+'\n');
+      write(staging, 'projects/demo/project.json', JSON.stringify({format:1,planId:plan.id},null,2)+'\n');
+      sampleWorkspace(staging);
+    }
+    const entries = [...include,...(pages?['src/data/plans.js']:generated)].sort().map(name=>{
       const bytes = fs.readFileSync(path.join(staging, name));
       if (/\.(?:html?|[cm]?js|json|css|md|txt)$/i.test(name)) assert.ok(!privateReference.test(bytes.toString('utf8')), 'Private project reference in '+name);
       return [folderName+'/'+name,bytes];
     });
-    fs.writeFileSync(output, zipArchive(entries,{compress:true}), {flag:'wx'});
+    if (pages) fs.renameSync(staging, output);
+    else fs.writeFileSync(output, zipArchive(entries,{compress:true}), {flag:'wx'});
     return {output,files:entries.length,modelTypes:stock.builtInTypes.length};
   } finally {
     fs.rmSync(staging,{recursive:true,force:true});
@@ -139,8 +146,10 @@ function build(output) {
 
 if (require.main===module) {
   try {
-    if (process.argv.length!==3) throw Error('Usage: node scripts/export-share.cjs <new-output.zip>');
-    console.log(JSON.stringify(build(process.argv[2]),null,2));
+    const args = process.argv.slice(2);
+    const pages = args[0]==='--pages';
+    if (args.length!==(pages?2:1)) throw Error('Usage: node scripts/export-share.cjs <new-output.zip> | --pages <new-directory>');
+    console.log(JSON.stringify(build(args.at(-1),{pages}),null,2));
   } catch(error) {
     console.error(error);
     process.exitCode=1;

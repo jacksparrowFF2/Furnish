@@ -27,6 +27,12 @@
 
 运行 `node tests/test-share-package.cjs output/share/Furnish-Share.zip` 验证准备交付的 ZIP。验收核对归档清单，并在隔离解压目录启动应用，验证编辑、保存、刷新、恢复和离线渲染。收到真实项目数据的旧 Git 历史和普通便携包需单独管理。
 
+## 发布 GitHub Pages
+
+`node scripts/export-share.cjs --pages <新目录>` 沿用公有模型和应用文件白名单，生成静态网站。入口加载虚构公寓和通用家具库，编辑保存在当前浏览器。完整项目可手动导入、导出。桌面版继续提供正式文件保存、已登记项目资源、交互式演示 ZIP 及 Blender 工作流。
+
+`main` 上影响公开应用的提交通过 [Pages 工作流](../.github/workflows/github-pages.yml) 部署。网站发布物仅含静态运行资源和虚构样例，从新目录生成。
+
 ## 打开外部项目
 
 通过「导入／导出 → 打开项目目录」登记已有外部项目，选择后直接打开原正式工作区。项目的 `project.json` 登记 `planId`，可用 `modelManifest` 指向 `assets/runtime/manifest.json`。HTTP 根据当前户型绑定清单，构造器首次使用时才读模型。用 `node scripts/project-models.cjs` 生成直接打开所用的本机索引，登记或更新模型后重新生成。未安装项目时，继续使用公有家具库及通用模型。1601 的开口、房间、灯具及表面效果配置由项目的 `assets/lighting.json` 提供。灯具光晕及实时日光可在普通户型使用。
