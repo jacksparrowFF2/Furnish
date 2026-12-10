@@ -172,16 +172,13 @@
           </div>
         </details>
       </div>
-      <div class="plan-display" role="group" aria-label="方案编辑模式" data-en-aria="Design editing mode">
-        <button class="btn" data-plan-mode="furniture" aria-pressed="true" data-en="Furniture">家具</button>
-        <button class="btn" data-plan-mode="electrical" aria-pressed="false" data-en="Sockets">插座</button>
-        <button class="btn only2d" data-plan-mode="ceiling" aria-pressed="false" data-en="Ceiling">吊顶</button>
-      </div>
-      <button class="btn" id="electrical-list" aria-controls="electrical-list-dock" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span data-en="Socket list">插座清单</span></button>
-      <div class="grp seg" id="viewSeg" title="切换 2D / 3D (T)" data-en-title="Switch 2D / 3D (T)">
-        <span class="pill"></span>
-        <button class="btn" data-view="2d" aria-label="2D 平面" data-en-aria="2D Plan">2D</button>
-        <button class="btn" data-view="3d" aria-label="3D 场景" data-en-aria="3D Scene">3D</button>
+      <div class="design-editing">
+        <div class="plan-display" role="group" aria-label="方案编辑模式" data-en-aria="Design editing mode">
+          <button class="btn" data-plan-mode="furniture" aria-pressed="true" data-en="Furniture">家具</button>
+          <button class="btn" data-plan-mode="electrical" aria-pressed="false" data-en="Sockets">插座</button>
+          <button class="btn only2d" data-plan-mode="ceiling" aria-pressed="false" data-en="Ceiling">吊顶</button>
+        </div>
+        <button class="btn" id="electrical-list" aria-controls="electrical-list-dock" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span data-en="Socket list">插座清单</span></button>
       </div>
       <div class="grp only2d" id="tools">
         <button class="btn on" data-tool="select" title="选择 / 移动 (V) · Shift+点击多选" data-en-title="Select / Move (V) · Shift+click to multi-select"><svg class="i"><use href="#i-cursor"/></svg><span class="t" data-en="Select">选择</span></button>
@@ -210,80 +207,87 @@
         <button class="btn" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做" data-en-title="Redo (Ctrl+Shift+Z)"><svg class="i"><use href="#i-redo"/></svg></button>
         <button class="btn" id="resetBtn" title="重置：恢复默认布置 / 材料 / 墙体 / 门窗 / 视图" data-en-title="Reset furniture, flooring, walls, doors or view"><svg class="i"><use href="#i-reset"/></svg><span class="t" data-en="Reset">重置</span></button>
       </div>
-      <details class="menu" id="showMenu">
-        <summary class="btn" title="显示选项" data-en-title="View options" aria-label="显示" data-en-aria="View options"><svg class="i"><use href="#i-eye"/></svg><span data-en="View ▾">显示 ▾</span></summary>
-        <div class="menu-pop showpop">
-          <div class="showsec" id="view-navigation"></div>
-          <div class="showsec"><button class="btn" id="observationLayers" onclick="FurnishObservationLayers.open()">图层管理</button></div>
-          <div class="showsec only2d"><b data-en="Plan layers">平面图层</b>
-            <div class="chiprow">
-              <button class="btn chip on" data-layer="dims" data-en="Dims">尺寸</button>
-              <button class="btn chip on" data-layer="labels" data-en="Rooms">房间</button>
-              <button class="btn chip on" data-layer="furn" data-en="Furniture">家具</button>
-              <button class="btn chip" data-layer="grid" data-en="Grid">网格</button>
-              <button class="btn chip" data-layer="bearing" data-en="Bearing walls">承重墙</button>
-              <button class="btn chip on" data-layer="notes" data-en="Notes">标注</button>
+      <div class="design-view-controls">
+        <div class="grp seg" id="viewSeg" title="切换 2D / 3D (T)" data-en-title="Switch 2D / 3D (T)">
+          <span class="pill"></span>
+          <button class="btn" data-view="2d" aria-label="2D 平面" data-en-aria="2D Plan">2D</button>
+          <button class="btn" data-view="3d" aria-label="3D 场景" data-en-aria="3D Scene">3D</button>
+        </div>
+        <details class="menu" id="showMenu">
+          <summary class="btn" title="显示选项" data-en-title="View options" aria-label="显示" data-en-aria="View options"><svg class="i"><use href="#i-eye"/></svg><span data-en="View ▾">显示 ▾</span></summary>
+          <div class="menu-pop showpop">
+            <div class="showsec" id="view-navigation"></div>
+            <div class="showsec"><button class="btn" id="observationLayers" onclick="FurnishObservationLayers.open()">图层管理</button></div>
+            <div class="showsec only2d"><b data-en="Plan layers">平面图层</b>
+              <div class="chiprow">
+                <button class="btn chip on" data-layer="dims" data-en="Dims">尺寸</button>
+                <button class="btn chip on" data-layer="labels" data-en="Rooms">房间</button>
+                <button class="btn chip on" data-layer="furn" data-en="Furniture">家具</button>
+                <button class="btn chip" data-layer="grid" data-en="Grid">网格</button>
+                <button class="btn chip" data-layer="bearing" data-en="Bearing walls">承重墙</button>
+                <button class="btn chip on" data-layer="notes" data-en="Notes">标注</button>
+              </div>
+              <p id="plan-display-note"></p>
             </div>
-            <p id="plan-display-note"></p>
-          </div>
-          <div class="showsec only2d"><b data-en="Editing aids">编辑辅助</b>
-            <div class="chiprow">
-              <button class="btn chip on" data-layer="wallSnap" title="拖动家具时贴墙吸附" data-en-title="Snap furniture to walls while dragging" data-en="Wall snap">贴墙吸附</button>
-              <button class="btn chip on" data-layer="guides" title="拖动时与其他家具的边缘 / 中线对齐，并显示参考线" data-en-title="Align to other furniture edges / centers while dragging" data-en="Smart guides">对齐参考线</button>
-              <button class="btn chip on" data-layer="clear" title="选中家具时标注到四周墙面的净距" data-en-title="Show clearance to surrounding walls for the selected item" data-en="Clearances">净距标注</button>
-              <button class="btn chip on" data-layer="directions" title="选中物体时显示前后左右；左右按面对产品正面理解，随旋转和镜像变化" data-en-title="Show selected product axes; left/right as seen facing the front, following rotation and mirroring" data-en="Object directions">物体方向</button>
-              <button class="btn chip on" data-layer="collide" title="用红色斜线标出互相重叠的家具" data-en-title="Hatch furniture that overlaps other furniture in red" data-en="Collisions">碰撞检查</button>
-            </div>
-            <div class="chiprow" id="gridSteps"><span class="chip-cap" data-en="Grid step">移动步长</span>
-              <button class="btn chip" data-grid="1">1</button><button class="btn chip on" data-grid="10">10</button>
-              <button class="btn chip" data-grid="50">50</button><button class="btn chip" data-grid="100">100 mm</button>
-            </div>
-            <div class="chiprow">
-              <button class="btn" id="s60" title="按 1:60 显示（与原图同比例）" data-en-title="Show at 1:60 (same scale as the original plan)">1:60</button>
-              <button class="btn" id="s100" title="按 1:100 显示" data-en-title="Show at 1:100">1:100</button>
-            </div>
-          </div>
-          <div class="showsec only3d"><b data-en="3D scene">3D 场景</b>
-            <div class="chiprow">
-              <button class="btn chip on" data-cut="2.8" data-en="Full walls">全高墙</button>
-              <button class="btn chip" data-cut="1.2" data-en="Cut walls">剖切墙</button>
-              <button class="btn chip on" data-t="furn" data-en="Furniture">家具</button>
-              <button type="button" class="btn chip on" id="scene-drag-snap" data-layer="sceneDragSnap" aria-pressed="true" title="控制拖动时的贴墙和家具对齐吸附" data-en-title="Toggle wall snapping and furniture alignment while dragging" data-en="Drag snapping">拖动吸附</button>
-              <button type="button" class="btn chip on" id="scene-drag-collision" data-layer="sceneDragCollision" aria-pressed="true" title="控制拖动时的柜内板件碰撞筛选和松手时的单件防穿墙处理" data-en-title="Toggle cabinet-board collision checks while dragging and wall correction when dropping one item" data-en="Drag collision checks">碰撞检查</button>
-              <button class="btn chip on" id="wall-tile-numbers" data-t="wallNumbers" title="显示或隐藏墙面编号，点击编号可编辑铺贴" data-en-title="Show wall face numbers; click a number to edit tiling" data-en="Wall numbers">墙面编号</button>
-              <button class="btn chip on" data-t="clearances" title="显示或隐藏家电安装预留框、检查结果及无数据提示" data-en-title="Show appliance installation clearances, checks and missing data" data-en="Clearance checks">预留检查</button>
-              <button class="btn chip on" data-t="labels" data-en="Labels">房间名</button>
-              <button type="button" class="btn chip" data-layer="floorSteps" aria-pressed="false" title="显示门口两侧完成地面之间的高差" data-en-title="Show finished floor height differences at doorways" data-en="Floor step labels">地面高差</button>
-              <button class="btn chip on" data-t="lamps" aria-pressed="true" title="控制主灯、台灯和灯带等常规照明" data-en-title="Toggle main lights, desk lamps and light strips" data-en="Main lights">主灯</button>
-              <button class="btn chip on" data-t="nightLights" aria-pressed="true" title="夜景下独立开启低位夜灯" data-en-title="Toggle low-level nightlights in night mode" data-en="Nightlights">夜灯</button>
-              <button class="btn chip" data-t="night" aria-pressed="false" data-en="Night">夜景</button>
-            </div>
-            <div class="chiprow" role="group" aria-label="吊顶显示 / Ceiling display"><span class="chip-cap" data-en="Ceiling">吊顶</span>
-              <button class="btn chip" data-ceiling-display="solid" aria-pressed="false" data-en="Solid">实体</button>
-              <button class="btn chip on" data-ceiling-display="ghost" aria-pressed="true" title="俯视25%不透明度，仰视保留实体" data-en-title="25% opacity from above; solid from below" data-en="See-through">透视</button>
-              <button class="btn chip" data-ceiling-display="hidden" aria-pressed="false" data-en="Hidden">隐藏</button>
-            </div>
-            <label class="range"><span id="sunMode" data-en="Sun">日照</span> <input type="range" id="sun" min="7" max="18" step=".25" value="10"><span id="sunT">10:00</span></label>
-            <output id="sunAltitude" for="sun" hidden></output>
-            <div id="viewport-advanced-quality" hidden>
-              <button type="button" class="btn" id="viewport-quality-toggle" aria-expanded="false" aria-controls="viewport-quality-effects"><span data-en="Advanced quality">高级画质</span></button>
-              <div class="chiprow" id="viewport-quality-effects" hidden>
-                <button class="btn chip" id="viewport-gtao" hidden aria-pressed="false" data-en="Ambient occlusion (GTAO)">环境遮蔽 GTAO</button>
-                <button class="btn chip" id="viewport-bloom" hidden aria-pressed="false" data-en="Lamp glow (Bloom)">灯具柔光 Bloom</button>
-                <button class="btn chip" id="viewport-smaa" hidden aria-pressed="false" data-en="Edge antialiasing (SMAA)">边缘抗锯齿 SMAA</button>
+            <div class="showsec only2d"><b data-en="Editing aids">编辑辅助</b>
+              <div class="chiprow">
+                <button class="btn chip on" data-layer="wallSnap" title="拖动家具时贴墙吸附" data-en-title="Snap furniture to walls while dragging" data-en="Wall snap">贴墙吸附</button>
+                <button class="btn chip on" data-layer="guides" title="拖动时与其他家具的边缘 / 中线对齐，并显示参考线" data-en-title="Align to other furniture edges / centers while dragging" data-en="Smart guides">对齐参考线</button>
+                <button class="btn chip on" data-layer="clear" title="选中家具时标注到四周墙面的净距" data-en-title="Show clearance to surrounding walls for the selected item" data-en="Clearances">净距标注</button>
+                <button class="btn chip on" data-layer="directions" title="选中物体时显示前后左右；左右按面对产品正面理解，随旋转和镜像变化" data-en-title="Show selected product axes; left/right as seen facing the front, following rotation and mirroring" data-en="Object directions">物体方向</button>
+                <button class="btn chip on" data-layer="collide" title="用红色斜线标出互相重叠的家具" data-en-title="Hatch furniture that overlaps other furniture in red" data-en="Collisions">碰撞检查</button>
+              </div>
+              <div class="chiprow" id="gridSteps"><span class="chip-cap" data-en="Grid step">移动步长</span>
+                <button class="btn chip" data-grid="1">1</button><button class="btn chip on" data-grid="10">10</button>
+                <button class="btn chip" data-grid="50">50</button><button class="btn chip" data-grid="100">100 mm</button>
+              </div>
+              <div class="chiprow">
+                <button class="btn" id="s60" title="按 1:60 显示（与原图同比例）" data-en-title="Show at 1:60 (same scale as the original plan)">1:60</button>
+                <button class="btn" id="s100" title="按 1:100 显示" data-en-title="Show at 1:100">1:100</button>
               </div>
             </div>
-            <button class="btn" id="sunSettings" data-en="Sun settings">日照设置</button>
+            <div class="showsec only3d"><b data-en="3D scene">3D 场景</b>
+              <div class="chiprow">
+                <button class="btn chip on" data-cut="2.8" data-en="Full walls">全高墙</button>
+                <button class="btn chip" data-cut="1.2" data-en="Cut walls">剖切墙</button>
+                <button class="btn chip on" data-t="furn" data-en="Furniture">家具</button>
+                <button type="button" class="btn chip on" id="scene-drag-snap" data-layer="sceneDragSnap" aria-pressed="true" title="控制拖动时的贴墙和家具对齐吸附" data-en-title="Toggle wall snapping and furniture alignment while dragging" data-en="Drag snapping">拖动吸附</button>
+                <button type="button" class="btn chip on" id="scene-drag-collision" data-layer="sceneDragCollision" aria-pressed="true" title="控制拖动时的柜内板件碰撞筛选和松手时的单件防穿墙处理" data-en-title="Toggle cabinet-board collision checks while dragging and wall correction when dropping one item" data-en="Drag collision checks">碰撞检查</button>
+                <button class="btn chip on" id="wall-tile-numbers" data-t="wallNumbers" title="显示或隐藏墙面编号，点击编号可编辑铺贴" data-en-title="Show wall face numbers; click a number to edit tiling" data-en="Wall numbers">墙面编号</button>
+                <button class="btn chip on" data-t="clearances" title="显示或隐藏家电安装预留框、检查结果及无数据提示" data-en-title="Show appliance installation clearances, checks and missing data" data-en="Clearance checks">预留检查</button>
+                <button class="btn chip on" data-t="labels" data-en="Labels">房间名</button>
+                <button type="button" class="btn chip" data-layer="floorSteps" aria-pressed="false" title="显示门口两侧完成地面之间的高差" data-en-title="Show finished floor height differences at doorways" data-en="Floor step labels">地面高差</button>
+                <button class="btn chip on" data-t="lamps" aria-pressed="true" title="控制主灯、台灯和灯带等常规照明" data-en-title="Toggle main lights, desk lamps and light strips" data-en="Main lights">主灯</button>
+                <button class="btn chip on" data-t="nightLights" aria-pressed="true" title="夜景下独立开启低位夜灯" data-en-title="Toggle low-level nightlights in night mode" data-en="Nightlights">夜灯</button>
+                <button class="btn chip" data-t="night" aria-pressed="false" data-en="Night">夜景</button>
+              </div>
+              <div class="chiprow" role="group" aria-label="吊顶显示 / Ceiling display"><span class="chip-cap" data-en="Ceiling">吊顶</span>
+                <button class="btn chip" data-ceiling-display="solid" aria-pressed="false" data-en="Solid">实体</button>
+                <button class="btn chip on" data-ceiling-display="ghost" aria-pressed="true" title="俯视25%不透明度，仰视保留实体" data-en-title="25% opacity from above; solid from below" data-en="See-through">透视</button>
+                <button class="btn chip" data-ceiling-display="hidden" aria-pressed="false" data-en="Hidden">隐藏</button>
+              </div>
+              <label class="range"><span id="sunMode" data-en="Sun">日照</span> <input type="range" id="sun" min="7" max="18" step=".25" value="10"><span id="sunT">10:00</span></label>
+              <output id="sunAltitude" for="sun" hidden></output>
+              <div id="viewport-advanced-quality" hidden>
+                <button type="button" class="btn" id="viewport-quality-toggle" aria-expanded="false" aria-controls="viewport-quality-effects"><span data-en="Advanced quality">高级画质</span></button>
+                <div class="chiprow" id="viewport-quality-effects" hidden>
+                  <button class="btn chip" id="viewport-gtao" hidden aria-pressed="false" data-en="Ambient occlusion (GTAO)">环境遮蔽 GTAO</button>
+                  <button class="btn chip" id="viewport-bloom" hidden aria-pressed="false" data-en="Lamp glow (Bloom)">灯具柔光 Bloom</button>
+                  <button class="btn chip" id="viewport-smaa" hidden aria-pressed="false" data-en="Edge antialiasing (SMAA)">边缘抗锯齿 SMAA</button>
+                </div>
+              </div>
+              <button class="btn" id="sunSettings" data-en="Sun settings">日照设置</button>
+            </div>
+            <div class="showsec"><b data-en="Appearance">外观</b>
+              <div class="chiprow"><button class="btn chip" id="themeBtn"></button></div>
+            </div>
           </div>
-          <div class="showsec"><b data-en="Appearance">外观</b>
-            <div class="chiprow"><button class="btn chip" id="themeBtn"></button></div>
-          </div>
+        </details>
+        <div class="grp" id="paneBtns" role="group" aria-label="面板" data-en-aria="Panels">
+          <button class="btn chip" id="tgLib" aria-label="家具库" data-en-aria="Furniture library" title="家具库" data-en-title="Furniture library"><svg class="i"><use href="#i-lib"/></svg></button>
+          <button class="btn chip" id="tgPanel" aria-label="属性" data-en-aria="Properties" title="属性" data-en-title="Properties"><svg class="i"><use href="#i-panel"/></svg></button>
+          <button class="btn chip" id="tgLayers" aria-label="图层" data-en-aria="Layers" title="图层" data-en-title="Layers" aria-controls="layer-sidebar" aria-expanded="false" onclick="FurnishObservationLayers.toggle()"><svg class="i"><use href="#i-layers"/></svg></button>
         </div>
-      </details>
-      <div class="grp" id="paneBtns" role="group" aria-label="面板" data-en-aria="Panels">
-        <button class="btn chip" id="tgLib" aria-label="家具库" data-en-aria="Furniture library" title="家具库" data-en-title="Furniture library"><svg class="i"><use href="#i-lib"/></svg></button>
-        <button class="btn chip" id="tgPanel" aria-label="属性" data-en-aria="Properties" title="属性" data-en-title="Properties"><svg class="i"><use href="#i-panel"/></svg></button>
-        <button class="btn chip" id="tgLayers" aria-label="图层" data-en-aria="Layers" title="图层" data-en-title="Layers" aria-controls="layer-sidebar" aria-expanded="false" onclick="FurnishObservationLayers.toggle()"><svg class="i"><use href="#i-layers"/></svg></button>
       </div>
     </section>
   </header>

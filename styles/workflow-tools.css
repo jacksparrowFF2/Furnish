@@ -214,17 +214,20 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .project-utilities #saveMenu>summary{border-color:transparent;background:transparent}
 .project-utilities #saveMenu>summary:hover,.project-utilities #saveMenu[open]>summary{background:var(--hover)}
 .project-utilities #saveMenu:has(.saved.err)>summary{border-color:var(--danger)}
-.design-bar{justify-content:space-between;background:var(--paper);border-radius:0 0 var(--surface-radius) var(--surface-radius);color:var(--ink)}
+.design-bar{background:var(--paper);border-radius:0 0 var(--surface-radius) var(--surface-radius);color:var(--ink)}
+#designBar{column-gap:12px}
+.design-editing,.design-view-controls{display:flex;align-items:center;gap:6px}
+.design-view-controls{margin-inline-start:auto}
 .workspace-toolbar .menu>summary,.workspace-toolbar .menu-pop{border-radius:var(--surface-radius)}
 .design-bar .grp{border-radius:var(--surface-radius);animation:none}
 .design-bar .btn{min-height:34px}
-.design-switcher{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 334px}
-.design-picker{min-width:86px;flex:1 1 260px}
+.design-switcher{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 270px}
+.design-picker{min-width:0;flex:1}
 .design-picker select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:var(--surface-radius);padding:7px 8px;min-height:36px;min-width:0;width:100%;text-overflow:ellipsis}
 .design-actions{display:flex;flex:none;gap:4px}
 .design-actions .btn,#historyBtns .btn,#paneBtns .btn{min-width:34px;padding:5px 8px}
-.design-actions .btn,#paneBtns .btn{border:1px solid var(--line);background:var(--panel)}
-.design-actions .btn:hover,#paneBtns .btn:hover{background:var(--hover)}
+.design-actions .btn,#paneBtns .btn,#electrical-list{border:1px solid var(--line);background:var(--panel)}
+.design-actions .btn:hover,#paneBtns .btn:hover,#electrical-list:hover{background:var(--hover)}
 #paneBtns{padding:0;gap:4px;border:0;background:transparent}
 #paneBtns .btn:is(.on,[aria-expanded="true"],[aria-pressed="true"]){background:var(--accent-soft);color:var(--accent-ink)}
 #design-actions-menu{display:none}
@@ -298,6 +301,7 @@ main.drawer-panel #fab-editor{visibility:hidden}
 }
 @media(max-width:700px){
  .project-bar,.design-bar{gap:4px;padding:5px 8px}
+ #designBar,.design-editing,.design-view-controls{column-gap:4px}
  .project-stages{gap:2px}
  .project-stages .btn,.plan-display .btn{padding-inline:7px}
  .design-actions{display:none}
