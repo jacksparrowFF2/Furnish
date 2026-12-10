@@ -8,7 +8,7 @@ Codex 建模插件：[Furnish × Blender](plugins/furnish-blender/README.md) 将
 
 ## 下载桌面版
 
-桌面版下载和各平台发布状态见 [Furnish 1.0 下载页](https://github.com/jacksparrowFF2/Furnish/releases/tag/v1.0)。完整解压到可写目录，双击 `Furnish.exe` 或 `Furnish.app` 启动。继续使用旧方案时，从旧版导出完整项目，再在新版导入。
+桌面版下载和各平台发布状态见 [Furnish 1.0 下载页](https://github.com/jacksparrowFF2/Furnish/releases/tag/v1.0)。Windows x64 的单文件 EXE 可下载后直接双击。选择 ZIP 时，请完整解压到可写目录，再双击 `Furnish.exe` 或 `Furnish.app`。继续使用旧方案时，从旧版导出完整项目，再在新版导入。
 
 安装、签名与迁移说明见 [Windows 桌面版](docs/DESKTOP.md) 和 [macOS 桌面版](docs/MACOS.md)。
 
