@@ -2966,11 +2966,11 @@ function updateSel(){
         const d=o.userData,p=d.cabinetBuilder;
         if(target.kind==='floor'&&(!d.floor||d.doorway||d.room!==target.id)||target.kind==='wall'&&d.paintFaces?.id!==target.id)return;
         if(target.kind==='wallTile'&&(!d.wallTiling||!FurnishWallTiling.same(d.wallTiling,target.face)))return;
-        if(target.kind==='front'&&(p?.boxId!==target.boxId||p?.componentId!==target.componentId||!d.cabinetDoorSize&&d.cabinetDrawerBoard!=='front'&&!d.cabinetFoldDoor))return;
-        if(target.kind==='board'&&(p?.boxId!==target.boxId||target.componentId&&p.componentId!==target.componentId))return;
         if(target.kind==='bay'&&d.room!==target.id)return;
         if(target.kind==='frame'&&(!Number.isInteger(d.bayWindowIndex)||FurnishStyles.frameKey(PLAN,d.bayWindowIndex)!==target.id||o.material?.transparent))return;
         if(target.kind==='door'&&d.interiorDoorKey!==target.id)return;
+        if(target.kind==='front'&&(p?.boxId!==target.boxId||p?.componentId!==target.componentId||!d.cabinetDoorSize&&d.cabinetDrawerBoard!=='front'&&!d.cabinetFoldDoor))return;
+        if(target.kind==='board'&&(p?.boxId!==target.boxId||target.componentId&&p.componentId!==target.componentId))return;
         if(target.kind==='legacyFront'&&(d.cabinetPart?.column!==target.column||!d.cabinetDoorSize&&d.cabinetDrawerBoard!=='front'))return;
         bounds.expandByObject(o);
       });
