@@ -25,3 +25,16 @@ const id=require('../src/data/plans.js')[0].id,asset={...B.preset(assembly,null,
 const restored=R.parse(JSON.parse(R.text(workspace)));assert.deepEqual(restored.work[id].furniture[0].cabinet,assembly.cabinet);assert.deepEqual(restored.custom[0].cabinet,asset.cabinet);assert.deepEqual(B.measurements(restored.work[id].furniture[0]),B.measurements(assembly));
 const pasted=D.pasteFurniture({cx:assembly.cx,cy:assembly.cy,items:[assembly]},{x:4000,y:4000},{x:0,y:0,w:10000,h:10000},()=> 'copy').items[0];assert.deepEqual(pasted.cabinet,assembly.cabinet);
 console.log('PASS builder editing: physical net dimensions, shelf gaps/limits/snap/equal spacing, divider widths, open boundaries, closed faces, different depths, immutable edits and repository/catalog/copy round trips');
+
+{
+ const base=B.update(B.create(),box,{w:805,h:2350,d:350});
+ const widths=f=>B.measurements(f)[0].doorWidths;
+ assert.deepEqual(widths(base),[]);
+ for(const [kind,expected] of [['door',[[400.5,2]]],['splitDoor',[[400.5,2],[400.5,2]]],['multiDoor',Array(3).fill([400.5,2])],['foldDoor',[[300,1],[180,1]]]]){
+  const {furniture,selected}=B.add(base,kind,box),panels=widths(furniture);
+  assert.deepEqual(panels.map(d=>[d.width,d.count]),expected);
+  assert.deepEqual(widths(B.setOpening(furniture,true)),panels);
+  for(const d of panels)near(Math.hypot(...d.a.map((v,i)=>v-d.b[i])),d.width);
+  if(kind==='door')near(widths(B.update(furniture,selected,{mode:'left'}))[0].width,803);
+ }
+}

@@ -361,6 +361,26 @@
   for(const v of boards){if(v.bottom>bottom+eps)bands.push({bottom,top:v.bottom,lower,upper:v});if(v.top>bottom){bottom=v.top;lower=v;}}
   if(top>bottom+eps)bands.push({bottom,top,lower,upper:null});return bands;
  }
+ // Use the panel metadata, never the bay opening or the projected open width.
+ function doorWidths(row,bay){
+  const groups=[];
+  for(const v of row.records){
+   const {cabinetDoorSize:size,cabinetBuilder:part,cabinetFoldDoor:fold}=v.metadata;
+   if(!size||!(size.width>0))continue;
+   const door=row.box.components.find(p=>p.id===part.componentId);
+   if(door?.bay!==bay.id)continue;
+   const section=part.segmentId??size.section,componentId=door.id;
+   const same=groups.find(g=>g.componentId===componentId&&g.section===section&&g.width===size.width&&!fold);
+   if(same){same.count++;continue;}
+   let a=[v.left,v.top,v.front],b=[v.right,v.top,v.front];
+   if(fold){
+    const pose=foldPose(row.box,door,0),edge=size.leaf?pose.secondary.slice(1,3):pose.primary.slice(2,4);
+    [a,b]=edge.map(([x,z])=>[row.x+x,v.top,row.z+z]);
+   }
+   groups.push({componentId,section,width:size.width,count:1,a,b});
+  }
+  return groups;
+ }
  function measurements(f,{ignoreShelves=false}={}){
   return measurementRows(f).flatMap(row=>bays(row.box).map((bay,index)=>{
    const b=row.box,left=row.x+bay.left,right=row.x+bay.right,back=row.z-b.d/2,front=row.z+b.d/2,eps=.001,backs=row.records.filter(v=>v.metadata.cabinetBack&&v.right>left+eps&&v.left<right-eps),faces=row.records.filter(v=>v.motion&&(v.motion.kind==='cabinetdoor'||v.metadata.cabinetDrawerBoard==='front')&&v.front-v.back<=b.thickness+eps&&(b.carcass===false||v.front>=front-eps)&&v.right>left+eps&&v.left<right-eps),sides=b.carcass===false?row.records.filter(v=>!v.motion&&(v.metadata.cabinetSide||v.metadata.cabinetDivider)&&v.right-v.left<=b.thickness+eps):[];
@@ -368,7 +388,7 @@
     const levels=[...new Set([gap.bottom,gap.top,...backs.flatMap(v=>[v.bottom,v.top]),...faces.flatMap(v=>[v.bottom-1,v.top+1]),...sides.flatMap(v=>[v.bottom,v.top])].filter(v=>v>=gap.bottom&&v<=gap.top))].sort((a,b)=>a-b),depths=[];
     for(let i=1;i<levels.length;i++){const low=levels[i-1],high=levels[i];if(high-low<eps)continue;const y=(low+high)/2,active=backs.filter(v=>v.bottom<y&&v.top>y),rear=Math.max(back,...active.map(v=>v.front)),panels=faces.filter(v=>v.bottom-1<y+eps&&v.top+1>y-eps),outer=sides.filter(v=>v.bottom<y&&v.top>y),center=(left+right)/2,leftSide=outer.filter(v=>v.right<=center).sort((a,b)=>b.right-a.right)[0],rightSide=outer.filter(v=>v.left>=center).sort((a,b)=>a.left-b.left)[0],bodyFront=Math.min(front,...[leftSide,rightSide].filter(Boolean).map(v=>v.front)),edge=Math.min(bodyFront,...panels.map(v=>v.back)),prior=depths.at(-1),item={bottom:low,top:high,rear,front:edge,depth:edge-rear,backThickness:rear-back,doorThickness:panels.length?Math.max(...panels.map(v=>v.front-v.back)):0,openBack:!active.length,openFront:b.carcass===false&&!panels.length&&!leftSide&&!rightSide};if(prior&&Math.abs(prior.rear-rear)<eps&&Math.abs(prior.front-edge)<eps)prior.top=high;else depths.push(item);}
     return {bottom:gap.bottom,top:gap.top,height:gap.top-gap.bottom,depths,lowerBoard:horizontalSelection(f,gap.lower?.metadata.cabinetBuilder)?gap.lower.metadata.cabinetBuilder:null,upperBoard:horizontalSelection(f,gap.upper?.metadata.cabinetBuilder)?gap.upper.metadata.cabinetBuilder:null,lowerShelf:gap.lower?.metadata.cabinetBuilder?.kind==='shelf'?gap.lower.metadata.cabinetBuilder.componentId:null,upperShelf:gap.upper?.metadata.cabinetBuilder?.kind==='shelf'?gap.upper.metadata.cabinetBuilder.componentId:null};
-   });return {boxId:b.id,bay:bay.id,index,column:row.column+index,x:(left+right)/2,left,right,y:row.y,z:row.z,front,back,width:bay.width,bottomOpen:!b.bottom,topOpen:b.top===false&&!b.components.some(p=>p.kind==='slidingTop'&&p.bay===bay.id),sideOpen:b.components.some(p=>p.kind==='openZone'&&p.bay===bay.id&&p.side!=='none'),spaces};
+   });return {doorWidths:doorWidths(row,bay),boxId:b.id,bay:bay.id,index,column:row.column+index,x:(left+right)/2,left,right,y:row.y,z:row.z,front,back,width:bay.width,bottomOpen:!b.bottom,topOpen:b.top===false&&!b.components.some(p=>p.kind==='slidingTop'&&p.bay===bay.id),sideOpen:b.components.some(p=>p.kind==='openZone'&&p.bay===bay.id&&p.side!=='none'),spaces};
   }));
  }
  function shelfInfo(f,s){
