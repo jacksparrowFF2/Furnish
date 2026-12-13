@@ -1351,7 +1351,7 @@ function receiverCharts(T,groups,roomIndices,maxTextureSize,exteriorWindows,room
  }
  return {width,height,charts:ordered,seams};
 }
-function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown,movingParts=[]}){
+function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextureSize,shown,movingParts=[],hideCeilings=false}){
  const values=[],solids=[],ceilings=[],color=new T.Color(),mapColor=new T.Color(),v=new T.Vector3(),size=new T.Vector3(),center=new T.Vector3();
  const receiverRanges=[];
  const matrix=new T.Matrix4(),instance=new T.Matrix4(),adjustment=new T.Matrix4();
@@ -1481,7 +1481,12 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   if(current?.object===object&&current.end===first)current.end=values.length;
   else motionRanges.push({object,first,end:values.length,root});
  }
- walls.traverse(o=>{
+ // Explicitly hidden suspended ceilings must leave both the occluder mesh
+ // and the receiver atlas. Keep the structural roof and camera-only ghosting.
+ const architecture=hideCeilings?{traverse:visit=>walls.traverse(o=>{
+  if(!o.userData.ceiling?.part)visit(o);
+ })}:walls;
+ architecture.traverse(o=>{
   if(!o.isMesh||o.userData.walkOnly)return;
   const d=o.userData,ceiling=d.layerObject?.startsWith(roomCeilingPrefix)||ceilingStructure.has(d.ceiling?.part);
   if(Number.isInteger(d.bayWindowIndex))collectFrame(o);
@@ -1535,7 +1540,7 @@ function snapshot(T,{plan,floor,walls,furniture,wx,wz,ground,doorHeight,maxTextu
   const owner=roomIndices.get(roomId);
   return owner===undefined?[]:(room.polys||[room.poly]).map(poly=>({owner,poly:poly.map(point)}));
  });
- const receivers=receiverCharts(T,shown?[walls,floor,furniture]:[walls,floor],roomIndices,maxTextureSize,exteriorWindows,rooms,solids,
+ const receivers=receiverCharts(T,shown?[architecture,floor,furniture]:[architecture,floor],roomIndices,maxTextureSize,exteriorWindows,rooms,solids,
   doorwaySeams(plan.floorFinish,wx,wz),doorOpenings);
  const landscape=root.FurnishWindowLandscape;
  const groundProfile=landscape?.groundDiffuse?{...landscape.groundDiffuse,offset:landscape.horizonOffset}:undefined;

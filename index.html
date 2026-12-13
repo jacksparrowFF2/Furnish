@@ -2349,6 +2349,7 @@ function updateIndoorDaylight(){
  }
  if(opt.sunPreview||!floorScenePlan||daylightMotion||productionMotionPending())return;
  const {position,warm,environment,sky=1}=sceneSun();
+ const hideCeilings=ui.ceilingMode==='hidden';
  const geometryKey=daylightGeometryRevision+':'+Boolean(furnG.visible);
  const fixtureKey=opt.lamps?geometryKey:null;
  if(fixtureKey!==daylightFixtureKey){
@@ -2369,7 +2370,7 @@ function updateIndoorDaylight(){
    for(const panel of model.userData.curtain?.panels??[])movingParts.push(panel.node);
   }
   try{return FurnishIndoorDaylight.snapshot(THREE,{
-   plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible,movingParts
+   plan:floorScenePlan,floor:archFloor,walls:archUp,furniture:furnG,wx,wz,ground:ground.position.y,doorHeight:SWING_DOOR_HEIGHT,maxTextureSize,shown:furnG.visible,movingParts,hideCeilings
   });}finally{applyObservationLayers();}
  }});
 }
@@ -3236,7 +3237,16 @@ function bindUI(){
   $('#vRestoreWalls').onclick = clearObservation;
   $('#vIso').onclick = () => { clearObservation();if (opt.mode === 'walk') setMode('orbit'); else flyTo(isoWhole()); };
   $('#vTop').onclick = () => { clearObservation();if (opt.mode === 'walk') setMode('orbit'); flyTo(topWhole()); };
-  document.querySelectorAll('[data-ceiling-display]').forEach(b=>b.onclick=()=>{ui.ceilingMode=b.dataset.ceilingDisplay;saveUI();syncCeilingModeButtons();applyObservationLayers();invalidate();});
+  document.querySelectorAll('[data-ceiling-display]').forEach(b=>b.onclick=()=>{
+    const wasHidden=ui.ceilingMode==='hidden';
+    ui.ceilingMode=b.dataset.ceilingDisplay;
+    saveUI();syncCeilingModeButtons();applyObservationLayers();
+    if(wasHidden!==(ui.ceilingMode==='hidden')){
+      daylightGeometryRevision++;
+      updateIndoorDaylight();
+    }
+    invalidate();
+  });
   syncCeilingModeButtons();
   $('#cameraFov').oninput=e=>{
     horizontalFov=FurnishNavigation.setCameraFov(+e.target.value);

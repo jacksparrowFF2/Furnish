@@ -3,6 +3,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),C=require('../s
 (async()=>{
  const T=await import(JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
  const item={id:'panels',kind:'flat',polygon:[[0,0],[1240,0],[1240,1840],[0,1840]],height:2500,thickness:8,aluminum:C.aluminumDefaults()},data={items:[item]},saved=JSON.stringify(data),group=M.build(T,data),display=M.createDisplay(T),camera=new T.PerspectiveCamera(),meshes=group.children.slice(),original=meshes.map(m=>({material:m.material,geometry:Array.from(m.geometry.attributes.position.array),token:m.userData.furnishStablePart}));
+ {
+  globalThis.FurnishIndoorDaylightCore=require('../src/core/indoor-daylight-core.js');
+  require('../src/render/indoor-daylight.js');
+  const walls=new T.Group(),roof=new T.Mesh(new T.PlaneGeometry(1.24,1.84),new T.MeshStandardMaterial());
+  roof.rotation.x=Math.PI/2;roof.position.set(.62,2.8,.92);
+  roof.userData.layerObject='roomCeiling:dining';
+  walls.add(roof);
+  const capture=hideCeilings=>FurnishIndoorDaylight.snapshot(T,{
+   plan:{rooms:[{id:'dining',poly:item.polygon}],walls:[],wins:[],doors:[],slides:[]},
+   floor:new T.Group(),walls,furniture:new T.Group(),wx:n=>n/1000,wz:n=>n/1000,ground:0,maxTextureSize:256,hideCeilings});
+  const exposed=capture(false);
+  walls.add(M.build(T,{items:[{...item,aluminum:undefined,height:2480,thickness:12}]}));
+  const solid=capture(false),hidden=capture(true);
+  assert(solid.ceilings.length>exposed.ceilings.length);
+  assert(solid.receivers.charts.some(chart=>chart.plane===2.48));
+  assert.deepEqual(hidden.geometry,exposed.geometry,'hidden board leaves the structural roof exposed to daylight');
+  assert.deepEqual(hidden.ceilings,exposed.ceilings,'volume probes use the remaining roof');
+  assert.deepEqual(hidden.receivers,exposed.receivers,'hidden ceiling does not occupy receiver texels');
+  assert.deepEqual(capture(false).geometry,solid.geometry,'showing the board restores its occlusion');
+ }
  const panel=meshes.find(m=>m.userData.ceiling.part==='panel'),backing=meshes.find(m=>m.userData.ceiling.part==='panel-backing');
  assert.equal(panel.material.polygonOffsetFactor,-2);assert.equal(panel.material.polygonOffsetUnits,-4);
  panel.material.clippingPlanes=[new T.Plane(new T.Vector3(1,0,0),0)];
