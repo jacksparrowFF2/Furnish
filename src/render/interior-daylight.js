@@ -64,6 +64,7 @@ function create(T,scene,{wx,wz,inside}){
   adjoiningIds=new Set([entryRoom,kitchenRoom]);
  }
  const uniforms={
+  furnishFineEdges:{value:0},
   furnishDaylightMap:{value:null},furnishDaylightBounds:{value:new T.Vector4()},
   furnishDaylightSources:{value:Array.from({length:maxApertures},()=>new T.Vector4(0,0,0,0))},
   furnishWindowShapes:{value:Array.from({length:maxApertures},()=>new T.Vector4(0,0,0,0))},
@@ -277,7 +278,8 @@ function create(T,scene,{wx,wz,inside}){
   if(!finishField||source.flatShading||(profile==='wall'&&(source.map||source.roughness<.8)))profile='';
   const pool=variants.get(source)||new Map();
   const easedEdge=!!edgeBox;
-  const variantKey=[profile,edgeBox?.min.toArray().join(','),edgeBox?.max.toArray().join(','),upperReceiver,
+  const pixelEdge=!!edgeBox?.pixelEdge;
+  const variantKey=[profile,pixelEdge,edgeBox?.min.toArray().join(','),edgeBox?.max.toArray().join(','),upperReceiver,
    kitchenReceiver,sunReceiver,nicheReceiver,seatReceiver].join('|');
   const cached=pool.get(variantKey);
   if(cached){
@@ -313,7 +315,7 @@ function create(T,scene,{wx,wz,inside}){
   // Keep source PBR values and pre-existing shaders. Export strips these
   // raster hooks and keeps the source values.
   const cacheKey=source.customProgramCacheKey();
-  material.customProgramCacheKey=()=>cacheKey+'|room-daylight-v20|'+smoothReflection+'|'+satinTile+'|'+(floorSheen!==undefined)+'|'+profile+'|'+easedEdge+'|'+replacePaintColor+'|'+upperReceiver+'|'+kitchenReceiver+'|'+finishKind+'|'+grainAxis+'|'+sunReceiver+'|'+nicheReceiver+'|'+seatReceiver;
+  material.customProgramCacheKey=()=>cacheKey+'|room-daylight-v21|'+pixelEdge+'|'+smoothReflection+'|'+satinTile+'|'+(floorSheen!==undefined)+'|'+profile+'|'+easedEdge+'|'+replacePaintColor+'|'+upperReceiver+'|'+kitchenReceiver+'|'+finishKind+'|'+grainAxis+'|'+sunReceiver+'|'+nicheReceiver+'|'+seatReceiver;
   material.onBeforeCompile=function(shader,renderer){
    source.onBeforeCompile.call(this,shader,renderer);
    Object.assign(shader.uniforms,uniforms);
@@ -393,6 +395,7 @@ function create(T,scene,{wx,wz,inside}){
     ${easedEdge?`
      varying vec3 furnishEdgePoint;
      varying vec3 furnishEdgeNormal;
+     uniform float furnishFineEdges;
      uniform vec3 furnishEdgeMin;
      uniform vec3 furnishEdgeMax;
     `:''}
@@ -615,8 +618,8 @@ function create(T,scene,{wx,wz,inside}){
       vec3 toEdge=min(furnishEdgePoint-furnishEdgeMin,furnishEdgeMax-furnishEdgePoint)
        +step(vec3(0.5),furnishEdgeNormal);
       float edgeDistance=min(min(toEdge.x,toEdge.y),toEdge.z);
-      float edgeRadius=${nicheReceiver==='counter'?'0.0022':'0.00125'};
-      float ramp=max(edgeRadius,fwidth(edgeDistance)*0.8);
+      float edgeRadius=${pixelEdge?'furnishFineEdges*min(0.001,0.55*fwidth(edgeDistance))':nicheReceiver==='counter'?'0.0022':'0.00125'};
+      float ramp=max(0.000001,max(edgeRadius,fwidth(edgeDistance)*0.8));
       float edgeHeight=-edgeRadius*pow(1.0-clamp(edgeDistance/ramp,0.0,1.0),2.0);
      `:`
       vec3 clothNormal=abs((vec4(nonPerturbedNormal,0.0)*viewMatrix).xyz);
@@ -1319,6 +1322,14 @@ function create(T,scene,{wx,wz,inside}){
      if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
      edgeBox=mesh.geometry.boundingBox;
     }
+    // Only plain rectangular, opaque cabinet fronts. The subpixel highlight
+    // is a display normal, never a manufacturing radius or a solid change.
+    else if((satin||matte||veneer)&&(part.cabinetDoorSize||part.cabinetDrawerBoard==='front')&&
+      !part.cabinetHardware&&mesh.geometry.type==='BoxGeometry'&&!mesh.material.transparent&&!mesh.material.normalMap){
+     if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+     const {min,max}=mesh.geometry.boundingBox;
+     edgeBox={min,max,pixelEdge:true};
+    }
     const nicheReceiver=sideboard?(part.cabinetSection==='counter'?'counter':
      part.cabinetSection==='operationBack'?'back':part.cabinetSection==='displayBottom'?'top':
      part.cabinetSide?'side':''):'';
@@ -1503,6 +1514,7 @@ function create(T,scene,{wx,wz,inside}){
   if(patch)patch.visible=!active;
  };
  return {begin,contacts,setLight,setNight,setTransport,reset,overlay,panelRoom,prepareGlass,prepareSlidingGlass,
+  setFineEdges:active=>{uniforms.furnishFineEdges.value=active?1:0;},
   setDisplayHDR:active=>{uniforms.furnishWindowDisplayHDR.value=active?1:0;},
   sourceMaterial:mesh=>decorated.get(mesh)?.source};
 }

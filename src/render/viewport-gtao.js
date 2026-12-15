@@ -33,6 +33,7 @@ const horizon=`
  uniform vec2 pixel;
  uniform vec2 focal;
  uniform float reach;
+ uniform bool parallelView;
  ${positionSource}
  vec3 normalAt(vec2 uv,vec3 p){
   vec2 x=vec2(pixel.x,0.0),y=vec2(0.0,pixel.y);
@@ -53,7 +54,7 @@ const horizon=`
   if(depth>=0.999999)return initial;
   vec3 delta=viewPoint(uv,depth)-p;
   float d2=dot(delta,delta);
-  float planeBias=0.006+0.0024*-p.z;
+  float planeBias=0.006+0.0024*(parallelView?1.0:-p.z);
   float abovePlane=smoothstep(planeBias,planeBias+0.035,dot(delta,n));
   float gate=(1.0-smoothstep(0.15*reach,reach,sqrt(d2)))*abovePlane;
   float h=dot(delta,eye)*inversesqrt(max(d2,0.000001));
@@ -66,8 +67,8 @@ const horizon=`
   vec2 uv=texelCenter(screenUv);
   float d=depthAt(uv);
   if(d>=0.999999){gl_FragColor=vec4(0.0,1.0,0.0,1.0);return;}
-  vec3 p=viewPoint(uv,d),v=normalize(-p),n=normalAt(uv,p);
-  vec2 pixelReach=reach*focal/(2.0*-p.z);
+  vec3 p=viewPoint(uv,d),v=parallelView?vec3(0.0,0.0,1.0):normalize(-p),n=normalAt(uv,p);
+  vec2 pixelReach=reach*focal/(2.0*(parallelView?1.0:-p.z));
   vec2 grid=mod(floor(gl_FragCoord.xy),8.0);
   float jitter=fract(dot(grid,vec2(0.7548777,0.5698403)));
   float shift=fract(jitter*3.731);
@@ -92,7 +93,7 @@ const horizon=`
    vec2 opposite=vec2(-projected.x,projected.y);
    loss+=integral(openAngle.y,opposite)-integral(hitAngle.y,opposite);
   }
-  float amount=clamp(loss*0.74,0.0,1.0)*(1.0-smoothstep(9.0,17.0,-p.z));
+  float amount=clamp(loss*0.74,0.0,1.0)*(parallelView?1.0:1.0-smoothstep(9.0,17.0,-p.z));
   float depthBytes=min(-p.z/24.0,1.0)*255.0;
   gl_FragColor=vec4(amount,floor(depthBytes)/255.0,fract(depthBytes),1.0);
  }
@@ -182,7 +183,7 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
  const uniforms={sceneDepth:{value:null},inverseProjection:{value:new T.Matrix4()}};
  const make=(fragmentShader,extra)=>new T.ShaderMaterial({vertexShader:vertex,fragmentShader,
   uniforms:{...uniforms,...extra},depthTest:false,depthWrite:false,toneMapped:false});
- const ao=make(horizon,{pixel:{value:new T.Vector2()},focal:{value:new T.Vector2()},reach:{value:.34}});
+ const ao=make(horizon,{pixel:{value:new T.Vector2()},focal:{value:new T.Vector2()},parallelView:{value:false},reach:{value:.34}});
  const aoSize=new T.Vector2();
  const filter=make(denoise,{occlusion:{value:null},aoSize:{value:aoSize}});
  const compositeUniforms={beauty:{value:null},occlusion:{value:null},aoSize:{value:aoSize},
@@ -306,6 +307,7 @@ function create(T,renderer,{onSmaaChange=()=>{}}={}){
     uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
     const projection=camera.projectionMatrix.elements;
     ao.uniforms.focal.value.set(projection[0],projection[5]);
+    ao.uniforms.parallelView.value=!!camera.isOrthographicCamera;
     ao.uniforms.reach.value=contactOnly?.18:.34;
     fullscreen(buffer,ao);fullscreen(filtered,filter);
    }

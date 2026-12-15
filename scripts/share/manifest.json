@@ -176,6 +176,7 @@
     "src/render/tile-layout-drawing.js",
     "src/render/tile-layout-preview.js",
     "src/render/tile-takeoff-drawing.js",
+    "src/render/showcase.js",
     "src/render/viewport-gtao.js",
     "src/render/viewport-smaa.js",
     "src/render/wall-finish-model.js",

@@ -189,6 +189,7 @@
       </div>
       <div class="grp only3d" id="modes3d">
         <button class="btn on" data-mode="orbit" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span data-en="Orbit">鸟瞰</span></button>
+        <button class="btn" id="vShowcase" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span data-en="Scale model">沙盘白模</span></button>
         <button class="btn" data-mode="walk" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-walk"/></svg><span data-en="Walk">漫游</span></button>
       </div>
       <div class="grp only3d">
@@ -269,6 +270,14 @@
               <label class="range"><span id="sunMode" data-en="Sun">日照</span> <input type="range" id="sun" min="7" max="18" step=".25" value="10"><span id="sunT">10:00</span></label>
               <output id="sunAltitude" for="sun" hidden></output>
               <div id="viewport-advanced-quality" hidden>
+                <label class="range"><span data-en="Scene quality">实景画质</span>
+                  <select id="viewport-preset">
+                    <option value="custom" data-en="My settings">我的设置</option>
+                    <option value="fast" data-en="Fast">流畅</option>
+                    <option value="balanced" data-en="Balanced">均衡</option>
+                    <option value="high" data-en="High">高清</option>
+                  </select>
+                </label>
                 <button type="button" class="btn" id="viewport-quality-toggle" aria-expanded="false" aria-controls="viewport-quality-effects"><span data-en="Advanced quality">高级画质</span></button>
                 <div class="chiprow" id="viewport-quality-effects" hidden>
                   <button class="btn chip" id="viewport-gtao" hidden aria-pressed="false" data-en="Ambient occlusion (GTAO)">环境遮蔽 GTAO</button>
@@ -557,6 +566,7 @@
 <script src="src/data/daylight-window-landscape.js"></script>
 <script src="src/render/interior-daylight.js"></script>
 <script src="src/render/indoor-daylight.js"></script>
+<script src="src/render/showcase.js"></script>
 <script src="src/render/viewport-gtao.js"></script>
 <script src="src/render/viewport-bloom.js"></script>
 <script src="vendor/three-r160/smaa.offline.js"></script>
@@ -884,25 +894,34 @@ function syncViewportPixelRatio(){
   renderer.setPixelRatio(ratio);
   invalidate();
 }
+// Session-only overrides. Switching back restores all three custom flags.
+let qualityPreset='custom';
+function quality(){
+ const preset=qualityPreset;
+ return preset==='custom'?{ao:gtaoEnabled,bloom:bloomEnabled,aa:smaaEnabled}:
+  {ao:preset!=='fast',bloom:preset==='high',aa:preset==='high'};
+}
 function updateEffectControls(){
   if(demo)return;
-  const hidden=!viewportEffectScope();
+  const hidden=!viewportEffectScope(),q=quality();
   $('#viewport-advanced-quality').hidden=hidden;
   const webgl=!!renderer?.capabilities.isWebGL2&&THREE.REVISION==='160';
   for(const [button,visible,enabled,available] of [
-    [gtaoButton,!hidden,gtaoEnabled,webgl&&(!viewportAO||viewportAO.available())],
-    [bloomButton,!hidden&&bloomNight,bloomEnabled,webgl&&(!viewportAO||viewportAO.bloomAvailable())],
-    [smaaButton,!hidden,smaaEnabled,webgl&&(!viewportAO||viewportAO.smaaAvailable())]
+    [gtaoButton,!hidden,q.ao,webgl&&(!viewportAO||viewportAO.available())],
+    [bloomButton,!hidden&&bloomNight,q.bloom,webgl&&(!viewportAO||viewportAO.bloomAvailable())],
+    [smaaButton,!hidden,q.aa,webgl&&(!viewportAO||viewportAO.smaaAvailable())]
   ]){
     button.hidden=!visible;
-    button.disabled=!available;
+    button.disabled=!available||qualityPreset!=='custom';
+    button.title=qualityPreset==='custom'?'':tr('切换至「我的设置」可单独调整','Choose My settings to customize');
     button.classList.toggle('on',enabled&&available);
     button.setAttribute('aria-pressed',String(enabled&&available));
     button.dataset.state=available?(enabled?'on':'off'):'unavailable';
   }
 }
 function releaseViewportIfIdle(){
-  if(!viewportDaylight()&&!materialLook&&(!viewportEffectScope()||!gtaoEnabled&&!(bloomEnabled&&bloomNight)&&!smaaEnabled))viewportAO?.release();
+  const q=quality();
+  if(!viewportDaylight()&&!materialLook&&(!viewportEffectScope()||!q.ao&&!(q.bloom&&bloomNight)&&!q.aa))viewportAO?.release();
 }
 let archFloor, archUp, furnG, clearanceG, labelG, wallLabelG, lampG, colliders = [], selKey = null, selHelper = null;
 let electricalG, electricalKey='';
@@ -929,6 +948,16 @@ function init(){
   renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   if(!demo){
+    $('#vShowcase').onclick=openShowcase;
+    $('#viewport-preset').onchange=e=>{
+      qualityPreset=e.target.value;
+      interiorDaylight?.setFineEdges(qualityPreset==='high');
+      const q=quality();
+      if(!q.ao)viewportAO?.releaseAO();
+      if(!q.aa)viewportAO?.releaseSMAA();
+      if(!q.bloom)viewportAO?.releaseBloom();
+      releaseViewportIfIdle();updateEffectControls();invalidate();
+    };
     gtaoButton.onclick=()=>{
       gtaoEnabled=!gtaoEnabled;
       try{localStorage.setItem('furnish-viewport-gtao-v1',gtaoEnabled?'1':'0');}catch{}
@@ -1081,7 +1110,7 @@ function init(){
     // Consecutive orbit gestures can share the smaller drawing buffer.
     // Resizing it twice can stall on macOS presentation backpressure.
     if(viewportPointer.moving&&nightInteraction())viewportRestoreAt=performance.now()+VIEWPORT_RESOLUTION_SETTLE_MS;
-    const restoreViewport=daylightGesture()||viewportPointer.moving&&materialLook&&!materialLookSettling;
+    const restoreViewport=daylightGesture()||viewportPointer.moving&&(qualityPreset!=='custom'||materialLook&&!materialLookSettling);
     viewportPointer=null;
     if(release!==null)cv.releasePointerCapture(release);
     if(restoreViewport)invalidate();
@@ -2479,6 +2508,23 @@ function camTween(A, B, e){
 }
 function setPose(P){ orbitRange(P.p.distanceTo(P.t));camera.position.copy(P.p); orbit.target.copy(P.t); camera.lookAt(P.t); }
 function flyTo(B, dur = 900){ orbitRange(Math.max(camera.position.distanceTo(orbit.target),B.p.distanceTo(B.t)));fly = {t0:performance.now(), dur, A:curPose(), B}; }
+let closeShowcase;
+function openShowcase(){
+ if(!active||anim||closeShowcase)return;
+ if(opt.mode!=='orbit'){toast(tr('请先切换到鸟瞰','Switch to orbit first'));return;}
+ const list=FurnishWallFinish.spatial(floorScenePlan).rooms.filter(r=>r.at&&r.poly.length&&r.counted!==false);
+ const rooms=list.map(r=>{
+  const points=r.poly.flatMap(([x,y])=>[new THREE.Vector3(wx(x),0,wz(y)),new THREE.Vector3(wx(x),H,wz(y))]);
+  return {name:nm(state.rooms[r.id]?.name||r.name),area:area(r.poly).toFixed(1)+' m²',
+   ids:new Set(state.furniture.filter(f=>FurnishElectrical.roomFor(list,f.cx,f.cy)===r).map(f=>f.id)),
+   bounds:new THREE.Box3().setFromPoints(points),anchor:new THREE.Vector3(wx(r.at[0]),.72,wz(r.at[1]))};
+ });
+ try{
+  closeShowcase=FurnishShowcase.open({T:THREE,Controls:OrbitControls,renderer,effects:viewportEffects,environment:envTex,
+   architecture:archUp,floor:archFloor,furniture:furnG,items:state.furniture,rooms,library:LIB,tr,cut:opt.cut,
+   restore(){closeShowcase=null;releaseViewportIfIdle();invalidate(true);}});
+ }catch(error){console.error(error);toast(error.message);}
+}
 function flyToRoom(id){
   if(id==='__all'){clearObservation();flyTo(isoWhole());return;}
   const r = ROOMS.find(r => r.id === id);if(!r)return;clearObservation();electricalOrbitRoom=id;flyToBox(bbox(r.poly));
@@ -2671,6 +2717,7 @@ async function enter(showLoading){
   }
 }
 async function exit(){
+  closeShowcase?.();
   pauseCeilingWash();
   indoorDaylight?.reset();
   daylightMotion=false;
@@ -3188,7 +3235,7 @@ addEventListener('keyup', e => keys[e.code] = false);
 
 /* ======================= 工具栏 ======================= */
 function syncModeBtns(){
-  for(const button of document.querySelectorAll('#modes3d .btn')){
+  for(const button of document.querySelectorAll('#modes3d [data-mode]')){
     const active=button.dataset.mode===opt.mode;
     button.classList.toggle('on',active);
     button.setAttribute('aria-pressed',String(active));
@@ -3206,7 +3253,7 @@ function syncWalkTexts(){
   syncHint3d();
 }
 function bindUI(){
-  document.querySelectorAll('#modes3d .btn').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  document.querySelectorAll('#modes3d [data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   // 触屏设备用摇杆漫游；桌面端锁定鼠标，锁定失败时也退回到摇杆
   $('#walkOverlay').onclick = () => COARSE ? startTouchWalk() : walkCtl.lock();
   document.addEventListener('pointerlockerror', () => { if (active && opt.mode === 'walk') startTouchWalk(); });
@@ -3428,11 +3475,12 @@ function drawRasterScene(onlySun,interactive){
     sunPreviewDetails.length=0;
   }
   const settledMaterial=materialLook&&!materialLookSettling&&!viewportPointer?.moving&&!fly&&opt.mode==='orbit';
-  const manualEffects=viewportEffectScope();
+  const q=quality(),preset=qualityPreset;
+  const manualEffects=viewportEffectScope()&&(preset==='custom'||!viewportPointer?.moving&&!fly);
   const effectsAllowed=!sunScrubbing&&!anim;
-  const ao=effectsAllowed&&(settledMaterial||manualEffects&&gtaoEnabled);
-  const bloom=effectsAllowed&&manualEffects&&bloomEnabled&&bloomNight&&(!viewportAO||viewportAO.bloomAvailable());
-  const smaa=effectsAllowed&&(settledMaterial||manualEffects&&smaaEnabled)&&(!viewportAO||viewportAO.smaaAvailable());
+  const ao=effectsAllowed&&(settledMaterial||manualEffects&&q.ao);
+  const bloom=effectsAllowed&&manualEffects&&q.bloom&&bloomNight&&(!viewportAO||viewportAO.bloomAvailable());
+  const smaa=effectsAllowed&&(settledMaterial||manualEffects&&q.aa)&&(!viewportAO||viewportAO.smaaAvailable());
   const linear=!!viewportDaylight();
   // The one-sided structural roof is culled from above in every raster ceiling mode.
   const cutaway=linear&&opt.mode==='orbit'&&camera.position.y>H;
@@ -3444,7 +3492,7 @@ function drawRasterScene(onlySun,interactive){
   try{
     if(linear||ao||bloom||smaa){
       const effects=viewportEffects();
-      const drawn=effects.draw(scene,camera,{aoEnabled:ao,contactOnly:settledMaterial,bloomRevision:bloom?bloomRevision:undefined,
+      const drawn=effects.draw(scene,camera,{aoEnabled:ao,contactOnly:settledMaterial||preset==='balanced'||preset==='high'&&bloomNight,bloomRevision:bloom?bloomRevision:undefined,
         smaaEnabled:smaa,linearHDR:linear,moving:linear&&interactive&&daylightGesture(),withLinearColor:withLinearViewport});
       if((ao&&!effects.available())||(bloom&&!effects.bloomAvailable())||(smaa&&!effects.smaaAvailable()))updateEffectControls();
       if(drawn)return;
@@ -3670,6 +3718,7 @@ function image(){
 function relang(){ syncWalkTexts(); if (inited&&!graphicsParked){updateProjection();buildLabels();buildHeaterClearances();} }
 // 户型切换后：重算中心、清空缓存签名，进入时强制重建
 function replan(){
+  closeShowcase?.();
   indoorDaylight?.reset();
   daylightMotion=false;
   cancelPanelDrag();

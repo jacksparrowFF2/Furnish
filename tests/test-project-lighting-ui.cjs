@@ -43,6 +43,42 @@ async function check(context,url,output){
  assert(switchedOff.equals(await snap('lights-off')),'A switched-off lamp may not leave a glow');
  await page.locator('[data-t=night]').evaluate(button=>button.click());
  await page.waitForFunction(()=>document.querySelector('#viewport-bloom').hidden);
+ const design=await page.evaluate(()=>JSON.stringify(state));
+ const originalPose=await page.evaluate(()=>View3D.automationCamera());
+ const preset=page.locator('#viewport-preset');
+ await preset.selectOption('high');
+ assert.equal(await page.locator('#viewport-gtao').getAttribute('aria-pressed'),'true');
+ await preset.selectOption('fast');
+ assert.equal(await page.locator('#viewport-gtao').getAttribute('aria-pressed'),'false');
+ await preset.selectOption('balanced');
+ await preset.selectOption('custom');
+ assert.equal(await page.locator('#viewport-gtao').getAttribute('aria-pressed'),'false');
+ await page.evaluate(()=>document.querySelector('#showMenu').open=false);
+ for(const mode of ['grey','shell']){
+  await page.click('#vShowcase');
+  const view=page.locator('#showcase');
+  await page.waitForSelector('#showcase[data-ready=model]');
+  const shot=async()=>view.locator('canvas').evaluate(c=>c.toDataURL());
+  const model=await shot();
+  await view.locator('[data-sc='+mode+']').click();
+  await page.waitForSelector('#showcase[data-ready='+mode+']');
+  const clay=await shot();assert.notEqual(model===clay,true,'White mode must change pixels');
+  const sizes=await view.locator('canvas').evaluate(c=>[c.width,c.height,c.clientWidth,c.clientHeight]);
+  assert(Math.abs(sizes[0]/sizes[1]-sizes[2]/sizes[3])<.004,'PNG must preserve the displayed projection');
+  await view.locator('summary').click();
+  await view.locator('input[value=light]').check();
+  await page.waitForFunction(before=>document.querySelector('#showcase canvas').toDataURL()!==before,clay);
+  await view.locator('[name=labels]').selectOption('area');
+  await view.locator('.sc-labels button:visible').first().click();
+  await view.locator('[name=walls]').selectOption('full');
+  await view.locator('[name=lens]').selectOption('perspective');
+  await view.locator('[name=quality]').selectOption('high');
+  await page.screenshot({path:path.join(output,mode+'.png')});
+  if(mode==='grey')await page.keyboard.press('Escape');else await view.locator('[data-action=exit]').click();
+  await view.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>View3D.automationCamera()),originalPose);
+  assert.ok(design===await page.evaluate(()=>JSON.stringify(state)));
+ }
  assert.deepEqual(errors,[]);
  return {camera,bloomChangesFrame:true,offFramesIdentical:true,daytimeControlHidden:true};
 }
@@ -62,7 +98,7 @@ async function check(context,url,output){
    }finally{await context.close();}
   }
   fs.writeFileSync(path.join(job.dir,'results.json'),JSON.stringify({passed:true,results},null,2));
-  console.log('PASS ordinary-project Bloom, switched-off lights and daytime control in HTTP and direct file: '+job.dir);
+  console.log('PASS showcase controls, camera/design restoration, ordinary-project Bloom, switched-off lights and daytime control in HTTP and direct file: '+job.dir);
   passed=true;
  }finally{if(browser)await browser.close();if(server)await server.close();job.finish(passed);}
 })().catch(error=>{console.error(error);process.exitCode=1;});

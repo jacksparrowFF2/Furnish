@@ -438,3 +438,24 @@ main.drawer-panel #fab-editor{visibility:hidden}
 [data-material-custom]:not([hidden]){display:flex;align-items:center;gap:5px;margin-left:auto}
 [data-material-light-options]{border-top:1px solid var(--line);padding-top:3px}
 .style-bay-frames{padding:12px;border:1px solid var(--line);border-radius:10px}
+
+/* Architectural preview stays independent of the editing rail. */
+#showcase{--sc-bg:#edf0f2;position:fixed;inset:0;margin:auto;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:var(--sc-bg);color:#35342f;overflow:hidden}
+#showcase[open]{display:grid;grid-template-rows:64px minmax(0,1fr) 64px}
+#showcase :is(header,footer){position:static;background:#fffcf8;color:inherit;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border:0;gap:16px}
+#showcase footer{justify-content:center;gap:28px}
+#showcase label{display:flex;align-items:center;gap:8px;font-size:13px}
+#showcase :is(button,select,summary){color:#45433e;background:#fffefa;border:1px solid #dedbd5;border-radius:9px;font-size:13px;padding:8px 13px;cursor:pointer;width:auto}
+#showcase button:hover,#showcase summary:hover{background:#f3ece6}
+#showcase .sc-tabs{display:flex;gap:3px;padding:4px;background:#f0ede8;border-radius:12px}
+#showcase .sc-tabs button{background:transparent;border-color:transparent;font-weight:550}
+#showcase .sc-tabs button[aria-pressed=true]{background:white;color:#ad4313;box-shadow:0 1px 4px #412a1926}
+.sc-frame{position:relative;min-height:0;overflow:hidden}
+#showcase canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#showcase canvas:active{cursor:grabbing}
+#showcase details,.sc-zoom{position:absolute;top:16px;left:20px;display:flex;gap:5px}
+#showcase details{display:block;left:auto;right:20px;background:#fffefa;border-radius:10px;box-shadow:0 3px 14px #231b1012}
+#showcase details label{margin:12px 18px}
+#showcase details input{accent-color:#ba4917}
+#showcase .sc-labels button{position:absolute;background:#fffefbec;padding:6px 11px;border-radius:14px;box-shadow:0 2px 9px #231c1426;border:1px solid white;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#showcase small{display:block;color:#746557}

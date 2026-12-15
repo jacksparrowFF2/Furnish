@@ -24,12 +24,15 @@ require('../src/render/viewport-smaa.js');
   getContext:()=>gl,getRenderTarget:()=>target,
   setRenderTarget(value){target=value;},
   getDrawingBufferSize(out){return out.set(width,height);},
-  render(scene){const material=scene.children[0]?.material,uniforms=material?.uniforms;recorded.push({scene,target,background:scene.background?.clone(),toneMapped:material?.toneMapped,linear:material?.defines?.FURNISH_LINEAR_VIEWPORT,reach:uniforms?.reach?.value,strength:uniforms?.strength?.value,aoLimit:uniforms?.aoLimit?.value});}
+  render(scene){const material=scene.children[0]?.material,uniforms=material?.uniforms;recorded.push({scene,target,parallel:uniforms?.parallelView?.value,background:scene.background?.clone(),toneMapped:material?.toneMapped,linear:material?.defines?.FURNISH_LINEAR_VIEWPORT,reach:uniforms?.reach?.value,strength:uniforms?.strength?.value,aoLimit:uniforms?.aoLimit?.value});}
  };
  let lookupsLoaded=0;
  global.Image=class {set src(value){assert.match(value,/^data:image\/png;base64,/);this.onload();}};
  const effect=FurnishViewportGTAO.create(T,renderer,{onSmaaChange:()=>lookupsLoaded++});
  const model=new T.Scene(),camera=new T.PerspectiveCamera();
+ assert.equal(effect.draw(model,new T.OrthographicCamera()),true);
+ assert.equal(recorded[1].parallel,true);
+ recorded.length=0;
  const background=new T.Color(0x1c2130);
  model.background=background;
  assert.equal(effect.draw(model,camera),true);
@@ -45,6 +48,7 @@ require('../src/render/viewport-smaa.js');
  assert.deepEqual([filtered.width,filtered.height],[1421,778]);
  assert.equal(recorded[3].target,null);
  assert.equal(renderer.info.autoReset,true);
+ assert.equal(recorded[1].parallel,false);
  assert.equal(recorded[1].reach,.34);assert.equal(recorded[3].aoLimit,.145);
  recorded.length=0;
  assert.equal(effect.draw(model,camera,{contactOnly:true}),true);
