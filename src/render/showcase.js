@@ -34,7 +34,7 @@ function placeLabel(x,y,w,h,width,height,used){
   const rect={left,top,w,h};used.push(rect);return rect;
  }
 }
-function open({T,Controls,renderer,effects,environment,architecture,floor,furniture,items,rooms,library,tr,restore,cut}){
+function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,floor,furniture,items,rooms,library,tr,restore,cut}){
  const dialog=document.createElement('dialog');
  dialog.id='showcase';
  dialog.setAttribute('aria-label',tr('建筑沙盘与白模','Architectural model'));
@@ -64,7 +64,7 @@ function open({T,Controls,renderer,effects,environment,architecture,floor,furnit
  const plane=new T.Plane(new T.Vector3(0,-1,0),.92);
  let camera,controls,frame,timer,mode='model',dirtyShadow=true,closed=false;
  function close(){
-  if(closed)return;closed=true;
+  if(closed)return;closed=true;stop();
   cancelAnimationFrame(frame);clearTimeout(timer);controls?.dispose();
   clearInterval(reviewTimer);observer.disconnect();dialog.close();dialog.remove();
   for(const resource of owned)resource.dispose();
@@ -174,7 +174,7 @@ function open({T,Controls,renderer,effects,environment,architecture,floor,furnit
   light.target.position.copy(center);light.castShadow=true;
   Object.assign(light.shadow.camera,{left:-span*.52,right:span*.52,top:span*.52,bottom:-span*.52,near:.05,far:span*2});
   light.shadow.camera.updateProjectionMatrix();light.shadow.normalBias=.002;light.shadow.bias=-.00004;
-  baseShadow(center,span);
+  if(!visit?.lines)baseShadow(center,span);
  }
  function updateModel(){
   const visible=new Set([...dialog.querySelectorAll('input:checked')].map(i=>i.value));
@@ -193,10 +193,16 @@ function open({T,Controls,renderer,effects,environment,architecture,floor,furnit
     }
     mesh.matrixWorldNeedsUpdate=true;
    }
-   const material=m=>finish(m,role,clip&&!wall);
+   const material=m=>{
+    const out=finish(m,role,clip&&!wall);
+    if(visit?.lines){
+     out.opacity=opacity[role]*(m.opacity??1);out.transparent=true;out.depthWrite=false;
+    }
+    return out;
+   };
    mesh.material=Array.isArray(source)?source.map(material):material(source);
   }
-  base.visible=visible.has('structure');
+  base.visible=!visit?.lines&&visible.has('structure');
   scene.background=new T.Color(backgrounds[field('bg')]);
   dialog.style.setProperty('--sc-bg','#'+scene.background.getHexString());
   const size=Math.min(renderer.capabilities.maxTextureSize,field('quality')==='high'?4096:field('quality')==='fast'?1024:2048);
@@ -256,7 +262,8 @@ function open({T,Controls,renderer,effects,environment,architecture,floor,furnit
   camera=field('lens')==='ortho'?new T.OrthographicCamera(-1,1,1,-1,.02,600):new T.PerspectiveCamera(38,aspect(),.03,600);
   controls=new Controls(camera,canvas);
   controls.maxDistance=500;controls.minZoom=.15;controls.maxZoom=25;controls.minDistance=.5;
-  controls.maxPolarAngle=Math.PI*.485;
+  controls.maxPolarAngle=Math.PI*(visit?.eye ? .65 : .485);
+  if(visit?.eye){camera.fov=67;camera.updateProjectionMatrix();}
   controls.addEventListener('change',()=>request(true));
   frameBounds(bounds,dir);
  }
@@ -295,6 +302,168 @@ function open({T,Controls,renderer,effects,environment,architecture,floor,furnit
   for(const b of dialog.querySelectorAll('[data-sc]'))b.setAttribute('aria-pressed',String(b.dataset.sc===mode));
   updateModel();request();
  }
+ // Tour and service overlays use the independent showcase camera.
+ let animation,sequence,services=[],opacity={wall:.16,item:.22,floor:.45};
+ function stop(){
+  cancelAnimationFrame(animation);clearInterval(sequence);sequence=null;animation=null;
+  if(q('[data-play]'))q('[data-play]').textContent='自动播放';
+ }
+ // Score sight lines as well as the standing footprint. Room label
+ // anchors may sit against a wall or outside a concave passage.
+ function indoorPose(r){
+  const candidates=visit.eye(r);
+  if(!candidates.length)return null;
+  const limit=Math.min(6,r.bounds.getSize(new T.Vector3()).length());
+  const ray=new T.Ray(),hit=new T.Vector3(),nearby=r.bounds.clone().expandByScalar(.1);
+  const blockers=entries.filter(e=>e.role!=='floor'&&nearby.intersectsBox(e.box)&&e.box.max.y>.7&&
+   e.box.min.y<1.7&&!(e.source.transparent&&e.source.opacity<.5)).map(e=>e.box);
+  let best=null,score=.85;
+  for(const point of candidates){
+   const p=new T.Vector3(wx(point.x),point.z/1000,wz(point.y));
+   if(blockers.some(b=>b.containsPoint(p)))continue;
+   ray.origin.copy(p);
+   const ring=Array.from({length:24},(_,i)=>{
+    const a=i*Math.PI/12,dir=new T.Vector3(Math.cos(a),-.16,Math.sin(a)).normalize();
+    ray.direction.copy(dir);
+    let depth=limit;
+    for(const b of blockers)if(ray.intersectBox(b,hit))depth=Math.min(depth,hit.distanceTo(p));
+    if(ray.intersectBox(r.bounds,hit))depth=Math.min(depth,hit.distanceTo(p));
+    return {dir,depth};
+   });
+   for(const [i,{dir,depth}] of ring.entries()){
+    if(depth<.9)continue;
+    const side=Math.min(ring[(i+22)%24].depth,ring[(i+2)%24].depth);
+    const value=depth*.6+Math.min(side,depth)*.4;
+    if(value>score){score=value;best={p,t:p.clone().addScaledVector(dir,depth*.65)};}
+   }
+  }
+  return best;
+ }
+ function touring(){
+  const bar=q('footer'),select=document.createElement('select');
+  dialog.classList.add('tour');
+  q('header strong').textContent='空间导览';
+  q('[name=lens]').value='perspective';q('[name=walls]').value='full';
+  for(const label of bar.children)label.hidden=true;
+  bar.insertAdjacentHTML('beforeend','<button data-next="-1">上一间</button><button data-next="1">下一间</button><button data-play>自动播放</button><button data-star>收藏机位</button><select aria-label="收藏机位" data-stars><option value="">收藏机位</option></select><label><input type="checkbox" data-ease>平滑过渡</label><span role="status"></span>');
+  select.add(new Option('全屋鸟瞰',''));select.setAttribute('aria-label','房间');
+  for(const r of rooms)select.add(new Option(r.name,r.id));
+  bar.querySelector('[data-next]').after(select);
+  const ease=q('[data-ease]'),stars=q('[data-stars]'),status=q('[role=status]');
+  ease.checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pose=()=>({p:camera.position.clone(),t:controls.target.clone()});
+  const memory=new Map(),favorites=[];
+  let current='';
+  function move(to){
+   cancelAnimationFrame(animation);
+   const from=pose(),start=performance.now();
+   function tick(){
+    const u=ease.checked?Math.min(1,(performance.now()-start)/850):1,v=u*u*(3-2*u);
+    camera.position.lerpVectors(from.p,to.p,v);controls.target.lerpVectors(from.t,to.t,v);
+    controls.update();request(u<1);
+    if(u<1)animation=requestAnimationFrame(tick);
+    else animation=null;
+   }
+   tick();
+  }
+  function go(id){
+   if(current&&!animation)memory.set(current,pose());
+   current=id;select.value=id;stars.value='';status.textContent='';
+   const r=rooms.find(r=>r.id===id);
+   if(!r){cancelAnimationFrame(animation);animation=null;frameBounds(bounds,iso());return;}
+   if(memory.has(id))return move(memory.get(id));
+   const point=indoorPose(r);
+   if(!point){cancelAnimationFrame(animation);animation=null;status.textContent='未找到净空，已切回俯视';frameBounds(r.bounds,iso());return;}
+   move(point);
+  }
+  select.onchange=()=>{stop();go(select.value);};
+  const next=step=>{if(rooms.length)go(rooms[(select.selectedIndex-1+step+rooms.length)%rooms.length].id);};
+  for(const b of bar.querySelectorAll('[data-next]'))b.onclick=()=>{stop();next(+b.dataset.next);};
+  q('[data-play]').onclick=e=>{
+   if(sequence){stop();sequence=null;return;}
+   next(1);sequence=setInterval(()=>next(1),5000);e.target.textContent='暂停';
+  };
+  q('[data-star]').onclick=()=>{
+   const index=favorites.push({id:current,...pose()})-1;
+   stars.add(new Option((select.selectedOptions[0]?.text||'视角')+' · '+(index+1),String(index)));stars.value=String(index);
+   visit.favorite(favorites[index],stars.selectedOptions[0].text);
+  };
+  for(const f of visit.favorites){
+   stars.add(new Option(f.name,String(favorites.length)));favorites.push({id:f.id,p:new T.Vector3(...f.p),t:new T.Vector3(...f.t)});
+  }
+  stars.onchange=()=>{stop();const f=favorites[stars.value];if(f){current=select.value=f.id;move(f);}};
+  const batch=document.createElement('button');batch.textContent='导出收藏';
+  stars.after(batch);
+  batch.onclick=async()=>{
+   if(!favorites.length){status.textContent='请先收藏机位';return;}
+   stop();
+   const start=pose(),html=['<!doctype html><meta charset="utf-8"><title>空间导览</title><style>body{font:18px system-ui;margin:3% auto;width:90%}img{width:100%}section{break-after:page}</style>'];
+   const locked=[...dialog.querySelectorAll('select,button,input,summary')].filter(e=>!e.disabled&&e.dataset.action!=='exit');
+   locked.forEach(e=>e.inert=true);controls.enabled=false;
+   try{
+    for(const [i,f] of favorites.entries()){
+     status.textContent=(i+1)+' / '+favorites.length;
+     camera.position.copy(f.p);controls.target.copy(f.t);controls.update();request();
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     if(closed)return;
+     const section=document.createElement('section'),h=document.createElement('h2'),img=new Image();
+     h.textContent=stars.options[i+1].text;img.src=canvas.toDataURL('image/jpeg',.92);
+     section.append(h,img);html.push(section.outerHTML);
+    }
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob(html,{type:'text/html'}));link.download='Furnish-空间导览.html';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+   }finally{
+    if(!closed){
+     locked.forEach(e=>e.inert=false);controls.enabled=true;status.textContent='';
+     camera.position.copy(start.p);controls.target.copy(start.t);controls.update();request();
+    }
+   }
+  };
+  canvas.addEventListener('pointerdown',stop);canvas.addEventListener('wheel',stop);
+  for(const b of dialog.querySelectorAll('.sc-zoom button:not([data-action=save])'))b.addEventListener('click',()=>{stop();current=select.value='';});
+  if(visit.room)requestAnimationFrame(()=>{if(!closed)go(visit.room);});
+ }
+ function engineering(){
+  q('header strong').textContent='管线透视';
+  q('[name=walls]').value='full';
+  const panel=document.createElement('div');panel.className='sc-services';
+  panel.innerHTML='<strong>管线图层</strong><select aria-label="管线类别"><option value="">全部类别</option></select><select aria-label="定位管线"><option value="">全部管线</option></select><div></div><label>建筑 <input type="range" min="0" max="100" value="16"></label><label>家具 <input type="range" min="0" max="100" value="22"></label><small>不透明度 · 细管适度加粗显示</small>';
+  q('.sc-frame').append(panel);
+  const [kind,line]=panel.querySelectorAll('select'),info=panel.querySelector('div');
+  for(const [k,[label]] of Object.entries(visit.kinds))kind.add(new Option(label,k));
+  for(const [i,input] of [...panel.querySelectorAll('input')].entries())input.oninput=()=>{
+   opacity[i?'item':'wall']=+input.value/100;updateModel();request();
+  };
+  for(const r of visit.lines){
+   const group=new T.Group(),mat=own(new T.MeshBasicMaterial({color:visit.kinds[r.kind][1]}));
+   const points=r.path.map(p=>new T.Vector3(wx(p.x),p.z/1000,wz(p.y)));
+   const radius=Math.max(.015,(r.diameter||0)/2000);
+   for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],delta=b.clone().sub(a);
+    if(!delta.length())continue;
+    const tube=new T.Mesh(own(new T.CylinderGeometry(radius,radius,delta.length(),10)),mat);
+    tube.position.lerpVectors(a,b,.5);tube.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());group.add(tube);
+   }
+   scene.add(group);services.push({r,group});
+  }
+  function filter(){
+   let selected;
+   for(const {r,group} of services){
+    group.visible=(!kind.value||r.kind===kind.value)&&(!line.value||line.value===r.key);
+    if(group.visible&&line.value){selected=r;frameBounds(new T.Box3().setFromObject(group).expandByScalar(.45),iso());}
+   }
+   info.textContent=selected?visit.describe(selected):services.filter(x=>x.group.visible).length+' 条可定位管线';
+   info.style.color=selected?visit.kinds[selected.kind][1]:'';
+   request();
+  }
+  kind.onchange=()=>{
+   line.length=1;
+   for(const {r} of services)if(!kind.value||kind.value===r.kind)line.add(new Option(visit.kinds[r.kind][0]+' · '+r.name,r.key));
+   filter();
+  };
+  line.onchange=filter;kind.onchange();line.value=visit.key||'';filter();
+ }
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  dialog.oncancel=e=>{e.preventDefault();close();};
  dialog.onchange=e=>{
@@ -313,7 +482,8 @@ function open({T,Controls,renderer,effects,environment,architecture,floor,furnit
  };
  try{
   model();document.body.append(dialog);dialog.showModal();observer.observe(canvas);
-  lens();choose(mode);
+  if(visit?.eye)touring();
+  lens();if(visit?.lines)engineering();choose(mode);
  }catch(error){close();throw error;}
  return close;
 }

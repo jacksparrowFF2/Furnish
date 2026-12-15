@@ -89,10 +89,11 @@ function caption(t){
 function active(){
  return !!session&&session.plan===PLAN.id&&session.base===state&&session.version===store.updatedAt;
 }
-function dirty(){return active()&&!!session.preview;}
+function dirty(){return active()&&(!!session.preview||Object.values(session.drafts).some(d=>d.preview));}
 function lighting(){return active()?lightPresets[session.light].light:undefined;}
 function work(value=state){
- return active()&&value===state&&session.preview?session.preview:value;
+ if(!active()||value!==state)return value;
+ return session.proof||session.preview||value;
 }
 function tileTargets(){
  const plan=tilePlan(),ids=session.roomIds;
@@ -331,11 +332,90 @@ function renderStyle(){
  floor.disabled=!scheme.scopes.includes('floors');
  floor.checked=scheme.floorMaterials&&!floor.disabled;
 }
+const drafts=document.createElement('div');
+drafts.className='material-options site-row';
+drafts.innerHTML='<button class="btn" data-slot="A">A</button><button class="btn" data-slot="B">B</button><button class="btn" data-copy>复制到另一版</button><button class="btn" data-compare>同机位对比</button><button class="btn" data-keep>另存方案</button><small></small>';
+panel.querySelector('.material-panel-heading').after(drafts);
+function remember(){
+ const {preview,edits,scheme,slot}=session;
+ session.drafts[slot]={preview,edits,scheme};
+}
+function switchSlot(slot,copy){
+ remember();
+ if(copy)session.drafts[slot]={preview:session.preview,edits:structuredClone(session.edits),scheme:structuredClone(session.scheme)};
+ const next=session.drafts[slot];
+ session.slot=slot;
+ Object.assign(session,next||{preview:null,edits:new Map(),scheme:null});
+ render();View3D.sync();
+}
+function renderDrafts(){
+ remember();
+ for(const b of drafts.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',String(b.dataset.slot===session.slot));
+ drafts.querySelector('[data-keep]').disabled=!session.preview;
+ drafts.querySelector('[data-compare]').disabled=!dirty();
+ const describe=s=>{
+  const d=session.drafts[s];
+  return d?.preview?[S.find(d.scheme?.id)?.name,...[...d.edits.values()].map(a=>a.sample.label||'表面')].filter(Boolean).join('、'):'原始';
+ };
+ const info=drafts.querySelector('small');
+ info.textContent=['A','B'].map(s=>s+' · '+describe(s)).join('　');
+}
+drafts.onclick=e=>{
+ if(!active())return;
+ const target=e.target.dataset;
+ if(target.slot)switchSlot(target.slot);
+ if(target.copy!==undefined){
+  const other=session.slot==='A'?'B':'A';
+  if(!session.drafts[other]?.preview||confirm('覆盖草稿 '+other+'？'))switchSlot(other,true);
+ }
+ if(target.compare!==undefined)compare();
+ if(target.keep!==undefined){
+  const d=document.createElement('dialog');d.className='site-dialog';
+  d.innerHTML='<form><label>新方案名称<input required maxlength="80"></label><button class="btn primary">另存并切换（结束两版预览）</button></form>';
+  document.body.append(d);d.onclose=()=>d.remove();d.showModal();
+  d.onsubmit=event=>{
+   event.preventDefault();const name=d.querySelector('input').value.trim();
+   if(!name||!active())return;
+   const original=session;
+   try{d.close();close();FurnishDesignUI.createDesign(name,'材质 '+original.slot,original.preview);}
+   catch(error){session=original;render();View3D.sync();toast(error.message);}
+  };
+ }
+};
+async function compare(){
+ const owner=session,d=document.createElement('dialog');
+ d.className='site-dialog ab-dialog';
+ d.innerHTML='<div class="site-row"><strong>同机位 · A / B</strong><button data-original>原始</button><button data-side>并排 / 滑动</button><button data-end>返回</button></div><p>正在依次渲染…</p><div class="ab-frame"></div><input type="range" min="0" max="100" aria-label="分割位置">';
+ document.body.append(d);d.showModal();
+ const frame=d.querySelector('.ab-frame'),slider=d.querySelector('input'),images=[];
+ const restore=()=>{if(owner.proof){delete owner.proof;if(session===owner)View3D.sync();}};
+ d.onclose=()=>{restore();d.remove();};d.querySelector('[data-end]').onclick=()=>d.close();
+ d.querySelector('[data-side]').onclick=()=>{slider.hidden=frame.classList.toggle('side');};
+ slider.oninput=()=>frame.style.setProperty('--split',slider.value+'%');
+ try{
+  const costs=[];
+  for(const slot of ['A','B','original']){
+   if(!d.open||owner!==session)return;
+   owner.proof=owner.drafts[slot]?.preview||state;
+   View3D.sync();await View3D.automationReady();
+   if(!d.open||owner!==session)return;
+   const img=new Image();img.src=View3D.materialImage();img.alt=slot;images.push(img);
+   const w=work();
+   costs.push(FurnishProject.estimate(FurnishProject.effectivePlan(PLAN,w),w,MATS,priceOf).floor);
+  }
+  frame.append(...images);images[2].hidden=true;
+  d.querySelector('[data-original]').onclick=()=>images[2].hidden=!images[2].hidden;
+  d.querySelector('p').textContent='地面预算 A ¥'+costs[0].toFixed(2)+' · B ¥'+costs[1].toFixed(2)+' · B − A ¥'+(costs[1]-costs[0]).toFixed(2)+'　仅按地面类别与预算单价，外观样板未计价';
+ }catch(e){d.querySelector('p').textContent=e.message;}
+ finally{restore();}
+}
+
 function render(){
  panel.hidden=!session;
  button.setAttribute('aria-pressed',String(!!session));
  $('#stage').classList.toggle('material-editing',!!session);
  if(!session)return;
+ renderDrafts();
  const styling=session.mode==='style',batch=session.mode==='tiles',t=session.target,all=batch?tileTargets():[],available=all.filter(t=>!locked(t));
  stylePane.hidden=!styling;
  if(styling)renderStyle();
@@ -366,8 +446,8 @@ function render(){
   customColor.querySelector('input').value=S.surfaceColor(draft,t.kind,t.id)||fallback||'#dfd7c9';
  }
  const staged=[session.scheme?.scopes.length?'风格':'',session.edits.size?session.edits.size+' 处表面':''].filter(Boolean);
- panel.querySelector('[data-material-count]').textContent=dirty()?staged.join(' · ')+' 待应用':'';
- panel.querySelector('[data-material-apply]').disabled=!dirty();
+ panel.querySelector('[data-material-count]').textContent=session.preview?staged.join(' · ')+' 待应用':'';
+ panel.querySelector('[data-material-apply]').disabled=!session.preview;
  refreshCurrent();
  const signature=JSON.stringify([choiceTarget,batch&&[session.tileKind,available.length],picked]);
  if(tray.dataset.signature===signature)return;
@@ -500,7 +580,7 @@ async function open(target,mode=target?'surface':'style'){
  if(active()){if(target)choose(target);else setMode(mode);return;}
  if($('#vMeasure').getAttribute('aria-pressed')==='true')$('#vMeasure').click();
  styleDetails.open=false;
- session={...source,target:null,edits:new Map(),preview:null,scheme:null,light:'plan',mode,tileKind:'all',recent:{},browse:null};
+ session={...source,slot:"A",drafts:{},target:null,edits:new Map(),preview:null,scheme:null,light:'plan',mode,tileKind:'all',recent:{},browse:null};
  if(target)choose(target);
  else if(ui.sel?.kind==='room'&&state.rooms[ui.sel.id]&&!L.locked(state,'floor:'+ui.sel.id)){
   session.target={kind:ROOMS.find(r=>r.id===ui.sel.id)?.counted===false?'bay':'floor',id:ui.sel.id};
@@ -543,7 +623,7 @@ function commitPreview(result){
  },{sceneFirst:true,appearanceEdit});
 }
 function apply(){
- if(!dirty())return;
+ if(!active()||!session.preview)return;
  const result=session.preview,original=session;
  session=null;render();
  try{
@@ -636,7 +716,7 @@ panel.querySelector('[data-material-locate]').onclick=()=>{if(active()&&session.
 currentCards.onclick=currentResults.onclick=selectCurrent;
 currentSearch.oninput=()=>{if(active())refreshList();};
 panel.querySelector('[data-material-current-collapse]').onclick=()=>{if(active())browse(null);};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active()){e.stopImmediatePropagation();close();button.focus();}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active()&&!document.querySelector('dialog[open]')){e.stopImmediatePropagation();close();button.focus();}},true);
 const target=()=>active()&&session.mode==='surface'?session.target:null;
 const doorPose=()=>target()?.kind==='door'?{id:session.target.id,open:!!session.doorOpen}:null;
 window.FurnishMaterialUI={open,openStyle,openTiles,close,active,dirty,lighting,choose:t=>{if(session?.mode!=='tiles')choose(t);},drop,work,afterRender,furnitureTarget,refreshCurrent,targetKey:key,target,doorPose,automationSurfaces,configureSurfaces};

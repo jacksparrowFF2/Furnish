@@ -459,3 +459,32 @@ main.drawer-panel #fab-editor{visibility:hidden}
 #showcase details input{accent-color:#ba4917}
 #showcase .sc-labels button{position:absolute;background:#fffefbec;padding:6px 11px;border-radius:14px;box-shadow:0 2px 9px #231c1426;border:1px solid white;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #showcase small{display:block;color:#746557}
+
+/* Room handover, service layers and material proofs */
+.site-dialog{box-sizing:border-box;width:min(970px,92vw);max-height:88vh;padding:22px;border:1px solid #d9d5ce;border-radius:16px;color:#34352f;background:#fffdf9;box-shadow:0 20px 80px #25150030;font:14px/1.55 system-ui}
+.site-dialog::backdrop{background:#131a2166}
+.site-dialog:has(form){width:530px}
+.site-row,.site-rooms{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0}
+.site-row strong{font-size:18px;margin-right:auto}
+.site-dialog :is(button,select,input,textarea){color:#353932;font:inherit;border:1px solid #dad6ce;background:white;border-radius:8px;padding:6px 10px;max-width:100%;min-width:0}
+.site-dialog button{cursor:pointer}
+.site-dialog button:hover,.site-dialog button.primary,.site-row button[aria-pressed=true],.site-dialog [data-export]{background:#365e55;color:white}
+.site-dialog article section{padding:9px 0;border-bottom:1px solid #e9e4db}
+.site-dialog article{overflow-wrap:anywhere}
+.site-dialog article p{white-space:pre-wrap;margin:5px 0}
+.site-dialog h3{font-size:15px;margin:22px 0 8px}
+.site-dialog form label{display:grid;grid-template-columns:110px 1fr;align-items:center;margin-bottom:12px}
+.site-dialog output{display:block;color:#ac4816}
+.site-dialog small,.site-row small{color:#6d716a}
+.site-row small{max-width:360px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.site-dialog.ab-dialog{width:94vw;max-width:94vw}
+.ab-frame{display:flex;position:relative;height:62vh;background:#ebe9e4}
+.ab-frame img{width:100%;height:100%;object-fit:contain;min-width:0}
+.ab-frame img:last-child,.ab-frame:not(.side) img:nth-child(2){position:absolute;inset:0}
+.ab-frame:not(.side) img:nth-child(2){clip-path:inset(0 0 0 var(--split,50%))}
+.ab-dialog input{width:100%;box-sizing:border-box}
+#showcase.tour footer{gap:10px}
+#showcase.tour footer label[hidden]{display:none}
+#showcase .sc-services{position:absolute;left:18px;bottom:18px;width:235px;background:#fffefbf5;border-radius:14px;box-shadow:0 4px 24px #2221;padding:14px;display:grid;gap:9px;font-size:13px}
+#showcase .sc-services select{width:100%}
+#showcase .sc-services div{white-space:pre-wrap;overflow:auto;max-height:130px}

@@ -48,7 +48,8 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    FurnishFloorFinish.remapBuiltinDoorJoints(work,source,plan);
    FurnishStyles.remapBuiltinDoors(work,source,plan);
    if(work.floorFinishes)for(const s of Object.values(work.floorFinishes.areas))if(s.layout)s.layout.origin=s.layout.origin.map((v,i)=>v+shift);
-   for(const route of work.wireRoutes||[])for(const p of route.points){p.x+=shift;p.y+=shift;}
+   for(const r of work.siteBook?.records||[])if(r.point){r.point.x+=shift;r.point.y+=shift;}
+   for(const route of [...(work.wireRoutes||[]),...(work.siteBook?.routes||[])])for(const p of route.points){p.x+=shift;p.y+=shift;}
    work.furniture.forEach(f=>{f.cx+=shift;f.cy+=shift;});(work.notes||[]).forEach(n=>{n.x+=shift;n.y+=shift;});(work.measures||[]).forEach(m=>{for(const p of [m.a,m.b]){p.x+=shift;p.y+=shift;}});
    store.customPlans=store.customPlans||[];store.customPlans.push(draft);PLANS.push(plan);store.work[plan.id]=work;setPlan(plan.id);
    if(selection){const kind=selection.kind==='win'?'window':selection.kind,refs=selection.kind==='win'?plan.winRefs:selection.kind==='slide'?plan.slideRefs:plan.doorRefs,index=refs.indexOf('preset_'+kind+selection.id);if(index>=0)select({...selection,id:index});}

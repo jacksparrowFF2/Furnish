@@ -263,7 +263,7 @@ function roomAreaPanel(rooms,extra=''){
 function roomPanel(r){
   const st = state.rooms[r.id], a = area(r.poly), inside = state.furniture.filter(f => inPoly(f.cx, f.cy, r.poly));
   const mats = Object.entries(MATS).map(([k,m]) => `<button class="mat ${k===st.mat?'on':''}" data-mat="${k}"><i style="background:${m.sw}"></i><span>${nm(m.name)}<small>¥${m.price}/m²</small></span></button>`).join('');
-  return propertyObjectHeader(r.zone?tr('功能区','Functional area'):tr('房间','Room'),nm(st.name))+`<section><h3>${tr('基本设置','General settings')}</h3>
+  return propertyObjectHeader(r.zone?tr('功能区','Functional area'):tr('房间','Room'),nm(st.name))+`<section><button class="btn" id="room-site" data-room="${esc(r.id)}">房间清单与竣工资料</button><h3>${tr('基本设置','General settings')}</h3>
     <div class="form"><label class="full">${tr('名称','Name')}<input id="rName" maxlength="80" value="${esc(nm(st.name))}"></label><label class="full">${tr('房间用途','Room use')}<select id="rUse" ${r.counted===false?'disabled':''}>${Object.entries(FurnishDesign.uses).filter(([id])=>r.counted===false?id==='bay':id!=='bay').map(([id,n])=>`<option value="${id}" ${FurnishDesign.inferUse(r,st)===id?'selected':''}>${tr(...n)}</option>`).join('')}</select></label></div>
     ${r.counted!==false?`<div class="form"><label class="full">${state.floorFinishes?tr('天花／吊顶标高 mm（毛坯基准）','Ceiling elevation mm (survey datum)'):tr('房间净高 / 吊顶完成面 mm','Room clear height / finished ceiling mm')}<input id="rCeilingHeight" type="number" min="1000" max="10000" step="10" value="${st.ceilingHeight??''}" placeholder="${FurnishProject.ceilingHeight(state)}"></label></div><p class="muted">${tr(`${state.floorFinishes?'当前天花绝对标高':'当前有效净高'} ${FurnishProject.roomCeilingHeight(state,r)} mm；留空沿用项目层高。用于本房间天花板、热水器顶部预留与柜门上翻检查，随项目保存。`,`${state.floorFinishes?'Ceiling elevation':'Effective clear height'} ${FurnishProject.roomCeilingHeight(state,r)} mm; leave empty to inherit project height. Used for this room's ceiling, heater clearance and cabinet opening checks; saved with the project.`)}</p><button class="btn" id="room-zones">划分功能区（不加墙）</button>`:''}<p class="muted">${tr('选择“应用配色与地面材料”时按用途匹配地面；修改房间名称不会改变用途。','Applying colours and flooring uses room purpose; renaming preserves that purpose.')}</p>
     </section>
@@ -279,6 +279,7 @@ function roomPanel(r){
       <button class="btn" data-act="roomReset">${ico('reset')}${tr('恢复默认名称与地面','Reset name & floor')}</button></div></section>`;
 }
 function bindRoomPanel(){
+  const site=$('#room-site');if(site)site.onclick=()=>FurnishSiteUI.open(site.dataset.room);
   globalThis.FurnishWallFinishUI?.bind();
   globalThis.FurnishFloorFinishUI?.bind();
   globalThis.FurnishRoomMeasure?.bind();

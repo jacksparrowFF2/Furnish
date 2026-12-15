@@ -189,6 +189,8 @@
       </div>
       <div class="grp only3d" id="modes3d">
         <button class="btn on" data-mode="orbit" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span data-en="Orbit">鸟瞰</span></button>
+        <button class="btn" id="vTour">漫游导览</button>
+        <button class="btn" id="vSite">房间与竣工</button>
         <button class="btn" id="vShowcase" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span data-en="Scale model">沙盘白模</span></button>
         <button class="btn" data-mode="walk" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-walk"/></svg><span data-en="Walk">漫游</span></button>
       </div>
@@ -542,6 +544,7 @@
 <script src="src/core/bay-window-core.js"></script>
 <script src="src/render/bay-window-model.js"></script>
 <script src="src/core/presentation-core.js"></script>
+<script src="src/core/site-book-core.js"></script>
 <script src="src/core/project-core.js"></script>
 <script src="src/core/route-core.js"></script>
 <script src="src/core/material-schedule.js"></script>
@@ -711,6 +714,7 @@
 <script src="src/ui/finish-guide.js"></script>
 <script src="src/ui/design-ui.js"></script>
 <script src="src/ui/presentation-ui.js"></script>
+<script src="src/ui/site-book-ui.js"></script>
 <script src="src/ui/procurement-ui.js"></script>
 <script src="src/ui/catalog-ui.js"></script>
 <script src="src/ui/current-furniture.js"></script>
@@ -784,6 +788,7 @@ window.View3D = {
   progressiveScene:() => load().then(() => impl.progressiveScene()),
   indoorDaylightStatus:() => impl?.indoorDaylightStatus(),
   automationCamera:options => impl?.automationCamera(options),
+  visit:options=>impl?.openShowcase(options), materialImage:()=>impl?.captureViewportImage(),
   captureInspectionView:() => impl?.captureInspectionView(),
   restoreInspectionView:view => impl?.restoreInspectionView(view),
   resetPreviewObservation:() => impl?.resetPreviewObservation(),
@@ -948,7 +953,7 @@ function init(){
   renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   if(!demo){
-    $('#vShowcase').onclick=openShowcase;
+    $('#vShowcase').onclick=()=>openShowcase();
     $('#viewport-preset').onchange=e=>{
       qualityPreset=e.target.value;
       interiorDaylight?.setFineEdges(qualityPreset==='high');
@@ -2509,18 +2514,18 @@ function camTween(A, B, e){
 function setPose(P){ orbitRange(P.p.distanceTo(P.t));camera.position.copy(P.p); orbit.target.copy(P.t); camera.lookAt(P.t); }
 function flyTo(B, dur = 900){ orbitRange(Math.max(camera.position.distanceTo(orbit.target),B.p.distanceTo(B.t)));fly = {t0:performance.now(), dur, A:curPose(), B}; }
 let closeShowcase;
-function openShowcase(){
+function openShowcase(visit){
  if(!active||anim||closeShowcase)return;
  if(opt.mode!=='orbit'){toast(tr('请先切换到鸟瞰','Switch to orbit first'));return;}
  const list=FurnishWallFinish.spatial(floorScenePlan).rooms.filter(r=>r.at&&r.poly.length&&r.counted!==false);
  const rooms=list.map(r=>{
   const points=r.poly.flatMap(([x,y])=>[new THREE.Vector3(wx(x),0,wz(y)),new THREE.Vector3(wx(x),H,wz(y))]);
-  return {name:nm(state.rooms[r.id]?.name||r.name),area:area(r.poly).toFixed(1)+' m²',
+  return {id:r.id,poly:r.poly,name:nm(state.rooms[r.id]?.name||r.name),area:area(r.poly).toFixed(1)+' m²',
    ids:new Set(state.furniture.filter(f=>FurnishElectrical.roomFor(list,f.cx,f.cy)===r).map(f=>f.id)),
    bounds:new THREE.Box3().setFromPoints(points),anchor:new THREE.Vector3(wx(r.at[0]),.72,wz(r.at[1]))};
  });
  try{
-  closeShowcase=FurnishShowcase.open({T:THREE,Controls:OrbitControls,renderer,effects:viewportEffects,environment:envTex,
+  closeShowcase=FurnishShowcase.open({visit,wx,wz,T:THREE,Controls:OrbitControls,renderer,effects:viewportEffects,environment:envTex,
    architecture:archUp,floor:archFloor,furniture:furnG,items:state.furniture,rooms,library:LIB,tr,cut:opt.cut,
    restore(){closeShowcase=null;releaseViewportIfIdle();invalidate(true);}});
  }catch(error){console.error(error);toast(error.message);}
@@ -3745,7 +3750,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>

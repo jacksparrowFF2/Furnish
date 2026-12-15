@@ -126,6 +126,15 @@ async function main(){
   await page.click('#showcase [data-action=top]');await snap('hidden');
   await page.keyboard.press('Escape');await page.waitForSelector('#showcase',{state:'detached'});
   await snap('return');
+  await page.click('#vTour');
+  await page.waitForSelector('#showcase[data-ready=model]');
+  await page.uncheck('[data-ease]');await page.click('[data-next="1"]');
+  await snap('tour');
+  await page.keyboard.press('Escape');await page.waitForSelector('#showcase',{state:'detached'});
+  await page.click('#vSite');await snap('site-book');
+  await page.click('.site-dialog [data-view=""]');await page.waitForSelector('#showcase[data-ready=model]');
+  await snap('services');await page.keyboard.press('Escape');
+  await page.waitForSelector('#showcase',{state:'detached'});
   assert.deepEqual(await page.evaluate(()=>View3D.automationCamera()),camera);
   assert.ok(prior===await page.evaluate(()=>JSON.stringify(state)),'View changed saved design');
  }
