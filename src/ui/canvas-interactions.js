@@ -263,7 +263,7 @@ function processCanvasPointerMove(e){
     const room = e.target.closest?.('[data-room]')?.dataset.room || '';
     if (room !== hoverRoom){
       hoverRoom = room;
-      hoverEl.innerHTML = room ? `<b>${esc(nm(state.rooms[room].name))}</b> ${fmt(area(ROOMS.find(r => r.id === room).poly))} m²` : '';
+      hoverEl.innerHTML = room ? `<b>${esc(nm(state.rooms[room].name))}</b> ${roomAreaText(canvasEffectivePlan(),room)}` : '';
     }
     if (ui.tool === 'measure'){ const q=snapPoint(p,e.shiftKey);if(ui.mA)ui.mCur=q;renderMeasure(); }
     return;

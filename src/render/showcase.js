@@ -34,7 +34,7 @@ function placeLabel(x,y,w,h,width,height,used){
   const rect={left,top,w,h};used.push(rect);return rect;
  }
 }
-function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,floor,furniture,items,rooms,library,tr,restore,cut}){
+function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,architecture,floor,furniture,items,rooms,library,tr,restore,cut}){
  const dialog=document.createElement('dialog');
  dialog.id='showcase';
  dialog.setAttribute('aria-label',tr('建筑沙盘与白模','Architectural model'));
@@ -151,6 +151,14 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
   group.traverseVisible(o=>{
    if(!o.isMesh||o.userData.ceiling||o.userData.layerObject?.startsWith('roomCeiling:'))return;
    const wall=role==='wall'&&o.userData.recessWall&&o.geometry.type==='BoxGeometry';
+   if(visit?.eye){
+    if(role==='floor'||o.material.transparent&&o.material.opacity<.5)return;
+    if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+    const box=o.isInstancedMesh?new T.Box3().setFromObject(o):o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    bounds.union(box);
+    if(box.max.y>.25&&box.min.y<2.2)entries.push({box,id:group.userData.fid,kind});
+    return;
+   }
    if(wall||o.userData.floor)foundation(o,wall);
    const mesh=o.isInstancedMesh?own(new T.InstancedMesh(o.geometry,slab,o.count)):new T.Mesh(o.geometry,slab);
    if(o.isInstancedMesh){mesh.instanceMatrix.copy(o.instanceMatrix);mesh.instanceColor=o.instanceColor?.clone()||null;}
@@ -168,6 +176,7 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
    const f=objects.get(g.userData.fid);if(f)collect(g,category(f),'item',root.FurnishProducts.family(f,'window-covering'));
   }
   if(bounds.isEmpty())throw Error(tr('没有可展示的模型','Empty model'));
+  if(visit?.eye)return;
   bounds.expandByObject(base);
   const center=bounds.getCenter(new T.Vector3()),span=Math.max(2,bounds.getSize(new T.Vector3()).length());
   light.position.copy(center).addScaledVector(new T.Vector3(-.42,1,.32),span);
@@ -177,6 +186,7 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
   if(!visit?.lines)baseShadow(center,span);
  }
  function updateModel(){
+  if(visit?.eye)return;
   const visible=new Set([...dialog.querySelectorAll('input:checked')].map(i=>i.value));
   const walls=field('walls'),forward=camera.position.clone().sub(controls.target).setY(0).normalize();
   const center=bounds.getCenter(new T.Vector3()),p=new T.Vector3();
@@ -219,7 +229,7 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
   if(review?.status!==next?.status||review?.issues!==next?.issues){review=next;layout();}
  },500);
  const labels=rooms.map(r=>{
-  const el=document.createElement('button');el.textContent=r.name;
+  const el=document.createElement('button');el.textContent=r.name;el.title=r.areaDetail;
   const sub=document.createElement('small');el.append(sub);
   q('.sc-labels').append(el);
   el.onclick=()=>frameBounds(r.bounds);
@@ -267,7 +277,7 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
   controls.addEventListener('change',()=>request(true));
   frameBounds(bounds,dir);
  }
- let inMotion=false;
+ let inMotion=false,waitingSince=0;
  function request(moving=false){
   inMotion=moving;
   if(closed)return;
@@ -282,10 +292,22 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
    try{
     if(field('walls')==='auto')updateModel();
     const quality=field('quality'),aa=!inMotion&&quality!=='fast';
-    renderer.toneMappingExposure=.97;
-    shadows.needsUpdate=dirtyShadow;
-    if(!aa||!effects().draw(scene,camera,{aoEnabled:true,smaaEnabled:quality==='high'}))renderer.render(scene,camera);
-    dirtyShadow=false;
+    if(visit?.eye){
+     if(!tourFrame(camera,controls.target)){
+      waitingSince||=performance.now();
+      if(performance.now()-waitingSince>150000)throw Error('导览光照准备超时，请重试');
+      q('[role=status]').textContent='正在准备实景光照…';
+      delete dialog.dataset.ready;
+      timer=setTimeout(()=>request(),100);
+      return;
+     }
+     if(waitingSince){waitingSince=0;q('[role=status]').textContent='';}
+    }else{
+     renderer.toneMappingExposure=.97;
+     shadows.needsUpdate=dirtyShadow;
+     if(!aa||!effects().draw(scene,camera,{aoEnabled:true,smaaEnabled:quality==='high'}))renderer.render(scene,camera);
+     dirtyShadow=false;
+    }
     const src=renderer.domElement;
     // The main drawing buffer excludes the editor chrome. Match the
     // exported PNG aspect to the preview, even with side panels open.
@@ -313,28 +335,51 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
  function indoorPose(r){
   const candidates=visit.eye(r);
   if(!candidates.length)return null;
-  const limit=Math.min(6,r.bounds.getSize(new T.Vector3()).length());
-  const ray=new T.Ray(),hit=new T.Vector3(),nearby=r.bounds.clone().expandByScalar(.1);
-  const blockers=entries.filter(e=>e.role!=='floor'&&nearby.intersectsBox(e.box)&&e.box.max.y>.7&&
-   e.box.min.y<1.7&&!(e.source.transparent&&e.source.opacity<.5)).map(e=>e.box);
-  let best=null,score=.85;
+  // Sample the nearest opaque surface across the field of view. Count
+  // projected coverage once per ray, independent of mesh subdivision.
+  const ray=new T.Ray(),hit=new T.Vector3(),nearby=r.bounds.clone().expandByScalar(.12);
+  const weights=new Map(items.filter(f=>r.ids.has(f.id)).map(f=>[f.id,
+   /^(washer|mini_washer|table|bed_|sofa|sink|stove|vanity|toilet$|shower)/.test(f.type)?3:1]));
+  const tables=items.filter(f=>r.ids.has(f.id)&&/^table(?:_|$)/.test(f.type));
+  const blockers=entries.filter(e=>nearby.intersectsBox(e.box)).map(({box,id,kind})=>({
+   box,weight:['device','cabinet','furniture'].includes(kind)?weights.get(id)||0:0
+  }));
+  const count=48,span=Math.max(1,Math.round(Math.atan(aspect()*Math.tan(camera.fov*Math.PI/360))*count/(2*Math.PI)));
+  let best=null,score=-Infinity;
   for(const point of candidates){
    const p=new T.Vector3(wx(point.x),point.z/1000,wz(point.y));
-   if(blockers.some(b=>b.containsPoint(p)))continue;
+   if(blockers.some(b=>b.box.distanceToPoint(p)<.14))continue;
    ray.origin.copy(p);
-   const ring=Array.from({length:24},(_,i)=>{
-    const a=i*Math.PI/12,dir=new T.Vector3(Math.cos(a),-.16,Math.sin(a)).normalize();
-    ray.direction.copy(dir);
-    let depth=limit;
-    for(const b of blockers)if(ray.intersectBox(b,hit))depth=Math.min(depth,hit.distanceTo(p));
-    if(ray.intersectBox(r.bounds,hit))depth=Math.min(depth,hit.distanceTo(p));
-    return {dir,depth};
+   const ring=Array.from({length:count},(_,i)=>{
+    const a=i*2*Math.PI/count,x=Math.cos(a),z=Math.sin(a);
+    let value=0,depth=0;
+    for(const slope of [.24,-.08,-.38,-.72,-1.05]){
+     ray.direction.set(x,slope,z).normalize();
+     let d=ray.intersectBox(r.bounds,hit)?hit.distanceTo(p)+.08:6,subject=0;
+     for(const b of blockers){
+      if(!ray.intersectBox(b.box,hit))continue;
+      const distance=hit.distanceTo(p);
+      if(distance<d){d=distance;subject=b.weight;}
+     }
+     if(slope===-.08)depth=d;
+     value+=Math.min(d,3)*.32+subject*Math.min(1,d/1.85)-Math.max(0,.8-d)*4;
+    }
+    return {x,z,value,depth};
    });
-   for(const [i,{dir,depth}] of ring.entries()){
-    if(depth<.9)continue;
-    const side=Math.min(ring[(i+22)%24].depth,ring[(i+2)%24].depth);
-    const value=depth*.6+Math.min(side,depth)*.4;
-    if(value>score){score=value;best={p,t:p.clone().addScaledVector(dir,depth*.65)};}
+   for(const [i,{x,z,depth}] of ring.entries()){
+    if(depth<.82)continue;
+    let value=0;
+    for(let j=-span;j<=span;j++)value+=ring[(i+j+count)%count].value*(1-.8*Math.abs(j)/span);
+    // A low table can occupy very few eye-level samples. Prefer seeing
+    // its centre and leave space around the place settings.
+    for(const f of tables){
+     const dx=wx(f.cx)-p.x,dz=wz(f.cy)-p.z,d=Math.hypot(dx,dz);
+     if(d>.65&&depth>d-.2)value+=85*Math.pow(Math.max(0,(dx*x+dz*z)/d),6)*Math.min(1,d/1.35);
+    }
+    if(value>score){
+     score=value;
+     best={p,t:p.clone().addScaledVector(new T.Vector3(x,tables.length?-.52:-.27,z),depth*.65)};
+    }
    }
   }
   return best;
@@ -342,6 +387,8 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
  function touring(){
   const bar=q('footer'),select=document.createElement('select');
   dialog.classList.add('tour');
+  dialog.setAttribute('aria-label','空间导览');
+  q('.sc-tabs').remove();q('details').remove();
   q('header strong').textContent='空间导览';
   q('[name=lens]').value='perspective';q('[name=walls]').value='full';
   for(const label of bar.children)label.hidden=true;
@@ -404,7 +451,7 @@ function open({visit,wx,wz,T,Controls,renderer,effects,environment,architecture,
     for(const [i,f] of favorites.entries()){
      status.textContent=(i+1)+' / '+favorites.length;
      camera.position.copy(f.p);controls.target.copy(f.t);controls.update();request();
-     await new Promise(resolve=>requestAnimationFrame(resolve));
+     do{await new Promise(resolve=>requestAnimationFrame(resolve));}while(!closed&&!dialog.dataset.ready);
      if(closed)return;
      const section=document.createElement('section'),h=document.createElement('h2'),img=new Image();
      h.textContent=stars.options[i+1].text;img.src=canvas.toDataURL('image/jpeg',.92);

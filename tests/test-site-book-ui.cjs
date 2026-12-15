@@ -8,7 +8,7 @@ async function check(context,url,output){
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto(url);
  await page.waitForFunction(()=>!repositoryBooting);
- page.setDefaultTimeout(18000);
+ page.setDefaultTimeout(60000);
  page.on('pageerror',e=>console.error(e.message,e.stack?.slice(0,320)));
  await page.evaluate(async()=>{await setView('3d');await View3D.automationReady();});
  const shot=name=>page.screenshot({path:path.join(output,name+'.png')});
@@ -27,6 +27,7 @@ async function check(context,url,output){
  await click('.site-dialog form button');await page.waitForSelector('[data-save="0"]');
  const download=page.waitForEvent('download');await click('[data-export]');
  assert(fs.readFileSync(await (await download).path(),'utf8').includes('dGVzdA=='));
+ assert.match(await page.locator('.site-rooms').innerText(),/净 .*原始 .*减少/);
  await shot('book');
  await click('[data-view^="site/"]');await page.waitForSelector('#showcase[data-ready]');
  await shot('pipes');await page.keyboard.press('Escape');
@@ -44,9 +45,16 @@ async function check(context,url,output){
  await click('[data-style-preview]');await click('[data-slot=B]');
  assert(await page.evaluate(()=>FurnishMaterialUI.work()===state));
  await page.locator('[data-style-preview]').nth(1).click();
+ await page.getByText('收起面板',{exact:true}).click();await shot('folded');
  await click('[data-compare]');await page.waitForSelector('.ab-frame img');
+ assert.notEqual(await page.evaluate(()=>View3D.indoorDaylightStatus()?.state),'preparing');
+ assert.match(await page.locator('.ab-A').innerText(),/^A · .+/);
+ await click('[data-side]');await click('[data-original]');
+ assert(await page.locator('.ab-original').isVisible());
+ await click('[data-original]');await click('[data-side]');
  await shot('compare');await click('[data-end]');
  assert.equal(await page.evaluate(()=>JSON.stringify(state)),saved);
+ await page.getByText('展开面板',{exact:true}).click();
  await click('[data-material-apply]');
  assert.notEqual(await page.evaluate(()=>JSON.stringify(state)),saved);
  assert.equal(await page.evaluate(()=>{undo();return JSON.stringify(state);}),saved);

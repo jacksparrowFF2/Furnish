@@ -20,7 +20,7 @@ function overviewPanel(){
   const rows = ROOMS.map(r => {
     const st = state.rooms[r.id];
     return `<tr class="click" data-room="${r.id}"><td><span class="sw" style="background:${MATS[st.mat].sw}"></span>${esc(nm(st.name))}${r.counted===false?' <span class="muted">*</span>':''}</td>
-      <td class="r">${fmt(area(r.poly))} m²</td></tr>`;
+      <td class="r">${roomAreaText(canvasEffectivePlan(),r.id)}</td></tr>`;
   }).join('');
   const maxMat = Math.max(...B.mats.map(m => m.a));
   const matRows = B.mats.map(({m,a,c}) => `<tr><td><span class="sw" style="background:${MATS[m].sw}"></span>${nm(MATS[m].name)}</td><td class="r">${fmt(a,1)} m²</td><td class="r">${yen(c)}</td></tr>
@@ -38,7 +38,7 @@ function overviewPanel(){
   ${window.FurnishWorkflowTools?.stylePanel()||''}
   <section><h3>${tr('房间面积','Room Areas')} <small>${tr('点击查看 / 更换地面','Click to view / change flooring')}</small></h3>
     <table>${rows}</table>
-    <div class="total"><span>${tr('套内使用面积','Net floor area')}</span><b>${fmt(B.tot)} m²</b></div>
+    <div class="total"><span>${tr('原始套内面积','Survey floor area')}</span><b>${fmt(B.tot)} m²</b></div>
     <div class="muted note">${tr('* 飘窗不计入使用面积；面积按墙体内净尺寸计算','* Bay windows are excluded; areas use net inner wall dimensions')}</div></section>
   <section><h3>${tr('地面材料估算','Flooring Estimate')} <small>${tr('按预算参数与采购规格','Budget rates and purchase specifications')}</small></h3>
     <table>${matRows}</table>

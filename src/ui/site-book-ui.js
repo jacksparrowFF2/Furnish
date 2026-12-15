@@ -131,12 +131,12 @@ function open(room=''){
   const all=B.lines(state,plan),lines=all.filter(l=>!room||l.room===room||l.path.some(p=>inPoly(p.x,p.y,r.poly)));
   const records=book.records.filter(a=>!room||a.room===room),boxes=lines.length?B.obstacles(plan,state):[];
   const title=room?nameOf(r):'全屋',amount=f=>P.furnitureAmount(f,priceOf);
-  const rows=roomList.map(a=>`<button data-room="${esc(a.id)}">${esc(nameOf(a))}　${area(a.poly).toFixed(2)} m² · 标高 ${P.roomCeilingHeight(state,a)} mm · ${esc(nm(MATS[state.rooms[a.id]?.mat||a.mat]?.name||'未定'))}</button>`).join('');
+  const rows=roomList.map(a=>`<button data-room="${esc(a.id)}">${esc(nameOf(a))}　${roomAreaText(plan,a.id)} · 标高 ${P.roomCeilingHeight(state,a)} mm · ${esc(nm(MATS[state.rooms[a.id]?.mat||a.mat]?.name||'未定'))}</button>`).join('');
   const actions=(list,i)=>`<button data-edit="${list}" data-i="${i}">编辑</button><button data-remove="${list}" data-i="${i}">删除</button>`;
   body.innerHTML=`<div class="site-row"><select aria-label="查看房间">${options([['','全屋'],...ROOMS.map(a=>[a.id,nameOf(a)])],room)}</select>
    <button data-visit>空间导览</button><button data-plan>平面图 ↓</button><button data-view="">管线透视</button><button data-add="routes">＋ 管线</button><button data-add="records">＋ 资料</button>
    <button data-link>关联原件</button><input type="file" multiple hidden><button data-export>导出交接册</button></div>
-   <output role="status"></output><article><h2>${esc(title)}</h2><div class="site-rooms">${rows}</div>
+   <output role="status"></output><article><h2>${esc(title)}</h2><small>净面积按完成面计算，减少量用原始面积减去净面积。各项分别四舍五入到 0.01 m²。</small><div class="site-rooms">${rows}</div>
    <h3>管线 · ${lines.length}</h3>
    <small>折点 X, Y, 离地高度（mm）。包围盒交叠仅供现场复核，含端点、洞口及未知高度投影。原有电路请到布线工具编辑。</small>
    ${lines.map((l,i)=>`<section><b style="color:${B.kinds[l.kind][1]}">${esc(l.name||l.id)}</b>　${esc(summary(l))}
@@ -177,7 +177,11 @@ function open(room=''){
     }
     if(a.export!==undefined){
      const article=q('article').cloneNode(true);
-     article.querySelectorAll('button').forEach(el=>el.replaceWith(document.createTextNode(el.dataset.id!==undefined||el.dataset.room?' '+el.textContent+' ':'')));
+     article.querySelectorAll('button').forEach(el=>{
+      const entry=document.createElement(el.dataset.room?'p':'span');
+      if(el.dataset.id!==undefined||el.dataset.room)entry.textContent=el.textContent;
+      el.replaceWith(entry);
+     });
      const diagram=document.createElement('img');
      diagram.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawing(room?r:null));
      article.querySelector('h2').after(diagram);

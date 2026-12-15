@@ -335,6 +335,10 @@ function renderStyle(){
 const drafts=document.createElement('div');
 drafts.className='material-options site-row';
 drafts.innerHTML='<button class="btn" data-slot="A">A</button><button class="btn" data-slot="B">B</button><button class="btn" data-copy>复制到另一版</button><button class="btn" data-compare>同机位对比</button><button class="btn" data-keep>另存方案</button><small></small>';
+const fold=document.createElement('button');
+fold.className='btn';fold.textContent='收起面板';
+fold.onclick=()=>{fold.textContent=panel.classList.toggle('folded')?'展开面板':'收起面板';};
+panel.querySelector('.material-panel-heading').append(fold);
 panel.querySelector('.material-panel-heading').after(drafts);
 function remember(){
  const {preview,edits,scheme,slot}=session;
@@ -353,12 +357,13 @@ function renderDrafts(){
  for(const b of drafts.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',String(b.dataset.slot===session.slot));
  drafts.querySelector('[data-keep]').disabled=!session.preview;
  drafts.querySelector('[data-compare]').disabled=!dirty();
- const describe=s=>{
-  const d=session.drafts[s];
-  return d?.preview?[S.find(d.scheme?.id)?.name,...[...d.edits.values()].map(a=>a.sample.label||'表面')].filter(Boolean).join('、'):'原始';
- };
  const info=drafts.querySelector('small');
- info.textContent=['A','B'].map(s=>s+' · '+describe(s)).join('　');
+ info.textContent=['A','B'].map(s=>s+' · '+describeDraft(s)).join('　');
+}
+function describeDraft(s){
+ const d=session.drafts[s],style=S.find(d?.scheme?.id);
+ if(!d?.preview)return '原始';
+ return [style&&tr(style.zh,style.en),...[...d.edits.values()].map(a=>a.sample.label||'表面')].filter(Boolean).join('、')||'自定义';
 }
 drafts.onclick=e=>{
  if(!active())return;
@@ -388,6 +393,20 @@ async function compare(){
  d.innerHTML='<div class="site-row"><strong>同机位 · A / B</strong><button data-original>原始</button><button data-side>并排 / 滑动</button><button data-end>返回</button></div><p>正在依次渲染…</p><div class="ab-frame"></div><input type="range" min="0" max="100" aria-label="分割位置">';
  document.body.append(d);d.showModal();
  const frame=d.querySelector('.ab-frame'),slider=d.querySelector('input'),images=[];
+ const valid=()=>d.open&&session===owner;
+ async function settled(){
+  await View3D.automationReady();
+  const deadline=performance.now()+150000;
+  let stable=0;
+  while(valid()&&stable<2){
+   if(performance.now()>deadline)throw Error('日光计算超时，请返回后重试');
+   await new Promise(requestAnimationFrame);
+   const status=View3D.indoorDaylightStatus()?.state;
+   if(status==='unavailable')throw Error('日光计算失败，无法完成对比');
+   stable=status==='preparing'?0:stable+1;
+  }
+  return valid();
+ }
  const restore=()=>{if(owner.proof){delete owner.proof;if(session===owner)View3D.sync();}};
  d.onclose=()=>{restore();d.remove();};d.querySelector('[data-end]').onclick=()=>d.close();
  d.querySelector('[data-side]').onclick=()=>{slider.hidden=frame.classList.toggle('side');};
@@ -397,14 +416,27 @@ async function compare(){
   for(const slot of ['A','B','original']){
    if(!d.open||owner!==session)return;
    owner.proof=owner.drafts[slot]?.preview||state;
-   View3D.sync();await View3D.automationReady();
-   if(!d.open||owner!==session)return;
+   d.querySelector('p').textContent='正在等待光照稳定 · '+(slot==='original'?'原始':slot);
+   View3D.sync();
+   if(!await settled())return;
    const img=new Image();img.src=View3D.materialImage();img.alt=slot;images.push(img);
    const w=work();
    costs.push(FurnishProject.estimate(FurnishProject.effectivePlan(PLAN,w),w,MATS,priceOf).floor);
   }
+  restore();
+  if(!await settled())return;
   frame.append(...images);images[2].hidden=true;
-  d.querySelector('[data-original]').onclick=()=>images[2].hidden=!images[2].hidden;
+  for(const slot of ['A','B','original']){
+   const label=document.createElement('span');
+   label.className='ab-'+slot;
+   label.textContent=slot==='original'?'原始方案':slot+' · '+describeDraft(slot);
+   frame.append(label);
+  }
+  d.querySelector('[data-original]').onclick=e=>{
+   const original=frame.classList.toggle('original');
+   images[2].hidden=!original;slider.disabled=original;
+   e.target.textContent=original?'返回对比':'原始';
+  };
   d.querySelector('p').textContent='地面预算 A ¥'+costs[0].toFixed(2)+' · B ¥'+costs[1].toFixed(2)+' · B − A ¥'+(costs[1]-costs[0]).toFixed(2)+'　仅按地面类别与预算单价，外观样板未计价';
  }catch(e){d.querySelector('p').textContent=e.message;}
  finally{restore();}
@@ -580,6 +612,7 @@ async function open(target,mode=target?'surface':'style'){
  if(active()){if(target)choose(target);else setMode(mode);return;}
  if($('#vMeasure').getAttribute('aria-pressed')==='true')$('#vMeasure').click();
  styleDetails.open=false;
+ panel.classList.remove('folded');fold.textContent='收起面板';
  session={...source,slot:"A",drafts:{},target:null,edits:new Map(),preview:null,scheme:null,light:'plan',mode,tileKind:'all',recent:{},browse:null};
  if(target)choose(target);
  else if(ui.sel?.kind==='room'&&state.rooms[ui.sel.id]&&!L.locked(state,'floor:'+ui.sel.id)){

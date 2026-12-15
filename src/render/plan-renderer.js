@@ -327,16 +327,24 @@ function roomLabelLayout(){
  const rooms=(state.wallFinishes?FurnishWallFinish.spatial(canvasEffectivePlan()).rooms:ROOMS).filter(r=>r.poly.length).map(r=>({...r,name:nm(state.rooms[r.id].name)})),obstacles=ui.layers.furn?renderableFurniture().filter(f=>!['rug','pendant','curtain','wallart'].includes(f.type)).flatMap(f=>FurnishGeometry.footprints(f)):[],rotation=drawingRotation(),key=JSON.stringify([rooms.map(r=>[r.id,r.at,r.name,r.poly,r.rings,r.polys]),obstacles,rotation]);
  if(roomLabelLayoutCache?.key!==key)roomLabelLayoutCache={key,positions:new Map(FurnishDrawing.roomLabels(rooms,obstacles,{rotation}).map(v=>[v.id,v]))};return roomLabelLayoutCache.positions;
 }
+function roomAreaText(plan,id,compact=false){
+ const {raw,clear,loss,pending}=FurnishProject.roomAreas(plan,id);
+ const label=pending?tr('参考净','Provisional'):tr('净','Clear');
+ const value=n=>n===null?'—':n.toFixed(2);
+ const main=label+' '+value(clear)+' m²';
+ if(compact)return main;
+ return main+' · '+tr('原始','Survey')+' '+value(raw)+' · '+tr('减少','Loss')+' '+value(loss)+' m²';
+}
 function renderLabels(){
   const g = $('#gLabels');
   g.setAttribute('display', ui.layers.labels ? 'inline' : 'none');
   const positions=globalThis.FurnishDrawing?roomLabelLayout():null;
-  const finishPlan=state.wallFinishes?canvasEffectivePlan():null;
-  const rooms=finishPlan?FurnishWallFinish.spatial(finishPlan).rooms:ROOMS,finishPrefix=finishPlan?.wallFinish?.pending.length?tr('参考净 ','Provisional '):state.wallFinishes?tr('净 ','Clear '):'';
+  const finishPlan=canvasEffectivePlan();
+  const rooms=FurnishWallFinish.spatial(finishPlan).rooms;
   g.innerHTML = rooms.filter(r => r.at).map(r => {
     const chosen=positions?.get(r.id),[x,y]=chosen?.at||r.at,size=chosen?.size||1,halo = `stroke="${PAL.halo}" stroke-width="45" paint-order="stroke" stroke-linejoin="round"`;
-    return `<g data-room-label="${r.id}" data-label-at="${x},${y}" transform="rotate(${globalThis.FurnishDrawing?-drawingRotation():0} ${x} ${y})"><text x="${x}" y="${y-100*size}" dominant-baseline="central" font-size="${250*size}" font-weight="600" text-anchor="middle" fill="${PAL.label}" ${halo}>${esc(nm(state.rooms[r.id].name))}</text>
-      <text x="${x}" y="${y+160*size}" dominant-baseline="central" font-size="${175*size}" text-anchor="middle" fill="${PAL.labelSub}" ${halo}>${finishPrefix}${fmt(area(r.poly))} m²</text></g>`;
+    return `<g data-room-label="${r.id}" data-label-at="${x},${y}" transform="rotate(${globalThis.FurnishDrawing?-drawingRotation():0} ${x} ${y})"><title>${roomAreaText(finishPlan,r.id)}</title><text x="${x}" y="${y-100*size}" dominant-baseline="central" font-size="${250*size}" font-weight="600" text-anchor="middle" fill="${PAL.label}" ${halo}>${esc(nm(state.rooms[r.id].name))}</text>
+      <text x="${x}" y="${y+160*size}" dominant-baseline="central" font-size="${175*size}" text-anchor="middle" fill="${PAL.labelSub}" ${halo}>${roomAreaText(finishPlan,r.id,true)}</text></g>`;
   }).join('');
 }
 

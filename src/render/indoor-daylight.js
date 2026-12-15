@@ -103,7 +103,7 @@ function writeFloorPhoto(target,offset,pixels,width,height,groundGain,skyGain){
   }
  }
 }
-function planarWindowMask(T,renderer,camera,lighting){
+function planarWindowMask(T,renderer,defaultCamera,lighting){
  const scene=new T.Scene(),view=new T.PerspectiveCamera();
  scene.background=new T.Color(0);
  const up=new T.Vector3(),direction=new T.Vector3(),look=new T.Vector3();
@@ -195,7 +195,7 @@ function planarWindowMask(T,renderer,camera,lighting){
  function capture(snapshot,geometryKey){
   pose=null;key=geometryKey;hide();
   floor=snapshot.reflectionFloor;
-  const hasFloor=camera?.isPerspectiveCamera&&Number.isFinite(floor)&&snapshot.geometry.length>0;
+  const hasFloor=defaultCamera?.isPerspectiveCamera&&Number.isFinite(floor)&&snapshot.geometry.length>0;
   clearMeshes(!hasFloor);
   if(!hasFloor){
    target?.dispose();target=null;uniforms.furnishPlanarMask.value=uniforms.furnishPlanarDepth.value=null;
@@ -300,7 +300,7 @@ function planarWindowMask(T,renderer,camera,lighting){
   }
   return true;
  }
- function update(expectedKey,moving){
+ function update(expectedKey,moving,camera=defaultCamera){
   if(key!==expectedKey||!scene.children.length){hide();return;}
   const checkPositions=moving||movingLast;
   movingLast=moving;
@@ -1987,7 +1987,9 @@ const indirectDiffuse=`
       e=mix(e,vec3(backLight),topWeight);
      #endif
     }
-    reflectedLight.indirectDiffuse=e*BRDF_Lambert(material.diffuseColor);`;
+    // Soft diffuse fill in deep recesses, fading out in bright rooms.
+    float fill=0.16*(1.0-furnishCutawayWeight)/(1.0+dot(e,vec3(0.333)));
+    reflectedLight.indirectDiffuse=(e+vec3(fill))*BRDF_Lambert(material.diffuseColor);`;
 const receiverCorrection=`vec3 correction=texture2D(furnishReceiverAtlas,furnishReceiverAtlasUv).rgb;
      e=max(vec3(0.0),e+correction);`;
 const useReceiver='furnishReceiverAtlasActive>0.0&&furnishReceiverAtlasUv.x>0.0';
@@ -2421,7 +2423,16 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
       shader.vertexShader='varying vec3 furnishIrradiancePosition;\n'+shader.vertexShader.replace('#include <project_vertex>',vertexCode);
       const depthGuard=state.floor?planarDepthGuard(shader.fragmentShader,renderer.capabilities.maxTextures??16):'';
       shader.fragmentShader=fragmentCode+(glossy?windowFragmentCode(grainAxis,state.floor,depthGuard):'')+
-       shader.fragmentShader.replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer,roomReflection));
+       shader.fragmentShader.replace('#include <opaque_fragment>',`
+        // Apply the same shoulder before both direct ACES output and HDR
+        // resolve. Leave the outdoor backdrop and overhead cutaway alone.
+        if(furnishIrradianceActive>0.0){
+         float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
+         float gain=(0.78+0.85/(1.0+max(peak,0.0)*6.0))/(1.0+0.44*max(peak-0.55,0.0));
+         outgoingLight*=mix(vec3(0.94,1.0,1.12)*gain,vec3(1.0),furnishCutawayWeight);
+        }
+        #include <opaque_fragment>
+       `).replace('#include <aomap_fragment>',indirectCode(glossy,state.contact,grainAxis,woodCoat,sheen,sheer,roomReflection));
      }
      // Room finishes may wrap an already patched base material after an
      // edit or undo. Add the surface term even when that base supplied GI.
@@ -2906,8 +2917,8 @@ function create(T,renderer,{invalidate,onChange,compileScene,compileCamera,withC
   setDisplayHDR:active=>{horizonBackdrop.uniforms.furnishOutdoorDisplayHDR.value=active?1:0;},updateContacts:group=>{
   roomContact?.update(group);
   if(texture){rugs.update(group);tabletop.update(group);}
- },updateReflection:moving=>{
-  if(windowTexture&&windowLayout===geometryLayout)reflection.update(next?.geometryKey,moving);
+ },updateReflection:(moving,camera)=>{
+  if(windowTexture&&windowLayout===geometryLayout)reflection.update(next?.geometryKey,moving,camera);
   else reflection.hide();
  },
   active:()=>uniform.furnishIrradianceActive.value>0,fixturesActive:()=>uniform.furnishFixtureIrradianceActive.value>0,

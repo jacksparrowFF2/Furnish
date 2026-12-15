@@ -328,8 +328,8 @@ function updateHeader(){
   identity.setAttribute('aria-label',window.FurnishProjectMenu?.available()?tr(`切换项目 · ${name.textContent}`,`Switch project · ${name.textContent}`):tr(`户型库 · ${name.textContent}`,`Floor plans · ${name.textContent}`));
   const stage = state.architecture?.phase === 'survey' ? tr('原始结构录入 · 未锁定', 'Survey · unlocked') :
     state.architecture ? tr('装修设计 · 结构已锁定', 'Design · structure locked') : tr('示例布局', 'Example layout');
-  const areaText = tr(`套内使用面积约 ${fmt(tot)} m² · 尺寸单位 mm${PLAN.note ? ' · ' + PLAN.note : ''}`,
-    `Net floor area ≈ ${fmt(tot)} m² · Units: mm${PLAN.noteEn ? ' · ' + PLAN.noteEn : ''}`);
+  const areaText = tr(`原始套内面积约 ${fmt(tot)} m² · 尺寸单位 mm${PLAN.note ? ' · ' + PLAN.note : ''}`,
+    `Survey floor area ≈ ${fmt(tot)} m² · Units: mm${PLAN.noteEn ? ' · ' + PLAN.noteEn : ''}`);
   identity.title = window.FurnishProjectMenu?.available()?identity.getAttribute('aria-label'):`${name.textContent} · ${stage} · ${areaText}`;
   $('#undo').disabled = !undoStack.length; $('#redo').disabled = !redoStack.length;
   const n = selIds().length;
@@ -426,7 +426,7 @@ function cmdSource(){
   STYLES.forEach(s => items.push({g:tr('风格', 'Styles'), icon:'palette', zh:`预览风格：${s.zh}`, en:`Preview style: ${s.en}`, run:() => applyStyle(s.id)}));
   PLANS.forEach(p => items.push({g:tr('户型', 'Plans'), icon:'home', zh:`切换户型：${p.name}`, en:`Switch plan: ${p.en}`, run:() => setPlan(p.id), key:p.id === PLAN.id ? tr('当前', 'current') : ''}));
   ROOMS.forEach(r => items.push({g:tr('房间', 'Rooms'), icon:'target', zh:`定位房间：${state.rooms[r.id].name}`, en:`Go to room: ${EN(state.rooms[r.id].name)}`,
-    run:() => { select({kind:'room', id:r.id}); if (is3D()) window.View3D.flyToRoom(r.id); else zoomToBox(bbox(r.poly), 400); }, key:`${fmt(area(r.poly), 1)} m²`}));
+    run:() => { select({kind:'room', id:r.id}); if (is3D()) window.View3D.flyToRoom(r.id); else zoomToBox(bbox(r.poly), 400); }, key:`${roomAreaText(canvasEffectivePlan(),r.id,true)}`}));
   libAll().forEach(c => c.items.forEach(it => items.push({g:tr('添加家具', 'Add furniture'), icon:'plus', zh:`添加：${it[1]}`, en:`Add: ${EN(it[1])}`, run:() => {
     const p = ui.sel?.kind === 'room' ? (b => ({x:(b[0]+b[2])/2, y:(b[1]+b[3])/2}))(bbox(ROOMS.find(r => r.id === ui.sel.id).poly))
       : is3D() ? (r => window.View3D.groundAt(r.left + r.width/2, r.top + r.height/2))($('#stage').getBoundingClientRect()) : null;
@@ -1049,8 +1049,8 @@ addEventListener('beforeprint', () => {
   // 打印抬头：方案名 + 面积表
   const tot = ROOMS.filter(r => r.counted !== false).reduce((a,r) => a + area(r.poly), 0);
   $('#printHead').innerHTML = `<h2>${esc(nm(PLAN.name))} · ${tr('装修方案','Design')}</h2>
-    <div class="sub">${new Date().toLocaleString()} · ${tr('套内使用面积','Net area')} ≈ ${fmt(tot)} m² · ${tr('家具','Items')} ${state.furniture.length}${tr(' 件','')}</div>
-    <table>${ROOMS.map(r => `<tr><td style="padding-right:16px">${esc(nm(state.rooms[r.id].name))}${r.counted === false ? ' *' : ''}</td><td style="text-align:right">${fmt(area(r.poly))} m²</td></tr>`).join('')}</table>`;
+    <div class="sub">${new Date().toLocaleString()} · ${tr('原始套内面积','Survey area')} ≈ ${fmt(tot)} m² · ${tr('家具','Items')} ${state.furniture.length}${tr(' 件','')}</div>
+    <table>${ROOMS.map(r => `<tr><td style="padding-right:16px">${esc(nm(state.rooms[r.id].name))}${r.counted === false ? ' *' : ''}</td><td style="text-align:right">${roomAreaText(canvasEffectivePlan(),r.id)}</td></tr>`).join('')}</table>`;
 });
 addEventListener('afterprint', () => { if (printTheme === 'dark') setTheme('dark'); printTheme = null; applyView(); });
 $('#printPlan').onclick = () => window.print();

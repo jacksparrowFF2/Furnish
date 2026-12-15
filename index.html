@@ -2302,7 +2302,7 @@ function sync(force){
   else opt.sunPreview=undefined;
   const changed=opt.nightLights!==settings.nightLights||Object.keys(settings).some(k=>k!=='solar'&&opt[k]!==settings[k])||opt.solar?.latitude!==settings.solar?.latitude||opt.solar?.date!==settings.solar?.date;
   Object.assign(opt,{solar:undefined,nightLights:undefined},settings);
-  if(opt.mode==='walk')opt.cut=2.8;
+  if(opt.mode==='walk'||tourActive)opt.cut=2.8;
   const north=JSON.stringify(state.drawing?.northAngle??null);
   const displayChanged=force||changed||sigNorth!==north;
   if(displayChanged){
@@ -2373,7 +2373,7 @@ function sceneSun({hour=opt.hour,night:nightMode=opt.night}=materialLighting||{}
 }
 let lightSwitches;
 function viewAmbient({night,environment}){return environment.ambient*(materialLook&&!night?.76:1);}
-function wantsIndoorDaylight(){return active&&opt.cut===2.8&&globalThis.FurnishProgressiveView?.mode()==='raster-daylight';}
+function wantsIndoorDaylight(){return active&&opt.cut===2.8&&(tourActive||globalThis.FurnishProgressiveView?.mode()==='raster-daylight');}
 let daylightFixtureKey,daylightFixtures;
 function updateIndoorDaylight(){
  if(!indoorDaylight)return;
@@ -2383,7 +2383,7 @@ function updateIndoorDaylight(){
  }
  if(opt.sunPreview||!floorScenePlan||daylightMotion||productionMotionPending())return;
  const {position,warm,environment,sky=1}=sceneSun();
- const hideCeilings=ui.ceilingMode==='hidden';
+ const hideCeilings=!tourActive&&ui.ceilingMode==='hidden';
  const geometryKey=daylightGeometryRevision+':'+Boolean(furnG.visible);
  const fixtureKey=opt.lamps?geometryKey:null;
  if(fixtureKey!==daylightFixtureKey){
@@ -2513,22 +2513,44 @@ function camTween(A, B, e){
 }
 function setPose(P){ orbitRange(P.p.distanceTo(P.t));camera.position.copy(P.p); orbit.target.copy(P.t); camera.lookAt(P.t); }
 function flyTo(B, dur = 900){ orbitRange(Math.max(camera.position.distanceTo(orbit.target),B.p.distanceTo(B.t)));fly = {t0:performance.now(), dur, A:curPose(), B}; }
-let closeShowcase;
+let closeShowcase,tourActive=false;
+function setTour(activeTour){
+ if(tourActive===activeTour)return;
+ tourActive=activeTour;
+ if(ui.ceilingMode==='hidden')daylightGeometryRevision++;
+ sync();
+ applyLight();
+}
+function tourFrame(view,target){
+ if(indoorDaylightStatus()?.state==='preparing'||productionMotionPending()||opt.lamps&&ceilingWashNeeded)return false;
+ const helpers=[selHelper,clearanceG,elevationG,issueG,wallLabelG,labelG].filter(g=>g?.visible);
+ ceilingDisplay.restore();
+ try{
+  for(const g of helpers)g.visible=false;
+  drawRasterScene(false,false,view,target);
+  return true;
+ }finally{
+  for(const g of helpers)g.visible=true;
+  applyObservationLayers();
+ }
+}
+
 function openShowcase(visit){
  if(!active||anim||closeShowcase)return;
  if(opt.mode!=='orbit'){toast(tr('请先切换到鸟瞰','Switch to orbit first'));return;}
- const list=FurnishWallFinish.spatial(floorScenePlan).rooms.filter(r=>r.at&&r.poly.length&&r.counted!==false);
- const rooms=list.map(r=>{
-  const points=r.poly.flatMap(([x,y])=>[new THREE.Vector3(wx(x),0,wz(y)),new THREE.Vector3(wx(x),H,wz(y))]);
-  return {id:r.id,poly:r.poly,name:nm(state.rooms[r.id]?.name||r.name),area:area(r.poly).toFixed(1)+' m²',
-   ids:new Set(state.furniture.filter(f=>FurnishElectrical.roomFor(list,f.cx,f.cy)===r).map(f=>f.id)),
-   bounds:new THREE.Box3().setFromPoints(points),anchor:new THREE.Vector3(wx(r.at[0]),.72,wz(r.at[1]))};
- });
  try{
-  closeShowcase=FurnishShowcase.open({visit,wx,wz,T:THREE,Controls:OrbitControls,renderer,effects:viewportEffects,environment:envTex,
+  if(visit?.eye)setTour(true);
+  const list=FurnishWallFinish.spatial(floorScenePlan).rooms.filter(r=>r.at&&r.poly.length&&r.counted!==false);
+  const rooms=list.map(r=>{
+   const points=r.poly.flatMap(([x,y])=>[new THREE.Vector3(wx(x),0,wz(y)),new THREE.Vector3(wx(x),H,wz(y))]);
+   return {id:r.id,poly:r.poly,name:nm(state.rooms[r.id]?.name||r.name),area:roomAreaText(floorScenePlan,r.id,true),areaDetail:roomAreaText(floorScenePlan,r.id),
+    ids:new Set(state.furniture.filter(f=>FurnishElectrical.roomFor(list,f.cx,f.cy)===r).map(f=>f.id)),
+    bounds:new THREE.Box3().setFromPoints(points),anchor:new THREE.Vector3(wx(r.at[0]),.72,wz(r.at[1]))};
+  });
+  closeShowcase=FurnishShowcase.open({visit,tourFrame,wx,wz,T:THREE,Controls:OrbitControls,renderer,effects:viewportEffects,environment:envTex,
    architecture:archUp,floor:archFloor,furniture:furnG,items:state.furniture,rooms,library:LIB,tr,cut:opt.cut,
-   restore(){closeShowcase=null;releaseViewportIfIdle();invalidate(true);}});
- }catch(error){console.error(error);toast(error.message);}
+   restore(){closeShowcase=null;setTour(false);releaseViewportIfIdle();invalidate(true);}});
+ }catch(error){setTour(false);console.error(error);toast(error.message);}
 }
 function flyToRoom(id){
   if(id==='__all'){clearObservation();flyTo(isoWhole());return;}
@@ -3426,12 +3448,12 @@ function applyPendingSun(){
   opt.hour=preview.hour;
   applyLight();
 }
-function prepareRasterScene(){
+function prepareRasterScene(view=camera){
   interiorDaylight?.contacts();
   indoorDaylight?.updateContacts(furnG);
-  indoorDaylight?.updateReflection(daylightMotion||furnitureBodyDragging||selectionTransform?.dragging());
+  indoorDaylight?.updateReflection(daylightMotion||furnitureBodyDragging||selectionTransform?.dragging(),view);
   const capabilities=viewportDaylight()?indoorDaylight.lightCapabilities():renderer.capabilities;
-  const budget=FurnishDownlightModel.limitLights(scene,camera,capabilities,interiorDaylight?.panelRoom(camera.position),
+  const budget=FurnishDownlightModel.limitLights(scene,view,capabilities,interiorDaylight?.panelRoom(view.position),
     {fixtureBounce:indoorDaylight?.fixturesActive()});
   if(budget.coveShadowAdded||budget.panelShadowAdded)renderer.shadowMap.needsUpdate=true;
 }
@@ -3468,8 +3490,8 @@ function renderScene(onlySun=false,interactive=false){
   if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false,interactive));
   return drawRasterScene(onlySun,interactive);
 }
-function drawRasterScene(onlySun,interactive){
-  if(!onlySun)prepareRasterScene();
+function drawRasterScene(onlySun,interactive,view=camera,target=orbit.target){
+  if(!onlySun)prepareRasterScene(view);
   const sunScrubbing=!!opt.sunPreview;
   const qualityChanged=sunMapPreview!==sunScrubbing;
   if(qualityChanged){
@@ -3488,22 +3510,22 @@ function drawRasterScene(onlySun,interactive){
   const smaa=effectsAllowed&&(settledMaterial||manualEffects&&q.aa)&&(!viewportAO||viewportAO.smaaAvailable());
   const linear=!!viewportDaylight();
   // The one-sided structural roof is culled from above in every raster ceiling mode.
-  const cutaway=linear&&opt.mode==='orbit'&&camera.position.y>H;
-  const cutawayWeight=cutaway?THREE.MathUtils.smoothstep(camera.position.y-H,0,.6)*
-    THREE.MathUtils.smoothstep((camera.position.y-orbit.target.y)/camera.position.distanceTo(orbit.target),.15,.5):0;
+  const cutaway=linear&&opt.mode==='orbit'&&view.position.y>H;
+  const cutawayWeight=cutaway?THREE.MathUtils.smoothstep(view.position.y-H,0,.6)*
+    THREE.MathUtils.smoothstep((view.position.y-target.y)/view.position.distanceTo(target),.15,.5):0;
   indoorDaylight?.setCutawayView(cutawayWeight,H);
   if(sunScrubbing&&(qualityChanged||!onlySun))collectSunPreviewDetails();
   for(const mesh of sunPreviewDetails)mesh.visible=false;
   try{
     if(linear||ao||bloom||smaa){
       const effects=viewportEffects();
-      const drawn=effects.draw(scene,camera,{aoEnabled:ao,contactOnly:settledMaterial||preset==='balanced'||preset==='high'&&bloomNight,bloomRevision:bloom?bloomRevision:undefined,
+      const drawn=effects.draw(scene,view,{aoEnabled:ao,contactOnly:settledMaterial||preset==='balanced'||preset==='high'&&bloomNight,bloomRevision:bloom?bloomRevision:undefined,
         smaaEnabled:smaa,linearHDR:linear,moving:linear&&interactive&&daylightGesture(),withLinearColor:withLinearViewport});
       if((ao&&!effects.available())||(bloom&&!effects.bloomAvailable())||(smaa&&!effects.smaaAvailable()))updateEffectControls();
       if(drawn)return;
     }
     releaseViewportIfIdle();
-    renderer.render(scene,camera);
+    renderer.render(scene,view);
   }
   finally{for(const mesh of sunPreviewDetails)mesh.visible=true;}
 }
