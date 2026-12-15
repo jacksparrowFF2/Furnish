@@ -17,10 +17,13 @@ async function check(context,url,output){
  await click('#vSite');
  const drawing=page.waitForEvent('download');await click('.site-rooms [data-room]');await click('[data-plan]');
  assert(fs.readFileSync(await (await drawing).path(),'utf8').includes('viewBox'));
- await page.selectOption('.site-dialog select','');await click('[data-add=routes]');
- await page.fill('.site-dialog [name=title]','冷水支路');
- await page.fill('.site-dialog [name=points]','200,200,600\n3200,200,600\n3200,2400,600');
- await click('.site-dialog form button');
+ await page.selectOption('.site-dialog select','');
+ for(const name of ['冷水支路','同路径支路']){
+  await click('[data-add=routes]');
+  await page.fill('.site-dialog [name=title]',name);
+  await page.fill('.site-dialog [name=points]','200,200,600\n3200,200,600\n3200,2400,600');
+  await click('.site-dialog form button');
+ }
  assert.equal(await page.evaluate(()=>state.siteBook.routes[0].diameter),20);
  await click('[data-add=records]');await page.fill('.site-dialog [name=title]','测试记录');
  await page.setInputFiles('.site-dialog [name=file]',{name:'proof.pdf',mimeType:'application/pdf',buffer:Buffer.from('test')});
@@ -30,6 +33,35 @@ async function check(context,url,output){
  assert.match(await page.locator('.site-rooms').innerText(),/净 .*原始 .*减少/);
  await shot('book');
  await click('[data-view^="site/"]');await page.waitForSelector('#showcase[data-ready]');
+ const route=page.locator('[aria-label="定位管线"]');
+ const key=await route.inputValue();assert.match(key,/^site\//);
+ await page.uncheck('[data-context]');
+ await page.selectOption('[aria-label="管线类别"]','cold');
+ assert.equal(await route.inputValue(),'');
+ await page.waitForSelector('[data-action=save]:enabled');
+ // Read the actual projected cold-water stroke, then pick it in CSS pixels.
+ const canvas=page.locator('#showcase canvas');
+ const point=await canvas.evaluate(c=>{
+  const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+  for(let i=0;i<pixels.length;i+=4){
+   if(pixels[i]===22&&pixels[i+1]===119&&pixels[i+2]===208){
+    const x=(i/4%c.width)*c.clientWidth/c.width,y=Math.floor(i/4/c.width)*c.clientHeight/c.height;
+    if(x>300&&y>55&&x<c.clientWidth-30&&y<c.clientHeight-30)return {x,y};
+   }
+  }
+ });
+ assert.ok(point);await canvas.click({position:point});
+ assert.equal(await route.inputValue(),key);
+ await page.waitForSelector('[data-action=save]:enabled');
+ await page.check('[data-context]');
+ await page.waitForSelector('[data-action=save]:enabled');
+ await canvas.click({position:point});assert.notEqual(await route.inputValue(),key);
+ await canvas.click({position:point});assert.equal(await route.inputValue(),key);
+ await page.waitForSelector('[data-action=save]:enabled');
+ const png=page.waitForEvent('download');await click('[data-action=save]');
+ const bytes=fs.readFileSync(await (await png).path());
+ assert.equal(bytes.toString('ascii',1,4),'PNG');
+ assert.equal(bytes.toString('base64'),await canvas.evaluate(c=>c.toDataURL().split(',')[1]));
  await shot('pipes');await page.keyboard.press('Escape');
  await page.evaluate(()=>{undo();if(state.siteBook.records.length)throw Error('undo');redo();});
  const pose=()=>page.evaluate(async()=>JSON.stringify((await View3D.captureInspectionView()).pose));

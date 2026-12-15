@@ -34,6 +34,36 @@ function placeLabel(x,y,w,h,width,height,used){
   const rect={left,top,w,h};used.push(rect);return rect;
  }
 }
+// Clip in camera space before dividing by depth. Keep the same segments
+// for the visible overlay, pointer picking and the exported PNG.
+function projectRoute(points,camera,w,h){
+ const view=points.map(p=>p.clone().applyMatrix4(camera.matrixWorldInverse));
+ const screen=p=>{
+  const v=p.clone().applyMatrix4(camera.projectionMatrix);
+  return [(1+v.x)*w/2,(1-v.y)*h/2];
+ };
+ const segments=[];
+ for(let i=1;i<view.length;i++){
+  const a=view[i-1],b=view[i],dz=b.z-a.z;
+  let lo=0,hi=1;
+  if(dz===0){if(-a.z<camera.near||-a.z>camera.far)continue;}
+  else{
+   const near=(-camera.near-a.z)/dz,far=(-camera.far-a.z)/dz;
+   lo=Math.max(0,Math.min(near,far));hi=Math.min(1,Math.max(near,far));
+   if(lo>hi)continue;
+  }
+  segments.push([screen(a.clone().lerp(b,lo)),screen(a.clone().lerp(b,hi))]);
+ }
+ return {segments,ends:[view[0],view.at(-1)].map(p=>-p.z>=camera.near&&-p.z<=camera.far?screen(p):null)};
+}
+function routeDistance(segments,x,y){
+ let best=Infinity;
+ for(const [[a,b],[c,d]] of segments){
+  const u=c-a,v=d-b,t=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));
+  best=Math.min(best,Math.hypot(x-a-t*u,y-b-t*v));
+ }
+ return best;
+}
 function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,architecture,floor,furniture,items,rooms,library,tr,restore,cut}){
  const dialog=document.createElement('dialog');
  dialog.id='showcase';
@@ -313,7 +343,7 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
     // exported PNG aspect to the preview, even with side panels open.
     const ratio=aspect(),width=Math.min(src.width,Math.round(src.height*ratio)),height=Math.round(width/ratio);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-    ctx.drawImage(src,0,0,width,height);layout();
+    ctx.drawImage(src,0,0,width,height);drawRoutes?.();layout();
     dialog.dataset.ready=mode;q('[data-action=save]').disabled=false;
    }catch(error){close();console.error(error);root.alert(error.message);}
    finally{renderer.toneMappingExposure=exposure;shadows.needsUpdate=previous;}
@@ -325,7 +355,7 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
   updateModel();request();
  }
  // Tour and service overlays use the independent showcase camera.
- let animation,sequence,services=[],opacity={wall:.16,item:.22,floor:.45};
+ let animation,sequence,drawRoutes,opacity={wall:.16,item:.22,floor:.45};
  function stop(){
   cancelAnimationFrame(animation);clearInterval(sequence);sequence=null;animation=null;
   if(q('[data-play]'))q('[data-play]').textContent='自动播放';
@@ -472,18 +502,19 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
   if(visit.room)requestAnimationFrame(()=>{if(!closed)go(visit.room);});
  }
  function engineering(){
-  q('header strong').textContent='管线透视';
+  q('header strong').textContent='管线透视';dialog.setAttribute('aria-label','管线透视');
   q('[name=walls]').value='full';
   const panel=document.createElement('div');panel.className='sc-services';
-  panel.innerHTML='<strong>管线图层</strong><select aria-label="管线类别"><option value="">全部类别</option></select><select aria-label="定位管线"><option value="">全部管线</option></select><div></div><label>建筑 <input type="range" min="0" max="100" value="16"></label><label>家具 <input type="range" min="0" max="100" value="22"></label><small>不透明度 · 细管适度加粗显示</small>';
+  panel.innerHTML='<strong>管线图层</strong><select aria-label="管线类别"><option value="">全部类别</option></select><select aria-label="定位管线"><option value="">全部管线</option></select><label><input type="checkbox" data-context checked> 保留其他管线</label><div role="status"></div><label>建筑 <input type="range" min="0" max="100" value="16"></label><label>家具 <input type="range" min="0" max="100" value="22"></label><small>点击管线高亮，重复点击切换重叠线。描边宽度仅作示意。</small>';
   q('.sc-frame').append(panel);
   const [kind,line]=panel.querySelectorAll('select'),info=panel.querySelector('div');
   for(const [k,[label]] of Object.entries(visit.kinds))kind.add(new Option(label,k));
-  for(const [i,input] of [...panel.querySelectorAll('input')].entries())input.oninput=()=>{
+  for(const [i,input] of [...panel.querySelectorAll('input[type=range]')].entries())input.oninput=()=>{
    opacity[i?'item':'wall']=+input.value/100;updateModel();request();
   };
-  for(const r of visit.lines){
-   const group=new T.Group(),mat=own(new T.MeshBasicMaterial({color:visit.kinds[r.kind][1]}));
+  const context=panel.querySelector('[data-context]');
+  const services=visit.lines.map(r=>{
+   const color=visit.kinds[r.kind][1],group=new T.Group(),mat=own(new T.MeshBasicMaterial({color}));
    const points=r.path.map(p=>new T.Vector3(wx(p.x),p.z/1000,wz(p.y)));
    const radius=Math.max(.015,(r.diameter||0)/2000);
    for(let i=1;i<points.length;i++){
@@ -492,24 +523,74 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
     const tube=new T.Mesh(own(new T.CylinderGeometry(radius,radius,delta.length(),10)),mat);
     tube.position.lerpVectors(a,b,.5);tube.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());group.add(tube);
    }
-   scene.add(group);services.push({r,group});
-  }
-  function filter(){
-   let selected;
-   for(const {r,group} of services){
-    group.visible=(!kind.value||r.kind===kind.value)&&(!line.value||line.value===r.key);
-    if(group.visible&&line.value){selected=r;frameBounds(new T.Box3().setFromObject(group).expandByScalar(.45),iso());}
-   }
-   info.textContent=selected?visit.describe(selected):services.filter(x=>x.group.visible).length+' 条可定位管线';
-   info.style.color=selected?visit.kinds[selected.kind][1]:'';
+   scene.add(group);
+   return {r,color,group,points};
+  });
+  let visible=[],selected,down;
+  function filter(focus=true){
+   const matches=services.filter(({r})=>!kind.value||kind.value===r.kind);
+   selected=matches.find(({r})=>r.key===line.value);
+   context.disabled=!selected;
+   visible=selected?[...matches.filter(v=>context.checked&&v!==selected),selected]:matches;
+   for(const item of services)item.group.visible=selected?item===selected:matches.includes(item);
+   if(focus)frameBounds(selected?new T.Box3().setFromPoints(selected.points).expandByScalar(.45):bounds,iso());
+   info.textContent=selected?visit.describe(selected.r):matches.length+' 条可定位管线';
+   info.style.borderLeftColor=selected?.color||'#d9d5ce';
    request();
   }
+  drawRoutes=()=>{
+   const w=canvas.clientWidth,h=canvas.clientHeight;
+   if(!w||!h)return;
+   ctx.save();ctx.scale(canvas.width/w,canvas.height/h);
+   ctx.lineCap='round';ctx.lineJoin='round';
+   for(const item of visible){
+    const {segments,ends}=projectRoute(item.points,camera,w,h);
+    item.segments=segments;
+    const active=item===selected,weight=active?4:selected?1.6:2.5;
+    ctx.globalAlpha=!selected||active?1:.36;
+    ctx.beginPath();
+    for(const [[x,y],[u,v]] of segments){ctx.moveTo(x,y);ctx.lineTo(u,v);}
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=weight+2;ctx.stroke();
+    ctx.strokeStyle=item.color;ctx.lineWidth=weight;ctx.stroke();
+    if(!active)continue;
+    const used=[];
+    ends.forEach((end,i)=>{
+     if(!end)return;
+     const [x,y]=end;
+     if(x<0||x>w||y<0||y>h)return;
+     const p=i?item.r.path.at(-1):item.r.path[0];
+     const label=(i?'终':'起')+' · '+Math.round(p.z)+' mm';
+     ctx.font='600 12px system-ui';
+     const width=ctx.measureText(label).width+18;
+     const box=placeLabel(Math.max(width/2+5,Math.min(w-width/2-5,x)),y<44?y+26:y-26,width,23,w,h,used);
+     ctx.fillStyle=item.color;ctx.strokeStyle='white';ctx.lineWidth=2;
+     ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.stroke();
+     if(box){
+      used.push(box);
+      ctx.fillStyle='#1c2d38';ctx.beginPath();ctx.roundRect(box.left,box.top,width,23,6);ctx.fill();
+      ctx.fillStyle='white';ctx.textBaseline='middle';ctx.fillText(label,box.left+9,box.top+11.5);
+     }
+    });
+   }
+   ctx.restore();
+  };
+  canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
+  canvas.addEventListener('click',e=>{
+   if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+   const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+   const hits=services.filter(item=>visible.includes(item)&&routeDistance(item.segments||[],x,y)<=6);
+   if(!hits.length)return;
+   line.value=hits[(hits.indexOf(selected)+1)%hits.length].r.key;
+   filter(false);
+  });
+  context.onchange=()=>filter(false);
   kind.onchange=()=>{
    line.length=1;
    for(const {r} of services)if(!kind.value||kind.value===r.kind)line.add(new Option(visit.kinds[r.kind][0]+' · '+r.name,r.key));
    filter();
   };
-  line.onchange=filter;kind.onchange();line.value=visit.key||'';filter();
+  line.onchange=()=>filter();kind.onchange();
+  if(visit.key){line.value=visit.key;filter();}
  }
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  dialog.oncancel=e=>{e.preventDefault();close();};
@@ -534,7 +615,7 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
  }catch(error){close();throw error;}
  return close;
 }
-const api={open,fit,placeLabel,categories};
+const api={open,fit,placeLabel,categories,projectRoute,routeDistance};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishShowcase=api;
 })(globalThis);

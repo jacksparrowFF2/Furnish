@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 global.FurnishProducts=require('../src/core/product-rules.js');
 global.FurnishElectrical=require('../src/core/electrical-core.js');
-const {categories,fit,placeLabel}=require('../src/render/showcase.js');
+const {categories,fit,placeLabel,projectRoute,routeDistance}=require('../src/render/showcase.js');
 const type=categories(require('../src/data/catalog.js').library);
 for(const [id,key] of Object.entries({cabinet:'cabinet',counter:'cabinet',fridge:'device',window_surround:'structure',floorlamp:'light',panel_bull_g12:'panel',plant:'decor',nightstand:'furniture'}))assert.equal(type({type:id}),key,id);
 const used=[];
@@ -13,6 +13,16 @@ for(const a of used)for(const b of used)if(a!==b)assert.ok(Math.abs(a.top-b.top)
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const imports=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
  const T=await import(imports.three);
+ for(const camera of [new T.PerspectiveCamera(90,2,.1,10),new T.OrthographicCamera(-2,2,1,-1,.1,10)]){
+  const route=projectRoute([1,-1,-11].map(z=>new T.Vector3(0,0,z)),camera,800,400);
+  assert.deepEqual(route.ends,[null,null]);
+  assert.equal(route.segments.length,2);
+  assert.equal(routeDistance(route.segments,400,206),6);
+  assert.equal(projectRoute([1,2].map(z=>new T.Vector3(0,0,z)),camera,800,400).segments.length,0);
+  const line=projectRoute([-1,1].map(x=>new T.Vector3(x,0,-1)),camera,800,400);
+  assert.ok(Math.abs(line.ends[0][0]-200)<1e-6);
+  assert.ok(Math.abs(routeDistance(line.segments,604,203)-5)<1e-6);
+ }
  for(const dir of [[.5,.95,1],[-.76,.42,.11],[0,1,.0001]]){
   const direction=new T.Vector3(...dir).normalize(),aspect=1.75;
   const bounds=new T.Box3(new T.Vector3(-16,-.38,-8),new T.Vector3(4,3,6));

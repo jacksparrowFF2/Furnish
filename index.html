@@ -1646,7 +1646,9 @@ const syncIdentity=FurnishPartIdentity;
         emissive:'#ffe9c4',emissiveIntensity:.9,roughness:.9,side:THREE.DoubleSide
       }), 0, 1.14, bz + .01, .01));
       mirrorLight.userData.vanityMirrorEmitter = .9;
-      decor.add(mirrorLight, syncIdentity.produce("index:site-82",()=>box(mw, .8, .01, mirror(), 0, 1.15, bz + .025)));
+      const glass=syncIdentity.produce("index:site-82",()=>box(mw, .8, .01, mirror(), 0, 1.15, bz + .025));
+      glass.userData.vanityMirror=true;
+      decor.add(mirrorLight,glass);
       decor.add(syncIdentity.produce("index:site-83",()=>cyl(.028, .028, .12, mat('#c8b8a6', {roughness:.3}), w/2 - .08, .81, bz + .1, 16)), syncIdentity.produce("index:site-84",()=>rbox(.18, .03, .12, fabric('#e9e2d6'), -w/2 + .12, .81, .05, .012)));
       break;
     }

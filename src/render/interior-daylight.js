@@ -297,6 +297,7 @@ function create(T,scene,{wx,wz,inside}){
   const paintDetail=profile==='wall',cabinetDetail=profile==='cabinet';
   const apertureReceiver=sunReceiver==='room'||sunReceiver==='wall'&&paintDetail;
   const returnReceiver=apertureReceiver||sunReceiver==='entry';
+  const mirror=profile==='vanity-mirror';
   const ceiling=profile==='ceiling',pile=profile==='pile',stone=profile==='stone';
   const latex=paintDetail||ceiling;
   const replacePaintColor=ceiling||paintDetail&&source.color.getHex()===0x37332b;
@@ -363,7 +364,7 @@ function create(T,scene,{wx,wz,inside}){
     #else
      uniform float furnishDaylightStrength;
      uniform float furnishDaylightTransportActive;
-     ${nightReceiver||finishResponse||upperReceiver||kitchenReceiver?'uniform float furnishNightActive;':''}
+     ${nightReceiver||finishResponse||upperReceiver||kitchenReceiver||mirror?'uniform float furnishNightActive;':''}
     #endif
     uniform vec3 furnishSkyTint;
     uniform vec4 furnishInteriorSun;
@@ -677,6 +678,14 @@ function create(T,scene,{wx,wz,inside}){
      }
     }
     `}
+    ${mirror?`
+     // Keep the reflected light's hue, with a soft shoulder before night exposure.
+     if(furnishNightActive>0.0){
+      vec3 spec=reflectedLight.directSpecular;
+      float peak=max(spec.r,max(spec.g,spec.b));
+      reflectedLight.directSpecular=spec/(1.0+peak*40.0);
+     }
+    `:''}
     ${upperReceiver?`
      if(furnishNightActive>0.0){
       vec3 upperNormal=normalize((vec4(geometryNormal,0.0)*viewMatrix).xyz);
@@ -705,6 +714,10 @@ function create(T,scene,{wx,wz,inside}){
       // Cabinet undersides see the lit worktop and floor. Vertical
       // surfaces receive both this return and adjacent wall scatter.
       float gain=mix(0.32,0.19,abs(receiver.y));
+      // Low cabinet interiors receive a broad floor return. Fade it
+      // before worktop height and preserve the fixture field's falloff.
+      float low=1.0-smoothstep(0.48,0.92,furnishInteriorPosition.y);
+      gain+=low*(0.22+0.18*max(0.0,-receiver.y))*(1.0-0.65*max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*returned*gain*(1.0-metalnessFactor);
      }
     `:''}
@@ -857,13 +870,13 @@ function create(T,scene,{wx,wz,inside}){
  }
  function paint(mesh,profile='',edgeBox,upperReceiver='',kitchenReceiver=false,sunReceiver='',nicheReceiver='',seatReceiver=false){
   const previous=decorated.get(mesh);
-  if((previous?.sunReceiver===sunReceiver&&previous.nicheReceiver===nicheReceiver&&previous.seatReceiver===seatReceiver)||!bounds||!mesh.isMesh||!box.setFromObject(mesh).intersectsBox(bounds))return;
+  if((previous?.sunReceiver===sunReceiver&&previous.nicheReceiver===nicheReceiver&&previous.seatReceiver===seatReceiver&&previous.kitchenReceiver===kitchenReceiver)||!bounds||!mesh.isMesh||!box.setFromObject(mesh).intersectsBox(bounds))return;
   const source=previous?.source??mesh.material;
   const variant=m=>appearance(m,profile,edgeBox,upperReceiver,kitchenReceiver,sunReceiver,nicheReceiver,seatReceiver);
   const next=Array.isArray(source)?source.map(variant):variant(source);
   if(previous&&(Array.isArray(next)?next.every((m,i)=>m===previous.next[i]):next===previous.next))return;
   if(Array.isArray(source)?source.every((m,i)=>m===next[i]):source===next)return;
-  decorated.set(mesh,{source,next,sunReceiver,nicheReceiver,seatReceiver});
+  decorated.set(mesh,{source,next,sunReceiver,nicheReceiver,seatReceiver,kitchenReceiver});
   mesh.material=next;
  }
  function findSupports(model,cabinet,padding=.19){
@@ -1287,6 +1300,9 @@ function create(T,scene,{wx,wz,inside}){
    const f=byId.get(model.userData.fid);
    if(!f||!roomById.has(model.userData.floorBase?.roomId))continue;
    const base=model.userData.floorBase;
+   const product=root.FurnishProducts?.definition(f);
+   const kitchenBody=base.roomId===kitchenRoom&&(f.kitchen||f.type==='kitchenwall'||product?.hoodMotion||
+    product?.family==='under-sink-purifier'||product?.family==='arrow-sink');
    const scopedCabinet=f.type==='cabinet'&&finishRooms.has(base.roomId);
    const sunReceiver=receiver(base.roomId);
    const sideboard=scopedCabinet&&f.id===sideboardId&&f.cabinet?.sideboard?findNiche(model,appliance):null;
@@ -1307,13 +1323,12 @@ function create(T,scene,{wx,wz,inside}){
      stoneSupport={model,appliance:tray,surface};
      uniforms.furnishStoneTop.value=surface.max.y;
     }
-    const kitchenReceiver=base.roomId===kitchenRoom&&
-     (f.kitchen||f.type==='kitchenwall'||root.FurnishProducts?.definition(f)?.hoodMotion)&&!part.cabinetHardware;
+    const kitchenReceiver=kitchenBody&&!part.cabinetHardware;
     const matte=kitchenReceiver&&(part.cabinetDoorSize||part.cabinetDrawerBoard==='front')&&
      !mesh.material?.map&&mesh.material?.metalness===0;
     const veneer=scopedCabinet&&mesh.material?.map&&part.cabinetSurface&&
      (part.cabinetSurface!=='solid'||part.cabinetSection==='operationBack');
-    const finish=pillows.includes(model)?'pillow':pile?'pile':coffeePart==='white-stone'?'stone':
+    const finish=part.vanityMirror?'vanity-mirror':pillows.includes(model)?'pillow':pile?'pile':coffeePart==='white-stone'?'stone':
      coffeePart&&mesh.material?.map?'wood':satin?'cabinet':veneer?'veneer':matte?'matte':'';
     const seatReceiver=model===sofa?.model&&!!part.yeswoodUpholstery;
     if(seatReceiver&&part.yeswoodUpholstery==='seat')sofa.seats.push(mesh);

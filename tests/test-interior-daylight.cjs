@@ -1436,6 +1436,17 @@ require('../src/render/indoor-daylight.js');
  kitchenCabinet.userData={fid:'kitchen-test',floorBase:{roomId:kitchenId,known:true,z:60}};
  kitchenCabinet.position.set(9.5,1.1,2.5);kitchenCabinet.add(matteFace);furnG.add(kitchenCabinet);
  pilot.begin(nightPlan,archFloor,archUp,furnG,[{id:'kitchen-test',type:'kitchenwall'}]);
+ const mirrorFace=new T.Mesh(matteFace.geometry,paint);
+ mirrorFace.userData.vanityMirror=true;kitchenCabinet.add(mirrorFace);
+ pilot.begin(nightPlan,archFloor,archUp,furnG,[{id:'kitchen-test',type:'kitchenwall'}]);
+ const receiverShaderSource=mesh=>{
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <aomap_fragment>'};
+  mesh.material.onBeforeCompile(shader);return shader.fragmentShader;
+ };
+ assert.match(receiverShaderSource(mirrorFace),/directSpecular=spec/);
+ assert.doesNotMatch(receiverShaderSource(matteFace),/directSpecular=spec/);
+ assert.match(receiverShaderSource(matteFace),/gain\+=low/);
+ kitchenCabinet.remove(mirrorFace);
  const matteShader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <roughnessmap_fragment>\n#include <normal_fragment_maps>'};
  matteFace.material.onBeforeCompile(matteShader);
  assert.match(matteShader.fragmentShader,/furnishFineEdges\*min/);
