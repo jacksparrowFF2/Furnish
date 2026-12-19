@@ -71,7 +71,11 @@ globalThis.FurnishElectricalUI=(()=>{
   return markers.map(f=>`<g transform="rotate(${drawingRotation()})" pointer-events="none"><circle data-electrical-peer="${esc(f.id)}" cx="${f.cx}" cy="${f.cy}" r="${17/view.s}" fill="none" stroke="#00877e" stroke-width="3" vector-effect="non-scaling-stroke"/></g>`).join('');
  }
  let lightFocus=null;
- const lightColors=['#00877e','#b35431','#6662ad','#3875ab'];
+ const lightStyles={
+  smart:{color:'#009ca6',label:'智能双控'},
+  conventional:{color:'#e36d17',label:'常规双控'},
+  single:{color:'#65758f',label:'单控'}
+ };
  const routeId=r=>JSON.stringify([r.source.id,r.key]);
  function lightMap(visibleLayers=true){
   const map=E.lightingControls(state,ROOMS,(source,id)=>!visibleLayers||
@@ -112,10 +116,10 @@ globalThis.FurnishElectricalUI=(()=>{
   const segments=new Map(),switches=new Map(),connected=new Set(),lit=new Set();
   const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
   const curves=routes.map(r=>{
-   const on=exporting||highlight(r),color=lightColors[r.key];
+   const on=exporting||highlight(r),color=lightStyles[r.control].color;
    switches.set(r.source,(switches.get(r.source)||false)||on);
    for(const t of r.stops){connected.add(t);if(on)lit.add(t);}
-   const title=routeLabel(r)+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
+   const title=routeLabel(r)+' · '+lightStyles[r.control].label+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
    return `<path data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${lightPath(r,segments)}" fill="none" stroke="${color}" stroke-width="${(focused&&on&&!exporting?2.6:1.65)*k}" stroke-linejoin="round" opacity="${on?1:.12}"><title>${esc(title)}</title></path>`;
   });
   const marker=(p,id,dim,content)=>`<g transform="translate(${p.cx} ${p.cy}) rotate(${rotation}) scale(${k})" opacity="${dim ? .26:1}" ${focusAttr(id)}>${content}</g>`;
@@ -148,9 +152,10 @@ globalThis.FurnishElectricalUI=(()=>{
   const count=new Set(routes.map(r=>r.source)).size;
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
    <p>${count} 个开关 · ${routes.length} 个按键 · ${lights.length} 盏灯</p>
-   <p class="muted">${routes.length?'每键一条曲线，灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
+   <p class="muted">${routes.length?'每键一条曲线，双控按开关类型着色。灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
-   <div class="light-routes">${routes.map(r=>`<button class="btn" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}"><i style="background:${lightColors[r.key]}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span></button>`).join('')}</div></section>`;
+   <div class="light-routes">${routes.map(r=>`<button class="btn" title="${lightStyles[r.control].label}" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}"><i style="background:${lightStyles[r.control].color}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span></button>`).join('')}</div></section>`;
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
   for(const b of p.querySelectorAll('[data-light-row]'))b.onclick=()=>focusLight(b.dataset.lightRow);
  }
