@@ -121,6 +121,8 @@ globalThis.FurnishElectricalUI=(()=>{
   const occupied=[],project=p=>drawingPoint([p.cx,p.cy]).map(v=>v/k);
   const anchors=[...switches.keys(),...lights].map(p=>[...project(p),p]);
   const plates=[];
+  const hud=exporting?null:$('#zoomHud')?.getBoundingClientRect();
+  const bounds=hud?.width?svg.getBoundingClientRect():null;
   const panels=[...switches].map(([f,on])=>{
    const [x,y]=project(f);
    let dx=0,dy=0;
@@ -143,8 +145,18 @@ globalThis.FurnishElectricalUI=(()=>{
     const gap=(vertical?y:x)-peer[axis];
     offset[axis]+=Math.sign(gap)*(spacing-Math.abs(gap))/2;
    }
+   // Keep the panel number and its neutral badge clear of the zoom controls.
+   let shifted=false;
+   if(bounds){
+    const left=bounds.left+x-view.x0/k,top=bounds.top+y-view.y0/k;
+    const [a,b]=separated||peers.length?offset:[0,0];
+    if(left+a+22>hud.left&&left+a-22<hud.right&&top+b+18>hud.top&&top+b-18<hud.bottom){
+     shifted=true;offset[1]=hud.bottom+20-top;
+     offset[0]=a;
+    }
+   }
    for(let ring=0;ring<=switches.size;ring++){
-    const options=ring?[[0,-22*ring],[-32*ring,0],[32*ring,0],[0,22*ring]]:separated||peers.length?[offset]:[[0,0]];
+    const options=ring?[[0,-22*ring],[-32*ring,0],[32*ring,0],[0,22*ring]]:shifted||separated||peers.length?[offset]:[[0,0]];
     const free=options.find(([a,b])=>!occupied.some(([u,v])=>Math.abs(x+a-u)<32&&Math.abs(y+b-v)<22)
      &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<21&&Math.abs(y+b-v)<16));
     if(free){[dx,dy]=free;break;}
@@ -153,7 +165,13 @@ globalThis.FurnishElectricalUI=(()=>{
    const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/>`:'';
 
    const number=relations.locations.get(f.id).number;
-   return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text></g>`);
+   const neutral=keys[0].reserveNeutral?`<g data-neutral-for="${esc(f.id)}" transform="translate(${dx<0?-14:14} ${dy>0?10:-10})">
+    <title>${number} · 预留零线（N）</title>
+    <circle r="7" fill="#28669b" stroke="${palette.paper}" stroke-width="1.4"/>
+    <text text-anchor="middle" dominant-baseline="central" fill="white" font-weight="700" font-size="9">N</text>
+   </g>`:'';
+
+   return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text>${neutral}</g>`);
   });
   const ports=routes.map(r=>{
    const {anchor,source}=r,step=anchor.pitch/k;
@@ -166,12 +184,22 @@ globalThis.FurnishElectricalUI=(()=>{
  function lightingPanel(p){
   const {lights,routes,focused,highlight}=lightMap();
   const count=new Set(routes.map(r=>r.source)).size;
+  const {targets}=actionCatalog();
+  const order=new Map([...relations.locations.keys()].map((id,i)=>[id,i]));
+  const rows=routes.sort((a,b)=>order.get(a.source.id)-order.get(b.source.id)||a.key-b.key).map(r=>{
+   const names=r.stops.map(t=>targets.get(t.id)?.label||nm(t.label||t.name));
+   const title=[lightStyles[r.control].label,...r.stops.map(t=>nm(t.name))].join(' · ');
+   return `<button class="btn" title="${esc(title)}" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}">
+    <i style="background:${lightStyles[r.control].color}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span>
+    <small>${esc(names.join('、'))}</small>
+   </button>`;
+  }).join('');
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
    <p>${count} 个开关 · ${routes.length} 个按键 · ${lights.length} 盏灯</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
    <p class="muted">${routes.length?'每键一条曲线，颜色表示开关类型。灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
-   <div class="light-routes">${routes.map(r=>`<button class="btn" title="${lightStyles[r.control].label}" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}"><i style="background:${lightStyles[r.control].color}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span></button>`).join('')}</div></section>`;
+   <div class="light-routes">${rows}</div></section>`;
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
   for(const b of p.querySelectorAll('[data-light-row]'))b.onclick=()=>focusLight(b.dataset.lightRow);
  }

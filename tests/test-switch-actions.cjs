@@ -41,6 +41,11 @@ const configured={...panel,panelActions:Products.validateField(panel,'panelActio
  const peer={...panel,id:'peer',panelVariant:'switch1-double',panelActions:[bindings[0]]};
  work.furniture.push(peer);
  assert.deepEqual(colors(),['smart','smart','conventional']);
+ const wireless={...panel,id:'wireless',panelVariant:'xiaomi-wireless-2-white',panelActions:[bindings[0]]};
+ const routes=Electrical.lightingControls({furniture:[...work.furniture,wireless]},[]).routes;
+ assert.deepEqual(routes.map(r=>[r.source.id,r.reserveNeutral]),[
+  ['switch',true],['switch',true],['peer',false],['wireless',false]
+ ],'neutral reminder follows the powered smart panel, even when the same light is shared');
  assert.deepEqual(colors(f=>f!==peer),['smart','smart']);
  assert.deepEqual(colors(f=>f!==lamp),['smart']);
  assert.deepEqual(colors(f=>f!==source),['conventional']);

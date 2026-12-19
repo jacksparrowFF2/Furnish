@@ -53,6 +53,7 @@ function applyCanvasView({navigation=false}={}){
   if(panOnly){
     // The SVG already translates plan-space overlays. Only the controls that
     // avoid screen-space elements need to be laid out again.
+    if(ui.planMode==='lighting')FurnishElectricalUI.draw();
     if(selItems().some(f=>f.kitchen)&&!window.FurnishElectricalUI?.active())renderSel({refreshCeiling:false});
     if(svg.querySelector('[data-hob-gap] text'))refreshHobOpenings();
     window.FurnishCatalog?.afterView();

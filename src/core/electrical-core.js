@@ -146,6 +146,8 @@ function lightingControls(work,rooms,visible=()=>true){
  for(const source of work.furniture){
   if(!source.panelActions?.length||!panel(source)||!visible(source,source.id))continue;
   const spec=P().panelSpec(source),control=spec?.control==='smart'?'smart':'conventional';
+  // Planning reminder for mains-powered smart lighting switches only.
+  const reserveNeutral=control==='smart'&&spec.requiresWiring!==false;
   for(const {key,label,gestures} of P().panelKeys(source)){
    const targets=new Set();
    for(const entry of source.panelActions){
@@ -161,7 +163,7 @@ function lightingControls(work,rooms,visible=()=>true){
     const next=[...targets].reduce((a,b)=>distance(a)<=distance(b)?a:b);
     stops.push(next);targets.delete(next);from=next;
    }
-   routes.push({source,key,label,stops,control,anchor:lightKeyAnchor(source,key,spec)});
+   routes.push({source,key,label,stops,control,reserveNeutral,anchor:lightKeyAnchor(source,key,spec)});
   }
  }
  return {lights,routes};
