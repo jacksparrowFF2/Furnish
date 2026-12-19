@@ -37,12 +37,15 @@ const configured={...panel,panelActions:Products.validateField(panel,'panelActio
  assert.deepEqual(summary(f=>f!==lamp),[['switch',0,'far']]);
  assert.deepEqual(summary(f=>f!==source),[]);
  const colors=visible=>Electrical.lightingControls(work,[],visible).routes.map(r=>r.control);
- assert.deepEqual(colors(),['single','single'],'two keys on one panel are not two switches');
+ assert.deepEqual(colors(),['smart','smart'],'all keys use their source switch type');
  const peer={...panel,id:'peer',panelVariant:'switch1-double',panelActions:[bindings[0]]};
  work.furniture.push(peer);
  assert.deepEqual(colors(),['smart','smart','conventional']);
  assert.deepEqual(colors(f=>f!==peer),['smart','smart']);
- assert.deepEqual(colors(f=>f!==lamp),['single']);
+ assert.deepEqual(colors(f=>f!==lamp),['smart']);
+ assert.deepEqual(colors(f=>f!==source),['conventional']);
+ peer.panelVariant='switch1-single';
+ assert.deepEqual(Electrical.lightingControls({furniture:[peer,lamp]},[]).routes.map(r=>r.control),['conventional']);
  assert.deepEqual(Electrical.lightingControls(work,[]).routes[0].stops.map(t=>t.id),['lamp','far']);
 }
 assert.deepEqual(Products.panelKeys(panel).map(key=>key.label),['左键','右键']);

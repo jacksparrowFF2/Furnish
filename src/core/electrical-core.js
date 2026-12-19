@@ -132,25 +132,17 @@ function panelActionTargets(work,rooms){
 }
 // One path per physical key. Multiple gestures may refer to the same light.
 function lightingControls(work,rooms,visible=()=>true){
- const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light');
- const byId=new Map(lights.map(t=>[t.id,t])),routes=[],controllers=new Map();
+ const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
+ const byId=new Map(lights.map(t=>[t.id,t])),routes=[];
  for(const source of work.furniture){
-  if(!source.panelActions?.length||!panel(source))continue;
+  if(!source.panelActions?.length||!panel(source)||!visible(source,source.id))continue;
+  const control=P().panelSpec(source)?.control==='smart'?'smart':'conventional';
   for(const {key,label,gestures} of P().panelKeys(source)){
    const targets=new Set();
    for(const entry of source.panelActions){
     const target=byId.get(entry.targetId);
     if(entry.key===key&&gestures.includes(entry.gesture)&&target?.actions.includes(entry.action))targets.add(target);
    }
-   if(!targets.size)continue;
-   // Count distinct physical switches before filtering layers. Hiding a peer
-   // must not turn a shared control into a single-switch control.
-   for(const target of targets){
-    if(!controllers.has(target))controllers.set(target,new Set());
-    controllers.get(target).add(source.id);
-   }
-   if(!visible(source,source.id))continue;
-   for(const target of targets)if(!visible(target.source,target.id))targets.delete(target);
    if(!targets.size)continue;
    // Start at the switch and visit nearby lights first, independent of action order.
    const stops=[];
@@ -160,14 +152,10 @@ function lightingControls(work,rooms,visible=()=>true){
     const next=[...targets].reduce((a,b)=>distance(a)<=distance(b)?a:b);
     stops.push(next);targets.delete(next);from=next;
    }
-   routes.push({source,key,label,stops});
+   routes.push({source,key,label,stops,control});
   }
  }
- for(const route of routes){
-  const shared=route.stops.some(t=>controllers.get(t).size>1);
-  route.control=shared?(P().panelSpec(route.source).control==='smart'?'smart':'conventional'):'single';
- }
- return {lights:lights.filter(t=>visible(t.source,t.id)),routes};
+ return {lights,routes};
 }
 function testPanelActions(f,key,gesture,work,preview,lamps=false,entries=f.panelActions,now=Date.now()){
  const products=P(),furniture=Array.isArray(work)?work:work.furniture;

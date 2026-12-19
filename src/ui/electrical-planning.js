@@ -72,9 +72,8 @@ globalThis.FurnishElectricalUI=(()=>{
  }
  let lightFocus=null;
  const lightStyles={
-  smart:{color:'#009ca6',label:'智能双控'},
-  conventional:{color:'#e36d17',label:'常规双控'},
-  single:{color:'#65758f',label:'单控'}
+  smart:{color:'#009ca6',label:'智能开关'},
+  conventional:{color:'#e36d17',label:'常规开关'}
  };
  const routeId=r=>JSON.stringify([r.source.id,r.key]);
  function lightMap(visibleLayers=true){
@@ -153,7 +152,7 @@ globalThis.FurnishElectricalUI=(()=>{
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
    <p>${count} 个开关 · ${routes.length} 个按键 · ${lights.length} 盏灯</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
-   <p class="muted">${routes.length?'每键一条曲线，双控按开关类型着色。灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <p class="muted">${routes.length?'每键一条曲线，颜色表示开关类型。灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
    <div class="light-routes">${routes.map(r=>`<button class="btn" title="${lightStyles[r.control].label}" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}"><i style="background:${lightStyles[r.control].color}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span></button>`).join('')}</div></section>`;
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
