@@ -123,7 +123,7 @@ function planOpacity(node,value){
  if(!displayOpacity.has(node))displayOpacity.set(node,node.getAttribute('opacity'));
  const next=value??displayOpacity.get(node);if(next===null)node.removeAttribute('opacity');else node.setAttribute('opacity',next);
 }
-function planMode(){return ['ceiling','electrical'].includes(ui.planMode)?ui.planMode:'furniture';}
+function planMode(){return ['ceiling','electrical','lighting'].includes(ui.planMode)?ui.planMode:'furniture';}
 function ceilingPoints(c){return (c.kind==='profile'?C.footprint(c):c.polygon).map(p=>p.join(',')).join(' ');}
 function selectionChanged(){
  applyMode();refreshLevels();
@@ -138,7 +138,9 @@ function applyMode(){
  const mode=planMode(),ceiling=mode==='ceiling';
  document.querySelectorAll('[data-plan-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.planMode===mode)));
  const note=document.querySelector('#plan-display-note');
- note.textContent=mode==='electrical'
+ note.textContent=mode==='lighting'
+  ?tr('每条曲线代表一个按键的灯光控制关系。','Each curve shows the lights controlled by one button.')
+  :mode==='electrical'
   ?tr('家具底图只读。点位高度从完成地面计。','Furniture is read-only. Socket heights are measured from the finished floor.')
   :ceiling?tr('吊顶高度从地砖完成面计；另列底部到房顶的距离','Ceiling heights use finished floors; underside-to-roof distance is listed separately')
    :tr('虚线为头顶吊顶投影 · 高度从地砖完成面计','Dashed lines: overhead ceiling · heights use finished floors');

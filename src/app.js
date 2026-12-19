@@ -124,7 +124,7 @@ const UI_KEY = 'huxing-ui';
 ui.planMode='furniture';
 ui.ceilingMode='ghost';
 try { const u = JSON.parse(localStorage.getItem(UI_KEY)) || {};
-  if (['furniture','ceiling','electrical'].includes(u.planMode)) ui.planMode=u.planMode;
+  if (['furniture','ceiling','electrical','lighting'].includes(u.planMode)) ui.planMode=u.planMode;
   if (['solid','ghost','hidden'].includes(u.ceilingMode)) ui.ceilingMode=u.ceilingMode;
   Object.keys(ui.layers).forEach(k => { if (typeof u.layers?.[k] === 'boolean') ui.layers[k] = u.layers[k]; });
   if ([1, 10, 50, 100].includes(u.grid)) ui.grid = u.grid;
@@ -1135,6 +1135,7 @@ async function setView(m){
   switching = true; document.body.classList.add('busy');
   try {
     if (m === '3d'){
+      if(ui.planMode==='lighting')FurnishElectricalUI.setMode('furniture');
       const indicator=$('#view3d-loading');
       const showLoading=()=>{indicator.hidden=false;};
       const slow=setTimeout(showLoading,150);

@@ -1248,3 +1248,14 @@ aside.right{scroll-padding-block-start:104px}
 .electrical-type-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .electrical-type-row>div{min-width:0;overflow-wrap:anywhere}
 .electrical-type-row .btn{flex:none}
+
+.lighting-mode #plan :is(#gFurn,#gCeilings,#gLabels,#gNotes,#gMeasure,[data-service],[data-floor-level]),
+.lighting-mode [data-tool="marquee"],.lighting-mode [data-tool="measure"],
+.lighting-mode #electrical-list { display:none; }
+.light-routes { display:grid; gap:4px; margin-top:12px; }
+.light-routes .btn { justify-content:flex-start; gap:8px; }
+.light-routes i { width:18px; height:3px; border-radius:2px; }
+.light-routes span { margin-left:auto; color:var(--muted); }
+.light-routes [aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); }
+
+.lighting-mode #plan #gRooms { opacity:.23; }

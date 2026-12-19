@@ -27,6 +27,16 @@ const bindings=[
  {key:1,gesture:'hold',targetId:curtain.id,action:'close'}
 ];
 const configured={...panel,panelActions:Products.validateField(panel,'panelActions',bindings)};
+{
+ const far={...lamp,id:'far',cx:2200},other={...panel,id:'other',panelActions:[bindings[1]]};
+ const source={...configured,panelActions:[{...bindings[0],targetId:'far'},...bindings,
+  {...bindings[0],gesture:'hold',action:'off'},{...bindings[2],targetId:'missing'}]};
+ const work={furniture:[source,other,curtain,far,lamp]};
+ const summary=visible=>Electrical.lightingControls(work,[],visible).routes.map(r=>[r.source.id,r.key,...r.stops.map(t=>t.id)]);
+ assert.deepEqual(summary(),[['switch',0,'lamp','far'],['switch',1,'lamp']]);
+ assert.deepEqual(summary(f=>f!==lamp),[['switch',0,'far']]);
+ assert.deepEqual(summary(f=>f!==source),[]);
+}
 assert.deepEqual(Products.panelKeys(panel).map(key=>key.label),['左键','右键']);
 assert.equal(Products.panelKeys({...panel,panelVariant:'switch1-single'})[0].gestures.length,1);
 assert(!Products.supports({...panel,panelVariant:'net6'},'panelActions'));

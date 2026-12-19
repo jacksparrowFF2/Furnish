@@ -386,7 +386,7 @@ svg.addEventListener('pointerdown', e => {
   if(globalThis.FurnishElectricalUI?.pointer(e))return;
   const p = toMM(e), t = e.target, base = {sx:e.clientX, sy:e.clientY, moved:false};
   // 中键或按住空格：任何工具下都直接平移画面
-  if (e.button === 1 || spaceDown){ e.preventDefault(); drag = {kind:'pan', ...base, x0:view.x0, y0:view.y0, quiet:true}; svg.setPointerCapture(e.pointerId); return; }
+  if (e.button === 1 || spaceDown || ui.planMode==='lighting'){ e.preventDefault(); drag = {kind:'pan', ...base, x0:view.x0, y0:view.y0, quiet:true}; svg.setPointerCapture(e.pointerId); return; }
   const dividerWidth=t.closest('[data-kitchen-divider-width]');if(dividerWidth&&ui.tool==='select'&&e.button===0){e.preventDefault();editKitchenDivider(dividerWidth.dataset.kitchenDividerKey,dividerWidth.dataset.kitchenDividerWidth);return;}
   const kitchenGap=t.closest('[data-kitchen-gap]');if(kitchenGap&&ui.tool==='select'&&e.button===0){e.preventDefault();editKitchenGap(kitchenGap.dataset.kitchenGap);return;}
   const distanceEdit=t.closest('[data-distance-edit]');

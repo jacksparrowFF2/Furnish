@@ -130,6 +130,32 @@ function panelActionTargets(work,rooms){
  }
  return targets;
 }
+// One path per physical key. Multiple gestures may refer to the same light.
+function lightingControls(work,rooms,visible=()=>true){
+ const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
+ const byId=new Map(lights.map(t=>[t.id,t])),routes=[];
+ for(const source of work.furniture){
+  if(!source.panelActions?.length||!panel(source)||!visible(source,source.id))continue;
+  for(const {key,label,gestures} of P().panelKeys(source)){
+   const targets=new Set();
+   for(const entry of source.panelActions){
+    const target=byId.get(entry.targetId);
+    if(entry.key===key&&gestures.includes(entry.gesture)&&target?.actions.includes(entry.action))targets.add(target);
+   }
+   if(!targets.size)continue;
+   // Start at the switch and visit nearby lights first, independent of action order.
+   const stops=[];
+   let from=source;
+   while(targets.size){
+    const distance=t=>Math.hypot(t.cx-from.cx,t.cy-from.cy);
+    const next=[...targets].reduce((a,b)=>distance(a)<=distance(b)?a:b);
+    stops.push(next);targets.delete(next);from=next;
+   }
+   routes.push({source,key,label,stops});
+  }
+ }
+ return {lights,routes};
+}
 function testPanelActions(f,key,gesture,work,preview,lamps=false,entries=f.panelActions,now=Date.now()){
  const products=P(),furniture=Array.isArray(work)?work:work.furniture;
  const byId=new Map(panelActionTargets(work).map(target=>[target.id,target]));
@@ -563,6 +589,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

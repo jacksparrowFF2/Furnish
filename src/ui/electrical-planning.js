@@ -32,19 +32,26 @@ globalThis.FurnishElectricalUI=(()=>{
   refreshList();refreshInlineList();
   return true;
  }
- const active=()=>ui.planMode==='electrical';
+ const lighting=()=>ui.planMode==='lighting';
+ const active=()=>ui.planMode==='electrical'||lighting();
  const physicalLocked=f=>!!f&&(!!f.locked||FurnishLayers.locked(state,'furniture:'+f.id));
- const blocked=f=>active()&&!E.panel(f);
- function assertEditable(before,after){if(active())E.assertEditable(before,after);}
+ const blocked=f=>lighting()||active()&&!E.panel(f);
+ function assertEditable(before,after){
+  if(lighting()&&JSON.stringify(before.furniture)!==JSON.stringify(after.furniture))throw Error('灯光控制图仅供查看，请切换到插座或家具视图编辑');
+  if(active())E.assertEditable(before,after);
+ }
  function setMode(mode){
-  if(!['furniture','ceiling','electrical'].includes(mode))return;
-  if(mode==='electrical'&&active())return;
+  if(!['furniture','ceiling','electrical','lighting'].includes(mode))return;
+  if(mode==='electrical'&&ui.planMode===mode)return;
+  lightFocus=null;
+  if(mode==='lighting')setListOpen(false);
   if(active())clearActionPreview();
   endDrag(true);closeFabEditor(false);if(!$('#dlg').hidden)closeDialog();
   globalThis.FurnishWiringUI?.leave();
   adding=false;poseHost=null;ui.sceneMove=false;ui.sel=null;ui.tool='select';ui.planMode=mode;saveUI();renderAll();applyView();
  }
  function selection(sel){
+  if(lighting())return null;
   if(!active())return sel;
   resetContext();
   const point=sel?.kind==='furn'&&getF(sel.id);
@@ -63,11 +70,103 @@ globalThis.FurnishElectricalUI=(()=>{
   const markers=relatedIds().map(getF).filter(f=>f&&(!active()||visibleAt(f.cx,f.cy))&&FurnishLayers.visible(state,FurnishLayers.furnitureKey(f)));
   return markers.map(f=>`<g transform="rotate(${drawingRotation()})" pointer-events="none"><circle data-electrical-peer="${esc(f.id)}" cx="${f.cx}" cy="${f.cy}" r="${17/view.s}" fill="none" stroke="#00877e" stroke-width="3" vector-effect="non-scaling-stroke"/></g>`).join('');
  }
+ let lightFocus=null;
+ const lightColors=['#00877e','#b35431','#6662ad','#3875ab'];
+ const routeId=r=>JSON.stringify([r.source.id,r.key]);
+ function lightMap(visibleLayers=true){
+  const map=E.lightingControls(state,ROOMS,(source,id)=>!visibleLayers||
+   FurnishLayers.visible(state,(source.id===id?'furniture:':'ceiling:')+source.id));
+  const focus=lightFocus;
+  const matches=r=>focus===routeId(r)||focus===r.source.id||r.stops.some(t=>t.id===focus);
+  const focused=focus&&map.routes.some(matches);
+  return {...map,focused,highlight:r=>!focused||matches(r)};
+ }
+ function focusLight(id){
+  lightFocus=id&&id!==lightFocus?id:null;
+  draw();renderPanel();
+ }
+ function lightPath({source,key,stops},segments){
+  let from=source,d='M'+source.cx+' '+source.cy;
+  const base=[.21,-.21,.37,-.37][key];
+  for(const to of stops){
+   const dx=to.cx-from.cx,dy=to.cy-from.cy;
+   // Fan out routes from adjacent switches sharing the same target.
+   const used=segments.get(to)||[];
+   let bend=base;
+   while(used.some(s=>s.bend===bend&&Math.hypot(s.from.cx-from.cx,s.from.cy-from.cy)<250)){
+    bend+=Math.sign(base)*.15;
+   }
+   used.push({from,bend});segments.set(to,used);
+   const arc=bend*Math.min(1,2500/Math.max(1,Math.hypot(dx,dy)));
+   d+=' Q'+[(from.cx+to.cx)/2-dy*arc,(from.cy+to.cy)/2+dx*arc,to.cx,to.cy].join(' ');
+   from=to;
+  }
+  return d;
+ }
+ function routeLabel(r){
+  return relations.locations.get(r.source.id)?.number+' · '+r.label;
+ }
+ function drawLighting(g,exporting,visibleLayers){
+  const {lights,routes,focused,highlight}=lightMap(visibleLayers);
+  const k=1/(exporting ? .075:view.s),rotation=-drawingRotation();
+  const segments=new Map(),switches=new Map(),connected=new Set(),lit=new Set();
+  const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
+  const curves=routes.map(r=>{
+   const on=exporting||highlight(r),color=lightColors[r.key];
+   switches.set(r.source,(switches.get(r.source)||false)||on);
+   for(const t of r.stops){connected.add(t);if(on)lit.add(t);}
+   const title=routeLabel(r)+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
+   return `<path data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${lightPath(r,segments)}" fill="none" stroke="${color}" stroke-width="${(focused&&on&&!exporting?2.6:1.65)*k}" stroke-linejoin="round" opacity="${on?1:.12}"><title>${esc(title)}</title></path>`;
+  });
+  const marker=(p,id,dim,content)=>`<g transform="translate(${p.cx} ${p.cy}) rotate(${rotation}) scale(${k})" opacity="${dim ? .26:1}" ${focusAttr(id)}>${content}</g>`;
+  const lamps=lights.map(t=>{
+   const linked=connected.has(t),color=linked?'#ad7100':'#958d80';
+   return marker(t,t.id,focused&&!exporting&&!lit.has(t),`<title>${esc(nm(t.label||t.name))}${linked?'':' · 未关联'}</title><circle data-light-id="${esc(t.id)}" r="6" stroke="${color}" stroke-width="1.5" fill="${linked?'#fff1bf':'#fffaf4'}"/><path d="M-3 -3L3 3M-3 3L3 -3" stroke="${color}" stroke-width="1.4"/>`);
+  });
+  // Reserve screen space for adjacent plates without moving their actual endpoints.
+  const occupied=[],project=p=>drawingPoint([p.cx,p.cy]).map(v=>v/k);
+  const anchors=[...switches.keys(),...lights].map(p=>[...project(p),p]);
+  const panels=[...switches].map(([f,on])=>{
+   const [x,y]=project(f);
+   let dx=0,dy=0;
+   for(let ring=0;ring<=switches.size;ring++){
+    const options=ring?[[0,-22*ring],[-32*ring,0],[32*ring,0],[0,22*ring]]:[[0,0]];
+    const free=options.find(([a,b])=>!occupied.some(([u,v])=>Math.abs(x+a-u)<32&&Math.abs(y+b-v)<22)
+     &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<21&&Math.abs(y+b-v)<16));
+    if(free){[dx,dy]=free;break;}
+   }
+   occupied.push([x+dx,y+dy]);
+   const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/><circle r="2.8" fill="#a64d31"/>`:'';
+
+   const number=relations.locations.get(f.id).number;
+   return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text></g>`);
+  });
+  g.innerHTML=[...curves,...lamps,...panels].join('');
+ }
+ function lightingPanel(p){
+  const {lights,routes,focused,highlight}=lightMap();
+  const count=new Set(routes.map(r=>r.source)).size;
+  p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
+   <p>${count} 个开关 · ${routes.length} 个按键 · ${lights.length} 盏灯</p>
+   <p class="muted">${routes.length?'每键一条曲线，灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
+   <div class="light-routes">${routes.map(r=>`<button class="btn" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}"><i style="background:${lightColors[r.key]}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span></button>`).join('')}</div></section>`;
+  p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
+  for(const b of p.querySelectorAll('[data-light-row]'))b.onclick=()=>focusLight(b.dataset.lightRow);
+ }
  function draw(root=svg,{exporting=false,visibleLayers=true}={}){
   let g=root.querySelector('#gElectrical');
   if(!active()){g?.remove();globalThis.FurnishWiringUI?.draw(root);return;}
   if(!g){g=document.createElementNS(NS,'g');g.id='gElectrical';root.querySelector('#gSel')?.before(g);if(!g.parentNode)root.append(g);}
   g.setAttribute('transform',`rotate(${drawingRotation()})`);
+  if(lighting()){
+   if(exporting){
+    root.querySelectorAll('#gFurn,#gCeilings,#gLabels,#gNotes,#gMeasure,[data-service],[data-floor-level]').forEach(n=>n.remove());
+    root.querySelector('#gRooms')?.setAttribute('opacity','.23');
+   }
+   drawLighting(g,exporting,visibleLayers);
+   return;
+  }
   const scale=exporting ? .075 : view.s,k=1/scale,rows=E.points(state,canvasEffectivePlan()).filter(r=>(exporting||rowVisible(r.room))&&(!visibleLayers||FurnishLayers.visible(state,'furniture:'+r.id)));
   g.innerHTML=rows.map(r=>{const f=getF(r.id),selected=selIds().includes(f.id),rotation=-drawingRotation(),radius=11+Math.max(0,r.number.length-3)*3;return `<g data-electrical-symbol="${esc(f.id)}" ${exporting?'':`data-fid="${esc(f.id)}"`} transform="translate(${f.cx} ${f.cy}) rotate(${rotation})" style="cursor:move"><title>${esc([r.number,E.pointName(r.name),r.variant.label].filter(Boolean).join(' · '))} · 底部 ${height(r.finishedBottom)} mm（完成地面）</title><circle r="${radius*k}" fill="${selected?'#a64d31':'#fffaf4'}" stroke="#a64d31" stroke-width="2" vector-effect="non-scaling-stroke"/><text text-anchor="middle" dominant-baseline="central" font-size="${9*k}" font-weight="bold" fill="${selected?'white':'#783a28'}" pointer-events="none">${r.number}</text><text x="${(radius+5)*k}" y="${-5*k}" font-size="${11*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke" pointer-events="none">${esc(r.variant.label)}</text><text x="${(radius+5)*k}" y="${10*k}" font-size="${10*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke" pointer-events="none">底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm</text></g>`;}).join('');
   const chosen=selItems().length===1&&selItems()[0];
@@ -84,6 +183,7 @@ globalThis.FurnishElectricalUI=(()=>{
  function afterRender(){
   if(previewOwner&&previewOwner!==state)clearActionPreview();
   document.body.classList.toggle('electrical-mode',active());
+  document.body.classList.toggle('lighting-mode',lighting());
   if(sceneSwitchView)sceneSwitchView.dirty=true;
   const status=$('#placement-status'),message=active()&&adding&&!is3D()?tr('点击画布放置面板，按 Esc 取消','Click the plan to place the socket. Press Esc to cancel.'):'';
   if(status.textContent!==message)status.textContent=message;
@@ -92,6 +192,12 @@ globalThis.FurnishElectricalUI=(()=>{
   refreshList();
  }
  function pointer(e){
+  if(lighting()&&e.button===0&&!spaceDown){
+   const node=e.target.closest('[data-light-focus]');
+   if(!node){if(lightFocus)focusLight(null);return false;}
+   focusLight(node.dataset.lightFocus);
+   return true;
+  }
   if(globalThis.FurnishWiringUI?.pointer(e))return true;
   if(!active()||!adding||e.button!==0||spaceDown)return false;
   const p=toMM(e),item=LIB.flatMap(c=>c.items).find(i=>FurnishProducts.supports({type:i[0]},'panelVariant'));if(!item)return false;
@@ -536,6 +642,7 @@ globalThis.FurnishElectricalUI=(()=>{
  }
  function panel(p){
   if(!active())return false;
+  if(lighting()){lightingPanel(p);return true;}
   if(globalThis.FurnishWiringUI?.panel(p))return true;
   const f=selItems().length===1&&selItems()[0],rows=E.points(state,canvasEffectivePlan()),locked=f&&physicalLocked(f);
   const listOpen=p.querySelector('#electrical-panel-list')?.open??!f;
