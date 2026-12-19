@@ -29,10 +29,7 @@ const lines=paths.map((path,index)=>{
    const prev=curves[i-1];
    assert(Math.hypot(x+prev[2]-2*a,y+prev[3]-2*h)<1e-6,'continuous tangent through each lamp');
   }
-  for(let j=1;j<=80;j++){
-   const t=j/80,s=1-t;
-   points.push([s**3*a+3*s*s*t*x+3*s*t*t*u+t**3*b,s**3*h+3*s*s*t*y+3*s*t*t*v+t**3*c]);
-  }
+  sampleSegment(points,curves[i],80);
  }
  return points;
 });
@@ -74,3 +71,35 @@ assert.notDeepEqual(lightingPaths(one),lightingPaths({...one,lights:[lamp,obstac
  const [{anchor}]=lightingControls({furniture:[side,light]},[]).routes;
  assert(Math.abs(anchor.cx+2.5)<1e-6&&Math.abs(anchor.cy-85.4/3)<1e-6);
 }
+
+// H08 faces away from the corridor. Its right key must round the jamb,
+// pass through the opening, then continue to any other lights in order.
+const jamb=[[3706,4392,3939,5420],[3706,5290,5576,5420],[3703,5420,3939,5566],[3703,6486,5683,6621]];
+const anchor=point(3696,5291.5),corridor=point(5350,5953);
+function hallway(walls,lights=[corridor]){
+ return lightingPaths({walls,lights,routes:[{source:{cx:3701,cy:5270,rot:90},anchor,stops:lights}]})[0];
+}
+function sampleSegment(samples,[x,y,u,v,b,c],steps){
+ const [a,h]=samples.at(-1);
+ for(let j=1;j<=steps;j++){
+  const t=j/steps,s=1-t;
+  samples.push([s**3*a+3*s*s*t*x+3*s*t*t*u+t**3*b,s**3*h+3*s*s*t*y+3*s*t*t*v+t**3*c]);
+ }
+}
+function sampleRoute(path){
+ const [start,...segments]=path.slice(1).split('C').map(s=>s.trim().split(' ').map(Number));
+ const samples=[start];
+ for(const segment of segments)sampleSegment(samples,segment,500);
+ return samples;
+}
+const throughWall=([x,y])=>jamb.some(([l,t,r,b])=>x>l&&x<r&&y>t&&y<b);
+assert(sampleRoute(hallway([])).some(throughWall));
+for(const lamps of [[corridor],[corridor,point(6100,5953)]]){
+ const samples=sampleRoute(hallway(jamb,lamps));
+ assert.deepEqual(samples[0],[anchor.cx,anchor.cy]);
+ assert(!samples.some(throughWall));
+ assert(samples.some(([x,y])=>x>3706&&x<3939&&y>5566&&y<6486));
+ assert.deepEqual(samples.filter(([x,y])=>lamps.some(l=>x===l.cx&&y===l.cy)),lamps.map(l=>[l.cx,l.cy]));
+}
+assert.equal(hallway([[0,0,10,10]]),hallway([]));
+assert.deepEqual(sampleRoute(hallway([[4000,0,4005,12000]])).at(-1),[5350,5953]);

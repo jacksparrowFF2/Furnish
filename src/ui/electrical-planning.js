@@ -94,8 +94,9 @@ globalThis.FurnishElectricalUI=(()=>{
  let pathKey,paths;
  function lightPaths(lights,routes){
   const point=t=>[t.id,t.cx,t.cy];
-  const key=JSON.stringify([lights.map(point),routes.map(r=>[point(r.source),r.source.rot,point(r.anchor),...r.stops.map(point)])]);
-  if(key!==pathKey){paths=E.lightingPaths({lights,routes});pathKey=key;}
+  const walls=WALLS.filter((w,i)=>!state.demolished.includes('w'+i));
+  const key=JSON.stringify([walls,lights.map(point),routes.map(r=>[point(r.source),r.source.rot,point(r.anchor),...r.stops.map(point)])]);
+  if(key!==pathKey){paths=E.lightingPaths({lights,routes,walls});pathKey=key;}
   return paths;
  }
  function routeLabel(r){

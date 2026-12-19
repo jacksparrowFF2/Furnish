@@ -169,7 +169,7 @@ function lightingControls(work,rooms,visible=()=>true){
  return {lights,routes};
 }
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
-// uses one cubic per light, with a common tangent through intermediate lamps.
+// uses a common tangent through intermediate lamps and wall detours.
 function lightCurve(nodes,bend,endBend){
  const points=[nodes[0]],parts=[`M${nodes[0].cx} ${nodes[0].cy}`];
  for(let i=1;i<nodes.length;i++){
@@ -179,8 +179,11 @@ function lightCurve(nodes,bend,endBend){
    const index=sign===1?i-1:i;
    if(index>0&&index<nodes.length-1){
     const prev=nodes[index-1],next=nodes[index+1];
-    const u=next.cx-prev.cx,v=next.cy-prev.cy;
-    const reach=Math.min(Math.hypot(p.cx-prev.cx,p.cy-prev.cy),Math.hypot(next.cx-p.cx,next.cy-p.cy))/3;
+    const before=Math.hypot(p.cx-prev.cx,p.cy-prev.cy),after=Math.hypot(next.cx-p.cx,next.cy-p.cy);
+    const reach=Math.min(before,after)/3;
+    // Bisect turns at wall corners even when the incoming leg is much shorter.
+    const ratio=p.corner&&after?before/after:1;
+    const u=p.cx-prev.cx+(next.cx-p.cx)*ratio,v=p.cy-prev.cy+(next.cy-p.cy)*ratio;
     const k=sign*reach/Math.max(1,Math.hypot(u,v));
     return [p.cx+u*k,p.cy+v*k];
    }
@@ -196,7 +199,46 @@ function lightCurve(nodes,bend,endBend){
  }
  return {d:parts.join(' '),points};
 }
-function lightingPaths({routes,lights}){
+// Separating axes of a segment and a wall rectangle. Check entire chords
+// between samples so even a thin partition between two samples is detected.
+function hitsWall(a,b,walls){
+ const dx=b.cx-a.cx,dy=b.cy-a.cy;
+ return walls.some(([l,t,r,bottom])=>{
+  if(Math.max(a.cx,b.cx)<=l||Math.min(a.cx,b.cx)>=r||Math.max(a.cy,b.cy)<=t||Math.min(a.cy,b.cy)>=bottom)return false;
+  return Math.abs(dx*(t+bottom-2*a.cy)-dy*(l+r-2*a.cx))<=Math.abs(dx)*(bottom-t)+Math.abs(dy)*(r-l);
+ });
+}
+// Shortest visible chain of nearby offset corners. Doorways are gaps in
+// the rendered walls. Bound the search to avoid routing around whole rooms.
+function wallDetour(a,b,walls,pad){
+ if(!hitsWall(a,b,walls))return [];
+ const distance=(p,q)=>Math.hypot(p.cx-q.cx,p.cy-q.cy);
+ const limit=distance(a,b)+2200,points=[a,b];
+ for(const [l,t,r,h] of walls){
+  for(const cx of [l-pad,r+pad])for(const cy of [t-pad,h+pad]){
+   const p={cx,cy,corner:true};
+   if(distance(a,p)+distance(p,b)<limit&&!hitsWall(p,p,walls))points.push(p);
+  }
+ }
+ const costs=points.map(()=>limit),prev=[],done=new Set();
+ costs[0]=0;
+ while(true){
+  let i=-1;
+  for(let j=0;j<points.length;j++)if(!done.has(j)&&costs[j]<(i<0?limit:costs[i]))i=j;
+  if(i<0)return [];
+  if(i===1)break;
+  done.add(i);
+  for(let j=1;j<points.length;j++){
+   if(done.has(j))continue;
+   const cost=costs[i]+distance(points[i],points[j]);
+   if(cost<costs[j]&&!hitsWall(points[i],points[j],walls)){costs[j]=cost;prev[j]=i;}
+  }
+ }
+ const via=[];
+ for(let i=prev[1];i!==0;i=prev[i])via.push(points[i]);
+ return via.reverse();
+}
+function lightingPaths({routes,lights,walls=[]}){
  const distance2=(a,b)=>(a.cx-b.cx)**2+(a.cy-b.cy)**2;
  const cross=(a,b,c)=>(b.cx-a.cx)*(c.cy-a.cy)-(b.cy-a.cy)*(c.cx-a.cx);
  // Near a common terminal allow the lines to converge. Else penalize actual
@@ -232,8 +274,9 @@ function lightingPaths({routes,lights}){
   const avoid=obstacles.filter(p=>!terminals.has(p));
   const xs=nodes.map(p=>p.cx),ys=nodes.map(p=>p.cy);
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-  return shapes.flatMap(pair=>[1,-1].map(sign=>{
-   const [a,b]=pair.map(v=>v*sign),curve=lightCurve(nodes,a,b);
+  const local=walls.filter(([l,t,r,h])=>r>=minX-2000&&l<=maxX+2000&&h>=minY-2000&&t<=maxY+2000);
+  const candidates=chain=>shapes.flatMap(pair=>[1,-1].map(sign=>{
+   const [a,b]=pair.map(v=>v*sign),curve=lightCurve(chain,a,b);
    let cost=16*((Math.abs(a)-.14)**2+(Math.abs(b)-.14)**2+(a-b)**2);
    // A near-tangential departure runs over neighboring keys on the same face.
    if(anchor!==source){
@@ -249,8 +292,26 @@ function lightingPaths({routes,lights}){
     cost+=Math.max(0,Math.max(minX-point.cx,point.cx-maxX,minY-point.cy,point.cy-maxY)-120)**2/10000;
     for(const obstacle of avoid)cost+=45*Math.max(0,1-distance2(point,obstacle)/210**2)**2;
    }
-   return {...curve,cost,left:left-160,right,top:top-160,bottom};
+   let blocked=0;
+   if(local.length)for(let i=1;i<curve.points.length;i++){
+    const p=curve.points[i-1],q=curve.points[i];
+    if(hitsWall(p,q,local))blocked+=Math.hypot(q.cx-p.cx,q.cy-p.cy);
+   }
+   return {...curve,cost,blocked,left:left-160,right,top:top-160,bottom};
   }));
+  const options=candidates(nodes);
+  if(options.every(c=>c.blocked)){
+   for(const pad of [160,300,70]){
+    const chain=[anchor];
+    for(const stop of stops)chain.push(...wallDetour(chain.at(-1),stop,local,pad),stop);
+    if(chain.length>nodes.length)options.push(...candidates(chain));
+   }
+  }
+  const clear=options.filter(c=>!c.blocked);
+  if(clear.length)return clear;
+  // No clear local passage. Keep the binding visible and prefer less wall overlap.
+  for(const c of options)c.cost+=c.blocked*4;
+  return options;
  });
  // Route short local connections first, then reconsider them with long runs in place.
  const order=choices.map((_,i)=>i).sort((a,b)=>choices[a][0].points.length-choices[b][0].points.length);
