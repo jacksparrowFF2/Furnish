@@ -130,13 +130,22 @@ function panelActionTargets(work,rooms){
  }
  return targets;
 }
+// Xiaomi 2 / 2 Pro use the rocker span from blender-model-panel-xiaomi-switch2.py.
+// Other plates use equal slots across the face as a diagram approximation.
+function lightKeyAnchor(source,key,spec){
+ const span=['2','2pro'].includes(spec.series)?85.4:(source.w||86);
+ const pitch=span/spec.gangs;
+ const world=(root.FurnishKitchen||require('./kitchen-core.js')).world;
+ const [cx,cy]=world(source,(key-(spec.gangs-1)/2)*pitch,(source.d||spec.depth||0)/2);
+ return {cx,cy,pitch};
+}
 // One path per physical key. Multiple gestures may refer to the same light.
 function lightingControls(work,rooms,visible=()=>true){
  const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
  const byId=new Map(lights.map(t=>[t.id,t])),routes=[];
  for(const source of work.furniture){
   if(!source.panelActions?.length||!panel(source)||!visible(source,source.id))continue;
-  const control=P().panelSpec(source)?.control==='smart'?'smart':'conventional';
+  const spec=P().panelSpec(source),control=spec?.control==='smart'?'smart':'conventional';
   for(const {key,label,gestures} of P().panelKeys(source)){
    const targets=new Set();
    for(const entry of source.panelActions){
@@ -152,7 +161,7 @@ function lightingControls(work,rooms,visible=()=>true){
     const next=[...targets].reduce((a,b)=>distance(a)<=distance(b)?a:b);
     stops.push(next);targets.delete(next);from=next;
    }
-   routes.push({source,key,label,stops,control});
+   routes.push({source,key,label,stops,control,anchor:lightKeyAnchor(source,key,spec)});
   }
  }
  return {lights,routes};
@@ -200,7 +209,7 @@ function lightingPaths({routes,lights}){
     const c=q.points[j-1],d=q.points[j];
     nearest=Math.min(nearest,distance2(b,d));
     if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0){
-     cost+=distance2(b,p.points[0])<350**2&&distance2(d,q.points[0])<350**2?5:240;
+     cost+=distance2(b,p.points[0])<350**2&&distance2(d,q.points[0])<350**2?60:240;
     }
    }
    cost+=8*(1-nearest/160**2)**2;
@@ -211,18 +220,25 @@ function lightingPaths({routes,lights}){
  // pair to try gentle arcs, asymmetric departures and shallow S bends.
  const shapes=[
   [.14,.14],[.06,.06],[.26,.26],[.43,.43],
-  [.04,.16],[.16,.04],[.1,.28],[.28,.1],[.38,.04],[.04,.38],[.52,.02],
+  [.04,.16],[.16,.04],[.1,.28],[.28,.1],[.38,.04],[.04,.38],[.52,.02],[.32,.24],[.36,.16],[.32,.34],[.35,.4],
   [.12,-.06],[.05,-.15],[.28,-.18],[.18,-.28],[.48,-.24],[.36,-.32]
  ];
  const obstacles=[...new Set([...lights,...routes.map(r=>r.source)])];
- const choices=routes.map(({source,stops})=>{
-  const nodes=[source,...stops],terminals=new Set(nodes);
+ const choices=routes.map(({source,anchor=source,stops})=>{
+  const nodes=[anchor,...stops],terminals=new Set([source,...stops]);
+  const angle=(source.rot||0)*Math.PI/180;
   const avoid=obstacles.filter(p=>!terminals.has(p));
   const xs=nodes.map(p=>p.cx),ys=nodes.map(p=>p.cy);
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   return shapes.flatMap(pair=>[1,-1].map(sign=>{
    const [a,b]=pair.map(v=>v*sign),curve=lightCurve(nodes,a,b);
    let cost=16*((Math.abs(a)-.14)**2+(Math.abs(b)-.14)**2+(a-b)**2);
+   // A near-tangential departure runs over neighboring keys on the same face.
+   if(anchor!==source){
+    const dx=curve.points[1].cx-anchor.cx,dy=curve.points[1].cy-anchor.cy;
+    const normal=Math.abs(dy*Math.cos(angle)-dx*Math.sin(angle))/Math.max(1,Math.hypot(dx,dy));
+    cost+=600*Math.max(0,.45-normal)**2;
+   }
    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
    for(const point of curve.points){
     left=Math.min(left,point.cx);right=Math.max(right,point.cx);

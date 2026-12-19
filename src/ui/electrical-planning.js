@@ -91,7 +91,7 @@ globalThis.FurnishElectricalUI=(()=>{
  let pathKey,paths;
  function lightPaths(lights,routes){
   const point=t=>[t.id,t.cx,t.cy];
-  const key=JSON.stringify([lights.map(point),routes.map(r=>[point(r.source),...r.stops.map(point)])]);
+  const key=JSON.stringify([lights.map(point),routes.map(r=>[point(r.source),r.source.rot,point(r.anchor),...r.stops.map(point)])]);
   if(key!==pathKey){paths=E.lightingPaths({lights,routes});pathKey=key;}
   return paths;
  }
@@ -120,22 +120,48 @@ globalThis.FurnishElectricalUI=(()=>{
   // Reserve screen space for adjacent plates without moving their actual endpoints.
   const occupied=[],project=p=>drawingPoint([p.cx,p.cy]).map(v=>v/k);
   const anchors=[...switches.keys(),...lights].map(p=>[...project(p),p]);
+  const plates=[];
   const panels=[...switches].map(([f,on])=>{
    const [x,y]=project(f);
    let dx=0,dy=0;
+   const keys=routes.filter(r=>r.source===f);
+   const pitch=keys[0].anchor.pitch/k;
+   const separated=keys.length>1||f.w/k>=20;
+   if(pitch>=7&&separated){
+    const slots=FurnishProducts.panelKeys(f).length,width=slots*pitch;
+    const seams=Array.from({length:slots-1},(_,i)=>`M${(i+1)*pitch-width/2} -5V5`).join('');
+    plates.push(`<g transform="translate(${f.cx} ${f.cy}) rotate(${f.rot||0}) scale(${k})" opacity="${on?1:.26}" pointer-events="none" stroke="#a64d31"><rect x="${-width/2}" y="-5" width="${width}" height="10" rx="2" fill="#fffaf4"/><path d="${seams}" opacity=".5"/></g>`);
+   }
+   const back=drawingPoint(FurnishKitchen.world(f,0,-k)).map((v,i)=>v/k-[x,y][i]);
+   const vertical=Math.abs(back[0])>.7;
+   const offset=back.map(v=>v*(vertical?24:19));
+   // Keep the numbers of adjacent panels on the wall side, in physical order.
+   const axis=vertical?1:0,spacing=vertical?24:34;
+   const peers=anchors.filter(([u,v,p])=>switches.has(p)&&p!==f&&
+    Math.abs(vertical?u-x:v-y)<5&&Math.abs(vertical?v-y:u-x)<spacing);
+   for(const peer of peers){
+    const gap=(vertical?y:x)-peer[axis];
+    offset[axis]+=Math.sign(gap)*(spacing-Math.abs(gap))/2;
+   }
    for(let ring=0;ring<=switches.size;ring++){
-    const options=ring?[[0,-22*ring],[-32*ring,0],[32*ring,0],[0,22*ring]]:[[0,0]];
+    const options=ring?[[0,-22*ring],[-32*ring,0],[32*ring,0],[0,22*ring]]:separated||peers.length?[offset]:[[0,0]];
     const free=options.find(([a,b])=>!occupied.some(([u,v])=>Math.abs(x+a-u)<32&&Math.abs(y+b-v)<22)
      &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<21&&Math.abs(y+b-v)<16));
     if(free){[dx,dy]=free;break;}
    }
    occupied.push([x+dx,y+dy]);
-   const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/><circle r="2.8" fill="#a64d31"/>`:'';
+   const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/>`:'';
 
    const number=relations.locations.get(f.id).number;
    return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text></g>`);
   });
-  g.innerHTML=[...curves,...lamps,...panels].join('');
+  const ports=routes.map(r=>{
+   const {anchor,source}=r,step=anchor.pitch/k;
+   const radius=Math.min(3.6,step*.36);
+   const color=lightStyles[r.control].color;
+   return marker(anchor,routeId(r),!exporting&&!highlight(r),`<title>${esc(routeLabel(r))}</title><circle data-light-port="${esc(source.id)}" data-key="${r.key}" r="${radius}" fill="${color}" stroke="${palette.paper}" stroke-width="${Math.min(1,step*.12)}"/>`);
+  });
+  g.innerHTML=[...plates,...curves,...lamps,...ports,...panels].join('');
  }
  function lightingPanel(p){
   const {lights,routes,focused,highlight}=lightMap();

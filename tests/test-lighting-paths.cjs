@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {lightingPaths}=require('../src/core/electrical-core.js');
+const {lightingPaths,lightingControls}=require('../src/core/electrical-core.js');
 const point=(cx,cy)=>({cx,cy});
 const left=point(0,0),right=point(90,0);
 const routes=[
@@ -47,10 +47,30 @@ for(const [i,p] of lines.entries())for(const q of lines.slice(i+1)){
   }
  }
 }
-console.log({count,away});
+console.log('Lighting paths: sampled crossings',{count,away});
 assert(count<=5&&away<=1,'keep the open part of the entry clear');
 const lamp=point(0,3000);
 const one={routes:[{source:left,stops:[lamp]}],lights:[lamp]};
 const [x,,u]=lightingPaths(one)[0].split('C')[1].split(' ').map(Number);
 const obstacle=point(3*(x+u)/8,1500);
 assert.notDeepEqual(lightingPaths(one),lightingPaths({...one,lights:[lamp,obstacle]}),'avoid unrelated lights');
+
+// Adjacent three-key plates face into the entry. Keep the model's key order
+// even when a key is unassigned, the panel is mirrored, or the view rotates.
+{
+ const panel={type:'panel_bull_g12',panelVariant:'xiaomi-2pro-3-white',w:86,d:5,rot:180,
+  panelActions:[0,1,2].map(key=>({key,gesture:'press',action:'toggle',targetId:'light'}))};
+ const a={...panel,...left,id:'a'},b={...panel,...right,id:'b'};
+ const light={...point(500,-2000),id:'light',type:'surface_light'};
+ const map=lightingControls({furniture:[a,b,light]},[]);
+ const paths=lightingPaths(map);
+ assert.equal(new Set(paths.map(path=>path.split('C')[0])).size,6);
+ for(const [i,{source,key,anchor}] of map.routes.entries()){
+  assert(Math.abs(anchor.cx-source.cx-(1-key)*85.4/3)<1e-6);
+  assert(Math.abs(anchor.cy+2.5)<1e-6);
+  assert(paths[i].startsWith(`M${anchor.cx} ${anchor.cy} C`));
+ }
+ const side={...a,rot:90,flip:true,panelActions:[panel.panelActions[0]]};
+ const [{anchor}]=lightingControls({furniture:[side,light]},[]).routes;
+ assert(Math.abs(anchor.cx+2.5)<1e-6&&Math.abs(anchor.cy-85.4/3)<1e-6);
+}
