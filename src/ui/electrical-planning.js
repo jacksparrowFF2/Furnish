@@ -88,38 +88,29 @@ globalThis.FurnishElectricalUI=(()=>{
   lightFocus=id&&id!==lightFocus?id:null;
   draw();renderPanel();
  }
- function lightPath({source,key,stops},segments){
-  let from=source,d='M'+source.cx+' '+source.cy;
-  const base=[.21,-.21,.37,-.37][key];
-  for(const to of stops){
-   const dx=to.cx-from.cx,dy=to.cy-from.cy;
-   // Fan out routes from adjacent switches sharing the same target.
-   const used=segments.get(to)||[];
-   let bend=base;
-   while(used.some(s=>s.bend===bend&&Math.hypot(s.from.cx-from.cx,s.from.cy-from.cy)<250)){
-    bend+=Math.sign(base)*.15;
-   }
-   used.push({from,bend});segments.set(to,used);
-   const arc=bend*Math.min(1,2500/Math.max(1,Math.hypot(dx,dy)));
-   d+=' Q'+[(from.cx+to.cx)/2-dy*arc,(from.cy+to.cy)/2+dx*arc,to.cx,to.cy].join(' ');
-   from=to;
-  }
-  return d;
+ let pathKey,paths;
+ function lightPaths(lights,routes){
+  const point=t=>[t.id,t.cx,t.cy];
+  const key=JSON.stringify([lights.map(point),routes.map(r=>[point(r.source),...r.stops.map(point)])]);
+  if(key!==pathKey){paths=E.lightingPaths({lights,routes});pathKey=key;}
+  return paths;
  }
  function routeLabel(r){
   return relations.locations.get(r.source.id)?.number+' · '+r.label;
  }
- function drawLighting(g,exporting,visibleLayers){
+ function drawLighting(g,exporting,visibleLayers,palette){
   const {lights,routes,focused,highlight}=lightMap(visibleLayers);
   const k=1/(exporting ? .075:view.s),rotation=-drawingRotation();
-  const segments=new Map(),switches=new Map(),connected=new Set(),lit=new Set();
+  const curvesByKey=lightPaths(lights,routes),switches=new Map(),connected=new Set(),lit=new Set();
   const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
-  const curves=routes.map(r=>{
+  const curves=routes.map((r,index)=>{
    const on=exporting||highlight(r),color=lightStyles[r.control].color;
    switches.set(r.source,(switches.get(r.source)||false)||on);
    for(const t of r.stops){connected.add(t);if(on)lit.add(t);}
    const title=routeLabel(r)+' · '+lightStyles[r.control].label+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
-   return `<path data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${lightPath(r,segments)}" fill="none" stroke="${color}" stroke-width="${(focused&&on&&!exporting?2.6:1.65)*k}" stroke-linejoin="round" opacity="${on?1:.12}"><title>${esc(title)}</title></path>`;
+   const width=(focused&&on&&!exporting?2.6:1.65)*k;
+   const halo=on?`<path d="${curvesByKey[index]}" fill="none" stroke="${palette.paper}" stroke-width="${width+2.4*k}" pointer-events="none"/>`:'';
+   return `${halo}<path data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${on?1:.12}"><title>${esc(title)}</title></path>`;
   });
   const marker=(p,id,dim,content)=>`<g transform="translate(${p.cx} ${p.cy}) rotate(${rotation}) scale(${k})" opacity="${dim ? .26:1}" ${focusAttr(id)}>${content}</g>`;
   const lamps=lights.map(t=>{
@@ -158,7 +149,7 @@ globalThis.FurnishElectricalUI=(()=>{
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
   for(const b of p.querySelectorAll('[data-light-row]'))b.onclick=()=>focusLight(b.dataset.lightRow);
  }
- function draw(root=svg,{exporting=false,visibleLayers=true}={}){
+ function draw(root=svg,{exporting=false,visibleLayers=true,palette=PAL}={}){
   let g=root.querySelector('#gElectrical');
   if(!active()){g?.remove();globalThis.FurnishWiringUI?.draw(root);return;}
   if(!g){g=document.createElementNS(NS,'g');g.id='gElectrical';root.querySelector('#gSel')?.before(g);if(!g.parentNode)root.append(g);}
@@ -168,7 +159,7 @@ globalThis.FurnishElectricalUI=(()=>{
     root.querySelectorAll('#gFurn,#gCeilings,#gLabels,#gNotes,#gMeasure,[data-service],[data-floor-level]').forEach(n=>n.remove());
     root.querySelector('#gRooms')?.setAttribute('opacity','.23');
    }
-   drawLighting(g,exporting,visibleLayers);
+   drawLighting(g,exporting,visibleLayers,palette);
    return;
   }
   const scale=exporting ? .075 : view.s,k=1/scale,rows=E.points(state,canvasEffectivePlan()).filter(r=>(exporting||rowVisible(r.room))&&(!visibleLayers||FurnishLayers.visible(state,'furniture:'+r.id)));

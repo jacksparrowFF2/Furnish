@@ -157,6 +157,105 @@ function lightingControls(work,rooms,visible=()=>true){
  }
  return {lights,routes};
 }
+// Plan in mm so zoom, rotation and export keep the same curves. Each candidate
+// uses one cubic per light, with a common tangent through intermediate lamps.
+function lightCurve(nodes,bend,endBend){
+ const points=[nodes[0]],parts=[`M${nodes[0].cx} ${nodes[0].cy}`];
+ for(let i=1;i<nodes.length;i++){
+  const a=nodes[i-1],b=nodes[i],dx=b.cx-a.cx,dy=b.cy-a.cy,length=Math.hypot(dx,dy);
+  const scale=Math.min(1,3500/Math.max(1,length));
+  function handle(p,sign,offset){
+   const index=sign===1?i-1:i;
+   if(index>0&&index<nodes.length-1){
+    const prev=nodes[index-1],next=nodes[index+1];
+    const u=next.cx-prev.cx,v=next.cy-prev.cy;
+    const reach=Math.min(Math.hypot(p.cx-prev.cx,p.cy-prev.cy),Math.hypot(next.cx-p.cx,next.cy-p.cy))/3;
+    const k=sign*reach/Math.max(1,Math.hypot(u,v));
+    return [p.cx+u*k,p.cy+v*k];
+   }
+   return [p.cx+sign*dx/3-dy*offset*scale,p.cy+sign*dy/3+dx*offset*scale];
+  }
+  const [x,y]=handle(a,1,bend),[u,v]=handle(b,-1,endBend);
+  parts.push(`C${x} ${y} ${u} ${v} ${b.cx} ${b.cy}`);
+  const steps=Math.max(8,Math.min(40,Math.ceil(length/150)));
+  for(let j=1;j<=steps;j++){
+   const t=j/steps,s=1-t;
+   points.push({cx:s**3*a.cx+3*s*s*t*x+3*s*t*t*u+t**3*b.cx,cy:s**3*a.cy+3*s*s*t*y+3*s*t*t*v+t**3*b.cy});
+  }
+ }
+ return {d:parts.join(' '),points};
+}
+function lightingPaths({routes,lights}){
+ const distance2=(a,b)=>(a.cx-b.cx)**2+(a.cy-b.cy)**2;
+ const cross=(a,b,c)=>(b.cx-a.cx)*(c.cy-a.cy)-(b.cy-a.cy)*(c.cx-a.cx);
+ // Near a common terminal allow the lines to converge. Else penalize actual
+ // crossings more than a short close pass, and sustained overlap cumulatively.
+ function conflict(p,q){
+  if(p.right<q.left||q.right<p.left||p.bottom<q.top||q.bottom<p.top)return 0;
+  let cost=0;
+  for(let i=1;i<p.points.length;i++){
+   const a=p.points[i-1],b=p.points[i];
+   let nearest=160**2;
+   for(let j=1;j<q.points.length;j++){
+    const c=q.points[j-1],d=q.points[j];
+    nearest=Math.min(nearest,distance2(b,d));
+    if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0){
+     cost+=distance2(b,p.points[0])<350**2&&distance2(d,q.points[0])<350**2?5:240;
+    }
+   }
+   cost+=8*(1-nearest/160**2)**2;
+  }
+  return cost;
+ }
+ // Normal offsets at one-third and two-thirds of the chord. Mirror each
+ // pair to try gentle arcs, asymmetric departures and shallow S bends.
+ const shapes=[
+  [.14,.14],[.06,.06],[.26,.26],[.43,.43],
+  [.04,.16],[.16,.04],[.1,.28],[.28,.1],[.38,.04],[.04,.38],[.52,.02],
+  [.12,-.06],[.05,-.15],[.28,-.18],[.18,-.28],[.48,-.24],[.36,-.32]
+ ];
+ const obstacles=[...new Set([...lights,...routes.map(r=>r.source)])];
+ const choices=routes.map(({source,stops})=>{
+  const nodes=[source,...stops],terminals=new Set(nodes);
+  const avoid=obstacles.filter(p=>!terminals.has(p));
+  const xs=nodes.map(p=>p.cx),ys=nodes.map(p=>p.cy);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  return shapes.flatMap(pair=>[1,-1].map(sign=>{
+   const [a,b]=pair.map(v=>v*sign),curve=lightCurve(nodes,a,b);
+   let cost=16*((Math.abs(a)-.14)**2+(Math.abs(b)-.14)**2+(a-b)**2);
+   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+   for(const point of curve.points){
+    left=Math.min(left,point.cx);right=Math.max(right,point.cx);
+    top=Math.min(top,point.cy);bottom=Math.max(bottom,point.cy);
+    // Avoid detouring beyond both endpoints, particularly at the plan edge.
+    cost+=Math.max(0,Math.max(minX-point.cx,point.cx-maxX,minY-point.cy,point.cy-maxY)-120)**2/10000;
+    for(const obstacle of avoid)cost+=45*Math.max(0,1-distance2(point,obstacle)/210**2)**2;
+   }
+   return {...curve,cost,left:left-160,right,top:top-160,bottom};
+  }));
+ });
+ // Route short local connections first, then reconsider them with long runs in place.
+ const order=choices.map((_,i)=>i).sort((a,b)=>choices[a][0].points.length-choices[b][0].points.length);
+ const selected=new Map();
+ for(let pass=0;pass<3;pass++){
+  let changed=false;
+  for(const i of order){
+   let best,lowest=Infinity;
+   for(const candidate of choices[i]){
+    let score=candidate.cost;
+    for(const [j,other] of selected){
+     if(i!==j)score+=conflict(candidate,other);
+     if(score>=lowest)break;
+    }
+    if(score<lowest){best=candidate;lowest=score;}
+   }
+   if(selected.get(i)!==best)changed=true;
+   selected.set(i,best);
+  }
+  if(!changed)break;
+ }
+ return routes.map((_,i)=>selected.get(i).d);
+}
 function testPanelActions(f,key,gesture,work,preview,lamps=false,entries=f.panelActions,now=Date.now()){
  const products=P(),furniture=Array.isArray(work)?work:work.furniture;
  const byId=new Map(panelActionTargets(work).map(target=>[target.id,target]));
@@ -590,6 +689,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
