@@ -93,7 +93,7 @@ globalThis.FurnishElectricalUI=(()=>{
  }
  let pathKey,paths;
  function lightPaths(lights,routes){
-  const point=t=>[t.id,t.cx,t.cy];
+  const point=t=>[t.id,t.cx,t.cy,t.stripLines];
   const walls=WALLS.filter((w,i)=>!state.demolished.includes('w'+i));
   const key=JSON.stringify([walls,lights.map(point),routes.map(r=>[point(r.source),r.source.rot,point(r.anchor),...r.stops.map(point)])]);
   if(key!==pathKey){paths=E.lightingPaths({lights,routes,walls});pathKey=key;}
@@ -146,6 +146,15 @@ globalThis.FurnishElectricalUI=(()=>{
   const marker=(p,id,dim,content)=>`<g transform="translate(${p.cx} ${p.cy}) rotate(${rotation}) scale(${k})" opacity="${dim ? .26:1}" ${focusAttr(id)}>${content}</g>`;
   const lamps=lights.map(t=>{
    const linked=connected.has(t),color=linked?'#ad7100':'#958d80';
+   if(t.stripLines?.length){
+    const d=t.stripLines.map(line=>'M'+line.map(p=>p.join(' ')).join('L')+(t.source.path.closed?'Z':'')).join('');
+    const active=focused&&!exporting&&lit.has(t);
+    const width=Math.max(t.source.section.light.width,4*k);
+    return `<g ${focusAttr(t.id)} opacity="${focused&&!exporting&&!active ? .26:1}" fill="none" stroke-linejoin="round"><title>${esc(t.label)}${linked?'':' · 未关联'}</title>
+     <path d="${d}" stroke="transparent" stroke-width="${width+7*k}"/>
+     <path d="${d}" stroke="${color}" stroke-width="${width}"/>
+     <path d="${d}" data-light-id="${esc(t.id)}" ${active?'data-lit':''} stroke="${linked?'#ffdc76':'#fffaf4'}" stroke-width="${width-1.8*k}"/></g>`;
+   }
    return marker(t,t.id,focused&&!exporting&&!lit.has(t),`<title>${esc(nm(t.label||t.name))}${linked?'':' · 未关联'}</title><circle ${focused&&!exporting&&lit.has(t)?'data-lit':''} data-light-id="${esc(t.id)}" r="6" stroke="${color}" stroke-width="1.5" fill="${linked?'#fff1bf':'#fffaf4'}"/><path d="M-3 -3L3 3M-3 3L3 -3" stroke="${color}" stroke-width="1.4"/>`);
   });
   // Reserve screen space for adjacent plates without moving their actual endpoints.

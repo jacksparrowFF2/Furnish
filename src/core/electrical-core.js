@@ -139,9 +139,27 @@ function lightKeyAnchor(source,key,spec){
  const [cx,cy]=world(source,(key-(spec.gangs-1)/2)*pitch,(source.d||spec.depth||0)/2);
  return {cx,cy,pitch};
 }
-// One path per physical key. Multiple gestures may refer to the same light.
+function stripLines(source){
+ const C=root.FurnishCeiling||require('./ceiling-core.js');
+ const {continuous,pieces}=C.lightLayout(source),u=source.section.light.u;
+ if(continuous?.closed)return [C.offsetStations(source,u)];
+ if(continuous?.centerline)return [continuous.centerline];
+ return pieces.map(({path})=>[path.a,path.b].map(p=>p.map((v,i)=>v+path.normal[i]*u)));
+}
+// Land each incoming control line on the closest emitted segment.
+function lightTerminal(from,target){
+ let best=target,min=Infinity;
+ for(const line of target.stripLines||[])for(let i=1;i<line.length;i++){
+  const [x,y]=line[i-1],dx=line[i][0]-x,dy=line[i][1]-y;
+  const t=Math.max(0,Math.min(1,((from.cx-x)*dx+(from.cy-y)*dy)/(dx*dx+dy*dy||1)));
+  const cx=x+t*dx,cy=y+t*dy,d=(cx-from.cx)**2+(cy-from.cy)**2;
+  if(d<min){min=d;best={cx,cy};}
+ }
+ return best;
+}
 function lightingControls(work,rooms,visible=()=>true){
  const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
+ for(const t of lights)if(t.source.section?.light)t.stripLines=stripLines(t.source);
  const byId=new Map(lights.map(t=>[t.id,t])),routes=[];
  for(const source of work.furniture){
   if(!source.panelActions?.length||!panel(source)||!visible(source,source.id))continue;
@@ -272,7 +290,8 @@ function lightingPaths({routes,lights,walls=[]}){
  ];
  const obstacles=[...new Set([...lights,...routes.map(r=>r.source)])];
  const choices=routes.map(({source,anchor=source,stops})=>{
-  const nodes=[anchor,...stops],terminals=new Set([source,...stops]);
+  const nodes=[anchor],terminals=new Set([source,...stops]);
+  for(const stop of stops)nodes.push(lightTerminal(nodes.at(-1),stop));
   const angle=(source.rot||0)*Math.PI/180;
   const avoid=obstacles.filter(p=>!terminals.has(p));
   const xs=nodes.map(p=>p.cx),ys=nodes.map(p=>p.cy);
@@ -320,7 +339,7 @@ function lightingPaths({routes,lights,walls=[]}){
   if(options.every(c=>c.blocked)){
    for(const pad of [160,300,70]){
     const chain=[anchor];
-    for(const stop of stops)chain.push(...wallDetour(chain.at(-1),stop,local,pad),stop);
+    for(const stop of nodes.slice(1))chain.push(...wallDetour(chain.at(-1),stop,local,pad),stop);
     if(chain.length>nodes.length)options.push(...candidates(chain));
    }
   }

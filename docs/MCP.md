@@ -1,3 +1,5 @@
+开关可通过 get_furniture_parameters 读取 panelLinks，configure_furniture 整体替换双控关联列表。变更双控对象时同步检查两端的关联记录和 panelActions。
+
 2026-11-08（组件柜升级）：普通柜参数查询可返回cabinetUpgrade动作，configure_furniture以true显式转换；整批预演、保持家具ID/原物理尺寸/参考价，一次mutate和正式保存，可撤销；动作不持久化，不与cabinet/replacementCatalogKey混用。未支持结构明确拒绝，先copy_design试点。见[组件柜契约](CABINET-BUILDER.md)。
 
 # Furnish 专用 MCP

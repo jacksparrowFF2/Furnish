@@ -191,6 +191,16 @@ const swapped={...configured};
  const strips=Electrical.panelActionTargets(layout,targetPlan).filter(t=>!layout.furniture.some(f=>f.id===t.id));
  assert.equal(strips.length,1);
  const [resolved]=strips;
+ const controls=Electrical.lightingControls(layout,targetPlan);
+ const strip=controls.lights.find(t=>t.id===stripId);
+ const [[start,end]]=strip.stripLines;
+ assert.deepEqual(start,[100,100+housing.section.light.u]);
+ assert.deepEqual(end,[1400,start[1]]);
+ for(const path of Electrical.lightingPaths(controls)){
+  const [x,y]=path.split(' ').slice(-2).map(Number);
+  assert(x>=100&&x<=1400);
+  assert.equal(y,start[1]);
+ }
  assert.deepEqual([resolved.id,resolved.label,resolved.room.id,resolved.actions],[stripId,'客厅灯带',roomId,['toggle','on','off']]);
  const preview=new Map();
  const press=f=>Electrical.testPanelActions(f,0,'press',layout,preview,false)[0];

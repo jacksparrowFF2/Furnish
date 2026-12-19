@@ -51,6 +51,20 @@ async function main(){
   await keys.first().click();
   assert.equal(await page.evaluate(()=>JSON.stringify(state)),before);
   await page.screenshot({path:path.join(job.dir,'cards.png')});
+  const ring=await page.evaluate(()=>{
+   const C=FurnishCeiling,source={id:'ring',roomId:ROOMS[0].id,name:'客厅吊顶',height:2600,kind:'profile',
+    section:C.sectionPreset('up')[1].section,
+    path:{closed:true,join:'miter',segments:C.boundaryPaths({poly:[[1000,1000],[4000,1000],[4000,5000],[1000,5000]]}).map((leg,i)=>({...leg,id:"edge"+i}))}};
+   state.ceilings={version:1,items:[source]};
+   state.furniture[0].panelActions=[{key:0,gesture:'press',targetId:'ceiling-light:ring',action:'toggle'}];
+   renderAll();
+   const selector='path[data-light-id="ceiling-light:ring"]';
+   const line=C.offsetStations(source,source.section.light.u);
+   return {actual:document.querySelector(selector)?.getAttribute('d'),expected:'M'+line.map(p=>p.join(' ')).join('L')+'Z',
+    exported:preparePlanSVG().svg.querySelector(selector)?.getAttribute('d')};
+  });
+  assert.equal(ring.actual,ring.expected);
+  assert.equal(ring.exported,ring.expected);
   assert.deepEqual(errors,[]);
   passed=true;
   console.log('PASS mixed gestures, curtain-only key, unused key, panel selection and unchanged design');
