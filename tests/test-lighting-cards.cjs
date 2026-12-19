@@ -1,0 +1,46 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path');
+const V=require('../scripts/lib/browser-verification.cjs'),Artifacts=require('../scripts/lib/test-artifacts.cjs');
+async function main(){
+ const job=Artifacts.createRun({prefix:'lighting-cards-'});
+ let browser,passed=false;
+ try{
+  const root=job.workspace('workspace',V.projectRoot,{directories:['src','styles','vendor','assets'],files:['index.html']});
+  browser=await V.loadPlaywright().chromium.launch(V.configuration().launchOptions);
+  const page=await browser.newPage({offline:true,viewport:{width:1540,height:1000}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(V.configuration({FURNISH_VERIFY_ROOT:root}).fileBase+'index.html');
+  await page.locator('#repository-loading').waitFor({state:'hidden'});
+  const before=await page.evaluate(()=>{
+   const lamp={id:'lamp',type:'surface_light',name:'顶灯',w:400,d:400,h:50,cx:500,cy:600,rot:0,mountHeight:2500,color:'#fff'};
+   const curtain={id:'curtain',type:'curtain_mijia_3_pro',name:'布帘',w:2400,d:100,h:2400,cx:600,cy:700,rot:0,mountHeight:0,color:'#ccc',curtainOpen:0};
+   const panel={id:'switch',type:'panel_bull_g12',panelVariant:'xiaomi-2pro-3-white',name:'开关',w:86,d:5,h:86,cx:400,cy:500,rot:0,mountHeight:1057,color:'#fff'};
+   panel.panelActions=[
+    {key:0,gesture:'press',targetId:'lamp',action:'toggle'},
+    {key:0,gesture:'double',targetId:'curtain',action:'cycle'},
+    {key:1,gesture:'press',targetId:'curtain',action:'toggle'}
+   ];
+   state.furniture=[panel,lamp,curtain,{...panel,id:'other',cx:1500,panelActions:[panel.panelActions[2]]}];
+   renderAll();
+   return JSON.stringify(state);
+  });
+  await page.locator('[data-plan-mode="lighting"]').click();
+  const cards=page.locator('[data-light-card]'),keys=cards.locator('.light-key-row');
+  assert.equal(await cards.count(),1);
+  assert.equal(await keys.count(),3);
+  const mixed=await keys.first().innerText();
+  for(const s of ['顶灯','单击','双击','布帘','开／停／关'])assert(mixed.includes(s),s);
+  assert.match(await keys.nth(1).innerText(),/布帘/);
+  assert.match(await keys.nth(2).innerText(),/未配置/);
+  assert.equal(await page.locator('[data-light-route]').count(),1);
+  await cards.locator('[data-light-panel]').click();
+  assert.equal(await cards.locator('[data-light-row]').getAttribute('aria-pressed'),'true');
+  await keys.first().click();
+  assert.equal(await page.evaluate(()=>JSON.stringify(state)),before);
+  await page.screenshot({path:path.join(job.dir,'cards.png')});
+  assert.deepEqual(errors,[]);
+  passed=true;
+  console.log('PASS mixed gestures, curtain-only key, unused key, panel selection and unchanged design');
+ }finally{await browser?.close();job.finish(passed);}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

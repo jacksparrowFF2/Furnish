@@ -84,9 +84,12 @@ globalThis.FurnishElectricalUI=(()=>{
   const focused=focus&&map.routes.some(matches);
   return {...map,focused,highlight:r=>!focused||matches(r)};
  }
- function focusLight(id){
+ function focusLight(id,fromList=false){
   lightFocus=id&&id!==lightFocus?id:null;
   draw();renderPanel();
+  if(!fromList&&lightFocus&&propertyPanelVisible()){
+   $('#panel .light-card[data-related]')?.scrollIntoView({block:'center'});
+  }
  }
  let pathKey,paths;
  function lightPaths(lights,routes){
@@ -181,27 +184,70 @@ globalThis.FurnishElectricalUI=(()=>{
   });
   g.innerHTML=[...plates,...curves,...lamps,...ports,...panels].join('');
  }
+ function compactTargetNames(names){
+  const numbered=names.map(name=>name.match(/^(.+) (\d+)$/));
+  if(names.length>1&&numbered.every(m=>m&&m[1]===numbered[0][1])){
+   return numbered[0][1]+' '+numbered.map(m=>m[2]).join('、');
+  }
+  return names.join('、');
+ }
+ function lightKeyContent(key,source,targets,route){
+  const rows=purposeRows([key],source.panelActions||[],targets,true);
+  if(!rows.length)return '<span class="light-unassigned">未配置</span>';
+  return rows.map(({gesture,actions})=>{
+   const trigger=rows.length>1||gesture!=='press'?triggerNames[gesture]:'';
+   return actions.map(({kind,action,names})=>{
+    const light=kind==='light';
+    const icon=light?'<use href="#i-sun"/>':kind==='covering'
+     ?'<path d="M2 4h20M4 4v16h5l-2-7q4-3 4-9m9 0v16h-5l2-7q-4-3-4-9M4 13h3m10 0h3"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>';
+    const hint=[trigger,action!==actionNames.toggle?action:'',light&&!route?'图层隐藏':''].filter(Boolean).join(' · ');
+    const count=light&&names.length>1?`<small>${names.length} 盏</small>`:'';
+    return `<span class="light-purpose"><svg class="i" aria-hidden="true" viewBox="0 0 24 24">${icon}</svg>
+     <span>${esc(compactTargetNames(names))}${hint?`<small>${esc(hint)}</small>`:''}</span>${count}</span>`;
+   }).join('');
+  }).join('');
+ }
  function lightingPanel(p){
   const {lights,routes,focused,highlight}=lightMap();
-  const count=new Set(routes.map(r=>r.source)).size;
-  const {targets}=actionCatalog();
-  const order=new Map([...relations.locations.keys()].map((id,i)=>[id,i]));
-  const rows=routes.sort((a,b)=>order.get(a.source.id)-order.get(b.source.id)||a.key-b.key).map(r=>{
-   const names=r.stops.map(t=>targets.get(t.id)?.label||nm(t.label||t.name));
-   const title=[lightStyles[r.control].label,...r.stops.map(t=>nm(t.name))].join(' · ');
-   return `<button class="btn" title="${esc(title)}" data-light-row="${esc(routeId(r))}" aria-pressed="${!!focused&&highlight(r)}">
-    <i style="background:${lightStyles[r.control].color}"></i>${esc(routeLabel(r))}<span>${r.stops.length} 盏</span>
-    <small>${esc(names.join('、'))}</small>
-   </button>`;
-  }).join('');
+  const {targets}=actionCatalog(),panels=new Map();
+  for(const route of routes){
+   if(!panels.has(route.source.id))panels.set(route.source.id,new Map());
+   panels.get(route.source.id).set(route.key,route);
+  }
+  const cards=[];
+  for(const [id,{number,room}] of relations.locations){
+   const keys=panels.get(id);
+   if(!keys)continue;
+   const {source,control}=keys.values().next().value;
+   const style=lightStyles[control],buttons=FurnishProducts.panelKeys(source);
+   const active=focused&&[...keys.values()].some(highlight);
+   const rows=buttons.map(key=>{
+    const route=keys.get(key.key);
+    const body=`<span class="light-key">${esc(key.label)}</span><span class="light-uses">${lightKeyContent(key,source,targets,route)}</span>`;
+    if(!route)return `<div class="light-key-row">${body}</div>`;
+    const title=route.stops.map(t=>nm(t.name)).join(' · ');
+    return `<button type="button" class="light-key-row" title="${esc(title)}" data-light-row="${esc(routeId(route))}" aria-pressed="${!!focused&&highlight(route)}">${body}</button>`;
+   }).join('');
+   cards.push(`<div class="light-card" role="group" aria-label="${number} ${esc(roomName(room))}" data-light-card="${number}" ${active?'data-related':''}>
+    <button type="button" class="light-heading" data-light-panel="${esc(id)}" aria-pressed="${lightFocus===id}" title="${esc(nm(source.name))}">
+     <i style="background:${style.color}"></i><b>${number}</b><span>${esc(roomName(room))}</span><small>${style.label} · ${buttons.length} 键</small>
+    </button>${rows}</div>`);
+  }
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
-   <p>${count} 个开关 · ${routes.length} 个按键 · ${lights.length} 盏灯</p>
+   <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
-   <p class="muted">${routes.length?'每键一条曲线，颜色表示开关类型。灰色灯具未关联可见开关。点选开关、灯具或曲线查看关联，点空白处恢复全图。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <p class="muted">${routes.length?'点开关查看全部按键，点灯控键查看对应曲线。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
-   <div class="light-routes">${rows}</div></section>`;
+   <div class="light-routes">${cards.join('')}</div></section>`;
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
-  for(const b of p.querySelectorAll('[data-light-row]'))b.onclick=()=>focusLight(b.dataset.lightRow);
+  for(const b of p.querySelectorAll('[data-light-row],[data-light-panel]')){
+   b.onclick=()=>{
+    const id=b.dataset.lightRow??b.dataset.lightPanel;
+    focusLight(id,true);
+    const next=[...p.querySelectorAll('[data-light-row],[data-light-panel]')].find(el=>(el.dataset.lightRow??el.dataset.lightPanel)===id);
+    next?.focus({preventScroll:true});
+   };
+  }
  }
  function draw(root=svg,{exporting=false,visibleLayers=true,palette=PAL}={}){
   let g=root.querySelector('#gElectrical');
@@ -441,7 +487,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const {room}=target;
    const shortName=nm(target.label??E.actionTargetLabel(target.source,[room?.name,room&&state.rooms[room.id]?.name]));
    const label=target.kind==='light'?purposeTargetName(shortName,room):shortName;
-   groups.get(room?.id??null).options.push({id:target.id,label,fullName:nm(target.name),actions:target.actions});
+   groups.get(room?.id??null).options.push({id:target.id,kind:target.kind,label,fullName:nm(target.name),actions:target.actions});
   }
   for(const {options} of groups.values()){
    const counts=new Map(),next=new Map();
@@ -461,7 +507,7 @@ globalThis.FurnishElectricalUI=(()=>{
    if(!referenced.has(source.id)||byId.has(source.id)||!FurnishProducts.family(source,'window-covering'))continue;
    const room=E.roomFor(ROOMS,source.cx,source.cy);
    const label=nm(E.actionTargetLabel(source,[room?.name,room&&state.rooms[room.id]?.name]));
-   byId.set(source.id,{label,purposeLabel:`${purposeTargetName(label,room)}（待接入）`,actions:[],pending:true});
+   byId.set(source.id,{label,kind:'covering',purposeLabel:`${purposeTargetName(label,room)}（待接入）`,actions:[],pending:true});
   }
   return {groups:populated,targets:byId};
  }
@@ -472,7 +518,7 @@ globalThis.FurnishElectricalUI=(()=>{
   if(label.startsWith(area)||sharedRoom&&/^(客厅|餐厅)/.test(label))return label;
   return area+(/[\u3400-\u9fff]$/.test(area)&&/^[\u3400-\u9fff]/.test(label)?'':' · ')+label;
  }
- function purposeRows(keys,entries,targets){
+ function purposeRows(keys,entries,targets,splitKinds=false){
   return keys.flatMap(({key,label,gestures})=>gestures.flatMap(gesture=>{
    const actions=new Map();
    for(const entry of entries){
@@ -480,11 +526,13 @@ globalThis.FurnishElectricalUI=(()=>{
     const target=targets.get(entry.targetId);
     const action=target&&!target.pending&&!target.actions.includes(entry.action)
      ?'动作待核对':actionNames[entry.action];
-    if(!actions.has(action))actions.set(action,[]);
-    actions.get(action).push(target?.purposeLabel||'设备待核对');
+    const kind=splitKinds?target?.kind:'';
+    const group=kind+'-'+action;
+    if(!actions.has(group))actions.set(group,{kind,action,names:[]});
+    actions.get(group).names.push(target?.purposeLabel||'设备待核对');
    }
    if(!actions.size)return [];
-   return [{key,label,gesture,actions:[...actions].map(([action,names])=>({action,names}))}];
+   return [{key,label,gesture,actions:[...actions.values()]}];
   }));
  }
  const describeActions=row=>row.actions.map(({action,names})=>`${action} ${names.join('、')}`).join('；');

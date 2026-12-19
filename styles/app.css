@@ -1252,13 +1252,29 @@ aside.right{scroll-padding-block-start:104px}
 .lighting-mode #plan :is(#gFurn,#gCeilings,#gLabels,#gNotes,#gMeasure,[data-service],[data-floor-level]),
 .lighting-mode [data-tool="marquee"],.lighting-mode [data-tool="measure"],
 .lighting-mode #electrical-list { display:none; }
-.light-routes { display:grid; gap:4px; margin-top:12px; }
-.light-routes .btn { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:3px 8px; text-align:left; padding:7px 10px; white-space:normal; }
-.light-routes small { grid-column:2/-1; color:var(--muted); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.light-routes { display:grid; gap:10px; margin-top:12px; }
+.light-card { border:1px solid var(--line); border-radius:var(--surface-radius); overflow:hidden; }
+.light-card[data-related] { border-color:var(--accent); }
+.light-card button { color:inherit; background:transparent; font:inherit; cursor:pointer; }
+.light-card button:hover { background:var(--hover); }
+.light-card button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.light-card .light-heading,.light-key-row { display:flex; gap:8px; align-items:baseline; width:100%; padding:8px 10px; border:0; text-align:left; line-height:1.45; }
+.light-card .light-heading { align-items:center; background:var(--soft); }
+.light-heading i { flex:none; }
+.light-heading b { font-size:13px; }
+.light-heading span { overflow-wrap:anywhere; }
+.light-heading small { flex:none; margin-left:auto; color:var(--muted); font-size:11px; }
+.light-key-row { border-top:1px solid var(--line-soft); }
+.light-key { flex:none; min-width:2.5em; color:var(--muted); font-size:12px; }
+.light-uses { display:grid; min-width:0; gap:5px; font-size:13px; overflow-wrap:anywhere; }
+.light-purpose { display:flex; gap:6px; align-items:flex-start; }
+.light-purpose .i { width:14px; height:14px; margin-top:2px; color:var(--muted); }
+.light-purpose>small { margin-left:auto; white-space:nowrap; }
+.light-purpose small,.light-unassigned { display:block; color:var(--muted); font-size:11px; }
+.light-card button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); }
 .light-legend { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; }
 .light-legend span { display:inline-flex; align-items:center; gap:5px; }
 .light-legend i,.light-routes i { width:18px; height:3px; border-radius:2px; }
-.light-routes span { margin-left:auto; color:var(--muted); }
-.light-routes [aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); }
+
 
 .lighting-mode #plan #gRooms { opacity:.23; }
