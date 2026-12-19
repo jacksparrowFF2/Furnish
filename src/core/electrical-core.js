@@ -170,7 +170,7 @@ function lightingControls(work,rooms,visible=()=>true){
 }
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
 // uses a common tangent through intermediate lamps and wall detours.
-function lightCurve(nodes,bend,endBend){
+function lightCurve(nodes,bend,endBend,startReach){
  const points=[nodes[0]],parts=[`M${nodes[0].cx} ${nodes[0].cy}`];
  for(let i=1;i<nodes.length;i++){
   const a=nodes[i-1],b=nodes[i],dx=b.cx-a.cx,dy=b.cy-a.cy,length=Math.hypot(dx,dy);
@@ -187,7 +187,8 @@ function lightCurve(nodes,bend,endBend){
     const k=sign*reach/Math.max(1,Math.hypot(u,v));
     return [p.cx+u*k,p.cy+v*k];
    }
-   return [p.cx+sign*dx/3-dy*offset*scale,p.cy+sign*dy/3+dx*offset*scale];
+   const advance=sign===1?startReach:-1/3;
+   return [p.cx+advance*dx-dy*offset*scale,p.cy+advance*dy+dx*offset*scale];
   }
   const [x,y]=handle(a,1,bend),[u,v]=handle(b,-1,endBend);
   parts.push(`C${x} ${y} ${u} ${v} ${b.cx} ${b.cy}`);
@@ -263,8 +264,10 @@ function lightingPaths({routes,lights,walls=[]}){
  // Normal offsets at one-third and two-thirds of the chord. Mirror each
  // pair to try gentle arcs, asymmetric departures and shallow S bends.
  const shapes=[
-  [.14,.14],[.06,.06],[.26,.26],[.43,.43],
+  [.09,.09],[.04,.04],[.14,.14],[.06,.06],[.26,.26],[.43,.43],
   [.04,.16],[.16,.04],[.1,.28],[.28,.1],[.38,.04],[.04,.38],[.52,.02],[.32,.24],[.36,.16],[.32,.34],[.35,.4],
+  // Turn towards a nearby opening with one broad sweep instead of a hook.
+  [.44,.15,-.1],[.52,.12,-.1],[.42,.14,0],[.52,.22,0],[.38,.1,.1],[.5,.22,.1],
   [.12,-.06],[.05,-.15],[.28,-.18],[.18,-.28],[.48,-.24],[.36,-.32]
  ];
  const obstacles=[...new Set([...lights,...routes.map(r=>r.source)])];
@@ -276,8 +279,8 @@ function lightingPaths({routes,lights,walls=[]}){
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   const local=walls.filter(([l,t,r,h])=>r>=minX-2000&&l<=maxX+2000&&h>=minY-2000&&t<=maxY+2000);
   const candidates=chain=>shapes.flatMap(pair=>[1,-1].map(sign=>{
-   const [a,b]=pair.map(v=>v*sign),curve=lightCurve(chain,a,b);
-   let cost=16*((Math.abs(a)-.14)**2+(Math.abs(b)-.14)**2+(a-b)**2);
+   const a=pair[0]*sign,b=pair[1]*sign,curve=lightCurve(chain,a,b,pair[2]??1/3);
+   let cost=100*((Math.abs(a)-.1)**2+(Math.abs(b)-.1)**2+(a-b)**2);
    // A near-tangential departure runs over neighboring keys on the same face.
    if(anchor!==source){
     const dx=curve.points[1].cx-anchor.cx,dy=curve.points[1].cy-anchor.cy;
@@ -292,11 +295,25 @@ function lightingPaths({routes,lights,walls=[]}){
     cost+=Math.max(0,Math.max(minX-point.cx,point.cx-maxX,minY-point.cy,point.cy-maxY)-120)**2/10000;
     for(const obstacle of avoid)cost+=45*Math.max(0,1-distance2(point,obstacle)/210**2)**2;
    }
-   let blocked=0;
-   if(local.length)for(let i=1;i<curve.points.length;i++){
-    const p=curve.points[i-1],q=curve.points[i];
-    if(hitsWall(p,q,local))blocked+=Math.hypot(q.cx-p.cx,q.cy-p.cy);
+   // Accumulated turning catches hooks even when the two ends are close.
+   // Penalize abrupt changes more heavily than a distributed gentle arc.
+   let blocked=0,turn=0,heading;
+   for(let i=1;i<curve.points.length;i++){
+    const p=curve.points[i-1],q=curve.points[i],dx=q.cx-p.cx,dy=q.cy-p.cy;
+    if(!dx&&!dy)continue;
+    if(local.length&&hitsWall(p,q,local))blocked+=Math.hypot(dx,dy);
+    const next=Math.atan2(dy,dx);
+    if(heading!==undefined){
+     const delta=Math.abs(next-heading),change=Math.min(delta,2*Math.PI-delta);
+     turn+=change;
+     cost+=220*Math.max(0,change-.35)**2;
+    }
+    heading=next;
    }
+   cost+=65*Math.max(0,turn-1.45)**2;
+   // A short wall crossing is preferable to a U-turn around a jamb.
+   if(chain!==nodes)cost+=600*Math.max(0,turn-1.65)**2;
+   if(blocked)cost+=410+Math.min(100,blocked*.1);
    return {...curve,cost,blocked,left:left-160,right,top:top-160,bottom};
   }));
   const options=candidates(nodes);
@@ -307,10 +324,6 @@ function lightingPaths({routes,lights,walls=[]}){
     if(chain.length>nodes.length)options.push(...candidates(chain));
    }
   }
-  const clear=options.filter(c=>!c.blocked);
-  if(clear.length)return clear;
-  // No clear local passage. Keep the binding visible and prefer less wall overlap.
-  for(const c of options)c.cost+=c.blocked*4;
   return options;
  });
  // Route short local connections first, then reconsider them with long runs in place.

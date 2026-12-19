@@ -102,6 +102,30 @@ globalThis.FurnishElectricalUI=(()=>{
  function routeLabel(r){
   return relations.locations.get(r.source.id)?.number+' · '+r.label;
  }
+ // Preview without redrawing the SVG under the pointer or changing selection.
+ function previewLighting(id){
+  if(lightFocus||!lighting())return;
+  const group=svg.querySelector('#gElectrical');
+  if(!group)return;
+  const related=new Set();
+  for(const path of group.querySelectorAll('[data-light-route]')){
+   const lamps=JSON.parse(path.dataset.lamps);
+   const active=id===path.dataset.lightRoute||id===path.dataset.lightFocus||lamps.includes(id);
+   if(active){
+    related.add(path.dataset.lightRoute);
+    related.add(path.dataset.lightFocus);
+    for(const lamp of lamps)related.add(lamp);
+   }
+  }
+  for(const node of group.querySelectorAll('[data-light-focus]')){
+   node.classList.toggle('light-preview',related.has(node.dataset.lightFocus));
+   node.classList.toggle('light-muted',related.size>0&&!related.has(node.dataset.lightFocus));
+  }
+ }
+ function bindPreview(node,id){
+  node.onpointerenter=e=>{if(e.pointerType!=='touch')previewLighting(id);};
+  node.onpointerleave=()=>previewLighting(null);
+ }
  function drawLighting(g,exporting,visibleLayers,palette){
   const {lights,routes,focused,highlight}=lightMap(visibleLayers);
   const k=1/(exporting ? .075:view.s),rotation=-drawingRotation();
@@ -112,14 +136,17 @@ globalThis.FurnishElectricalUI=(()=>{
    switches.set(r.source,(switches.get(r.source)||false)||on);
    for(const t of r.stops){connected.add(t);if(on)lit.add(t);}
    const title=routeLabel(r)+' · '+lightStyles[r.control].label+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
-   const width=(focused&&on&&!exporting?2.6:1.65)*k;
+   const width=(exporting?1.65:focused&&on?2.4:1.35)*k;
+   const opacity=exporting?1:focused?on?1:.12:.63;
+   const targets=exporting?'':`data-lamps="${esc(JSON.stringify(r.stops.map(t=>t.id)))}"`;
+   const hit=exporting?'':`<path ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="transparent" stroke-width="${9*k}"/>`;
    const halo=on?`<path d="${curvesByKey[index]}" fill="none" stroke="${palette.paper}" stroke-width="${width+2.4*k}" pointer-events="none"/>`:'';
-   return `${halo}<path data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${on?1:.12}"><title>${esc(title)}</title></path>`;
+   return `${hit}${halo}<path ${targets} data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${opacity}"><title>${esc(title)}</title></path>`;
   });
   const marker=(p,id,dim,content)=>`<g transform="translate(${p.cx} ${p.cy}) rotate(${rotation}) scale(${k})" opacity="${dim ? .26:1}" ${focusAttr(id)}>${content}</g>`;
   const lamps=lights.map(t=>{
    const linked=connected.has(t),color=linked?'#ad7100':'#958d80';
-   return marker(t,t.id,focused&&!exporting&&!lit.has(t),`<title>${esc(nm(t.label||t.name))}${linked?'':' · 未关联'}</title><circle data-light-id="${esc(t.id)}" r="6" stroke="${color}" stroke-width="1.5" fill="${linked?'#fff1bf':'#fffaf4'}"/><path d="M-3 -3L3 3M-3 3L3 -3" stroke="${color}" stroke-width="1.4"/>`);
+   return marker(t,t.id,focused&&!exporting&&!lit.has(t),`<title>${esc(nm(t.label||t.name))}${linked?'':' · 未关联'}</title><circle ${focused&&!exporting&&lit.has(t)?'data-lit':''} data-light-id="${esc(t.id)}" r="6" stroke="${color}" stroke-width="1.5" fill="${linked?'#fff1bf':'#fffaf4'}"/><path d="M-3 -3L3 3M-3 3L3 -3" stroke="${color}" stroke-width="1.4"/>`);
   });
   // Reserve screen space for adjacent plates without moving their actual endpoints.
   const occupied=[],project=p=>drawingPoint([p.cx,p.cy]).map(v=>v/k);
@@ -184,6 +211,9 @@ globalThis.FurnishElectricalUI=(()=>{
    return marker(anchor,routeId(r),!exporting&&!highlight(r),`<title>${esc(routeLabel(r))}</title><circle data-light-port="${esc(source.id)}" data-key="${r.key}" r="${radius}" fill="${color}" stroke="${palette.paper}" stroke-width="${Math.min(1,step*.12)}"/>`);
   });
   g.innerHTML=[...plates,...curves,...lamps,...ports,...panels].join('');
+  if(!exporting&&!focused){
+   for(const node of g.querySelectorAll('g[data-light-focus]'))bindPreview(node,node.dataset.lightFocus);
+  }
  }
  function compactTargetNames(names){
   const numbered=names.map(name=>name.match(/^(.+) (\d+)$/));
@@ -237,13 +267,14 @@ globalThis.FurnishElectricalUI=(()=>{
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
    <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
-   <p class="muted">${routes.length?'点开关查看全部按键，点灯控键查看对应曲线。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <p class="muted">${routes.length?'悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
    <div class="light-routes">${cards.join('')}</div></section>`;
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
   for(const b of p.querySelectorAll('[data-light-row],[data-light-panel]')){
+   const id=b.dataset.lightRow??b.dataset.lightPanel;
+   bindPreview(b,id);
    b.onclick=()=>{
-    const id=b.dataset.lightRow??b.dataset.lightPanel;
     focusLight(id,true);
     const next=[...p.querySelectorAll('[data-light-row],[data-light-panel]')].find(el=>(el.dataset.lightRow??el.dataset.lightPanel)===id);
     next?.focus({preventScroll:true});

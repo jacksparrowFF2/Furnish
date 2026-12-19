@@ -95,7 +95,9 @@ function sampleRoute(path){
 const throughWall=([x,y])=>jamb.some(([l,t,r,b])=>x>l&&x<r&&y>t&&y<b);
 assert(sampleRoute(hallway([])).some(throughWall));
 for(const lamps of [[corridor],[corridor,point(6100,5953)]]){
- const samples=sampleRoute(hallway(jamb,lamps));
+ const path=hallway(jamb,lamps);
+ assert.equal(path.split('C').length-1,lamps.length,'one sweeping arc to the corridor without extra corner bends');
+ const samples=sampleRoute(path);
  assert.deepEqual(samples[0],[anchor.cx,anchor.cy]);
  assert(!samples.some(throughWall));
  assert(samples.some(([x,y])=>x>3706&&x<3939&&y>5566&&y<6486));
@@ -103,3 +105,12 @@ for(const lamps of [[corridor],[corridor,point(6100,5953)]]){
 }
 assert.equal(hallway([[0,0,10,10]]),hallway([]));
 assert.deepEqual(sampleRoute(hallway([[4000,0,4005,12000]])).at(-1),[5350,5953]);
+
+// A switch opposite the fixtures should not double back to reach a side door.
+const bath=[point(-800,1050),point(-120,900)],panel=point(0,-5);
+const bathPaths=lightingPaths({lights:bath,walls:[[-2000,0,180,135]],
+ routes:bath.map(stop=>({source:panel,stops:[stop]}))});
+for(const path of bathPaths){
+ const samples=sampleRoute(path);
+ assert(samples.every(([,y],i)=>!i||y>=samples[i-1][1]),'no reversal around the door');
+}

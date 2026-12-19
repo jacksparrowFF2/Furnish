@@ -1253,6 +1253,12 @@ aside.right{scroll-padding-block-start:104px}
 .lighting-mode [data-tool="marquee"],.lighting-mode [data-tool="measure"],
 .lighting-mode #electrical-list { display:none; }
 .light-routes { display:grid; gap:10px; margin-top:12px; }
+#gElectrical .light-muted { opacity:.28; }
+#gElectrical path:has(+ [data-light-route].light-muted) { opacity:0; }
+#gElectrical [data-light-route].light-muted { opacity:.12; }
+#gElectrical [data-light-route].light-preview { opacity:1; stroke-width:2.4px; vector-effect:non-scaling-stroke; }
+#gElectrical .light-preview [data-light-id],
+#gElectrical [data-light-id][data-lit] { fill:#ffdc76; stroke-width:2; }
 .light-card { border:1px solid var(--line); border-radius:var(--surface-radius); overflow:hidden; }
 .light-card[data-related] { border-color:var(--accent); }
 .light-card button { color:inherit; background:transparent; font:inherit; cursor:pointer; }
