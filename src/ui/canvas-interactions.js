@@ -341,7 +341,7 @@ function endDrag(cancel){
   if (!d) return;
   if (d.kind === 'measure'){
     if (cancel){ ui.mA = ui.mCur = null; renderMeasure(); return; }
-    if (d.moved && ui.mA && ui.mCur && Math.hypot(ui.mCur.x-ui.mA.x, ui.mCur.y-ui.mA.y) > 20){
+    if (d.moved && ui.mA && ui.mCur && Math.hypot(ui.mCur.x-ui.mA.x, ui.mCur.y-ui.mA.y) >= 20 - 1e-7){
       const a = ui.mA, b = ui.mCur; ui.mA = ui.mCur = null; mutate(() => state.measures.push({a, b}));
     }
     renderMeasure(); return;                   // 没拖动：保留起点，等第二次点击
@@ -534,7 +534,7 @@ svg.addEventListener('pointerdown', e => {
   if (ui.tool === 'measure'){
     const q = snapPoint(p, e.shiftKey);
     if (!ui.mA){ ui.mA = q; ui.mCur = q; drag = {kind:'measure', ...base}; svg.setPointerCapture(e.pointerId); }
-    else { const a = ui.mA; ui.mA = null; ui.mCur = null; if (Math.hypot(q.x-a.x, q.y-a.y) > 20) mutate(() => state.measures.push({a, b:q})); }
+    else { const a = ui.mA; ui.mA = null; ui.mCur = null; if (Math.hypot(q.x-a.x, q.y-a.y) >= 20 - 1e-7) mutate(() => state.measures.push({a, b:q})); }
     renderMeasure(); return;
   }
   if (ui.tool === 'note'){                     // 标注工具：点已有标注编辑，点空白处新建
