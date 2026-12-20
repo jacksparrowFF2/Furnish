@@ -910,6 +910,19 @@ globalThis.FurnishElectricalUI=(()=>{
   document.querySelectorAll('[data-plan-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.planMode));
   const dock=$('#electrical-list-dock');
   $('#electrical-list').onclick=()=>setListOpen(dock.hidden);
+  $('#wiring-toggle').onclick=()=>{
+   if(FurnishWiringUI.active()){
+    FurnishWiringUI.close();
+    return;
+   }
+   const restoreHiddenPanel=$('#tgPanel').getAttribute('aria-expanded')!=='true';
+   setListOpen(false);
+   setMode('electrical');
+   adding=false;
+   drawer('panel',true);
+   FurnishWiringUI.open(restoreHiddenPanel);
+   afterRender();
+  };
   $('#electrical-list-close').onclick=()=>setListOpen(false);
   dock.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setListOpen(false);}});
   if(!repositoryBooting){refreshRelations();afterRender();if(active())renderPanel();}

@@ -65,9 +65,21 @@ async function main(){
   };
   await toView('3d');
   const original=await page.evaluate(()=>({work:snap(),undo:undoStack.length}));
-  await page.locator('[data-plan-mode="electrical"]').click();
+  const toggle=page.locator('#electrical-list + #wiring-toggle');
+  await page.evaluate(()=>drawer('panel',false));
+  await page.locator('#electrical-list').click();
+  await toggle.click();
+  await page.locator('#wiring-scene-mode').waitFor();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert(await page.locator('#electrical-list-dock').isHidden());
+  await page.screenshot({path:path.join(job.dir,'wiring-toolbar.png')});
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('#tgPanel').getAttribute('aria-expanded'),'false');
+  await page.locator('#tgPanel').click();
   assert.equal(await page.evaluate(()=>FurnishWiringUI.sceneOverlay().paths.length),0);
   await page.locator('#electrical-wiring').click();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>testElectricalGroup?.children.filter(o=>o.isInstancedMesh).length===2);
   const assertRendered=()=>page.evaluate(()=>{
    const {Vector3,Matrix4}=testThree;
@@ -100,6 +112,8 @@ async function main(){
   await page.waitForFunction(()=>!is3D()&&!switching);
   await page.locator('[data-wire-edit="test-network"]').click();
   await page.locator('[data-wire-index="1"][data-wire-axis="z"]').fill('2000');
+  await toggle.click();
+  assert.equal(await page.locator('[data-wire-index="1"][data-wire-axis="z"]').inputValue(),'2000');
   await toView('3d');
   assert(await page.evaluate(()=>FurnishWiringUI.sceneOverlay().paths.some(p=>p.editing)));
   assert.equal(await page.evaluate(()=>snap()),original.work);

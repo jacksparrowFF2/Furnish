@@ -6,9 +6,9 @@ globalThis.FurnishWiringUI=(()=>{
  const axisLabels={x:'X',y:'Y',z:'标高'};
  const mm=v=>String(Math.round(v*100)/100);
  const metres=v=>v===null?'待核对':Number.isFinite(v)?(v/1000).toFixed(2)+' m':'—';
- let opened=false,draft=null,owner=null,height=0,inspectedId=null,conduitView=false;
+ let opened=false,restoreHiddenPanel=false,draft=null,owner=null,height=0,inspectedId=null,conduitView=false;
  const active=()=>opened&&FurnishElectricalUI.active();
- function leave(){opened=false;draft=null;owner=null;inspectedId=null;}
+ function leave(){opened=false;restoreHiddenPanel=false;$('#wiring-toggle')?.setAttribute('aria-pressed','false');draft=null;owner=null;inspectedId=null;}
  function current(){
   if(owner!==state){draft=null;owner=null;}
   return draft;
@@ -22,8 +22,20 @@ globalThis.FurnishWiringUI=(()=>{
   refresh();
  }
  function refresh(){renderPanel();FurnishElectricalUI.draw();if(is3D())window.View3D.sync();}
- function open(){
+ function close(){
+  if(current()){
+   toast(tr('请先保存或取消布线草稿','Save or cancel the wiring draft first'));
+   drawer('panel',true);
+   return;
+  }
+  const hide=restoreHiddenPanel;
+  leave();refresh();
+  if(hide)drawer('panel',false);
+ }
+ function open(restoreHidden=false){
+  restoreHiddenPanel=restoreHidden;
   opened=true;
+  $('#wiring-toggle')?.setAttribute('aria-pressed','true');
   select(null);if(is3D())window.View3D.sync();
  }
  const routes=()=>state.wireRoutes||[];
@@ -227,5 +239,5 @@ globalThis.FurnishWiringUI=(()=>{
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&active()&&current()&&$('#dlg').hidden){e.stopImmediatePropagation();draft=null;refresh();}
  },true);
- return {active,hasDraft:()=>!!current(),open,leave,draw,pointer,panel,sceneOverlay,colors};
+ return {active,close,hasDraft:()=>!!current(),open,leave,draw,pointer,panel,sceneOverlay,colors};
 })();
