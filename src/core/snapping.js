@@ -364,6 +364,58 @@
     for(const f of furniture){try{walls.push(furnitureEntity(f));}catch{/* Invalid saved models cannot supply a reliable boundary. */}}
     return walls;
   }
+  // Keep measurement overlays separate from the cached clearance / drag geometry.
+  function measurementEntities(rects,furniture,plan){
+    if(!furniture.some(f=>f.kitchen||f.cabinet))return entities({rects,furniture});
+    const scene=entities({rects}),D=root.FurnishDesign||require('./design-core.js');
+    const K=root.FurnishKitchen||require('./kitchen-core.js'),covers=[];
+    const ordered=D.planFurnitureOrder(furniture,plan);
+    // Later SVG fills hide earlier objects. Test each candidate, not the object's
+    // centre: a partially covered item can still have exposed corners and edges.
+    for(const f of ordered.reverse()){
+      let base;
+      try{base=furnitureEntity(f);}catch{continue;}
+      const countertop=f.kitchen&&K.hasCountertop(f);
+      const parts=f.kitchen?[]:[base];
+      if(f.kitchen){
+        const add=ring=>parts.push(orientEntity({...base,smooth:false,rings:[ring]}));
+        if(countertop)parts.push({...base,smooth:false});
+        // Match the filled rectangles in furniture-svg, including tall units
+        // cut out of the slab and the gaps in kitchens without a worktop.
+        const modules=K.cabinetLayout(f);
+        for(const m of countertop?modules.filter(m=>m.role==='tall'):[...modules.filter(m=>m.role!=='empty'),...K.cornerLayout(f)]){
+          add([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>K.world(f,m.x+x*m.w/2,m.y+y*m.d/2)));
+        }
+        for(const {key,furniture:part} of K.laundryParts(f)){
+          if(/^cabinet[0-9]+$/.test(key))add(K.assemblyCorners(f,part).map(p=>K.world(f,...p)));
+        }
+        for(const part of K.sideClosureParts(f))add(part.poly.map(p=>K.world(f,...p)));
+      }
+      const above=covers.length;
+      const covered=p=>{
+        for(let i=0;i<above;i++){
+          const {shape,box,opening}=covers[i];
+          if(p.x>box[0]&&p.x<box[2]&&p.y>box[1]&&p.y<box[3]&&contains(shape,p)&&!opening?.(p))return true;
+        }
+        return false;
+      };
+      for(const part of parts)scene.push({...part,covered});
+      if(!f.kitchen&&!f.cabinet)continue;
+      const cover=(shape,opening)=>covers.push({shape,box:geometry.bbox(shape.rings.flat()),opening});
+      for(const part of parts){
+        if(countertop&&part===parts[0]){
+          // The plan masks device openings out of the worktop. Resolve them
+          // only when a lower candidate actually falls inside its perimeter.
+          let holes;
+          cover(part,p=>{
+            holes??=K.deviceOpenings(f,furniture).map(({ring})=>ring.map(q=>K.world(f,...q)));
+            return holes.some(r=>geometry.inPoly(p.x,p.y,r));
+          });
+        }else for(const ring of part.rings)cover({rings:[ring]});
+      }
+    }
+    return scene;
+  }
   function project(p,e){
     const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,t=((p.x-e.a.x)*dx+(p.y-e.a.y)*dy)/(dx*dx+dy*dy),u=Math.max(0,Math.min(1,t));
     return {point:{x:e.a.x+u*dx,y:e.a.y+u*dy},interior:t>=-1e-8&&t<=1+1e-8};
@@ -371,27 +423,28 @@
   function featureSnap(at,{scene,rects,tol,anchor,horizontal}){
     // Feature points outrank edge projections, but never break the Shift axis.
     let feature=null;
-    const considerFeature=(q,e,wall,kind='corner')=>{
+    const considerFeature=(q,e,entity,kind='corner')=>{
       if(anchor&&Math.abs(q[horizontal?'y':'x']-at[horizontal?'y':'x'])>1e-7)return;
       const d=distance(at,q);if(d>tol+1e-7||feature&&d>=feature.distance-1e-7)return;
       // Overlapping wall rectangles can hide their original end features.
-      if(wall&&rects.some(r=>q.x>r[0]+1e-7&&q.x<r[2]-1e-7&&q.y>r[1]+1e-7&&q.y<r[3]-1e-7))return;
+      if(entity?.covered?.(q))return;
+      if(entity?.kind==='wall'&&rects.some(r=>q.x>r[0]+1e-7&&q.x<r[2]-1e-7&&q.y>r[1]+1e-7&&q.y<r[3]-1e-7))return;
       feature={point:{x:q.x,y:q.y},edge:e,distance:d,kind};
     };
-    for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges)considerFeature(e.a,e,entity.kind==='wall');
+    for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges)considerFeature(e.a,e,entity);
     const nearbyWallEdges=scene.filter(e=>e.kind==='wall').flatMap(e=>e.edges).filter(e=>distance(at,project(at,e).point)<=tol+1e-7);
     for(let i=0;i<nearbyWallEdges.length;i++)for(let j=i+1;j<nearbyWallEdges.length;j++){
-      const q=intersection(nearbyWallEdges[i],nearbyWallEdges[j]);if(q)considerFeature(q,nearbyWallEdges[i],true);
+      const q=intersection(nearbyWallEdges[i],nearbyWallEdges[j]);if(q)considerFeature(q,nearbyWallEdges[i],{kind:'wall'});
     }
-    for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges)considerFeature({x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2},e,entity.kind==='wall','midpoint');
+    for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges)considerFeature({x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2},e,entity,'midpoint');
     return feature;
   }
-  function measurePoint(p,{scale,grid=10,rects=[],furniture=[],anchor}){
+  function measurePoint(p,{scale,grid=10,rects=[],furniture=[],anchor,plan}){
     const tol=12/scale,horizontal=anchor&&Math.abs(p.x-anchor.x)>Math.abs(p.y-anchor.y);
     const at=anchor?{x:horizontal?p.x:anchor.x,y:horizontal?anchor.y:p.y}:p;
     let best=tol,edge=null,point={x:Math.round(at.x/grid)*grid,y:Math.round(at.y/grid)*grid};
     if(anchor)point[horizontal?'y':'x']=anchor[horizontal?'y':'x'];
-    const scene=entities({rects,furniture});
+    const scene=measurementEntities(rects,furniture,plan);
     const feature=featureSnap(at,{scene,rects,tol,anchor,horizontal});
     if(feature)return {point:feature.point,edge:feature.edge,kind:feature.kind};
     for(const entity of scene)for(const e of entity.edges){
@@ -401,7 +454,7 @@
         if(Math.abs(delta)<1e-8){if(Math.abs(at[key]-e.a[key])>1e-7)continue;q=project(at,e).point;}
         else {const t=(at[key]-e.a[key])/delta;if(t<0||t>1)continue;q={...at,[other]:e.a[other]+t*(e.b[other]-e.a[other])};}
       }else q=project(at,e).point;
-      const d=distance(at,q);if(d<=tol+1e-7&&(!edge||d<best-1e-7)){best=d;point=q;edge=e;}
+      const d=distance(at,q);if(d<=tol+1e-7&&(!edge||d<best-1e-7)&&!entity.covered?.(q)){best=d;point=q;edge=e;}
     }
     return {point,edge,kind:edge?'edge':null};
   }
