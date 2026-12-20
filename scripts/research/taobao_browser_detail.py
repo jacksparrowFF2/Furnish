@@ -27,7 +27,7 @@ PAGE_READ = r'''(() => {
     .map(s => s.match(/^[￥¥]\s*(\d[\d,]*(?:\.\d{1,2})?)$/))
     .filter(Boolean).map(m => m[1].replaceAll(',', '')))];
   const u = new URL(location.href);
-  return {host:u.hostname,path:u.pathname,itemId:u.searchParams.get('id'),
+  return {href:u.href,host:u.hostname,path:u.pathname,itemId:u.searchParams.get('id'),
     challenge:wall || /punish|_____tmd_____/.test(u.pathname),
     login:/^(login|passport)\./.test(u.hostname),title:titles[0] || '',
     shop:shops[0] || '',priceCandidates:prices};
@@ -83,7 +83,22 @@ async def _read(item_id):
                         keep_for_user = True
                         return parse_snapshot(item_id, data)
                     if data.get('title'):
-                        return parse_snapshot(item_id, data)
+                        product = parse_snapshot(item_id, data)
+                        if data.get('href'):
+                            from snapshots import snapshot
+                            try:
+                                page = await snapshot(tab, data['href'])
+                            except Exception:
+                                product['snapshot_status'] = 'unavailable'
+                            else:
+                                if page.get('error', {}).get('code') == 'ACTION_REQUIRED':
+                                    keep_for_user = True
+                                    raise action_required(item_id, 'verification_required')
+                                if 'error' not in page:
+                                    product['snapshot'] = page
+                                else:
+                                    product['snapshot_status'] = page['error']['code']
+                        return product
                     await asyncio.sleep(1)
                 return parse_snapshot(item_id, data)
         finally:

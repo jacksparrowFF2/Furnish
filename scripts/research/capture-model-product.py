@@ -78,6 +78,12 @@ def observation(args, data, captured_on):
     }
 
 
+def observation_date(data):
+    stamp = (data.get('_research') or {}).get('captured_at')
+    captured = datetime.fromisoformat(stamp) if stamp else datetime.now(timezone.utc)
+    return captured.astimezone(timezone(timedelta(hours=8))).date().isoformat()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("product_id", help="Furnish product dossier ID")
@@ -93,8 +99,7 @@ def main():
         parser.error("item code must contain 1 to 30 digits")
     try:
         data = asyncio.run(read_product(args.platform, args.item_code))
-        captured_on = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
-        record = observation(args, data, captured_on)
+        record = observation(args, data, observation_date(data))
         result = subprocess.run(
             ["node", str(HERE / "archive-model-product.cjs")],
             input=json.dumps(record, ensure_ascii=False), encoding="utf-8", check=False

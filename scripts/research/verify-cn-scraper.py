@@ -39,7 +39,9 @@ async def verify(args):
             await client.initialize()
             listed = (await client.list_tools()).tools
             names = [t.name for t in listed]
-            if len(names) != 40 or 'taobao_product' not in names:
+            required = {'taobao_product','research_capture','research_lookup','research_extract',
+                        'research_capture_tab','research_status','research_resume'}
+            if len(names) != 46 or not required.issubset(names):
                 raise RuntimeError('Unexpected tool list for the pinned 0.5.0 server')
             description = next(t.description or '' for t in listed if t.name == 'taobao_product')
             if 'logged_in_browser_page' not in description or '19222' not in description:
