@@ -6,9 +6,34 @@ const selIds = () => ui.sel?.kind === 'furn' ? (ui.sel.ids || [ui.sel.id]) : [];
 const selItems = () => selIds().map(getF).filter(Boolean);
 const selectedRooms = () => ui.sel?.kind==='room'?ROOMS.filter(r=>(ui.sel.roomIds||[ui.sel.id]).includes(r.id)):[];
 function toggleRoom(id){const ids=selectedRooms().map(r=>r.id),next=ids.includes(id)?ids.filter(v=>v!==id):[...ids,id];select(next.length?{kind:'room',id:next[next.length-1],roomIds:next}:null);}
+// Only an explicit member selection may bypass group expansion. Arrays stay atomic.
+function furnitureSelectionIds(sel){
+  const ids=sel.ids||[sel.id], f=ids.length===1&&getF(sel.id);
+  if(sel.memberOf&&f?.groupId===sel.memberOf&&!f.inventoryArray&&ids[0]===f.id)return ids;
+  return FurnishDesign.expandGroups(state.furniture,ids);
+}
+function selectCanvasFurniture(id){
+  if(ui.sel?.memberOf&&ui.sel.memberOf===getF(id)?.groupId)selectFurnitureMember(id);
+  else selectIds([id]);
+}
+function enterFurnitureGroup(id){
+  if(!getF(id)?.groupId||globalThis.FurnishElectricalUI?.active())return false;
+  selectFurnitureMember(id);
+  if(ui.sel?.memberOf){
+    openSelectionProperties();
+    toast(tr('组内编辑 · 单击切换成员，Esc 返回整组','Editing group · Click a member or press Esc to select the group'));
+  }else toast(tr('联动阵列请在整组中调整','Edit linked arrays as a unit'));
+  return true;
+}
+function selectFurnitureMember(id){
+  const f=getF(id);
+  if(f?.groupId&&!f.inventoryArray&&!globalThis.FurnishElectricalUI?.active())
+    select({kind:'furn',id,memberOf:f.groupId});
+  else selectIds([id]);
+}
 function select(sel){
   if(globalThis.FurnishElectricalUI?.active())sel=FurnishElectricalUI.selection(sel);
-  else if(sel?.kind==='furn')sel={...sel,ids:FurnishDesign.expandGroups(state.furniture,sel.ids||[sel.id])};
+  else if(sel?.kind==='furn')sel={...sel,ids:furnitureSelectionIds(sel)};
   if(JSON.stringify([sel?.kind,sel?.ids||sel?.id])!==JSON.stringify([ui.sel?.kind,ui.sel?.ids||ui.sel?.id]))ui.sceneMove=false;
   ui.panelScope='object';
   ui.sel=sel;
@@ -42,7 +67,7 @@ function groupSel(){
  const ids=selIds();if(ids.length<2)return toast(tr('请先选择至少 2 件家具','Select at least 2 items first'));
  const groupId=newFurnitureGroupId();
  mutate(()=>state.furniture=FurnishDesign.groupFurniture(state.furniture,ids,groupId));selectIds(ids,ui.sel?.id);
- toast(tr('已打组：点击任一成员可移动整组','Grouped: select any member to move the group'));
+ toast(tr('已打组，单击选整组，双击编辑成员','Grouped. Click to select the group, double-click to edit a member.'));
 }
 function ungroupSel(){if(globalThis.FurnishElectricalUI?.active())return toast('请在家具布局视图中更改分组');if(selItems().some(furnitureLocked))return toast(tr('请先解锁家具及所在图层','Unlock the items and their layers first'));const ids=selIds();if(!selItems().some(f=>f.groupId))return;mutate(()=>state.furniture=FurnishDesign.ungroupFurniture(state.furniture,ids));selectIds(ids,ui.sel?.id);toast(tr('已解组','Ungrouped'));}
 function selectAll(){ selectIds(state.furniture.map(f => f.id)); }

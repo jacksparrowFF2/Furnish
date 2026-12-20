@@ -1275,11 +1275,15 @@ function init(){
     }
     if (anim || opt.mode !== 'orbit' || spaceDown || !tap || stage.closest('.beam-reviewing')) return;
     const h = pick(e);
+    // Let grouped picks select before activating doors or folding mechanisms.
+    if(h?.fid&&getF(h.fid)?.groupId&&!globalThis.FurnishElectricalUI?.active()&&(!ui.sel?.memberOf||ui.sel.id!==h.fid)){
+      return e.shiftKey?window.toggleSel(h.fid):window.selectCanvasFurniture(h.fid);
+    }
     if(h?.teaBarDoor&&!e.shiftKey&&toggleTeaBarDoor(h.fid,h.teaBarDoor))return;
     if(h?.fid&&!e.shiftKey&&cycleFoldingTable(h.fid))return;
     if (h?.cabinetPart){ if($('#dlg').hidden)window.FurnishCabinetBuilderUI.toggleScene(h.fid,h.cabinetPart); }
-    else if (h?.door){ if(!h.fid||!furnitureLocked(getF(h.fid)))toggleSlidingDoor(h); if(h.fid)window.selectIds([h.fid]); }
-    else if (h?.fid) e.shiftKey ? window.toggleSel(h.fid) : window.selectIds([h.fid]);
+    else if (h?.door){ if(!h.fid||!furnitureLocked(getF(h.fid)))toggleSlidingDoor(h); if(h.fid)window.selectCanvasFurniture(h.fid); }
+    else if (h?.fid) e.shiftKey ? window.toggleSel(h.fid) : window.selectCanvasFurniture(h.fid);
     else if (h?.ceiling) window.FurnishCeilingUI.selectObject(h.ceiling);
     else if (h?.win!==undefined) window.select({kind:'win',id:h.win});
     else if (h?.room) window.select({kind:'room', id:h.room});
@@ -1287,7 +1291,7 @@ function init(){
   });
   cv.addEventListener('dragover',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();e.dataTransfer.dropEffect='copy';}});
   cv.addEventListener('drop',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();FurnishMaterialUI.drop(e,pickMaterial(e));}});
-  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim||stage.closest('.beam-reviewing'))return;const hit=pick(e);if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
+  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim||stage.closest('.beam-reviewing'))return;const hit=pick(e);if(hit?.fid&&window.enterFurnitureGroup(hit.fid))return;if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
   new ResizeObserver(() => {
     if(graphicsParked)return;
     const width=SW(),height=SH();
@@ -2799,12 +2803,12 @@ function applyProductMotion(edit){
 function toggleTeaBarDoor(id,key){
  const f=getF(id);if(!f||f.obj||!FurnishProducts.family(f,'tea-bar')||!FurnishProducts.definition(f).teaBar.doors.some(d=>d.key===key))return false;
  if(demo||!furnitureLocked(f))applyProductMotion(()=>f[key]=FurnishProducts.validateField(f,key,!FurnishProducts.value(f,key)));
- if(!demo)window.selectIds([id]);return true;
+ if(!demo)window.selectCanvasFurniture(id);return true;
 }
 function cycleFoldingTable(id){
   const f=getF(id);if(!f||f.obj||!FurnishProducts.family(f,'folding-table'))return false;
   if(demo||!furnitureLocked(f)){try{const next=FurnishProducts.editFoldingTablePose(demo?{...f,locked:false}:f);if(demo)next.locked=f.locked;applyProductMotion(()=>Object.assign(f,next));}catch(error){toast(error.message);}}
-  if(!demo)window.selectIds([id]);return true;
+  if(!demo)window.selectCanvasFurniture(id);return true;
 }
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 function measurementHit(e,visibleDepth=false){

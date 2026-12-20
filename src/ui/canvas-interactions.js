@@ -155,6 +155,7 @@ function editKitchenGap(key){
  openDialog({floating:true,title:'厨房边界预留间距',body:`<p><b>${esc(K.runName(f,row.run))}${row.kind==='outer'?'外边':'末端边'}</b> → ${esc(row.reference.name||'参考家具')}</p><label>预留间距 mm<input id="kitchen-gap-input" type="number" min="0" max="20000" step="any" value="${Math.max(0,row.gap)}"></label><p class="muted">只调整${target}，固定对侧和内侧；中间模块宽度、其他排柜深和薄柜尺寸保持，参考家具固定。输入 0 可贴边。</p><p id="kitchen-gap-error" class="project-error" role="alert"></p>`,actions:[{label:'取消'},{label:'应用间距',cls:'primary',fn:apply}],onOpen:()=>{const input=$('#kitchen-gap-input');input.select();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#dlgActions .primary')?.click();}};}});
 }
 function editDirectionalDistance(direction){
+  if(ui.sel?.memberOf&&selIds().length===1&&FurnishDesign.expandGroups(state.furniture,selIds()).length>1)return toast(tr('请先按 Esc 返回整组，再调整四向净距','Select the whole group before adjusting clearances'));
   const items=selItems(),ids=items.map(f=>f.id),current=items.length&&directionalMeasurements(items)[direction];if(!current)return;
   const plan=FurnishProject.effectivePlan(PLAN,state),drawing=drawingRotation(),options={rotation:FurnishDrawing.clearanceFrame(items,drawing).rotation,visibleFurniture:ui.layers.furn};
   try{FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,current.distance,options);}catch(e){toast(e.message);return;}
@@ -422,7 +423,7 @@ svg.addEventListener('pointerdown', e => {
   } else if (picking && fEl){
     const id = fEl.dataset.fid;
     if (e.metaKey || e.ctrlKey || e.shiftKey&&!selIds().includes(id)){ toggleSel(id); return; }
-    if (!selIds().includes(id)) selectIds([id]); else if (ui.sel.id !== id) selectIds(selIds(), id);
+    if (!selIds().includes(id)) selectCanvasFurniture(id); else if (ui.sel.id !== id) selectIds(selIds(), id);
     const items = selItems(), f = getF(id);
     drag = items.some(g => furnitureLocked(g)) ? {kind:'locked', ...base}
       : {kind:'move', id, ids:items.map(g => g.id), start:Object.fromEntries(items.map(g => [g.id, [g.cx, g.cy]])), ...base, ox:p.x-f.cx, oy:p.y-f.cy, before:snap()};
@@ -492,7 +493,12 @@ svg.addEventListener('wheel', e => {
 svg.addEventListener('dblclick', e => {
   const ne = e.target.closest('[data-note]');
   if (ui.tool === 'select' && ne) openNoteEditor(getNote(ne.dataset.note));
-  else if (ui.tool === 'select' && e.target.closest('[data-fid]')) rotateSel(90);
+  else if (ui.tool === 'select'){
+    // Pointer capture sends the double-click to the SVG root.
+    const target=e.target===svg?document.elementFromPoint(e.clientX,e.clientY):e.target;
+    const id=target?.closest('[data-fid]')?.dataset.fid;
+    if(id&&!enterFurnitureGroup(id))rotateSel(90);
+  }
 });
 svg.addEventListener('contextmenu', e => {
   e.preventDefault();

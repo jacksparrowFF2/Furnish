@@ -257,7 +257,7 @@ function mutate(fn,{sceneFirst=false,furnitureId,appearanceEdit=false,preservePa
 }
 function undo(){ if (!undoStack.length) return toast(tr('没有可撤销的操作', 'Nothing to undo')); try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(undoStack.at(-1)));}catch(e){return toast('已到插座视图的撤销边界；家具布局受到保护');} redoStack.push(snap()); state = JSON.parse(undoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
 function redo(){ if (!redoStack.length) return; try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(redoStack.at(-1)));}catch(e){return toast('此重做会修改家具布局，请先退出插座视图');} undoStack.push(snap()); state = JSON.parse(redoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
-function validateSel(){ if(ui.sel?.kind==='furn'){const ids=globalThis.FurnishElectricalUI?.active()?selIds().filter(id=>FurnishElectrical.panel(getF(id))):FurnishDesign.expandGroups(state.furniture,selIds().filter(id=>getF(id)));ui.sel=ids.length?{...ui.sel,id:ids.includes(ui.sel.id)?ui.sel.id:ids[0],ids}:null;}else if(ui.sel?.kind==='measure'&&!state.measures[ui.sel.id])ui.sel=null; }
+function validateSel(){ if(ui.sel?.kind==='furn'){const ids=globalThis.FurnishElectricalUI?.active()?selIds().filter(id=>FurnishElectrical.panel(getF(id))):furnitureSelectionIds(ui.sel);ui.sel=ids.length?{...ui.sel,id:ids.includes(ui.sel.id)?ui.sel.id:ids[0],ids}:null;}else if(ui.sel?.kind==='measure'&&!state.measures[ui.sel.id])ui.sel=null; }
 const getF = id => state.furniture.find(f => f.id === id);
 
 /* ======================= 几何工具 ======================= */
@@ -544,7 +544,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'h') flipSel();
   else if (k === 'l') lockSel();
   else if (k === 'delete' || k === 'backspace'){ e.preventDefault(); deleteSel(); }
-  else if (k === 'escape'){ if (ui.mA){ ui.mA = null; renderMeasure(); } else { if (ui.tool !== 'select') setTool('select'); select(null); } }
+  else if (k === 'escape'){ if (ui.mA){ ui.mA = null; renderMeasure(); } else { if (ui.tool !== 'select') setTool('select'); if(ui.sel?.memberOf)selectIds([ui.sel.id]);else select(null); } }
   else if (k.startsWith('arrow') && selIds().length){
     e.preventDefault();if(is3D()&&!ui.sceneMove)return; const st = e.shiftKey ? 100 : 10, items = movable(selItems()); if (!items.length) return;
     const dx = k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, dy = k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0;
@@ -737,7 +737,7 @@ function openHelp(){
       ['Ctrl+A','全选家具','Select all'],['Delete','删除','Delete'],['R / Shift+R','旋转 90°','Rotate 90°'],['H','左右镜像','Mirror'],['L','锁定 / 解锁','Lock / unlock'],
       [tr('方向键','Arrows'),'微调 10mm（Shift 100mm）','Nudge 10mm (Shift 100mm)']])}
     ${g(tr('鼠标 / 触屏', 'Mouse / touch'), [[tr('Shift+点击','Shift+click'),'加入 / 移出选择','Add / remove from selection'],[tr('Shift+拖动','Shift+drag'),'在空白处框选','Box select on empty space'],
-      [tr('右键 / 长按','Right-click / long-press'),'操作菜单','Action menu'],[tr('双击家具','Double-click'),'旋转 90°','Rotate 90°'],[tr('拖顶部圆点','Top dot'),'旋转（Shift 任意角度）','Rotate (Shift = free)'],
+      [tr('右键 / 长按','Right-click / long-press'),'操作菜单','Action menu'],[tr('双击家具','Double-click'),'进入组内编辑，未打组时旋转 90°','Edit group members or rotate ungrouped furniture 90°'],[tr('拖顶部圆点','Top dot'),'旋转（Shift 任意角度）','Rotate (Shift = free)'],
       [tr('拖右侧／下方白色手柄','Right / bottom white handle'),'单独调整宽／深','Resize width / depth'],[tr('拖角落橙色方块','Orange corner square'),'同时调整宽深','Resize both'],[tr('双指','2 fingers'),'缩放 / 平移','Zoom / pan']])}
     ${g(tr('3D 漫游', '3D walk'), [['W A S D','移动','Move'],['Shift','快走','Run'],['E','开关正前方的门','Toggle door ahead'],['Esc','暂停','Pause']])}
   </div>`,onOpen:()=>{$('#dlgBody').scrollTop=0;$('#navigation-input').onchange=updateNavigationInput;}});
