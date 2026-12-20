@@ -220,6 +220,16 @@ if(root){
     return result.filePaths[0]??null;
    });
    ipcMain.handle('furnish:choose-project-file',chooseProjectFile);
+   let editor;
+   ipcMain.handle('furnish:edit-dxf',async(event,raw)=>{
+    projectPickerWindow(event);
+    editor??=require(path.join(root,'scripts/dxf-edit.cjs')).drawingEditor(app.getPath('temp'),file=>shell.openPath(file));
+    return editor.open(raw);
+   });
+   ipcMain.handle('furnish:read-edited-dxf',async(event,token)=>{
+    projectPickerWindow(event);
+    return editor?.read(token);
+   });
    Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'Furnish',submenu:[{label:'打开工作目录',click:()=>shell.openPath(root)},{label:'在浏览器中打开',click:()=>shell.openExternal(backend.url)},{type:'separator'},{role:'quit',label:'退出'}]},
     ...(process.platform==='darwin'?[macEditMenu()]:[]),

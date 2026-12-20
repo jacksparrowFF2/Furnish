@@ -2056,11 +2056,11 @@
     q('#trace-templates').onclick=()=>{
       openDialog({title:text('DXF 模板与绘图规范','DXF templates & drawing guide'),wide:true,body:`<p>综合示例合并了多墙厚、连续折墙、普通窗和飘窗参考线，单位为毫米。导入墙层后应识别 <b>12 段墙、3 个房间，净面积 21.5912 m²</b>。承重分类仅为演示，需按自己的结构资料核对。</p><ol><li>使用二维正交中心线；支持 LINE、无弧段的 LWPOLYLINE／POLYLINE。外轮廓闭合，隔墙接到中心线，不为门窗断开墙线。弧墙、斜墙、三维实体及块 INSERT 不能直接作为墙导入。</li><li>图层后缀预填墙厚：承重 200、外墙 240、非承重 100／120 mm。可按图层调整，墙属性可逐段或批量修改，允许 60–600 mm。</li><li>中间 100 mm 折墙是一条包含 3 段的多段线；导入后选任一段，再点“选择整组折墙”。各段保留独立坐标、长度和墙厚；拐角按实际墙面连接，120 mm 支墙与它形成 T 形交接。</li><li>下侧外墙包含宽 1200、进深 600 mm 的落地外凸折形，属于真实外轮廓，计入净面积；整条外墙多段线保留编组。请勿把这种外凸轮廓当作抬高飘窗。</li><li>普通窗参考宽 1200 mm，位于 CAD 顶墙 X=1000–2200。导入后点“窗”、设宽 1200，再在顶墙 X=1600 处定位。窗台高度可在主画布窗属性调整，窗顶默认 2400 mm。</li><li>抬高飘窗参考洞宽 1600、外凸 600 mm，位于顶墙 X=3600–5200。只在完整基墙上补录 1600 mm 窗洞；外凸辅助线不自动生成实体；导入后可选“飘窗”，设洞宽1600、进深600、台高450毫米，在顶墙X=4400处录入独立窗台和三面窗，窗台不计使用面积。</li><li>蓝色 FURNISH_WINDOW_GUIDE、青色 FURNISH_BAY_GUIDE 和 FURNISH_ANNOTATION 为辅助图层，导入时不选。CAD 中可查看这些线和说明；导入预览只显示选中的墙线，不会自动生成门窗。</li></ol><p>下载和直接加载使用同一份标准 ASCII DXF。加载后仍需核对单位、图层、修复预览及房间结果。空白模板需先在 CAD 中绘墙，不能直接生成房间。</p>`,actions:[{label:text('关闭','Close')},{label:text('下载综合示例','Download complete example'),href:'templates/furnish-template-complete.dxf',download:'furnish-template-complete.dxf'},{label:text('下载空白模板','Download blank'),href:'templates/furnish-template-blank.dxf',download:'furnish-template-blank.dxf'},{label:text('直接加载综合示例并检查','Load complete example & check'),cls:'primary',fn:()=>{setTimeout(()=>importDXF(new File([FurnishTemplates.complete],'furnish-template-complete.dxf')),0);}}]});
     };
-    async function supplementDXF(raw){
+    async function supplementDXF(raw,onAppend){
       try{
         const parsed=FurnishDXF.parse(raw),layers=parsed.inventory||parsed.layers;
         let candidate=null;
-        openDialog({title:'DXF 图层补导入',wide:true,body:`<p>复用首次导入的坐标与当前标定，只追加梁及水气点位。墙、门窗、功能区和家具保持现状。已导入的相同实体不会重复添加。</p><div class="project-grid">${layers.map((l,i)=>`<label>${esc(l.name)} <select data-append-layer="${i}"><option value="">不追加</option><option value="beam">房梁</option>${['drain','gas'].includes(FurnishDXF.layerRole(l.name).role)?'<option value="service">水气点位</option>':''}</select></label>`).join('')}</div><button class="btn" id="dxf-append-preview">预览追加</button><p id="dxf-append-result" role="status"></p><svg id="dxf-append-svg" style="width:100%;height:280px"></svg>`,actions:[{label:'取消'},{label:'重新选择 DXF 文件',fn:()=>{supplementFile.click();return false;}},{label:'确认追加到户型草稿',cls:'primary',fn:()=>{if(!candidate)$('#dxf-append-preview').click();if(!candidate){$('#dxf-append-result').focus();return false;}checkpoint();draft=candidate;box=[0,0,draft.width,draft.height];render();return true;}}]});
+        openDialog({title:'DXF 图层补导入',wide:true,body:`<p>复用首次导入的坐标与当前标定，只追加梁及水气点位。墙、门窗、功能区和家具保持现状。已导入的相同实体不会重复添加。</p><div class="project-grid">${layers.map((l,i)=>`<label>${esc(l.name)} <select data-append-layer="${i}"><option value="">不追加</option><option value="beam">房梁</option>${['drain','gas'].includes(FurnishDXF.layerRole(l.name).role)?'<option value="service">水气点位</option>':''}</select></label>`).join('')}</div><button class="btn" id="dxf-append-preview">预览追加</button><p id="dxf-append-result" role="status"></p><svg id="dxf-append-svg" style="width:100%;height:280px"></svg>`,actions:[{label:'取消'},{label:'重新选择 DXF 文件',fn:()=>{supplementFile.click();return false;}},{label:'确认追加到户型草稿',cls:'primary',fn:()=>{if(!candidate)$('#dxf-append-preview').click();if(!candidate){$('#dxf-append-result').focus();return false;}checkpoint();draft=candidate;onAppend?.();box=[0,0,draft.width,draft.height];render();return true;}}]});
         document.querySelectorAll('[data-append-layer]').forEach(s=>s.onchange=()=>{candidate=null;$('#dxf-append-result').textContent='选择已变化，请重新预览';$('#dxf-append-svg').innerHTML='';});
         $('#dxf-append-preview').onclick=()=>{
           candidate=null;
@@ -2136,14 +2136,44 @@
     reviewDXFButton.textContent=text('返回 DXF 预览','Return to DXF preview');
     (usePreparationTools?q('[data-trace-group="import"]'):dxfUpload).before(reviewDXFButton);
     reviewDXFButton.onclick=()=>{if(!loading&&!boundaryBase&&!pendingOpening)void importDXF();};
-    async function importDXF(file){
-      if(cancelDxfPreview&&!file)return;
-      const previousPreview=dismissDxfPreview;
-      const reopening=!file,saved=reopening?(parkedDxfPreview?.settings||draft.sourceDXFSettings):null,previewOnly=reopening&&phase==='design';
+    function editedSettings(settings,before,after){
+      // Layer positions and entity serials can change when CAD rewrites the file.
+      const fields={},segmentKinds={},outlineKinds={};
+      for(const [key,value] of Object.entries(settings.fields)){
+        if(key==='dxf-source-confirm')continue;
+        const match=/^(dxf-(?:layer|kind|thickness|window|window-centerline|service)-)(\d+)$/.exec(key);
+        if(!match){fields[key]=value;continue;}
+        const list=match[1]==='dxf-service-'?'inventory':'layers';
+        const name=before[list][match[2]]?.name,index=after[list].findIndex(layer=>layer.name===name);
+        if(index>=0)fields[match[1]+index]=value;
+      }
+      if(before.unitCode!==after.unitCode)delete fields['dxf-unit'];
+      const identity=r=>JSON.stringify([r.layer,r.type,r.closed,r.segments]);
+      const previous=new Map();
+      for(const record of before.records){
+        const key=identity(record);
+        previous.set(key,previous.has(key)?null:record.id);
+      }
+      for(const record of after.records){
+        const id=previous.get(identity(record));
+        if(id==null)continue;
+        if(settings.outlineKinds[id])outlineKinds[record.id]=settings.outlineKinds[id];
+        record.segments.forEach((_,i)=>{
+          const kind=settings.segmentKinds[id+':'+i];
+          if(kind)segmentKinds[record.id+':'+i]=kind;
+        });
+      }
+      return {name:settings.name,fields,segmentKinds,outlineKinds};
+    }
+    async function importDXF(file,edit){
+      if(cancelDxfPreview&&!file&&!edit)return;
+      let previousPreview=dismissDxfPreview;
+      const reopening=edit?.reopening??!file,previewOnly=reopening&&phase==='design';
+      let saved=edit?.settings??(reopening?(parkedDxfPreview?.settings||draft.sourceDXFSettings):null);
       const returnStep=dxfReturnStep??editorStep,previewStage=usePreparationTools&&['drawing','survey'].includes(editorStep);
       const savedDrawing=reopening&&guided&&returnStep==='drawing';
       if(reopening&&!parkedDxfPreview&&!draft.sourceDXF)return;
-      if(!reopening){
+      if(!reopening&&!edit){
         if(file.size>20e6)return report(text('DXF 文件上限 20MB。','DXF size limit: 20 MB.'),true);
         if(hasBearing())return locked();
         if(draft.walls.length&&!confirm(text('导入 DXF 会替换本次墙体和门窗。继续？','Import DXF and replace the current walls and openings?')))return;
@@ -2153,7 +2183,7 @@
       const defaultKind=saved?.fields['dxf-default-kind']??newWallKind();
       loading=true;q('#trace-finish').disabled=true;
       try{
-        let raw=parkedDxfPreview?.raw||draft.sourceDXF;
+        let raw=edit?.raw??parkedDxfPreview?.raw??draft.sourceDXF;
         if(file){
           const bytes=await file.arrayBuffer();
           raw=new TextDecoder('utf-8').decode(bytes);
@@ -2161,6 +2191,10 @@
         }
         const parsed=FurnishDXF.parse(raw);if(!work.isConnected)return;
         if(!parsed.layers.length)throw new Error(text('未找到墙线。空白模板需先在 CAD 中绘制闭合墙中心线，再导出 ASCII DXF（LINE / LWPOLYLINE / POLYLINE）上传。','No wall lines found. Draw closed wall centerlines in the blank template before exporting ASCII DXF and uploading.'));
+        if(edit){
+          saved=editedSettings(saved,edit.parsed,parsed);
+          delete edit.parsed;
+        }
         const options=[[1,'mm'],[10,'cm'],[1000,'m'],[25.4,'inch'],[304.8,'ft']];
         const roleLabel=role=>({beam:text('顶部房梁','Overhead beam'),wall:text('墙体候选','Wall candidate'),window:text('窗位参考','Window reference'),bay:text('飘窗参考','Bay reference'),door:text('门位参考','Door reference'),drain:text('下水点位','Drain point'),gas:text('燃气点位','Gas point'),reference:text('辅助参考','Reference'),unknown:text('用途待指定','Unclassified')})[role];
         const warningLabel=w=>{
@@ -2433,8 +2467,16 @@
         settings.className='trace-sidebar dxf-sidebar';
         settings.setAttribute('aria-label',text('DXF 导入设置','DXF import settings'));
         settings.innerHTML=`<header class="dxf-properties-header">
-          <h2>${text('属性','Properties')}</h2>
-          <p class="dxf-filename" title="${esc(fileName)}">${esc(fileName)}</p>
+          <div class="dxf-file-row">
+            <div><h2>${text('属性','Properties')}</h2>
+              <p class="dxf-filename" title="${esc(fileName)}">${esc(fileName)}</p></div>
+            <button type="button" class="btn" id="dxf-edit">${window.FurnishDXFEditor?text('编辑图纸','Edit drawing'):text('下载原图','Download DXF')}</button>
+          </div>
+          <small id="dxf-edit-status" role="status"></small>
+          <div class="dxf-file-row">
+            <button type="button" class="btn" id="dxf-load-edit">${text('载入修改稿','Load edited DXF')}</button>
+            ${reopening&&draft.sourceTransform&&draft.sourceGeometry?.length?`<button type="button" class="btn" id="dxf-append-edit">${text('补导入图层','Add layers')}</button>`:''}
+          </div>
         </header>
         <div class="trace-sidebar-fields dxf-fields">${settingsBody}</div>
         <div class="dxf-summary">
@@ -2453,7 +2495,7 @@
         const downloadButton=dxf('#dxf-download'),importButton=dxf('#dxf-import');
         const views=[dxf('#dxf-source-preview'),dxf('#dxf-preview')];
         const viewButtons=[dxf('#dxf-view-source'),dxf('#dxf-view-repair')];
-        const viewState=views.map(()=>({fit:'',box:null}));
+        const viewState=edit?.viewState??views.map(()=>({fit:'',box:null}));
         const layerRows=[...layerPanel.querySelectorAll('[data-dxf-layer-row]')];
         const propertyRows=[...settings.querySelectorAll('[data-dxf-layer-properties]')],hiddenLayers=new Set();
         const quick=dxf('#dxf-quick-type'),quickKind=dxf('#dxf-quick-kind');
@@ -2709,7 +2751,73 @@
           layerRows[indices[0]]?.scrollIntoView({block:'nearest',inline:'nearest'});
         });
         preview.addEventListener('lostpointercapture',()=>{drag=null;preview.classList.remove('dragging');});
+        const editor=window.FurnishDXFEditor,editButton=dxf('#dxf-edit'),editStatus=dxf('#dxf-edit-status');
+        let token=edit?.token,timer;
+        const watching=text('在 CAD 中保存此副本后，预览会自动刷新。','Save this copy in CAD to refresh automatically.');
+        const manual=text('在 CAD 中编辑下载的副本，再载入修改稿。','Edit the downloaded copy in CAD, then load it here.');
+        function refreshDrawing(bytes,session){
+          if(!settings.isConnected||dismissDxfPreview!==removePreview)return;
+          let next=new TextDecoder().decode(bytes);
+          if(next.includes('\ufffd'))next=new TextDecoder('gb18030').decode(bytes);
+          if(!/(?:^|[\r\n])[ \t]*0[ \t]*[\r\n]+[ \t]*EOF\s*$/i.test(next)){
+            editStatus.textContent=text('DXF 未写完或格式不支持，已保留上次预览。','Incomplete or unsupported DXF. Previous preview retained.');
+            return;
+          }
+          void importDXF(null,{raw:next,parsed,settings:previewSettings(),reopening,token:session,viewState,hidden:[...hiddenLayers].map(i=>parsed.layers[i].name)});
+        }
+        function watch(){
+          editButton.textContent=text('下载副本','Download copy');
+          let busy=false;
+          timer=setInterval(async()=>{
+            if(busy||loading||!settings.isConnected||!$('#dlg').hidden)return;
+            busy=true;
+            try{
+              const bytes=await editor.read(token);
+              if(bytes)refreshDrawing(bytes,token);
+            }catch{
+              editStatus.textContent=text('暂时读不到副本，将自动重试。另存为后请载入修改稿。','Retrying. If saved as another file, load it manually.');
+            }finally{busy=false;}
+          },750);
+        }
+        editStatus.textContent=edit?text('预览已刷新。请补导入或导入后再退出。','Preview updated. Import changes before leaving.'):editor?'':manual;
+        if(token)watch();
+        editButton.onclick=async()=>{
+          if(!editor||token){
+            download(fileName.replace(/\.dxf$/i,'')+'.dxf',new Blob([raw],{type:'application/dxf'}));
+            return;
+          }
+          editButton.disabled=true;
+          try{
+            token=await editor.open(raw);
+            if(!settings.isConnected)return;
+            editStatus.textContent=watching;
+            watch();
+          }catch{
+            editStatus.textContent=text('无法打开默认 CAD。','Could not open CAD. ')+manual;
+            download('drawing.dxf',new Blob([raw],{type:'application/dxf'}));
+          }finally{editButton.disabled=false;}
+        };
+        dxf('#dxf-load-edit').onclick=()=>{
+          const picker=document.createElement('input');
+          picker.type='file';picker.accept='.dxf';
+          picker.onchange=async()=>{
+            const selected=picker.files[0];
+            if(!selected)return;
+            if(selected.size>20e6){editStatus.textContent=text('DXF 文件上限 20MB。','DXF size limit: 20 MB.');return;}
+            try{refreshDrawing(await selected.arrayBuffer());}
+            catch{editStatus.textContent=text('读取失败，请重新选择文件。','Cannot read this file. Select it again.');}
+          };
+          picker.click();
+        };
+        const appendEdit=dxf('#dxf-append-edit');
+        if(appendEdit)appendEdit.onclick=()=>supplementDXF(raw,()=>{
+          draft.sourceDXFSettings=previewSettings();
+          parkedDxfPreview=undefined;
+          removePreview();
+          if(previewStage)setPreparationEditorStep(returnStep);
+        });
         function removePreview(){
+          clearInterval(timer);
           controls.remove();preview.remove();settings.remove();layerPanel.remove();
           app.classList.remove('trace-dxf-reviewing');
           cancelDxfPreview=null;dismissDxfPreview=null;readDxfPreview=null;dxfReturnStep=undefined;
@@ -2725,20 +2833,24 @@
             segmentKinds:Object.fromEntries(segmentKinds),outlineKinds:Object.fromEntries(outlineKinds)
           };
         }
-        previousPreview?.();
+        const replaced=!!previousPreview;
+        previousPreview?.();previousPreview=null;
         dismissDxfPreview=removePreview;dxfReturnStep=returnStep;
         readDxfPreview=()=>({raw,settings:previewSettings()});
         cancelDxfPreview=()=>{
           parkedDxfPreview=undefined;
           removePreview();
           if(savedDrawing){close();return;}
-          if(previousPreview&&guided&&returnStep==='drawing'&&draft.sourceDXF){void importDXF();return;}
+          if(replaced&&guided&&returnStep==='drawing'&&draft.sourceDXF){void importDXF();return;}
           if(previewStage&&editorStep!==returnStep)setPreparationEditorStep(returnStep);
           render();
           (choosingSource()?q('#trace-setup-dxf'):canvas).focus();
         };
         dxf('#dxf-cancel').onclick=cancelDxfPreview;
-        if(savedDrawing)dxf('#dxf-continue').onclick=()=>{removePreview();close({advance:true});};
+        if(savedDrawing)dxf('#dxf-continue').onclick=()=>{
+          if(edit&&raw!==draft.sourceDXF&&!confirm(text('修改稿尚未应用。放弃预览并继续使用原户型？','Discard this preview and continue with the existing plan?')))return;
+          removePreview();close({advance:true});
+        };
         if(savedDrawing&&!previewOnly){
           dxf('#dxf-replace-file').onclick=()=>q('#trace-dxf-file').click();
           dxf('#dxf-replace-image').onclick=()=>q('#trace-file').click();
@@ -2780,7 +2892,12 @@
         app.classList.remove('trace-choosing-source');
         app.classList.add('trace-dxf-reviewing');
         previewRepair();
-        viewButtons[0].focus();
+        if(edit){
+          for(const name of edit.hidden){
+            const index=layerIndices.get(name);
+            if(index!==undefined)layerRows[index].querySelector('[data-dxf-layer-eye]').click();
+          }
+        }else viewButtons[0].focus();
       }catch(error){
         const message=text('DXF 读取失败：','DXF could not be read: ')+error.message;
         if(previousPreview&&dismissDxfPreview===previousPreview)inspector.querySelector('#dxf-error').textContent=message;

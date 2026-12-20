@@ -309,3 +309,8 @@
  flex-direction:row;justify-content:flex-start;gap:8px;min-height:36px;padding:6px 10px;font-size:12px
 }
 .trace-room-tool-menu .trace-menu-content .btn .i{width:16px;height:16px}
+.dxf-file-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.dxf-file-row>div{min-width:0}
+.dxf-file-row .btn{flex:none;font-size:12px;padding:5px 8px}
+.dxf-properties-header #dxf-edit-status{color:var(--muted);line-height:1.5}
+.dxf-properties-header #dxf-edit-status:empty{display:none}
