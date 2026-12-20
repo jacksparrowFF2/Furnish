@@ -3492,13 +3492,39 @@ function collectSunPreviewDetails(){
     if(-center.z>radius&&radius*pixelsPerRadian/(-center.z-radius)<2)sunPreviewDetails.push(mesh);
   });
 }
+// Viewport-only material substitution. Never edit shared production materials.
+let groupContextMaterial,groupContextLine;
+function withGroupFocus(members,draw){
+  groupContextMaterial??=new THREE.MeshBasicMaterial({color:0xbac6d0,transparent:true,opacity:.24});
+  groupContextLine??=new THREE.LineBasicMaterial({color:0x82909a,transparent:true,opacity:.2});
+  const originals=[];
+  try{
+    for(const model of furnG.children){
+      if(!model.userData.fid||members.has(model.userData.fid))continue;
+      model.traverseVisible(o=>{
+        if(!(o.isMesh||o.isLine)||!o.material||o.material.visible===false)return;
+        const ghost=o.isLine?groupContextLine:groupContextMaterial;
+        originals.push([o,o.material]);
+        o.material=Array.isArray(o.material)?o.material.map(m=>m?.visible?ghost:m):ghost;
+      });
+    }
+    return draw();
+  }finally{
+    for(const [object,material] of originals)object.material=material;
+  }
+}
 function renderScene(onlySun=false,interactive=false){
   const preview=!demo&&FurnishElectricalUI.lightPreview();
   if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false,interactive));
-  return drawRasterScene(onlySun,interactive);
+  const members=!demo&&(interactive||onlySun)&&!materialLook&&!globalThis.FurnishCatalog?.active()&&editingGroupMembers();
+  return drawRasterScene(onlySun,interactive,camera,orbit.target,members);
 }
-function drawRasterScene(onlySun,interactive,view=camera,target=orbit.target){
+function drawRasterScene(onlySun,interactive,view=camera,target=orbit.target,members=null){
   if(!onlySun)prepareRasterScene(view);
+  if(members)return withGroupFocus(members,()=>drawPreparedScene(onlySun,interactive,view,target));
+  return drawPreparedScene(onlySun,interactive,view,target);
+}
+function drawPreparedScene(onlySun,interactive,view,target){
   const sunScrubbing=!!opt.sunPreview;
   const qualityChanged=sunMapPreview!==sunScrubbing;
   if(qualityChanged){

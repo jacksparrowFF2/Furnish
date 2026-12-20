@@ -46,7 +46,24 @@ assert.deepEqual([...ctx.ui.sel.ids],['c']);
 assert.equal(ctx.ui.sel.memberOf,'merged');
 assert(items.every(f=>f.groupId==='merged'));
 ctx.state.furniture=[...items,{...chair,id:'outside'}];
-ctx.selectCanvasFurniture('outside');assert.equal(ctx.ui.sel.memberOf,undefined);
+const members=ctx.editingGroupMembers();
+assert.deepEqual([...members],items.map(f=>f.id));
+const html=fs.readFileSync('index.html','utf8'),original={visible:true},slots=[original,{visible:false}];
+const inside={isMesh:true,material:original},outside={isMesh:true,material:original},multi={isMesh:true,material:slots};
+ctx.furnG={children:[{userData:{fid:'t'},traverseVisible:visit=>visit(inside)}]};
+ctx.furnG.children.push({userData:{fid:'outside'},traverseVisible:visit=>{visit(outside);visit(multi);}});
+class Material{constructor(options){Object.assign(this,options);}}
+ctx.THREE={MeshBasicMaterial:Material,LineBasicMaterial:Material};
+vm.runInContext(html.slice(html.indexOf('let groupContextMaterial'),html.indexOf('function renderScene(onlySun')),ctx);
+assert.throws(()=>ctx.withGroupFocus(members,()=>{
+  assert.equal(inside.material,original);
+  assert(outside.material.transparent&&outside.material.opacity<1);
+  assert.equal(multi.material[0],outside.material);
+  assert.equal(multi.material[1],slots[1]);
+  throw Error('interrupted draw');
+}),/interrupted draw/);
+assert.equal(outside.material,original);assert.equal(multi.material,slots);
+ctx.selectCanvasFurniture('outside');assert.equal(ctx.editingGroupMembers(),null);assert.equal(ctx.ui.sel.memberOf,undefined);
 ctx.selectCanvasFurniture('t');assert.equal(ctx.ui.sel.ids.length,3);
 ctx.state.furniture=items;
 vm.runInContext("selectIds(['c'])",ctx);assert.equal(ctx.ui.sel.ids.length,3);

@@ -209,6 +209,7 @@ function renderFurn(){
     }catch(e){const message=e.message||String(e);furnitureRenderErrors.set(f.id,message);if(canvasPlanScope)delete canvasPlanScope.renderable;return `<g class="furn" data-fid="${esc(f.id)}" data-model-error="true" transform="${furnT(f)}">${furnitureFallbackSVG(f,message)}</g>`;}
   }).join('');
   syncTuckedSeatPreview();
+  syncGroupFocus();
   refreshHobOpenings();
   syncFurnBadge(); syncEmpty(); syncModelErrors();
   globalThis.FurnishObservationLayers?.applyPlan();
@@ -423,11 +424,21 @@ function furnitureDirectionsSVG(){
   return `<g data-product-direction="${v.key}"><path d="M${v.edge.join(' ')}L${x} ${y}" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/><g transform="translate(${x} ${y}) rotate(${-rotation})"><rect x="${-width/2}" y="${-9*k}" width="${width}" height="${18*k}" rx="${5*k}" fill="${PAL.halo}" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/><text text-anchor="middle" dominant-baseline="central" font-size="${11*k}" font-weight="${v.key==='front'?700:500}" fill="${color}">${names[v.key]}</text></g></g>`;
  }).join('')}</g>`).join('');
 }
+function syncGroupFocus(){
+  const layer=$('#gFurn');
+  if(!ui.sel?.memberOf&&layer.dataset?.groupFocus===undefined)return;
+  const members=editingGroupMembers();
+  layer.toggleAttribute('data-group-focus',!!members);
+  for(const node of layer.children){
+    if(node.dataset.fid)node.toggleAttribute('data-outside-group',!!members&&!members.has(node.dataset.fid));
+  }
+}
 function renderSel({drawPlan=true,refreshCeiling=true}={}){
   if(drawPlan&&refreshCeiling)window.FurnishCeilingUI?.selectionChanged();
-  if(globalThis.FurnishElectricalUI?.active()){$('#gSel').innerHTML=FurnishElectricalUI.pairedOverlay();FurnishElectricalUI.draw();return;}
+  if(globalThis.FurnishElectricalUI?.active()){if(drawPlan)syncGroupFocus();$('#gSel').innerHTML=FurnishElectricalUI.pairedOverlay();FurnishElectricalUI.draw();return;}
   if(globalThis.FurnishObservationLayers&&selIds().some(id=>!FurnishObservationLayers.visible(getF(id))))ui.sel=null;
   if(!drawPlan)return;
+  syncGroupFocus();
   const preview=window.FurnishWorkspace?.openingPreviewPlan?.();if(!preview)return renderSelectedGeometry();
   const actual=[WALLS,WINS,DOORS,SLIDES,ROOMS];try{({walls:WALLS,wins:WINS,doors:DOORS,slides:SLIDES,rooms:ROOMS}=preview);renderSelectedGeometry();}finally{[WALLS,WINS,DOORS,SLIDES,ROOMS]=actual;}
 }

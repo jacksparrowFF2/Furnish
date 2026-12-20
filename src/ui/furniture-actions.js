@@ -12,6 +12,12 @@ function furnitureSelectionIds(sel){
   if(sel.memberOf&&f?.groupId===sel.memberOf&&!f.inventoryArray&&ids[0]===f.id)return ids;
   return FurnishDesign.expandGroups(state.furniture,ids);
 }
+function editingGroupMembers(){
+  const group=ui.sel?.memberOf;
+  if(!group||selIds().length!==1||getF(ui.sel.id)?.groupId!==group||globalThis.FurnishElectricalUI?.active())return null;
+  const members=new Set(state.furniture.filter(f=>f.groupId===group).map(f=>f.id));
+  return members.size>1?members:null;
+}
 function selectCanvasFurniture(id){
   if(ui.sel?.memberOf&&ui.sel.memberOf===getF(id)?.groupId)selectFurnitureMember(id);
   else selectIds([id]);
