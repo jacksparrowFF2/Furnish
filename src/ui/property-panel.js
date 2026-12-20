@@ -105,6 +105,7 @@ function renderBrokenFurniturePanel(f,p){
 
 // 底部浮动工具条：触屏没有键盘，常用操作都放在这里
 function renderFab(){
+  $('#boundary-bubble')?.remove();
   const fab = $('#fab'), ids = selIds(), f = ids.length === 1 && getF(ids[0]), r = ui.sel?.kind === 'room' && selectedRooms().length===1 && ROOMS.find(r => r.id === ui.sel.id);
   closeFabEditor(false);
   const electrical=globalThis.FurnishElectricalUI?.active();
@@ -127,7 +128,7 @@ function renderFab(){
     : ids.length
     ? `<div class="fab-primary"><span class="name">${f ? esc(nm(propertyFurnitureName(f))) : tr(`已选 ${ids.length} 件`, `${ids.length} selected`)}</span>`
       + (f?`<button class="btn fab-size" data-fab-edit="size" aria-haspopup="dialog" aria-expanded="false" ${furnitureLocked(f)||furnitureError(f)||f.paperArray?'disabled':''} title="${f.paperArray?tr('通过纸品阵列参数调整整体尺寸','Adjust overall size through paper array settings'):furnitureUsesDetailedDesign(f)?tr('打开柜体详细设计','Open cabinet designer'):tr('调整占地尺寸','Edit footprint size')}"><b>${Number(FurnishProducts.dimensions(f).w.toFixed(2))} × ${Number(FurnishProducts.dimensions(f).d.toFixed(2))}${FurnishProducts.definition(f)?.wallRecess?' × '+Number(FurnishProducts.height(f).toFixed(2)):''}</b><small>mm · ${furnitureUsesDetailedDesign(f)?tr('详细设计','Design'):tr('尺寸','Size')}</small></button>`:'')
-      + `<button class="btn" data-fab-edit="distance" aria-haspopup="dialog" aria-expanded="false" ${selItems().some(v=>furnitureError(v))?'disabled':''}>${tr('四向净距','Clearances')}</button>${boxTools}</div><div class="fab-actions">`
+      + `<button class="btn" data-fab-edit="distance" aria-haspopup="dialog" aria-expanded="false" ${selItems().some(v=>furnitureError(v))?'disabled':''}>${tr('四向净距','Clearances')}</button></div><div class="fab-actions">`
       + (is3D()?moveButton():'')
       + b('rotL', 'rotL', tr('逆时针 90°', 'Rotate left')) + b('rotR', 'rotR', tr('顺时针 90°', 'Rotate right')) + b('flip', 'flip', tr('镜像', 'Mirror'))
       + (ids.length>1?`<button class="btn" data-act="${selItems().every(f=>f.groupId&&f.groupId===selItems()[0].groupId)?'ungroup':'group'}">${selItems().every(f=>f.groupId&&f.groupId===selItems()[0].groupId)?tr('解组','Ungroup'):tr('打组','Group')}</button>`:'')
@@ -136,8 +137,16 @@ function renderFab(){
       + `<button class="btn" data-act="prop" aria-controls="panel">${tr('属性','Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`
     : `<div class="fab-primary"><span class="name">${esc(nm(state.rooms[r.id].name))}</span>${r.counted!==false?'<button class="btn" data-tiling-open aria-haspopup="dialog">铺砖</button>':''}</div><div class="fab-actions"><button class="btn" data-act="roomFurn">${tr('选中房间内家具','Select its furniture')}</button><button class="btn narrow-only" data-act="prop">${tr('地面 / 属性','Floor / Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`;
   fab.classList.add('show');
-  fab.querySelector('[data-draw-boundary]')?.addEventListener('click',drawClearanceBox);
-  fab.querySelector('[data-clear-boundary]')?.addEventListener('click',()=>saveClearanceBox(null));
+  if(boxTools&&items.length&&!electrical){
+    const bubble=document.createElement('div');
+    bubble.id='boundary-bubble';
+    bubble.setAttribute('role','group');
+    bubble.setAttribute('aria-label',tr('测距边界框','Clearance box'));
+    bubble.innerHTML=boxTools;
+    bubble.querySelector('[data-draw-boundary]').onclick=drawClearanceBox;
+    bubble.querySelector('[data-clear-boundary]')?.addEventListener('click',()=>saveClearanceBox(null));
+    fab.before(bubble);
+  }
   const move=fab.querySelector('[data-scene-move]');if(move)move.onclick=()=>{ui.sceneMove=!ui.sceneMove;window.View3D?.sync();renderFab();};
   fab.querySelectorAll('[data-fab-edit]').forEach(b=>b.onclick=()=>openFabEditor(b.dataset.fabEdit));
   queueFabPosition();
@@ -244,9 +253,36 @@ function queueFabPosition(){
   if(fabPositionFrame)return;
   fabPositionFrame=requestAnimationFrame(()=>{fabPositionFrame=0;positionFab();});
 }
+// Project only the selected footprint, excluding its measurement lines.
+function positionBoundaryBubble(stage){
+  const bubble=$('#boundary-bubble');
+  if(!bubble)return;
+  const items=selItems(),matrix=svg.getScreenCTM();
+  if(!matrix||!items.length||is3D()||ui.tool!=='select'){bubble.style.visibility='hidden';return;}
+  const box=FurnishSnapping.rotateClearanceBox(groupBox(items),drawingRotation());
+  const a=new DOMPoint(box[0],box[1]).matrixTransform(matrix),b=new DOMPoint(box[2],box[3]).matrixTransform(matrix);
+  if(b.x<stage.left||a.x>stage.right||b.y<stage.top||a.y>stage.bottom){bubble.style.visibility='hidden';return;}
+  const width=bubble.offsetWidth,height=bubble.offsetHeight;
+  const center=(a.x+b.x)/2;
+  const left=Math.max(stage.left+8,Math.min(center-width/2,stage.right-width-8));
+  let top=a.y-height-20;
+  // Leave rotation handles and editable dimensions accessible.
+  const obstacles=[...svg.querySelectorAll('#gSel [data-handle="rot"],#gSel [data-distance-edit]')].map(el=>el.getBoundingClientRect()).sort((u,v)=>v.bottom-u.bottom);
+  for(const rect of obstacles){
+    if(rect.left<left+width&&rect.right>left&&rect.bottom>top-4&&rect.top<top+height+8)top=rect.top-height-12;
+  }
+  const below=top<stage.top+8&&b.y+height+42<stage.bottom;
+  if(below)top=b.y+38;
+  bubble.classList.toggle('below',below);
+  bubble.style.left=(left-stage.left)+'px';
+  bubble.style.top=Math.max(8,top-stage.top)+'px';
+  bubble.style.setProperty('--tip',Math.max(14,Math.min(width-14,center-left))+'px');
+  bubble.style.visibility='visible';
+}
 function positionFab(){
   const fab=$('#fab'),stage=$('#stage');if(!fab?.classList.contains('show'))return;
   const bounds=stage.getBoundingClientRect(),rail=$('.canvas-rail');
+  positionBoundaryBubble(bounds);
   const railTop=rail&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:bounds.bottom;
   const bottom=Math.max(18,bounds.bottom-railTop+12);
   fab.style.left='50%';fab.style.top='auto';fab.style.bottom=bottom+'px';fab.style.transform='translateX(-50%)';

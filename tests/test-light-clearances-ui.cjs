@@ -32,7 +32,33 @@ async function runTest(){
   await page.waitForTimeout(300);
   const box=await page.locator('#plan').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   const click=s=>page.locator(s).click();
-  await click('#fab [data-draw-boundary]');
+  const bubble=page.locator('#boundary-bubble');
+  assert.equal(await page.locator('#fab [data-draw-boundary]').count(),0);
+  const checkAnchor=async(dx=0)=>{
+    const rect=await bubble.boundingBox();
+    assert(rect&&rect.y+rect.height<y-56);
+    assert(Math.abs(rect.x+rect.width/2-x-dx)<2);
+  };
+  await checkAnchor();
+  await page.evaluate(()=>{view.x0-=400;applyView({navigation:true});});
+  await page.waitForFunction(()=>!fabPositionFrame);
+  await checkAnchor(100);
+  await page.evaluate(()=>{view.x0+=400;applyView({navigation:true});});
+  await page.waitForFunction(()=>!fabPositionFrame);
+  await checkAnchor();
+  const zoom=async scale=>{
+    await page.evaluate(s=>{const f=getF('light-test');view.s=s;view.x0=f.cx-svg.clientWidth/2/s;view.y0=f.cy-svg.clientHeight/2/s;applyView({navigation:true});},scale);
+    await page.waitForFunction(()=>!fabPositionFrame);
+  };
+  await zoom(.4);await checkAnchor();assert((await bubble.boundingBox()).y<y-90);
+  await zoom(.25);await checkAnchor();
+  await page.evaluate(()=>{view.y0+=1200;applyView({navigation:true});});
+  await page.waitForFunction(()=>!fabPositionFrame);
+  assert((await bubble.boundingBox()).y>y-300+56);
+  await zoom(.25);
+  await page.locator('#stage').screenshot({path:path.join(run.dir,'bubble.png'),scale:'css'});
+  await click('#boundary-bubble [data-draw-boundary]');
+  await bubble.waitFor({state:'hidden',timeout:1500});
   await page.mouse.move(x-170,y-144);
   await page.locator('[data-edit-overlay="boundary-snap"][visibility="visible"]').waitFor();await page.mouse.down();await page.mouse.move(x+170,y+145,{steps:6});await page.mouse.up();
   await page.locator('[data-clear-boundary]').waitFor();
@@ -48,6 +74,8 @@ async function runTest(){
   await page.evaluate(()=>{selectIds(['light-test']);renderAll();});
   assert.deepEqual(await savedBox(),expected);
   await page.locator('[data-edit-overlay="clearance-box"]').waitFor();
+  await page.waitForFunction(()=>!savePending);
+  await page.evaluate(()=>repositoryClient.flush());
   await page.screenshot({path:path.join(run.dir,'box.png'),scale:'css'});
   await page.locator('#plan').screenshot({path:path.join(run.dir,'rays.png'),scale:'css'});
   await click('#fab [data-fab-edit="distance"]');
@@ -59,11 +87,13 @@ async function runTest(){
   await click('#fab-editor [data-distance-edit="r"]');
   await page.locator('#directional-gap-input').fill(String(m.r.distance-20));await click('#dlgActions .primary');
   await page.waitForFunction(cx=>Math.abs(getF('light-test').cx-cx-20)<.01,coords.cx);
+  await page.waitForFunction(()=>!fabPositionFrame);
+  await checkAnchor(5);
   await page.evaluate(()=>undo());assert.equal(await page.evaluate(()=>getF('light-test').cx),coords.cx);
   await page.evaluate(()=>redo());
   await page.evaluate(()=>{selectIds(['light-test']);renderAll();});
   assert.deepEqual(await savedBox(),expected);
-  await click('#fab [data-draw-boundary]');await page.keyboard.press('Escape');
+  await click('#boundary-bubble [data-draw-boundary]');await page.keyboard.press('Escape');
   assert.equal(await page.locator('[data-edit-overlay="boundary-preview"]').count(),0);
   await page.waitForFunction(()=>!savePending);await page.evaluate(()=>repositoryClient.flush());
   await page.reload();await ready();
@@ -71,20 +101,20 @@ async function runTest(){
   assert.deepEqual(await savedBox(),expected);
   await page.evaluate(()=>{ui.layers.clear=false;selectIds(['light-test']);renderAll();});
   await page.locator('[data-edit-overlay="clearance-box"]').waitFor();
-  await click('#fab [data-clear-boundary]');assert.equal(await savedBox(),undefined);
+  await click('#boundary-bubble [data-clear-boundary]');assert.equal(await savedBox(),undefined);
   await page.evaluate(()=>undo());assert.deepEqual(await savedBox(),expected);
   await page.evaluate(()=>{selectIds(['light-test']);renderAll();});
-  await click('#fab [data-draw-boundary]');
+  await click('#boundary-bubble [data-draw-boundary]');
   await page.keyboard.down('Alt');await page.mouse.move(x-170,y-144);
   assert.equal(await page.locator('[data-edit-overlay="boundary-snap"]').getAttribute('visibility'),'hidden');
   await page.keyboard.up('Alt');await page.keyboard.press('Escape');
   assert.deepEqual(await savedBox(),expected);
   await page.evaluate(()=>{selectIds(['light-test','snap-test']);renderAll();});
-  await click('#fab [data-clear-boundary]');assert.equal(await savedBox(),undefined);
+  await click('#boundary-bubble [data-clear-boundary]');assert.equal(await savedBox(),undefined);
   await page.evaluate(()=>undo());assert.deepEqual(await savedBox(),expected);
   assert.deepEqual(errors,[]);passed=true;
  }finally{
-  if(!passed){console.log(errors);await page?.screenshot({path:path.join(run.dir,'failure.png')}).catch(()=>{});}
+  if(!passed){console.log(errors);await page?.screenshot({path:path.join(run.dir,'failure.png'),scale:'css'}).catch(()=>{});}
   if(app){await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close().catch(()=>{});}
   run.finish(passed);
  }

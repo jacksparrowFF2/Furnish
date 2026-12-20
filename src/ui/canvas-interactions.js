@@ -51,6 +51,7 @@ function applyCanvasView({navigation=false}={}){
   const panOnly=navigation&&sameRotation&&lastCanvasScale===view.s;
   applyCanvasViewport({navigation});
   if(panOnly){
+    if(typeof queueFabPosition==='function'&&ui.sel?.kind==='furn')queueFabPosition();
     // The SVG already translates plan-space overlays. Only the controls that
     // avoid screen-space elements need to be laid out again.
     if(ui.planMode==='lighting')FurnishElectricalUI.draw();
@@ -186,7 +187,8 @@ function drawClearanceBox(){
     return modelBox;
   };
   window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish();}},listener);
-  window.addEventListener('blur',finish,listener);
+  // Hiding the focused bubble blurs its button. Cancel only on window blur.
+  window.addEventListener('blur',finish,{signal:controller.signal});
   window.addEventListener('pointerdown',e=>{
     if(!svg.contains(e.target)||e.button!==0||key!==clearanceKey()){finish();return;}
     e.preventDefault();e.stopImmediatePropagation();
