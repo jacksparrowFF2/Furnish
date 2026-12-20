@@ -505,6 +505,15 @@ function renderSelectedGeometry(){
 
   const A = `stroke="${ACC}" vector-effect="non-scaling-stroke"`;
   const halo = w => `stroke="${PAL.halo}" stroke-width="${w*k}" paint-order="stroke"`;
+  // Keep the datum visible even when distance labels are hidden or a
+  // dragged item leaves its box. A shared box needs only one outline.
+  const drawn=new Set();
+  for(const f of selItems()){
+    const box=f.clearanceBox;
+    if(!box||drawn.has(box.join(',')))continue;
+    drawn.add(box.join(','));
+    s+=`<rect data-edit-overlay="clearance-box" x="${box[0]}" y="${box[1]}" width="${box[2]-box[0]}" height="${box[3]-box[1]}" fill="none" stroke="${TEAL}" stroke-dasharray="6 4" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+  }
   if (ids.length > 1){
     const items = selItems();
     items.forEach(f => {const outline=FurnishGeometry.localOutline(f,{furniture:state.furniture,plan:canvasEffectivePlan()});s += `<g transform="${furnT(f)}" pointer-events="none">${outline?`<polygon points="${outline.map(([x,y])=>[x*(f.flip?-1:1),y].join(',')).join(' ')}" fill="rgba(239,90,36,.1)" ${A} stroke-width="1.5"/>`:`<rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" fill="rgba(239,90,36,.1)" ${A} stroke-width="1.5"/>`}</g>`;});
@@ -592,9 +601,8 @@ function renderSelectedGeometry(){
 }
 // Single products use their own axes; groups use explicitly named drawing axes.
 function clearanceSVG(f, k){
-  const labels=measurementDirectionNames(f),{boundary,fromCenter}=clearanceOptions(Array.isArray(f)?f:[f]);
-  const outline=boundary?`<rect data-edit-overlay="clearance-box" transform="rotate(${-drawingRotation()})" x="${boundary[0]}" y="${boundary[1]}" width="${boundary[2]-boundary[0]}" height="${boundary[3]-boundary[1]}" fill="none" stroke="${TEAL}" stroke-dasharray="6 4" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`:'';
-  return outline+Object.entries(directionalMeasurements(f)).filter(([,m])=>m&&!state.measures.some(saved=>sameMeasurement(saved.a,saved.b,m))).map(([dir,m])=>{
+  const labels=measurementDirectionNames(f),{fromCenter}=clearanceOptions(Array.isArray(f)?f:[f]);
+  return Object.entries(directionalMeasurements(f)).filter(([,m])=>m&&!state.measures.some(saved=>sameMeasurement(saved.a,saved.b,m))).map(([dir,m])=>{
     const {a,b}=m,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,v=Math.max(m.distance,1),nx=-(b.y-a.y)/v*4*k,ny=(b.x-a.x)/v*4*k;
     let angle=FurnishDrawing.textAngle(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,drawingRotation()),tx=mx,ty=my-8*k,anchor='middle';
     // Short gaps cannot contain a board name. Keep that label horizontal and

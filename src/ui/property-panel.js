@@ -119,12 +119,15 @@ function renderFab(){
   if(bay){fab.innerHTML=`<span class="name">${esc(nm(state.rooms[bay.platform.id].name))}</span><button class="btn" data-bay-fab="window">${tr('窗体','Window')}</button><button class="btn" data-bay-fab="platform">${tr('台面','Platform')}</button><button class="btn" data-act="prop">${tr('飘窗属性','Bay properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button>`;fab.classList.add('show');fab.querySelector('[data-bay-fab="window"]').onclick=()=>select({kind:'win',id:bay.windows[0].index});fab.querySelector('[data-bay-fab="platform"]').onclick=()=>select({kind:'room',id:bay.platform.id});queueFabPosition();return;}
   if (!ids.length && !r){ fab.classList.remove('show'); return; }
   const b = (act, icon, label, cls = '') => `<button class="btn ${cls}" data-act="${act}" title="${label}" aria-label="${label}">${ico(icon)}</button>`;
+  const items=selItems(),hasBox=items.some(v=>v.clearanceBox),boxDisabled=items.some(furnitureLocked)?'disabled':'';
+  const boxTools=is3D()?'':`<button class="btn" data-draw-boundary ${boxDisabled}>${hasBox?(items.length>1?tr('统一重画框','Redraw shared box'):tr('重画边界框','Redraw box')):tr('绘制边界框','Draw box')}</button>`+
+    (hasBox?`<button class="btn" data-clear-boundary ${boxDisabled} title="${tr('删除边界框，恢复最近参照','Remove box and use nearest references')}">${items.length>1?tr('清除所选框','Clear boxes'):tr('清除框','Clear box')}</button>`:'');
   fab.innerHTML = electrical
     ? `<div class="fab-actions">${moveButton(furnitureLocked(f)||!!furnitureError(f))}</div>`
     : ids.length
     ? `<div class="fab-primary"><span class="name">${f ? esc(nm(propertyFurnitureName(f))) : tr(`已选 ${ids.length} 件`, `${ids.length} selected`)}</span>`
       + (f?`<button class="btn fab-size" data-fab-edit="size" aria-haspopup="dialog" aria-expanded="false" ${furnitureLocked(f)||furnitureError(f)||f.paperArray?'disabled':''} title="${f.paperArray?tr('通过纸品阵列参数调整整体尺寸','Adjust overall size through paper array settings'):furnitureUsesDetailedDesign(f)?tr('打开柜体详细设计','Open cabinet designer'):tr('调整占地尺寸','Edit footprint size')}"><b>${Number(FurnishProducts.dimensions(f).w.toFixed(2))} × ${Number(FurnishProducts.dimensions(f).d.toFixed(2))}${FurnishProducts.definition(f)?.wallRecess?' × '+Number(FurnishProducts.height(f).toFixed(2)):''}</b><small>mm · ${furnitureUsesDetailedDesign(f)?tr('详细设计','Design'):tr('尺寸','Size')}</small></button>`:'')
-      + `<button class="btn" data-fab-edit="distance" aria-haspopup="dialog" aria-expanded="false" ${selItems().some(v=>furnitureError(v))?'disabled':''}>${tr('四向净距','Clearances')}</button></div><div class="fab-actions">`
+      + `<button class="btn" data-fab-edit="distance" aria-haspopup="dialog" aria-expanded="false" ${selItems().some(v=>furnitureError(v))?'disabled':''}>${tr('四向净距','Clearances')}</button>${boxTools}</div><div class="fab-actions">`
       + (is3D()?moveButton():'')
       + b('rotL', 'rotL', tr('逆时针 90°', 'Rotate left')) + b('rotR', 'rotR', tr('顺时针 90°', 'Rotate right')) + b('flip', 'flip', tr('镜像', 'Mirror'))
       + (ids.length>1?`<button class="btn" data-act="${selItems().every(f=>f.groupId&&f.groupId===selItems()[0].groupId)?'ungroup':'group'}">${selItems().every(f=>f.groupId&&f.groupId===selItems()[0].groupId)?tr('解组','Ungroup'):tr('打组','Group')}</button>`:'')
@@ -133,6 +136,8 @@ function renderFab(){
       + `<button class="btn" data-act="prop" aria-controls="panel">${tr('属性','Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`
     : `<div class="fab-primary"><span class="name">${esc(nm(state.rooms[r.id].name))}</span>${r.counted!==false?'<button class="btn" data-tiling-open aria-haspopup="dialog">铺砖</button>':''}</div><div class="fab-actions"><button class="btn" data-act="roomFurn">${tr('选中房间内家具','Select its furniture')}</button><button class="btn narrow-only" data-act="prop">${tr('地面 / 属性','Floor / Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`;
   fab.classList.add('show');
+  fab.querySelector('[data-draw-boundary]')?.addEventListener('click',drawClearanceBox);
+  fab.querySelector('[data-clear-boundary]')?.addEventListener('click',()=>saveClearanceBox(null));
   const move=fab.querySelector('[data-scene-move]');if(move)move.onclick=()=>{ui.sceneMove=!ui.sceneMove;window.View3D?.sync();renderFab();};
   fab.querySelectorAll('[data-fab-edit]').forEach(b=>b.onclick=()=>openFabEditor(b.dataset.fabEdit));
   queueFabPosition();
@@ -224,8 +229,6 @@ function openFabEditor(kind){
     }catch(error){panel.querySelector('#fab-size-error').textContent=error.message;}
   };
   else{
-    panel.querySelector('[data-draw-boundary]')?.addEventListener('click',drawClearanceBox);
-    panel.querySelector('[data-clear-boundary]')?.addEventListener('click',()=>changeClearanceDatum({boundary:null}));
     panel.querySelector('[data-center-origin]')?.addEventListener('change',e=>changeClearanceDatum({fromCenter:e.target.checked}));
     panel.querySelectorAll('[data-distance-edit]').forEach(b=>b.onclick=()=>{const dir=b.dataset.distanceEdit;closeFabEditor();editDirectionalDistance(dir);});
     panel.querySelectorAll('[data-distance-save]').forEach(b=>b.onclick=()=>saveDirectionalMeasurements(b.dataset.distanceSave));
@@ -563,10 +566,8 @@ function directionalMeasurementPanel(f,saveAllId='directional-measure-save',comp
  const {boundary,fromCenter}=clearanceOptions(members);
  const controls=`<div class="actions">
    ${FurnishSnapping.lightCenter(members)?`<label><input type="checkbox" data-center-origin ${fromCenter?'checked':''}> ${tr('从灯心量起','From light center')}</label>`:''}
-   ${is3D()?'':`<button class="btn" data-draw-boundary>${boundary?tr('重画边界','Redraw box'):tr('绘制边界框','Draw boundary')}</button>`}
-   ${boundary?`<button class="btn" data-clear-boundary>${tr('恢复最近参照','Nearest references')}</button>`:''}
  </div>`;
- const basisNote=boundary?tr('按图纸方向量到临时框边，切换选择后清除。框内障碍仍参与移动检查。','Drawing axes to the temporary box. Changing selection clears it. Obstacles still block movement.'):fromCenter?tr('从灯心沿产品四向量到线上最近参照。取消勾选可查看外沿净距。','From the light center to the first reference along each product axis. Uncheck for edge clearance.'):'';
+ const basisNote=boundary?tr('按图纸方向量到已保存的框边。移动物体时框保持原位，框内障碍仍参与移动检查。','Drawing axes to the saved box. The box stays fixed during moves. Obstacles still block movement.'):fromCenter?tr('从灯心沿产品四向量到线上最近参照。取消勾选可查看外沿净距。','From the light center to the first reference along each product axis. Uncheck for edge clearance.'):'';
  if(compact)return `${controls}${heightNote}${interiorNote}${containedBoundary?`<p class="measurement-basis">${tr('包络内边距不代表柜内净空；实体重叠仍需核对，确认实际板件后再定位。','Enclosing distances do not confirm internal clearance; check solids before positioning.')}</p>`:''}<div class="fab-distance-grid">${Object.entries(labels).map(([dir,label])=>{const m=distances[dir],name=measurementReferenceName(m);return `<button class="btn fab-gap-choice" data-distance-row="${dir}" data-distance-edit="${dir}" ${!m||locked?'disabled':''} aria-label="${esc(`${label} ${m?Math.round(m.distance)+' mm':''} · ${name}`)}"><span>${label}<b>${m?Math.round(m.distance)+' mm':'—'}</b></span><small>${esc(name)}</small></button>`;}).join('')}</div><p class="muted small">${locked?tr('选中项含锁定家具，请先解锁。','Selection contains locked furniture; unlock first.'):basisNote||tr('单件按产品前后左右，多选按图纸方向；外沿 → 最近参照，点击数值定位，0 可贴边。','Single items use product axes; groups use drawing axes. Edge → nearest reference; click to position, 0 means contact.')}</p><div class="actions">${Object.entries(labels).map(([dir,label])=>`<button class="btn" data-distance-save="${dir}" ${!distances[dir]||distances[dir].distance<1?'disabled':''}>${label}${tr('留图',' · Keep')}</button>`).join('')}<button class="btn" id="${saveAllId}" ${Object.values(distances).some(m=>m&&m.distance>=1)?'':'disabled'}>${tr('全部留在图纸','Keep all on drawing')}</button></div><p class="muted small">${tr('留图后端点固定，不随家具移动。','Kept endpoints stay fixed when furniture moves.')}</p>`;
  return `<div class="mt directional-measurements"><h4>${members.length>1?tr('整组四向净距（2D）','Group clearance in four directions (2D)'):surfaceBoundary?tr('四向实体边界距离（2D）','Distance to entity boundaries (2D)'):tr('四向最近净距（2D）','Nearest clearance in four directions (2D)')}</h4>
  ${heightNote}${interiorNote}

@@ -22,3 +22,22 @@ assert.equal(S.directional(light,{boundary:[0,0,10,10]}).l,null);
 const group=S.directional([light,{...light,id:'two',cx:200}],{boundary});
 near(group.r.distance,200);near(group.l.distance,400);
 console.log('PASS center rays, edges, drawn rectangle, groups and placement blockers');
+const P=require('../src/core/project-core.js');
+const item={...light,clearanceBox:[-500,-400,700,800]};
+const current={furniture:[item]},project={planId:'test',current,designs:[{name:'box',work:current}],catalog:[]};
+const restored=P.unpack(P.pack(project));
+for(const w of [restored.current,restored.designs[0].work]){
+ const items=D.restoreFurniture(w.furniture,{makeId:()=>1,colorFor:()=>'#eeeeee'});
+ assert.deepEqual(items[0].clearanceBox,item.clearanceBox);
+ assert.deepEqual(S.clearanceBoundary(items,90),[-800,-500,400,700]);
+ assert.deepEqual(S.clearanceBoundary(items,270),[-400,-700,800,500]);
+}
+for(const invalid of [[1,2,1,4],[1,2,3],null,[0,'1',2,3],[0,0,4,1e9]]){
+ const bad=structuredClone(project);bad.current.furniture[0].clearanceBox=invalid;
+ assert.throws(()=>P.unpack(P.pack(bad)),/边界框/);
+}
+const copy=D.pasteFurniture({items:[item],cx:0,cy:0},{x:100,y:200},{x:-1000,y:-1000,w:2000,h:2000},()=>'copy').items[0];
+assert.deepEqual(copy.clearanceBox,[-400,-200,800,1000]);
+assert.deepEqual(D.replaceFurniture(item,{type:'block',name:'new',color:'#eeeeee',w:150,d:150,h:100}).clearanceBox,item.clearanceBox);
+assert.equal(P.checkFingerprint({},plan,[item],800),P.checkFingerprint({},plan,[light],800));
+console.log('PASS persisted boxes, validation, replacement, copy, rotated drawings and spatial confirmations');

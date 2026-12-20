@@ -127,14 +127,14 @@ function snapPoint(p,shift){
   ui.mSnap=result.edge?{point:result.point,edge:result.edge,kind:result.kind}:null;return result.point;
 }
 function measurementScene(){const plan=canvasEffectivePlan(),rects=snapRects(null,plan);return {plan,rects,solidWallCount:rects.length-WINS.length,furniture:ui.layers.furn?state.furniture:[]};}
-// Temporary measuring datums belong to one selection, never to the project.
+// The origin toggle is temporary. The reference box belongs to each item.
 let clearanceDatum=null;
 function clearanceKey(){
   return JSON.stringify([PLAN.id,store.activeDesigns?.[PLAN.id],drawingRotation(),selIds()]);
 }
 function clearanceOptions(items){
   const datum=clearanceDatum?.key===clearanceKey()?clearanceDatum:null;
-  const boundary=datum?.boundary,fromCenter=FurnishSnapping.lightCenter(items)&&datum?.fromCenter!==false;
+  const boundary=FurnishSnapping.clearanceBoundary(items,drawingRotation()),fromCenter=FurnishSnapping.lightCenter(items)&&datum?.fromCenter!==false;
   return {boundary,fromCenter,rotation:boundary?drawingRotation():FurnishDrawing.clearanceFrame(items,drawingRotation()).rotation};
 }
 function changeClearanceDatum(patch){
@@ -143,22 +143,47 @@ function changeClearanceDatum(patch){
   closeFabEditor(false);
   renderMeasure();renderSel();openFabEditor('distance');
 }
+function saveClearanceBox(box){
+  const items=selItems();
+  if(!items.length||items.some(furnitureLocked))return;
+  mutate(()=>{
+    for(const item of items){
+      if(box)item.clearanceBox=box.slice();
+      else delete item.clearanceBox;
+    }
+  });
+}
 function drawClearanceBox(){
   closeFabEditor(false);
   const key=clearanceKey(),controller=new AbortController(),listener={capture:true,signal:controller.signal};
+  const scene=measurementScene(),selected=new Set(selIds());
+  scene.furniture=scene.furniture.filter(f=>!selected.has(f.id)&&FurnishObservationLayers.visible(f));
+  const marker=document.createElementNS(svg.namespaceURI,'circle');
+  marker.setAttribute('data-edit-overlay','boundary-snap');
+  marker.setAttribute('style','fill:#008478;stroke:white;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none');
+  marker.setAttribute('visibility','hidden');
   const outline=document.createElementNS(svg.namespaceURI,'rect');
   outline.setAttribute('data-edit-overlay','boundary-preview');
   outline.setAttribute('style','fill:#00948912;stroke:#008478;stroke-dasharray:6 4;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none');
-  svg.append(outline);
+  svg.append(outline,marker);
   const cursor=svg.style.cursor;
   svg.style.cursor='crosshair';
-  const finish=()=>{controller.abort();outline.remove();svg.style.cursor=cursor;};
-  const point=e=>{const p=toMM(e);return drawingPoint([p.x,p.y]).map(Math.round);};
+  const finish=()=>{controller.abort();outline.remove();marker.remove();svg.style.cursor=cursor;};
+  const point=e=>{
+    const p=toMM(e),hit=!e.altKey&&FurnishSnapping.measurePoint(p,{...scene,scale:view.s});
+    const q=hit?.edge?hit.point:{x:Math.round(p.x),y:Math.round(p.y)};
+    const xy=drawingPoint([q.x,q.y]);
+    marker.setAttribute('visibility',hit?.edge?'visible':'hidden');
+    marker.setAttribute('cx',xy[0]);marker.setAttribute('cy',xy[1]);marker.setAttribute('r',5/view.s);
+    return [q.x,q.y];
+  };
   let start,pointer;
   const preview=e=>{
-    const [x,y]=point(e),box=[Math.min(start[0],x),Math.min(start[1],y),Math.max(start[0],x),Math.max(start[1],y)];
+    const [x,y]=point(e);
+    const modelBox=[Math.min(start[0],x),Math.min(start[1],y),Math.max(start[0],x),Math.max(start[1],y)];
+    const box=FurnishSnapping.rotateClearanceBox(modelBox,drawingRotation());
     for(const [name,value] of Object.entries({x:box[0],y:box[1],width:box[2]-box[0],height:box[3]-box[1]}))outline.setAttribute(name,value);
-    return box;
+    return modelBox;
   };
   window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish();}},listener);
   window.addEventListener('blur',finish,listener);
@@ -168,6 +193,7 @@ function drawClearanceBox(){
     start=point(e);pointer=e.pointerId;svg.setPointerCapture(pointer);
   },listener);
   svg.addEventListener('pointermove',e=>{
+    if(pointer===undefined){point(e);return;}
     if(pointer!==e.pointerId)return;
     e.stopImmediatePropagation();preview(e);
   },listener);
@@ -178,13 +204,13 @@ function drawClearanceBox(){
     const boundary=preview(e);finish();
     if(key!==clearanceKey())return;
     const items=selItems();
-    if(!FurnishSnapping.directional(items,{boundary,rotation:drawingRotation()}).l){
-      toast(tr('请框住选中物体的完整外沿','Enclose the entire selection'));openFabEditor('distance');return;
+    if(!FurnishProducts.validClearanceBox(boundary)||!FurnishSnapping.directional(items,{boundary}).l){
+      toast(tr('请框住选中物体的完整外沿','Enclose the entire selection'));return;
     }
     if(!ui.layers.clear)setLayer('clear',true);
-    changeClearanceDatum({boundary});
+    saveClearanceBox(boundary);
   },listener);
-  toast(tr('拖出矩形框住选中物体，Esc 取消','Drag a rectangle around the selection. Esc cancels.'));
+  toast(tr('拖框包住物体，按住 Alt 暂停吸附，Esc 取消','Drag around selection. Alt bypasses snapping. Esc cancels.'));
 }
 let directionalMeasurementCache=null;
 function directionalMeasurements(f=selItems()){

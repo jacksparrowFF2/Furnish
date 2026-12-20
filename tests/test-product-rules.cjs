@@ -34,8 +34,14 @@ assert.equal(context.FurnishProducts.height({type:'fridge'}),1800);
 assert.equal(context.FurnishProducts.showerInstallation(oldShower).bottom,350);
 for(const [type,bottom,top] of [['mirror',50,1700],['waterheater',1300,2180],['tv',1031.25,1368.75],['stove',862,2330]]){
  const f={...base,type};assert.deepEqual(D.furnitureVerticalBounds(f),{bottom,top,source:'model'});
- assert.deepEqual(D.furnitureVerticalBounds({...f,h:100}),{bottom,top:bottom+100,source:'recorded'});
+ // Without a mount override the TV retains its 1200 mm screen center.
+ const recordedBottom=type==='tv'?1150:bottom;
+ assert.deepEqual(D.furnitureVerticalBounds({...f,h:100}),{bottom:recordedBottom,top:recordedBottom+100,source:'recorded'});
 }
+assert.equal(R.migrate(base).clearanceBox,undefined);
+assert.equal(R.migrate({...base,clearanceBox:[0,0,0,10]}).clearanceBox,undefined);
+const box=[1,2,3000,4000];
+assert.deepEqual(R.migrate(R.migrate({...base,clearanceBox:box})).clearanceBox,box);
 const fixture=P.unpack(JSON.parse(fs.readFileSync(require.resolve('./fixtures/legacy-product-project.json'),'utf8')));assert.equal(fixture.version,undefined);assert.equal(fixture.current.furniture.length,5);assert.equal(fixture.designs.length,1);
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert(html.indexOf('src/core/product-rules.js')<html.indexOf('src/core/design-core.js'));assert(html.indexOf('src/core/product-rules.js')<html.indexOf('src/render/shower-arrow-model.js'));
 console.log('PASS legacy omission/roundtrip, no-drift shower migration, field boundaries, cross-family replacement, zero values and offline classic-script API');
