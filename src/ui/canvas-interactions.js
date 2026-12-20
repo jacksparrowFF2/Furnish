@@ -123,6 +123,11 @@ function snapCanvasPanel(f,cx,cy){
     return FurnishElectrical.snapMount(next,faces,Math.min(100,12/view.s),plan,state.furniture)?.position;
   });
 }
+// Keep the free-point threshold, but allow a snapped front band below 20 mm.
+function keepMeasurement(a,b){
+  const length=Math.hypot(b.x-a.x,b.y-a.y),start=ui.measureStartEdge,end=ui.mSnap?.edge;
+  return length>=20-1e-7||!!(length>1e-7&&start&&end&&!!start.carcass!==!!end.carcass);
+}
 function snapPoint(p,shift){
   const scene=measurementScene();
   if(ui.layers.furn)scene.furniture=renderableFurniture().filter(f=>!globalThis.FurnishObservationLayers||FurnishObservationLayers.visible(f));
@@ -341,7 +346,7 @@ function endDrag(cancel){
   if (!d) return;
   if (d.kind === 'measure'){
     if (cancel){ ui.mA = ui.mCur = null; renderMeasure(); return; }
-    if (d.moved && ui.mA && ui.mCur && Math.hypot(ui.mCur.x-ui.mA.x, ui.mCur.y-ui.mA.y) >= 20 - 1e-7){
+    if (d.moved && ui.mA && ui.mCur && keepMeasurement(ui.mA,ui.mCur)){
       const a = ui.mA, b = ui.mCur; ui.mA = ui.mCur = null; mutate(() => state.measures.push({a, b}));
     }
     renderMeasure(); return;                   // 没拖动：保留起点，等第二次点击
@@ -533,8 +538,8 @@ svg.addEventListener('pointerdown', e => {
   if(distanceEdit&&ui.tool==='select'&&e.button===0){e.preventDefault();editDirectionalDistance(distanceEdit.dataset.distanceEdit);return;}
   if (ui.tool === 'measure'){
     const q = snapPoint(p, e.shiftKey);
-    if (!ui.mA){ ui.mA = q; ui.mCur = q; drag = {kind:'measure', ...base}; svg.setPointerCapture(e.pointerId); }
-    else { const a = ui.mA; ui.mA = null; ui.mCur = null; if (Math.hypot(q.x-a.x, q.y-a.y) >= 20 - 1e-7) mutate(() => state.measures.push({a, b:q})); }
+    if (!ui.mA){ ui.measureStartEdge=ui.mSnap?.edge; ui.mA = q; ui.mCur = q; drag = {kind:'measure', ...base}; svg.setPointerCapture(e.pointerId); }
+    else { const a = ui.mA; ui.mA = null; ui.mCur = null; if (keepMeasurement(a,q)) mutate(() => state.measures.push({a, b:q})); }
     renderMeasure(); return;
   }
   if (ui.tool === 'note'){                     // 标注工具：点已有标注编辑，点空白处新建

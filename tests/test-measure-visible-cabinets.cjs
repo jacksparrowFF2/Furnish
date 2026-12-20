@@ -29,3 +29,25 @@ for(const rot of [0,37,90,180,270])for(const flip of [false,true]){
  assert.equal(hit(540,163).kind,'corner');
 }
 console.log('PASS visible cabinet and worktop, hidden and partially exposed items, raised item, rotation, mirror and Shift');
+
+const svg=require('../src/render/furniture-svg.js'),M=require('../src/core/cabinet-motion.js');
+assert.deepEqual(B.carcassFronts(part),[],'no separate line on an open box');
+for(const thickness of [16,18]){
+ const boxed=B.update(B.add(part,'door',{boxId:'box1'}).furniture,{boxId:'box1'},{thickness});
+ const line=B.carcassFronts(boxed)[0],z=200-thickness;
+ assert.deepEqual(line,{id:'box1',a:[-402,z],b:[402,z]});
+ const markup=svg.render('cabinet',804,400,'#eeeeee',{ink:'#222'},boxed);
+ assert(markup.includes('data-carcass-front="box1" x1="-402" y1="'+z+'" x2="402" y2="'+z+'"'));
+ for(const rot of [0,37,180])for(const flip of [false,true]){
+  const f=structuredClone(host);f.rot=rot;f.flip=flip;
+  const spec=K.assemblyConfig(f).cabinet1;spec.cabinet=boxed.cabinet;spec.rot=90;
+  const unit=K.laundryParts(f)[0].furniture,options={scale:.36,furniture:[f]};
+  const top=M.solidParts(unit).find(p=>p.boardName==='顶板');
+  for(const [x,kind] of [[-402,'corner'],[0,'midpoint'],[110,'edge'],[402,'corner']]){
+   const [u,v]=K.world(unit,x,z),q={x:u,y:v},hit=S.measurePoint(q,options);
+   near(hit.point,q);assert.equal(hit.kind,kind);assert(hit.edge.carcass);
+   if(kind==='corner')assert(top.p.some(([a,b])=>Math.hypot(a-u,b-v)<1e-6));
+  }
+ }
+}
+console.log('PASS cabinet front SVG and snap endpoints match production boards');

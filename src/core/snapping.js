@@ -375,6 +375,18 @@
     for(const f of ordered.reverse()){
       let base;
       try{base=furnitureEntity(f);}catch{continue;}
+      const fronts=[];
+      const addFronts=part=>{
+        const B=root.FurnishCabinetBuilder||require('./cabinet-builder-core.js');
+        for(const {a,b} of B.carcassFronts(part)){
+          fronts.push({a:xy(K.world(part,...a)),b:xy(K.world(part,...b)),carcass:true});
+        }
+        const Corner=root.FurnishCornerCabinet||require('./corner-cabinet-core.js');
+        if(Corner.is(part))for(const leaf of B.foldParts(Corner.derived(part))){
+          fronts.push(...edges([leaf.poly.map(q=>K.world(part,...q))]));
+        }
+      };
+      if(f.cabinet)addFronts(f);
       const countertop=f.kitchen&&K.hasCountertop(f);
       const parts=f.kitchen?[]:[base];
       if(f.kitchen){
@@ -387,7 +399,9 @@
           add([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>K.world(f,m.x+x*m.w/2,m.y+y*m.d/2)));
         }
         for(const {key,furniture:part} of K.laundryParts(f)){
-          if(/^cabinet[0-9]+$/.test(key))add(K.assemblyCorners(f,part).map(p=>K.world(f,...p)));
+          if(!/^cabinet[0-9]+$/.test(key))continue;
+          add(K.assemblyCorners(f,part).map(p=>K.world(f,...p)));
+          addFronts(part);
         }
         for(const part of K.sideClosureParts(f))add(part.poly.map(p=>K.world(f,...p)));
       }
@@ -400,6 +414,8 @@
         return false;
       };
       for(const part of parts)scene.push({...part,covered});
+      // Internal lines are snap references, never additional occluding fills.
+      if(fronts.length)scene.push({kind:'furniture',edges:fronts,covered});
       if(!f.kitchen&&!f.cabinet)continue;
       const cover=(shape,opening)=>covers.push({shape,box:geometry.bbox(shape.rings.flat()),opening});
       for(const part of parts){
@@ -431,7 +447,10 @@
       if(entity?.kind==='wall'&&rects.some(r=>q.x>r[0]+1e-7&&q.x<r[2]-1e-7&&q.y>r[1]+1e-7&&q.y<r[3]-1e-7))return;
       feature={point:{x:q.x,y:q.y},edge:e,distance:d,kind};
     };
-    for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges)considerFeature(e.a,e,entity);
+    for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges){
+      considerFeature(e.a,e,entity);
+      if(e.carcass)considerFeature(e.b,e,entity);
+    }
     const nearbyWallEdges=scene.filter(e=>e.kind==='wall').flatMap(e=>e.edges).filter(e=>distance(at,project(at,e).point)<=tol+1e-7);
     for(let i=0;i<nearbyWallEdges.length;i++)for(let j=i+1;j<nearbyWallEdges.length;j++){
       const q=intersection(nearbyWallEdges[i],nearbyWallEdges[j]);if(q)considerFeature(q,nearbyWallEdges[i],{kind:'wall'});

@@ -59,6 +59,15 @@
  function closure(b){return b.components.find(p=>p.kind==='topClosure');}
  function covered(b){return b.components.some(p=>p.kind==='foldDoor')||!!b.frontBand||!!closure(b)||b.components.some(p=>['door','splitDoor','multiDoor','drawers','drawerModule','slidingTop'].includes(p.kind));}
  function frontDepth(b){return b.d-(covered(b)?b.thickness:0);}
+ // Local plan coordinates. The outer box already includes the front band.
+ function carcassFronts(f){
+  if(f?.cabinet?.version!==2)return [];
+  return layout(f).flatMap(({box,x,z})=>{
+   if(box.carcass===false||!covered(box))return [];
+   const front=z-box.d/2+frontDepth(box);
+   return [{id:box.id,a:[x-box.w/2,front],b:[x+box.w/2,front]}];
+  });
+ }
  function bodyHeight(b){return b.h-(closure(b)?.height??0);}
  function innerHeight(b){return bodyHeight(b)-baseHeight(b)-2*b.thickness;}
  function trims(b,side){return b.components.filter(p=>p.kind==='trim'&&p.side===side).reduce((v,p)=>v+p.size,0);}
@@ -549,5 +558,5 @@
    return slices.map((parts,leaf)=>({kind:'cabinetdoor',foldDoor:true,column,section:'foldDoor',boxId:row.box.id,componentId:p.id,leaf,poly:hull(parts.flatMap(v=>v.poly)),ranges,slices:parts}));
   }));foldZoneCache.set(key,result);if(foldZoneCache.size>8)foldZoneCache.delete(foldZoneCache.keys().next().value);return result;
  }
- const api={linearTravel,foldPose,foldParts,foldZones,boxLimits,drawerAppearance,drawerColor,drawerFaceStyle,isPlinth,plinthColor,serviceChanges,ventHoles,boardPieces,detailParts,serviceConfig,transfer,drawerStates,updateDrawer,shelfCollisionIgnored,setShelfCollisionIgnored,shelfRemovable,markShelfRemovable,componentSizeInfo,componentEditInfo,adjustComponent,editComponentSize,componentGuides,drawerInfo,moveDrawer,horizontalShape,shelfShape,horizontalSelection,horizontalPicks,boardParams,editBoardShape,measurements,shelfInfo,moveShelf,editShelfClearance,dividerInfo,moveDivider,resizeBay,equalBays,equalBoxWidths,equalBoxTargets,equalLayerPicks,equalLayers,equalizeInfo,equalShelves,setOpening,hasZones,zoneBounds,zoneParts,shellOptions,linearParts,linearZones,defaultPart,is,palette,doorComponent,starters:starters.map(({id,name,description})=>({id,name,description})),starter,empty,create,box,bays,layout,dimensions,trimParts,railParts,fronts,derived,validate,fit,resize,baseHeight,bodyHeight,innerHeight,frontDepth,addBox,add,update,connect,remove,drop,selection,move,insert,motion,motionState,updateSegment,updateLeaf,splitSegment,removeSegment,setDoorOpening,convertDoor,frontRange,spatial,specification,preset,upgrade};root.FurnishCabinetBuilder=api;if(typeof module==='object'&&module.exports)module.exports=api;
+ const api={carcassFronts,linearTravel,foldPose,foldParts,foldZones,boxLimits,drawerAppearance,drawerColor,drawerFaceStyle,isPlinth,plinthColor,serviceChanges,ventHoles,boardPieces,detailParts,serviceConfig,transfer,drawerStates,updateDrawer,shelfCollisionIgnored,setShelfCollisionIgnored,shelfRemovable,markShelfRemovable,componentSizeInfo,componentEditInfo,adjustComponent,editComponentSize,componentGuides,drawerInfo,moveDrawer,horizontalShape,shelfShape,horizontalSelection,horizontalPicks,boardParams,editBoardShape,measurements,shelfInfo,moveShelf,editShelfClearance,dividerInfo,moveDivider,resizeBay,equalBays,equalBoxWidths,equalBoxTargets,equalLayerPicks,equalLayers,equalizeInfo,equalShelves,setOpening,hasZones,zoneBounds,zoneParts,shellOptions,linearParts,linearZones,defaultPart,is,palette,doorComponent,starters:starters.map(({id,name,description})=>({id,name,description})),starter,empty,create,box,bays,layout,dimensions,trimParts,railParts,fronts,derived,validate,fit,resize,baseHeight,bodyHeight,innerHeight,frontDepth,addBox,add,update,connect,remove,drop,selection,move,insert,motion,motionState,updateSegment,updateLeaf,splitSegment,removeSegment,setDoorOpening,convertDoor,frontRange,spatial,specification,preset,upgrade};root.FurnishCabinetBuilder=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
