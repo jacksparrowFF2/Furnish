@@ -203,6 +203,7 @@ function saveNow(){
 const snap = () => JSON.stringify(state);
 function normalizeFurnitureEdit(work,previous,{furnitureEdit=false}={}){
   FurnishDesign.normalizeInventoryArrays(work.furniture);
+  const fitted=FurnishDesign.fitGroupedBedding(work.furniture,previous.furniture,furnitureLocked);
   const onlyFinishEdit=!furnitureEdit&&(globalThis.FurnishLayers?.onlyChange(previous,work)
     ||globalThis.FurnishTileEditor?.onlyChange(previous,work)
     ||globalThis.FurnishTilePresets?.onlyChange(previous,work)
@@ -220,13 +221,14 @@ function normalizeFurnitureEdit(work,previous,{furnitureEdit=false}={}){
   if(work.furniture.some(f=>Array.isArray(f.cabinet?.columns)&&f.cabinet.columns.some(col=>col?.pegboardHatch?.mode==='auto'))){
     FurnishCabinet.normalizePegboardHatches(work.furniture,FurnishProject.effectivePlan(PLAN,work),{editable:f=>!furnitureLocked(f)});
   }
+  return fitted;
 }
 function commit(before,checkLayers=false,{sceneFirst=false,furnitureId,furnitureEdit=furnitureId!==undefined,appearanceEdit=false,preservePanelPosition=false,previous=JSON.parse(before)}={}){
   try{
     if(globalThis.FurnishElectricalUI?.active()){
       const adjusted=!preservePanelPosition&&FurnishElectrical.normalizePanelGaps(previous,state,()=>FurnishProject.effectivePlan(PLAN,state),{locked:FurnishElectricalUI.physicalLocked});
       if(adjusted)furnitureId=undefined;
-    }else if(!appearanceEdit)normalizeFurnitureEdit(state,previous,{furnitureEdit});
+    }else if(!appearanceEdit&&normalizeFurnitureEdit(state,previous,{furnitureEdit}))furnitureId=undefined;
     globalThis.FurnishElectricalUI?.assertEditable(previous,state);
     if(checkLayers)FurnishLayers.assertEditable(previous,state);
   }catch(e){

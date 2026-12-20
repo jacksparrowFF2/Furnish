@@ -240,6 +240,61 @@
    &&bottom-(products().value(item,'mountHeight'))-(products().height(item))<=height+1e-6);
   return lower?{lowerId:lower.id,bottom:(products().value(lower,'mountHeight'))+(products().height(lower)),height,w:Math.min(f.w,lower.w),d:Math.min(f.d,lower.d)}:null;
  }
+ // Preserve the fitted margins of a single aligned bedding set. Only edits
+ // trigger fitting: opening an old project or moving the group never refits it.
+ function fitGroupedBedding(furniture,before,locked=f=>f.locked){
+  const groups=new Map(),P=products();
+  for(const f of furniture){
+   if(!f.groupId)continue;
+   if(!groups.has(f.groupId))groups.set(f.groupId,[]);
+   groups.get(f.groupId).push(f);
+  }
+  const old=new Map(before.map(f=>[f.id,f])),bottom=P.bottomHeight;
+  let changed=false;
+  for(const items of groups.values()){
+   const beds=items.filter(f=>P.family(f,'yeswood-storage-bed'));
+   const pads=items.filter(f=>P.family(f,'bed-linen')&&P.kind(f)==='床垫');
+   if(beds.length!==1||pads.length!==1)continue;
+   const bed=beds[0],pad=pads[0],base=old.get(bed.id),prev=old.get(pad.id);
+   const aligned=f=>{
+    const b=old.get(f.id);
+    return b&&b.type===f.type&&b.groupId===f.groupId&&b.rot===f.rot&&f.rot===bed.rot&&!f.pose3D;
+   };
+   if(!aligned(bed)||!aligned(pad)||pad.obj)continue;
+   const resized=(a,b)=>a.w!==b.w||a.d!==b.d||P.height(a)!==P.height(b);
+   const frame=resized(bed,base)||bottom(bed)!==bottom(base);
+   if(!frame&&!resized(pad,prev)&&bottom(pad)===bottom(prev))continue;
+   const angle=(bed.rot||0)*Math.PI/180;
+   function follow(f,host,prior,offset,depthShift=0,stretch=true){
+    const b=old.get(f.id),patch={};
+    if(stretch)for(const k of ['w','d']){
+     if(f[k]===b[k]&&host[k]!==prior[k])patch[k]=b[k]+(host[k]-prior[k]);
+    }
+    if(f.cx===b.cx&&f.cy===b.cy){
+     patch.cx=b.cx+(host.cx-prior.cx)-Math.sin(angle)*depthShift;
+     patch.cy=b.cy+(host.cy-prior.cy)+Math.cos(angle)*depthShift;
+    }
+    const z=bottom(f)===bottom(b)?bottom(b)+offset:bottom(f);
+    if(z===bottom(f)&&Object.keys(patch).every(k=>patch[k]===f[k]))return;
+    if(locked(f))throw Error('联动床品已锁定，请先解锁或解组');
+    const size=resizeFurniture(f,patch,'center');
+    Object.assign(f,P.editBottomHeight(size,z),patch);
+    changed=true;
+   }
+   if(frame){
+    const support=bottom(prev)-bottom(base);
+    follow(pad,bed,base,bottom(bed)-bottom(base)+support*(P.height(bed)/P.height(base)-1));
+   }
+   const rise=bottom(pad)+P.height(pad)-(bottom(prev)+P.height(prev));
+   for(const f of items){
+    if(f===pad||!aligned(f)||f.obj||!P.family(f,'bed-linen'))continue;
+    // Keep the duvet's folded edge and pillows at their head-end setbacks.
+    if(P.kind(f)==='被子')follow(f,pad,prev,rise);
+    if(P.kind(f)==='枕头')follow(f,pad,prev,rise,(prev.d-pad.d)/2,false);
+   }
+  }
+  return changed;
+ }
  function normalizeLaundryStacks(furniture,before=[]){
   for(const f of furniture||[]){
    if(f.locked||!products().family(f,'laundry'))continue;
@@ -512,7 +567,7 @@
   workspace.designs=manageDesign(workspace.designs,planId,'create',{name,work,editable:true});
   (workspace.activeDesigns||={})[planId]=workspace.designs.at(-1).id;
  }
- root.FurnishDesign={applyInventoryArray,inventoryMembers,attachInventoryArray,editInventoryArray,validateInventoryArrays,normalizeInventoryArrays,transformFurniture,products,showerInstallation,laundryStack,normalizeLaundryStacks,uses,inferUse,styleFloor,bounds,resizeAnchors,resizeAnchorPosition,cabinetResizeAnchors,resizeAnchorChoices,resizeFurniture,replaceFurniture,expandGroups,groupFurniture,ungroupFurniture,pasteFurniture,catalogSnapshot,catalogSource,serviceKinds,validateServicePoint,restoreNotes,restoreFurniture,deliveryBounds,measurementGeometry,wallGaps,furnitureVerticalBounds,furnitureHeightMeasurements,planFurnitureOrder,waterheaterClearances,placeAtGap,placeAtDirectionalGap,placeSelectionAtDirectionalGap,sceneSettings,patchSceneSettings,validateSceneSettings,manageDesign,activeDesign,saveActiveDesign,preserveCurrentDesign};
+ root.FurnishDesign={applyInventoryArray,inventoryMembers,attachInventoryArray,editInventoryArray,validateInventoryArrays,normalizeInventoryArrays,transformFurniture,products,showerInstallation,laundryStack,normalizeLaundryStacks,fitGroupedBedding,uses,inferUse,styleFloor,bounds,resizeAnchors,resizeAnchorPosition,cabinetResizeAnchors,resizeAnchorChoices,resizeFurniture,replaceFurniture,expandGroups,groupFurniture,ungroupFurniture,pasteFurniture,catalogSnapshot,catalogSource,serviceKinds,validateServicePoint,restoreNotes,restoreFurniture,deliveryBounds,measurementGeometry,wallGaps,furnitureVerticalBounds,furnitureHeightMeasurements,planFurnitureOrder,waterheaterClearances,placeAtGap,placeAtDirectionalGap,placeSelectionAtDirectionalGap,sceneSettings,patchSceneSettings,validateSceneSettings,manageDesign,activeDesign,saveActiveDesign,preserveCurrentDesign};
  Object.assign(root.FurnishDesign,{applyCabinetTemplate,deleteDesignRecords});
  if(typeof module!=='undefined')module.exports=root.FurnishDesign;
 })(typeof window==='undefined'?globalThis:window);
