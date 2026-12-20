@@ -63,7 +63,21 @@
  function carcassFronts(f){
   if(f?.cabinet?.version!==2)return [];
   return layout(f).flatMap(({box,x,z})=>{
-   if(box.carcass===false||!covered(box))return [];
+   if(!covered(box))return [];
+   // Converted boxes may consist solely of captured boards. Only an actual
+   // full-width top supplies their continuous front, never the nominal depth.
+   if(box.carcass===false){
+    for(const component of box.components){
+     if(component.kind!=='board'||!component.profile||component.removed)continue;
+     for(const part of Profiles().transformed(box,component)){
+      if(!part.metadata?.cabinetTop||part.geometry.kind!=='box')continue;
+      const {lo,hi}=Profiles().bounds([part]);
+      if(Math.abs(lo[0]+box.w/2)>1e-6||Math.abs(hi[0]-box.w/2)>1e-6||hi[2]>=box.d/2-1e-6)continue;
+      return [{id:box.id,a:[x+lo[0],z+hi[2]],b:[x+hi[0],z+hi[2]]}];
+     }
+    }
+    return [];
+   }
    const front=z-box.d/2+frontDepth(box);
    return [{id:box.id,a:[x-box.w/2,front],b:[x+box.w/2,front]}];
   });

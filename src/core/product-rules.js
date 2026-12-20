@@ -1238,7 +1238,13 @@ function nativeVertical(f){
  const stack=stoolStack(f);if(stack){const bottom=value(f,'mountHeight');return {bottom,top:bottom+stack.height,source:'model'};}
  if(!f.obj&&definition(f)?.hoodMotion){const b=(root.FurnishHoodMotion||require('./hood-motion-core.js')).bounds(f),z=value(f,'mountHeight');return {bottom:z+b.bottom,top:z+b.top,source:'model'};}
  if(!f.obj&&definition(f)?.foldAsset){const b=(root.FurnishDishwasherFold||require('./dishwasher-fold-core.js')).bounds(f),z=value(f,'mountHeight');return {bottom:z+b.bottom,top:z+b.top,source:'model'};}
- const b=assemblyBounds(f);if(b)return {bottom:b.bottom,top:b.top,source:'model'};
+ const b=assemblyBounds(f);
+ if(b){
+  // Kitchen assembly bounds are local. Wall units use a native installation
+  // height, unlike base cabinets whose offset is applied by elevatedRange.
+  const base=f.kitchen&&f.type==='kitchenwall'?kitchen().baseElevation(f):0;
+  return {bottom:base+b.bottom,top:base+b.top,source:'model'};
+ }
  if(vesselSink(f)){const base=f.counterElevation??862;return {bottom:base,top:base+Math.max(value(f,'sinkBowlHeight')+definition(f).vessel.faucetClearance,definition(f).vessel.faucetRise),source:'model'};}
  if(f.type==='ksink'&&(f.sinkNotch||f.sinkBowlHeight!==undefined)){const base=f.counterElevation??862,r=definition(f).notch;return {bottom:base-sinkBodyDepth(f),top:base+r.faucetRise,source:'model'};}
  if(family(f,'arrow-sink')){const {bottom,top}=sinkInstallation(f);return {bottom,top,source:'model'};}

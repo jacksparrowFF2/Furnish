@@ -389,14 +389,22 @@
       if(f.cabinet)addFronts(f);
       const countertop=f.kitchen&&K.hasCountertop(f);
       const parts=f.kitchen?[]:[base];
+      let holes;
+      const opening=p=>{
+        holes??=K.deviceOpenings(f,furniture).map(({ring})=>ring.map(q=>K.world(f,...q)));
+        return holes.some(r=>geometry.inPoly(p.x,p.y,r));
+      };
       if(f.kitchen){
-        const add=ring=>parts.push(orientEntity({...base,smooth:false,rings:[ring]}));
+        const add=(ring,outlineOnly=false)=>parts.push(orientEntity({...base,smooth:false,rings:[ring],outlineOnly}));
         if(countertop)parts.push({...base,smooth:false});
-        // Match the filled rectangles in furniture-svg, including tall units
-        // cut out of the slab and the gaps in kitchens without a worktop.
-        const modules=K.cabinetLayout(f);
-        for(const m of countertop?modules.filter(m=>m.role==='tall'):[...modules.filter(m=>m.role!=='empty'),...K.cornerLayout(f)]){
-          add([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>K.world(f,m.x+x*m.w/2,m.y+y*m.d/2)));
+        const toWorld=p=>K.world(f,...p);
+        for(const {m,ring,fronts:lines} of K.planModules(f)){
+          if(m.role==='empty')continue;
+          add(ring.map(toWorld),countertop&&m.role!=='tall');
+          for(const {a,b} of lines)fronts.push({a:xy(toWorld(a)),b:xy(toWorld(b)),carcass:true,masked:countertop});
+        }
+        for(const m of K.cornerLayout(f)){
+          add([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>K.world(f,m.x+x*m.w/2,m.y+y*m.d/2)),countertop);
         }
         for(const {key,furniture:part} of K.laundryParts(f)){
           if(!/^cabinet[0-9]+$/.test(key))continue;
@@ -413,22 +421,17 @@
         }
         return false;
       };
-      for(const part of parts)scene.push({...part,covered});
-      // Internal lines are snap references, never additional occluding fills.
-      if(fronts.length)scene.push({kind:'furniture',edges:fronts,covered});
-      if(!f.kitchen&&!f.cabinet)continue;
-      const cover=(shape,opening)=>covers.push({shape,box:geometry.bbox(shape.rings.flat()),opening});
+      const masked=p=>covered(p)||opening(p);
       for(const part of parts){
-        if(countertop&&part===parts[0]){
-          // The plan masks device openings out of the worktop. Resolve them
-          // only when a lower candidate actually falls inside its perimeter.
-          let holes;
-          cover(part,p=>{
-            holes??=K.deviceOpenings(f,furniture).map(({ring})=>ring.map(q=>K.world(f,...q)));
-            return holes.some(r=>geometry.inPoly(p.x,p.y,r));
-          });
-        }else for(const ring of part.rings)cover({rings:[ring]});
+        const inMask=countertop&&(part===parts[0]||part.outlineOnly);
+        scene.push({...part,kitchen:!!f.kitchen,covered:inMask?masked:covered});
+        // Dashed blind corners and module outlines under stone are strokes,
+        // not extra fills that can close a hob or sink opening.
+        if(part.outlineOnly||(!f.kitchen&&!f.cabinet))continue;
+        const shapes=countertop&&part===parts[0]?[part]:part.rings.map(r=>({rings:[r]}));
+        for(const shape of shapes)covers.push({shape,box:geometry.bbox(shape.rings.flat()),opening:inMask?opening:null});
       }
+      if(fronts.length)scene.push({kind:'furniture',kitchen:!!f.kitchen,edges:fronts,covered:(p,e)=>e.masked?masked(p):covered(p)});
     }
     return scene;
   }
@@ -443,7 +446,7 @@
       if(anchor&&Math.abs(q[horizontal?'y':'x']-at[horizontal?'y':'x'])>1e-7)return;
       const d=distance(at,q);if(d>tol+1e-7||feature&&d>=feature.distance-1e-7)return;
       // Overlapping wall rectangles can hide their original end features.
-      if(entity?.covered?.(q))return;
+      if(entity?.covered?.(q,e))return;
       if(entity?.kind==='wall'&&rects.some(r=>q.x>r[0]+1e-7&&q.x<r[2]-1e-7&&q.y>r[1]+1e-7&&q.y<r[3]-1e-7))return;
       feature={point:{x:q.x,y:q.y},edge:e,distance:d,kind};
     };
@@ -465,7 +468,9 @@
     if(anchor)point[horizontal?'y':'x']=anchor[horizontal?'y':'x'];
     const scene=measurementEntities(rects,furniture,plan);
     const feature=featureSnap(at,{scene,rects,tol,anchor,horizontal});
-    if(feature)return {point:feature.point,edge:feature.edge,kind:feature.kind};
+    // A nearby feature on another line must not pull the pointer off a
+    // directly targeted kitchen edge. Retain corner/midpoint capture along it.
+    let kitchenEdge=false;
     for(const entity of scene)for(const e of entity.edges){
       let q;
       if(anchor){
@@ -473,8 +478,10 @@
         if(Math.abs(delta)<1e-8){if(Math.abs(at[key]-e.a[key])>1e-7)continue;q=project(at,e).point;}
         else {const t=(at[key]-e.a[key])/delta;if(t<0||t>1)continue;q={...at,[other]:e.a[other]+t*(e.b[other]-e.a[other])};}
       }else q=project(at,e).point;
-      const d=distance(at,q);if(d<=tol+1e-7&&(!edge||d<best-1e-7)&&!entity.covered?.(q)){best=d;point=q;edge=e;}
+      const d=distance(at,q);if(d<=tol+1e-7&&(!edge||d<best-1e-7)&&!entity.covered?.(q,e)){best=d;point=q;edge=e;kitchenEdge=entity.kitchen;}
     }
+    if(feature&&!(kitchenEdge&&best<=2/scale&&distance(feature.point,project(feature.point,edge).point)>2/scale))
+      return {point:feature.point,edge:feature.edge,kind:feature.kind};
     return {point,edge,kind:edge?'edge':null};
   }
   function point(p,options){return measurePoint(p,options).point;}

@@ -1,3 +1,5 @@
+2026-12-20（组合吊柜安装标高）。有组合包络的厨房吊柜在 nativeVertical 中将局部上下界加上 baseElevation，保留原有 mountHeight 默认值与顶部模块偏移。独立模块偏移由组合包络处理，地柜仍只走原偏移路径。wallAssemblyElevationRule 仅用于这类吊柜的派生空间指纹，旧方案无需重写。验证见 tests/test-kitchen-plan-edges.cjs。
+
 2026-12-20（测距框）。家具可选布局属性 `clearanceBox` 为户型原始毫米坐标 [左, 上, 右, 下]，四值有限、绝对值不超过 10⁷，宽高严格为正。默认及历史缺失保持无框。导入拒绝无效框，宽松恢复丢弃无效框。移动、旋转、剪切和替换保留原地参照，复制粘贴按实际偏移平移独立副本。框不属于实体，不改变空间确认；测距缓存读取框及图纸方向。验证见 tests/test-light-clearances.cjs、tests/test-light-clearances-ui.cjs。
 
 2026-11-17（L形联动门）：cabinetBuilder.foldDoor集中声明双轴宽高、位置、路径、两轴限位、开合进度及最低v92。旧数据无自动补写；刚性生产板件和完整行程随安装高度、旋转/镜像进入恢复、缓存与核对，颜色不清确认。初值为软件布局假设，非厂家五金要求。见[联动门契约](CABINET-FOLD-DOOR.md)。
