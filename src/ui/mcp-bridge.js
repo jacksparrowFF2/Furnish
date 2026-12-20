@@ -144,6 +144,11 @@
     priceBasis:FurnishProject.priceBasis(plan,state,MATS,priceOf),
     surfaceSelections:FurnishMaterialSchedule.report(plan,state),save:saving()};
   }
+  if(name==='get_wire_routes'){
+   const source=revisionSource(),plan=canvasEffectivePlan(),byId=new Map(state.furniture.map(f=>[f.id,f]));
+   const routes=(state.wireRoutes||[]).map(route=>({...clone(route),geometry:FurnishElectrical.routeGeometry(route,plan,state.furniture,byId)}));
+   return {revision:await revision(source),routes};
+  }
   if(name==='get_ceilings'){const source=revisionSource();return {revision:await revision(source),...ceilings()};}
   if(name==='list_catalog')return {items:catalog().filter(c=>!args.query||[...c.it,c.category,FurnishProducts.kind(c.it[0])].join(' ').toLowerCase().includes(args.query.toLowerCase())).map(({it,...c})=>({...c,type:it[0],name:it[1],w:it[2],d:it[3],h:FurnishCatalogData.itemHeight(it)??null,kind:FurnishProducts.kind(it[0]),assembly:FurnishCatalogData.isAssemblyItem(it)}))};
   if(name==='get_furniture_parameters'){const source=revisionSource(),result=parameters(args.id);return {revision:await revision(source),...result};}
@@ -273,6 +278,12 @@
    for(const key of ['pricing','renovation'])if(args[key]!==undefined){work[key]=clone(args[key]);keys.push(key);}
    FurnishProject.validateWork(work);FurnishProject.validatePlanWork(PLAN,work);
    mutate(()=>{for(const key of keys)state[key]=work[key];});
+  }
+  else if(name==='update_wire_routes'){
+   visualReady();
+   if(FurnishWiringUI.hasDraft())throw Error('请先完成当前布线草稿');
+   const next=FurnishElectrical.updateRoutePoints(state.wireRoutes||[],args.updates,canvasEffectivePlan(),state.furniture);
+   mutate(()=>{state.wireRoutes=next;});
   }
   else if(name==='configure_ceilings')applyCeilings(args);
   else if(name==='configure_scene'){

@@ -66,6 +66,7 @@ async function main(){
   await toView('3d');
   const original=await page.evaluate(()=>({work:snap(),undo:undoStack.length}));
   await page.locator('[data-plan-mode="electrical"]').click();
+  assert.equal(await page.evaluate(()=>FurnishWiringUI.sceneOverlay().paths.length),0);
   await page.locator('#electrical-wiring').click();
   await page.waitForFunction(()=>testElectricalGroup?.children.filter(o=>o.isInstancedMesh).length===2);
   const assertRendered=()=>page.evaluate(()=>{
@@ -151,6 +152,17 @@ async function main(){
   assert.deepEqual(await page.evaluate(()=>state.wireRoutes[0].points[1]),{x:863,y:3600,z:60});
   assert.equal(await page.evaluate(()=>state.wireRoutes[0].conduitDiameter),25);
   const route=await page.evaluate(()=>state.wireRoutes[0]);
+  const receipt=await page.evaluate(async()=>{
+   const {routes,revision}=await FurnishMcp.execute('get_wire_routes');
+   const {id,points}=routes[0];
+   points[1].z=30;
+   const saved=await FurnishMcp.execute('update_wire_routes',{planId:PLAN.id,revision,requestId:'test-riser-edit',updates:[{id,points}]});
+   return [saved.applied,saved.persisted];
+  });
+  assert.deepEqual(receipt,[true,true]);
+  await page.reload();
+  await page.locator('#repository-loading').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>state.wireRoutes[0].points[1].z),30);
   await app.close();app=null;
   browser=await chromium.launch({channel:process.env.FURNISH_BROWSER_CHANNEL||'chrome',args:['--enable-unsafe-swiftshader']});
   const offline=await browser.newPage({offline:true,viewport:{width:1400,height:900}});

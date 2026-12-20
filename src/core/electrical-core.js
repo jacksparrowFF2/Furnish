@@ -787,6 +787,25 @@ function networkPath(points){
  const spatial=chamfer(plan.path,coordinates);
  return {path:spatial.path,reversals:[...new Set([...plan.reversals,...spatial.reversals.map(i=>plan.source[i])])]};
 }
+function updateRoutePoints(routes,updates,plan,furniture){
+ const byId=new Map(furniture.map(f=>[f.id,f]));
+ const changes=new Map(updates.map(u=>[u.id,u.points]));
+ if(changes.size!==updates.length)throw Error('线路编号重复');
+ const next=routes.map(route=>{
+  if(!changes.has(route.id))return route;
+  const candidate={...route,points:changes.get(route.id)};
+  changes.delete(route.id);
+  validateRoutes([candidate]);
+  const {points,unresolved,reversals}=routeGeometry(candidate,plan,furniture,byId);
+  if(unresolved||reversals.length)throw Error('请修复线路端点或折返：'+route.name);
+  candidate.points=points.map((p,i)=>({...candidate.points[i],...p}));
+  if(points.some((p,i)=>i&&distance(points[i-1],p)===0))throw Error('线路相邻路径点重合');
+  return candidate;
+ });
+ if(changes.size)throw Error('线路不存在');
+ validateRoutes(next);
+ return next;
+}
 function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,f]))){
  const points=route.points.map(p=>{
   if(!p.furnitureId)return p;
@@ -800,6 +819,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

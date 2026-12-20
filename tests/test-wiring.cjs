@@ -139,3 +139,19 @@ for(const fail of [
 }
 assert.throws(()=>E.validateRoutes([route,route]));
 console.log('PASS wiring geometry, anchor changes and loss, edit protection, import, named designs, workspace and cache compatibility');
+
+// A restored panel can have a new ID. Repair the link and its fallback coordinates together.
+{
+ const moved={...socket,id:'restored',cy:1040};
+ const points=structuredClone(route.points);
+ points.at(-1).furnitureId=moved.id;
+ const patch={id:route.id,points};
+ const apply=updates=>E.updateRoutePoints([route],updates,model,[box,moved]);
+ const [saved]=apply([patch]);
+ assert.deepEqual(saved.points.at(-1),{x:3000,y:1040,z:500,furnitureId:moved.id});
+ assert.equal(E.routeGeometry(saved,model,[box,moved]).unresolved,false);
+ assert.throws(()=>apply([patch,patch]),/重复/);
+ assert.throws(()=>apply([{...patch,id:'missing'}]),/不存在/);
+ assert.throws(()=>apply([route]),/端点/);
+ assert.equal(route.points.at(-1).furnitureId,socket.id);
+}

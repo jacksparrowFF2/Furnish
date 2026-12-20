@@ -2247,7 +2247,7 @@ function syncElectrical(){
       if(!a.equals(b))segments.push([a,b]);
     }
     if(!segments.length)continue;
-    const radius=editing ? .035 : .023;
+    const radius=editing ? .014 : .008;
     const material=new THREE.MeshBasicMaterial({color:FurnishWiringUI.colors[kind],depthTest:false,depthWrite:false,transparent:true,toneMapped:false});
     const bars=new THREE.InstancedMesh(new THREE.CylinderGeometry(radius,radius,1,6),material,segments.length);
     segments.forEach(([a,b],i)=>{

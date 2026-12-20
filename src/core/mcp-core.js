@@ -92,6 +92,10 @@
   command('get_camera','读取当前2D/3D模式、生产相机位置／目标（模型 x/y 与绝对离地 z，mm）、实际FOV和视口。',{}),
   command('set_camera','切换2D/3D并控制生产相机。3D支持 whole/top 预设、focusIds 家具／roomId 房间取景或 position+target（模型 x/y、离地 z，mm）；mode 为 orbit/walk，水平FOV40–90。显式FOV关闭当前模式物理校准；相机不写项目或撤销栈。',{...write,view:{type:'string',enum:['2d','3d']},mode:{type:'string',enum:['orbit','walk']},preset:{type:'string',enum:['whole','top']},position:point,target:point,focusIds:{type:'array',minItems:1,maxItems:100,items:string},roomId:string,horizontalFov:{type:'number',minimum:40,maximum:90}},['planId','revision','requestId','view'],true),
   command('take_screenshot','截取当前桌面画布或完整窗口，返回原生PNG图片及相机／revision元数据；等待生产几何与相机稳定。不会下载文件或保存项目。',{target:{type:'string',enum:['viewport','window']}},[]),
+  command('get_wire_routes','读取当前线路、实际端点、路径长度及断开的关联。标高为方案绝对 mm。',{}),
+  command('update_wire_routes','按已有线路 ID 整批替换路径点。首尾可带 furnitureId，保留线路名称、种类及管径。标高为方案绝对 mm。',{
+   ...write,updates:list(schema({id:string,points:list(schema({...point.properties,furnitureId:string},['x','y','z']),100,2)},['id','points']),100,1)
+  },['planId','revision','requestId','updates'],true),
   command('get_ceilings','读取当前完整吊顶区域、生产构件、完成面净高及新建截面示例。区域height为模型绝对标高mm；不得将净高直接回写height。',{}),
   command('configure_ceilings','整批新增/替换完整吊顶区域及删除指定区域。regions应从get_ceilings读取后修改；保留已有id/partIds/centerId。核心重新生成生产构件，锁定或无效整批拒绝，一次撤销和正式保存。',{...write,regions:{type:'array',minItems:0,maxItems:100,items:{type:'object',additionalProperties:true}},removeIds:{type:'array',minItems:0,maxItems:100,items:string}},['planId','revision','requestId'],true),
   command('remove_furniture','删除指定家具ID，清理其图层分配；不自动级联删除其它家具。锁定、重复或不存在的ID整批拒绝，一次原撤销和正式保存。',{...write,ids:{type:'array',minItems:1,maxItems:100,items:string}},['planId','revision','requestId','ids'],true),
@@ -135,5 +139,5 @@
   else validateReferenceSource(args.sourceUrl,args.capturedOn);
  }if(name==='compare_designs'&&args.designIds[0]===args.designIds[1])throw Error('请选择两个不同方案');if(name==='configure_building'&&!['draft','floorFinishes','wallFinishes','wallTiling','roomUpdates','surveyFileName','confirmStructure'].some(k=>Object.hasOwn(args,k)))throw Error('请提供建筑或饰面配置');if(name==='configure_cabinet_components')for(const edit of args.edits){if((edit.changes!==undefined)===(edit.position!==undefined)||edit.changes&&!Object.keys(edit.changes).length)throw Error('每次组件编辑须选择changes或绝对mm的position之一');}return args;}
  function validateCommonParameter(key,value){if(!Object.hasOwn(commonParameters,key))throw Error('不支持的通用参数');check(value,commonParameters[key],key);}
- return {capabilityVersion:11,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
+ return {capabilityVersion:12,tools,validate:validateAutomation,validateCapture,commonParameters,validateCommonParameter,maxRequestBytes:3*1024*1024};
 });

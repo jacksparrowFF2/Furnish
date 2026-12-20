@@ -24,14 +24,14 @@ globalThis.FurnishWiringUI=(()=>{
  function refresh(){renderPanel();FurnishElectricalUI.draw();if(is3D())window.View3D.sync();}
  function open(){
   opened=true;
-  select(null);
+  select(null);if(is3D())window.View3D.sync();
  }
  const routes=()=>state.wireRoutes||[];
  const report=message=>{const el=$('#wiring-error');if(el)el.textContent=message;};
  const geometry=(route,plan=canvasEffectivePlan(),byId)=>E.routeGeometry(route,plan,state.furniture,byId);
  function sceneOverlay(){
   const plan=canvasEffectivePlan(),furniture=state.furniture,byId=new Map(furniture.map(f=>[f.id,f]));
-  const routeDraft=active()?current():null,saved=routes();
+  const routeDraft=active()?current():null,saved=active()?routes():[];
   const inspected=active()&&saved.some(r=>r.id===inspectedId)?inspectedId:null;
   const paths=[];
   const visibleRoutes=[...saved.filter(r=>r.id!==routeDraft?.id),...(routeDraft?[routeDraft]:[])];
@@ -227,5 +227,5 @@ globalThis.FurnishWiringUI=(()=>{
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&active()&&current()&&$('#dlg').hidden){e.stopImmediatePropagation();draft=null;refresh();}
  },true);
- return {active,open,leave,draw,pointer,panel,sceneOverlay,colors};
+ return {active,hasDraft:()=>!!current(),open,leave,draw,pointer,panel,sceneOverlay,colors};
 })();

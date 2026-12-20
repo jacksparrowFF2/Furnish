@@ -146,3 +146,7 @@ get_furniture_parameters返回只写动作replacementCatalogKey。configure_furn
 切换成功返回 `applied:true / designChanged:true / undoable:false`；已经选中目标时返回 `applied:false / designChanged:false`，保留原撤销栈。相同requestId的完全相同重试返回原回执，不会再次切换；相同ID不同参数拒绝。`persisted:false`始终以MCP错误回执呈现，已经切换但未保存时保留内存状态，不换ID盲目重试。工具总数现为17；既有桌面主进程需重启加载固定命令白名单，既有Codex stdio连接需重载工具列表。原方案文件不需要迁移。
 
 增量验证：`node tests/test-furnish-mcp.cjs`、`node tests/test-design-switching.cjs`、`node tests/test-mcp-design-switch-ui.cjs`。最后一项复用独立工作目录／缓存／端口的真实桌面验证，覆盖A/B独立修改、重复请求、无效目标、编辑器保护、保存失败回执和刷新恢复。
+
+### 已有线路的路径与端点
+
+使用 get_wire_routes 读取 routes，每条记录中 points 是持久路径，geometry 包含实时端点、切角、长度和失联状态。update_wire_routes 携带 planId、revision、唯一 requestId 和 updates，每项提供已有 id 与完整 points。各点填写绝对 x、y、z（mm），首尾可带 furnitureId。关联点用当前中心坐标刷新存档，失联、重复、折返或未知线路整批拒绝。保留其它线路与管径，沿正常撤销、保存流程。修改前先完成布线草稿。
