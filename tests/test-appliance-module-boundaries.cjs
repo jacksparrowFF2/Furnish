@@ -20,6 +20,16 @@ for(const type of ['sink_arrow_750','stove_fotile_th36b','stove']){
   for(const wall of [wallRect(f,-1100,-420,-500,-300),wallRect(f,-1000,-420,-700,-300)]){const o=S.surfaceOpening(f,{furniture:items,rects:[wall]});near(o.gaps.t.distance,expected.t);assert(!o.gaps.t.wallPriority);}
  }
 }
+// The rear of a 440 mm hob projects beyond a shallow box, onto real worktop.
+for(const rot of [0,37,180,270])for(const flip of [false,true])for(const notch of [0,40]){
+ const outline=[[-490,-410],...(notch?[[-100,-410],[-100,-410+notch],[100,-410+notch],[100,-410]]:[]),[490,-410],[490,210],[-490,210]];
+ const top=K.configure({...base,rot,flip},{...config,depth:400,counterDepth:420,worktop:{outline},modules:[{run:0,width:980,role:'hob'}]});
+ const [cx,cy]=K.world(top,-5,-70),hob={id:'hob',name:'灶具',type:'stove_fotile_th36b',w:750,d:440,rot,flip,cx,cy,counterElevation:860};
+ const scene={furniture:[top,hob],rotation:-rot},gaps=S.directional(hob,scene);
+ near(gaps.l.distance,flip?120:110);near(gaps.r.distance,flip?110:120);
+ near(gaps.b.distance,60);near(gaps.t.distance,120-notch);
+ near(S.surfaceOpening(hob,scene).gaps.t.distance,165-notch);
+}
 // The declared link wins a seam tie; independent placement follows its actual module.
 const {host,f}=fixture(),items=[host,f],m=K.layout(host)[2],at=K.world(host,m.x,m.y),free={...f,cx:at[0],cy:at[1],w:400};delete free.counterLink;
 assert.equal(S.surfaceOpening(free,{furniture:[host,free]}).gaps.l.entity.moduleKey,'module:2');

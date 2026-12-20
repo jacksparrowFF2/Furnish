@@ -555,6 +555,14 @@ function measurementSurface(f,host){
  }),corners=cornerLayout(host).map(m=>({...m,moduleKey:'corner:'+m.index})),contains=m=>point[0]>=m.x-m.w/2-1e-6&&point[0]<=m.x+m.w/2+1e-6&&point[1]>=m.y-m.d/2-1e-6&&point[1]<=m.y+m.d/2+1e-6;
  const candidates=rows.filter(contains),m=candidates.find(m=>host.id&&f.counterLink?.hostId===host.id&&m.index===f.counterLink.module)||candidates[0]||corners.find(contains);
  if(!m)return {...surface,moduleKey:null};
+ // A shallow cabinet can sit forward of the back edge of a custom worktop.
+ // Keep the side seams and front, then clip the rear extension to real material.
+ if(worktopConfig(host)&&candidates.includes(m)){
+  const [nx,ny]=runNormal(m),back=nx*m.x+ny*m.y-(nx?m.w:m.d)/2;
+  const extra=Math.max(0,...surface.poly.map(([x,y])=>back-nx*x-ny*y));
+  m.x-=nx*extra/2;m.y-=ny*extra/2;
+  m.w+=Math.abs(nx)*extra;m.d+=Math.abs(ny)*extra;
+ }
  const rect=rectPoly(m),geometry=Z.outline(Z.decompose([rect,...surface.polys],p=>Z.inside(p,rect)&&surface.polys.some(poly=>Z.inside(p,poly))));
  return {...geometry,moduleKey:m.moduleKey,moduleIndex:m.index,moduleName:m.moduleKey.startsWith('corner:')?'转角 '+(m.index+1):'模块 '+(m.index+1)};
 }

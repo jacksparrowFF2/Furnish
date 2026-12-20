@@ -508,6 +508,16 @@ function processCanvasPointerMove(e){
 function initializeCanvasInteractions(){
   stageEl=$('#stage');cxEl=$('#cx');cyEl=$('#cy');hoverEl=$('#hover');
 svg.addEventListener('keydown',e=>{const target=e.target.closest('[data-kitchen-gap],[data-distance-edit],[data-kitchen-divider],[data-kitchen-divider-width]');if(ui.tool==='select'&&target&&['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();if(target.dataset.kitchenDividerWidth)editKitchenDivider(target.dataset.kitchenDividerKey,target.dataset.kitchenDividerWidth);else if(target.dataset.kitchenDivider)editKitchenDivider(target.dataset.kitchenDivider);else if(target.dataset.kitchenGap)editKitchenGap(target.dataset.kitchenGap);else editDirectionalDistance(target.dataset.distanceEdit);}});
+// Use painted SVG hits so hidden hobs and empty corners cannot steal a click.
+function planFurnitureHit(target,e){
+  const id=target?.closest('[data-fid]')?.dataset.fid,top=id&&getF(id);
+  if(!top||ui.tool!=='select'||!(top.type==='counter'||FurnishKitchen.isWall(top)||FurnishProducts.hoodInstallation(top)))return id;
+  for(const node of document.elementsFromPoint(e.clientX,e.clientY)){
+    const hit=node.closest('#gFurn > [data-fid]')?.dataset.fid,f=hit&&getF(hit);
+    if(f&&!f.obj&&FurnishProducts.definition(f)?.hobCutout)return hit;
+  }
+  return id;
+}
 svg.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
   const edge=e.target.closest('[data-box-edge]');
@@ -564,7 +574,7 @@ svg.addEventListener('pointerdown', e => {
     const n = getNote(nEl.dataset.note); select({kind:'note', id:n.id});
     drag = {kind:'note', id:n.id, ...base, ox:p.x-n.x, oy:p.y-n.y, before:snap()};
   } else if (picking && fEl){
-    const id = fEl.dataset.fid;
+    const id = planFurnitureHit(t,e);
     if (e.metaKey || e.ctrlKey || e.shiftKey&&!selIds().includes(id)){ toggleSel(id); return; }
     if (!selIds().includes(id)) selectCanvasFurniture(id); else if (ui.sel.id !== id) selectIds(selIds(), id);
     const items = selItems(), f = getF(id);
@@ -639,7 +649,7 @@ svg.addEventListener('dblclick', e => {
   else if (ui.tool === 'select'){
     // Pointer capture sends the double-click to the SVG root.
     const target=e.target===svg?document.elementFromPoint(e.clientX,e.clientY):e.target;
-    const id=target?.closest('[data-fid]')?.dataset.fid;
+    const id=planFurnitureHit(target,e);
     if(id&&!enterFurnitureGroup(id))rotateSel(90);
   }
 });
