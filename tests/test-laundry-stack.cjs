@@ -73,8 +73,10 @@ elements['#fStackHeight'].onchange({target:{value:'0'}});assert.equal(current.st
   model.traverse(o=>{if(o.isMesh)assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));});
  }
  modelCtx.state={furniture:[dryer]};modelCtx.furnG=new THREE.Group();modelCtx.clearGroup=g=>g.clear();modelCtx.opt={furn:true};modelCtx.applyGrow=()=>{};modelCtx.furnitureError=require('../src/core/product-rules.js').modelError;modelCtx.furnitureRenderErrors=new Map();modelCtx.syncModelErrors=()=>{};
- Object.assign(modelCtx,{FurnishDrawerContents:require('../src/core/drawer-contents.js'),continuousCove:null,FurnishProject:{effectivePlan:()=>({})},PLAN:{},FurnishProducts:require('../src/core/product-rules.js'),M:v=>v/1000});
- require('./helpers/production-source.cjs').loadSceneFurniture(html,modelCtx,'buildLabels');
+ Object.assign(modelCtx,{FurnishDrawerContents:require('../src/core/drawer-contents.js'),FurnishKitchen:require('../src/core/kitchen-core.js'),renderedObjPositions:new WeakMap(),demo:false,materialLighting:null,materialLook:false,interiorDaylight:null,continuousCove:null,FurnishProject:{effectivePlan:()=>({})},PLAN:{},FurnishProducts:require('../src/core/product-rules.js'),M:v=>v/1000});
+ const {betweenFunctions,loadSceneFurniture}=require('./helpers/production-source.cjs');
+ vm.runInContext(betweenFunctions(html,'sameObjPositions','buildFurn'),modelCtx);
+ loadSceneFurniture(html,modelCtx,'buildLabels');
  vm.runInContext('buildFurn()',modelCtx);const before=modelCtx.furnG.children[0];assert.deepEqual([...modelCtx.furnitureRenderErrors],[]);
  modelCtx.state.furniture=[{...dryer,cx:500}];vm.runInContext('buildFurn()',modelCtx);assert.equal(modelCtx.furnG.children[0],before);near(before.position.y,.85);
  modelCtx.state.furniture=[{...dryer,h:1000,mountHeight:950}];vm.runInContext('buildFurn()',modelCtx);assert.notEqual(modelCtx.furnG.children[0],before);near(new THREE.Box3().setFromObject(modelCtx.furnG.children[0]).max.y,1.95);

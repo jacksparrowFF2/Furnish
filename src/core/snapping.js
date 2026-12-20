@@ -240,7 +240,7 @@
   }
   // Snap the entire moving edge to parallel boundaries; guides also permit
   // remote wall datum lines. Keep wall/normal intersections for angled walls.
-  function kitchenEdgeSnap(f,center,u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},apply){
+  function cabinetEdgeSnap(f,center,u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},apply){
     const step=Number.isFinite(grid)&&grid>0?grid:10,delta=Math.round(raw/step)*step;
     if(Math.abs(raw)<1e-8)return {furniture:apply(0),guides:[]};
     const tol=tolerance(f,scale),v=[-u[1],u[0]],dot=(p,axis)=>p.x*axis[0]+p.y*axis[1],cross=(a,b)=>a.x*b.y-a.y*b.x,candidates=[];
@@ -268,7 +268,7 @@
     return {furniture:apply(delta),guides:[]};
   }
   // Constrain a run's grip to its production length axis, including its full end span.
-  function kitchenEdgeData(f,key){
+  function cabinetEdgeData(f,key){
     const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),[kind,value]=String(key).split(':');let x,y,dx,dy,segments,canonical;
     if(kind==='run'){
       const h=K.runHandles(f).find(h=>String(h.run)===value);if(!h)throw Error('厨房所在边已变化');({x,y,dx,dy}=h);
@@ -280,7 +280,7 @@
     const a=K.world(f,x,y),b=K.world(f,x+dx,y+dy);return {key,kind,run:kind==='run'?Number(value):K.outerEdge(f,canonical).run,canonical,center:{x:a[0],y:a[1]},u:[b[0]-a[0],b[1]-a[1]],segments};
   }
   function kitchenGapForEdge(f,key,targets,scale){
-    const data=kitchenEdgeData(f,key),u=data.u,v=[-u[1],u[0]],dot=(p,a)=>p.x*a[0]+p.y*a[1],tol=tolerance(f,scale);let best=null;
+    const data=cabinetEdgeData(f,key),u=data.u,v=[-u[1],u[0]],dot=(p,a)=>p.x*a[0]+p.y*a[1],tol=tolerance(f,scale);let best=null;
     for(const target of targets)for(const e of target.edges){
       const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y;if(Math.abs(dx*u[0]+dy*u[1])>Math.hypot(dx,dy)*1e-7)continue;
       const gap=dot(e.a,u)-dot(data.center,u);if(gap<-tol-1e-7)continue;
@@ -300,34 +300,34 @@
   function setKitchenGap(f,key,referenceId,gap,{furniture=[],scale=1}={}){
     if(!Number.isFinite(gap)||gap<0||gap>20000)throw Error('预留间距须为 0–20000 mm');
     const current=kitchenGaps(f,{furniture,scale,referenceId}).find(row=>row.key===key);if(!current)throw Error('这条边与参考家具没有可用的平行边，请重新选择');
-    const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),data=kitchenEdgeData(f,key),delta=current.gap-gap;
+    const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),data=cabinetEdgeData(f,key),delta=current.gap-gap;
     const next=data.kind==='outer'?K.resizeOuter(f,data.canonical,delta,{furniture}):K.resizeRun(f,data.run,K.runHandles(f).find(h=>h.run===data.run).length+delta,{furniture});
-    const now=kitchenEdgeData(next,key),actual=(current.edge.a.x-now.center.x)*data.u[0]+(current.edge.a.y-now.center.y)*data.u[1];if(Math.abs(actual-gap)>1e-5)throw Error('预留间距无法通过该边尺寸实现');
+    const now=cabinetEdgeData(next,key),actual=(current.edge.a.x-now.center.x)*data.u[0]+(current.edge.a.y-now.center.y)*data.u[1];if(Math.abs(actual-gap)>1e-5)throw Error('预留间距无法通过该边尺寸实现');
     return next;
   }
   function resizeKitchenRun(f,run,p,{start,grid=10,scale=1,wallSnap=false,rects=[],furniture=[],guides=true}={}){
     const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),h=K.runHandles(f).find(h=>h.run===run);
     if(!h||!start)throw Error('厨房拉伸手柄已失效，请重新选择');
     const a=K.world(f,h.x,h.y),b=K.world(f,h.x+h.dx,h.y+h.dy),u=[b[0]-a[0],b[1]-a[1]],raw=(p.x-start.x)*u[0]+(p.y-start.y)*u[1],center={x:a[0],y:a[1]},v=[-u[1]*h.span/2,u[0]*h.span/2],segments=[{a:{x:a[0]-v[0],y:a[1]-v[1]},b:{x:a[0]+v[0],y:a[1]+v[1]}}];
-    return kitchenEdgeSnap(f,center,u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeRun(f,run,h.length+delta,{furniture}));
+    return cabinetEdgeSnap(f,center,u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeRun(f,run,h.length+delta,{furniture}));
   }
   function resizeKitchenExtension(f,run,field,p,{start,grid=10,scale=1,wallSnap=false,rects=[],furniture=[],guides=true}={}){
     const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),h=K.extensionHandles(f).find(h=>h.run===run&&h.field===field);
     if(!h||!start)throw Error('薄柜拉伸手柄已失效，请重新选择');
     const a=K.world(f,h.x,h.y),b=K.world(f,h.x+h.dx,h.y+h.dy),u=[b[0]-a[0],b[1]-a[1]],raw=(p.x-start.x)*u[0]+(p.y-start.y)*u[1],v=[-u[1]*h.span/2,u[0]*h.span/2],segments=[{a:{x:a[0]-v[0],y:a[1]-v[1]},b:{x:a[0]+v[0],y:a[1]+v[1]}}];
-    return kitchenEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeExtension(f,run,field,h.value+delta));
+    return cabinetEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeExtension(f,run,field,h.value+delta));
   }
   function resizeKitchenDivider(f,key,p,{start,grid=10,scale=1,wallSnap=false,rects=[],furniture=[],guides=true}={}){
     const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null),h=K.dividerHandles(f).find(h=>h.key===key);
     if(!h||!start)throw Error('柜间分界线已失效，请重新选择');
     const a=K.world(f,h.x,h.y),b=K.world(f,h.x+h.dx,h.y+h.dy),u=[b[0]-a[0],b[1]-a[1]],raw=(p.x-start.x)*u[0]+(p.y-start.y)*u[1],v=[-u[1]*h.span/2,u[0]*h.span/2],segments=[{a:{x:a[0]-v[0],y:a[1]-v[1]},b:{x:a[0]+v[0],y:a[1]+v[1]}}];
-    return kitchenEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeDivider(f,key,delta,{furniture}));
+    return cabinetEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeDivider(f,key,delta,{furniture}));
   }
   function resizeAssemblyCabinet(f,id,edge,p,{start,grid=10,scale=1,wallSnap=false,rects=[],furniture=[],guides=true}={}){
     const A=root.FurnishCabinetAssembly||require('./cabinet-assembly-core.js'),K=root.FurnishKitchen||require('./kitchen-core.js'),h=A.outerCabinetHandles(f).find(h=>h.id===id&&h.edge===edge);
     if(!start||!h)throw Error('柜箱外边拖动已失效，请重新选择');
     const dx=edge==='left'?-1:edge==='right'?1:0,dz=edge==='top'?-1:edge==='bottom'?1:0,a=K.world(f,h.x,h.z),b=K.world(f,h.x+dx,h.z+dz),u=[b[0]-a[0],b[1]-a[1]],raw=(p.x-start.x)*u[0]+(p.y-start.y)*u[1],row=A.placementRows(f).find(r=>r.id===id),poly=K.assemblyCorners(f,row.furniture),axis=dx?0:1,bound=axis===0?h.x:h.z,segments=poly.flatMap((p,i)=>{const q=poly[(i+1)%poly.length];if(Math.abs(p[axis]-bound)>.01||Math.abs(q[axis]-bound)>.01)return [];const a=K.world(f,...p),b=K.world(f,...q);return [{a:{x:a[0],y:a[1]},b:{x:b[0],y:b[1]}}];});
-    return kitchenEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>A.resizeCabinetEdge(f,id,edge,delta));
+    return cabinetEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>A.resizeCabinetEdge(f,id,edge,delta));
   }
   function resizeKitchenOuter(f,edge,p,{start,grid=10,scale=1,wallSnap=false,rects=[],furniture=[],guides=true}={}){
     const K=root.FurnishKitchen||(typeof require==='function'?require('./kitchen-core.js'):null);
@@ -337,7 +337,7 @@
       const canonical=f.flip?(side==='left'?'right':side==='right'?'left':side):side,dx=canonical==='left'?-1:canonical==='right'?1:0,dy=canonical==='top'?-1:canonical==='bottom'?1:0;
       const a=K.world(f,dx*f.w/2,dy*f.d/2),b=K.world(f,dx*f.w/2+dx,dy*f.d/2+dy),u=[b[0]-a[0],b[1]-a[1]],raw=(p.x-start.x)*u[0]+(p.y-start.y)*u[1];
       const axis=dx?0:1,bound=dx?dx*f.w/2:dy*f.d/2,segments=[K.outline(f)].flatMap(r=>r.flatMap((p,i)=>{const q=r[(i+1)%r.length];if(Math.abs(p[axis]-bound)>.01||Math.abs(q[axis]-bound)>.01)return [];const x=K.world(f,...p),y=K.world(f,...q);return [{a:{x:x[0],y:x[1]},b:{x:y[0],y:y[1]}}];}));
-      const result=kitchenEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeOuter(next,canonical,delta,{furniture}));next=result.furniture;lines.push(...result.guides);
+      const result=cabinetEdgeSnap(f,{x:a[0],y:a[1]},u,segments,raw,{grid,scale,wallSnap,rects,furniture,guides},delta=>K.resizeOuter(next,canonical,delta,{furniture}));next=result.furniture;lines.push(...result.guides);
     }
     return {furniture:next,guides:lines};
   }
@@ -376,26 +376,30 @@
       let base;
       try{base=furnitureEntity(f);}catch{continue;}
       const fronts=[];
-      const addFronts=part=>{
-        const B=root.FurnishCabinetBuilder||require('./cabinet-builder-core.js');
-        for(const {a,b} of B.carcassFronts(part)){
-          fronts.push({a:xy(K.world(part,...a)),b:xy(K.world(part,...b)),carcass:true});
-        }
-        const Corner=root.FurnishCornerCabinet||require('./corner-cabinet-core.js');
-        if(Corner.is(part))for(const leaf of B.foldParts(Corner.derived(part))){
-          fronts.push(...edges([leaf.poly.map(q=>K.world(part,...q))]));
-        }
-      };
-      if(f.cabinet)addFronts(f);
       const countertop=f.kitchen&&K.hasCountertop(f);
-      const parts=f.kitchen?[]:[base];
+      const parts=f.kitchen||f.cabinet?[]:[base];
+      const add=(ring,outlineOnly=false,overhead=false)=>parts.push(orientEntity({...base,smooth:false,rings:[ring],outlineOnly,overhead}));
+      const addCabinet=(part,outlineOnly=false)=>{
+        const Corner=root.FurnishCornerCabinet||require('./corner-cabinet-core.js');
+        const world=q=>K.world(part,...q);
+        if(Corner.is(part)){
+          add(Corner.outline(part).map(world),outlineOnly);
+          const B=root.FurnishCabinetBuilder||require('./cabinet-builder-core.js');
+          for(const leaf of B.foldParts(Corner.derived(part)))add(leaf.poly.map(world),outlineOnly);
+          return;
+        }
+        const C=root.FurnishCabinet||require('./cabinet-core.js');
+        const {sections,lines}=C.planSections(part);
+        for(const section of sections)add(section.ring.map(world),outlineOnly||section.outlineOnly,outlineOnly);
+        for(const {a,b} of lines)fronts.push({a:xy(world(a)),b:xy(world(b)),carcass:true});
+      };
+      if(f.cabinet)addCabinet(f);
       let holes;
       const opening=p=>{
         holes??=K.deviceOpenings(f,furniture).map(({ring})=>ring.map(q=>K.world(f,...q)));
         return holes.some(r=>geometry.inPoly(p.x,p.y,r));
       };
       if(f.kitchen){
-        const add=(ring,outlineOnly=false)=>parts.push(orientEntity({...base,smooth:false,rings:[ring],outlineOnly}));
         if(countertop)parts.push({...base,smooth:false});
         const toWorld=p=>K.world(f,...p);
         for(const {m,ring,fronts:lines} of K.planModules(f)){
@@ -407,10 +411,9 @@
           add([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>K.world(f,m.x+x*m.w/2,m.y+y*m.d/2)),countertop);
         }
         for(const {key,furniture:part} of K.laundryParts(f)){
-          if(!/^cabinet[0-9]+$/.test(key))continue;
-          add(K.assemblyCorners(f,part).map(p=>K.world(f,...p)));
-          addFronts(part);
+          if(part.cabinet)addCabinet(part,key==='upper'||key==='open');
         }
+        for(const p of K.laundrySideBoards(f))add([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>K.world(f,p.x+x*p.w/2,p.y+y*p.d/2)));
         for(const part of K.sideClosureParts(f))add(part.poly.map(p=>K.world(f,...p)));
       }
       const above=covers.length;
@@ -423,15 +426,15 @@
       };
       const masked=p=>covered(p)||opening(p);
       for(const part of parts){
-        const inMask=countertop&&(part===parts[0]||part.outlineOnly);
-        scene.push({...part,kitchen:!!f.kitchen,covered:inMask?masked:covered});
+        const inMask=countertop&&(part===parts[0]||part.outlineOnly&&!part.overhead);
+        scene.push({...part,cabinetEdge:!!(f.kitchen||f.cabinet),covered:inMask?masked:covered});
         // Dashed blind corners and module outlines under stone are strokes,
         // not extra fills that can close a hob or sink opening.
         if(part.outlineOnly||(!f.kitchen&&!f.cabinet))continue;
         const shapes=countertop&&part===parts[0]?[part]:part.rings.map(r=>({rings:[r]}));
         for(const shape of shapes)covers.push({shape,box:geometry.bbox(shape.rings.flat()),opening:inMask?opening:null});
       }
-      if(fronts.length)scene.push({kind:'furniture',kitchen:!!f.kitchen,edges:fronts,covered:(p,e)=>e.masked?masked(p):covered(p)});
+      if(fronts.length)scene.push({kind:'furniture',cabinetEdge:!!(f.kitchen||f.cabinet),edges:fronts,covered:(p,e)=>e.masked?masked(p):covered(p)});
     }
     return scene;
   }
@@ -439,12 +442,13 @@
     const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,t=((p.x-e.a.x)*dx+(p.y-e.a.y)*dy)/(dx*dx+dy*dy),u=Math.max(0,Math.min(1,t));
     return {point:{x:e.a.x+u*dx,y:e.a.y+u*dy},interior:t>=-1e-8&&t<=1+1e-8};
   }
-  function featureSnap(at,{scene,rects,tol,anchor,horizontal}){
+  function featureSnap(at,{scene,rects,tol,anchor,horizontal,target}){
     // Feature points outrank edge projections, but never break the Shift axis.
     let feature=null;
     const considerFeature=(q,e,entity,kind='corner')=>{
       if(anchor&&Math.abs(q[horizontal?'y':'x']-at[horizontal?'y':'x'])>1e-7)return;
       const d=distance(at,q);if(d>tol+1e-7||feature&&d>=feature.distance-1e-7)return;
+      if(target&&distance(q,project(q,target).point)>1e-6)return;
       // Overlapping wall rectangles can hide their original end features.
       if(entity?.covered?.(q,e))return;
       if(entity?.kind==='wall'&&rects.some(r=>q.x>r[0]+1e-7&&q.x<r[2]-1e-7&&q.y>r[1]+1e-7&&q.y<r[3]-1e-7))return;
@@ -467,10 +471,9 @@
     let best=tol,edge=null,point={x:Math.round(at.x/grid)*grid,y:Math.round(at.y/grid)*grid};
     if(anchor)point[horizontal?'y':'x']=anchor[horizontal?'y':'x'];
     const scene=measurementEntities(rects,furniture,plan);
-    const feature=featureSnap(at,{scene,rects,tol,anchor,horizontal});
     // A nearby feature on another line must not pull the pointer off a
-    // directly targeted kitchen edge. Retain corner/midpoint capture along it.
-    let kitchenEdge=false;
+    // directly targeted cabinet edge. Retain corner/midpoint capture along it.
+    let cabinetEdge=false;
     for(const entity of scene)for(const e of entity.edges){
       let q;
       if(anchor){
@@ -478,9 +481,11 @@
         if(Math.abs(delta)<1e-8){if(Math.abs(at[key]-e.a[key])>1e-7)continue;q=project(at,e).point;}
         else {const t=(at[key]-e.a[key])/delta;if(t<0||t>1)continue;q={...at,[other]:e.a[other]+t*(e.b[other]-e.a[other])};}
       }else q=project(at,e).point;
-      const d=distance(at,q);if(d<=tol+1e-7&&(!edge||d<best-1e-7)&&!entity.covered?.(q,e)){best=d;point=q;edge=e;kitchenEdge=entity.kitchen;}
+      const d=distance(at,q);if(d<=tol+1e-7&&(!edge||d<best-1e-7)&&!entity.covered?.(q,e)){best=d;point=q;edge=e;cabinetEdge=entity.cabinetEdge;}
     }
-    if(feature&&!(kitchenEdge&&best<=2/scale&&distance(feature.point,project(feature.point,edge).point)>2/scale))
+    const target=cabinetEdge&&best<=2/scale?edge:null;
+    const feature=featureSnap(at,{scene,rects,tol,anchor,horizontal,target});
+    if(feature)
       return {point:feature.point,edge:feature.edge,kind:feature.kind};
     return {point,edge,kind:edge?'edge':null};
   }

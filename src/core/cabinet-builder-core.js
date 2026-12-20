@@ -59,6 +59,34 @@
  function closure(b){return b.components.find(p=>p.kind==='topClosure');}
  function covered(b){return b.components.some(p=>p.kind==='foldDoor')||!!b.frontBand||!!closure(b)||b.components.some(p=>['door','splitDoor','multiDoor','drawers','drawerModule','slidingTop'].includes(p.kind));}
  function frontDepth(b){return b.d-(covered(b)?b.thickness:0);}
+ // Draw only rectangular board extensions outside all cabinet boxes.
+ function planExtensions(f){
+  const rows=layout(f),out=[];
+  function subtract([l,a,r,v],{box:b,x,z}){
+   const left=Math.max(l,x-b.w/2),right=Math.min(r,x+b.w/2);
+   const back=Math.max(a,z-b.d/2),front=Math.min(v,z+b.d/2);
+   if(left>=right||back>=front)return [[l,a,r,v]];
+   return [[l,a,left,v],[right,a,r,v],[left,a,right,back],[left,front,right,v]]
+    .filter(([x0,y0,x1,y1])=>x1-x0>1e-6&&y1-y0>1e-6);
+  }
+  for(const {box:b,x,z} of rows){
+   if(b.carcass!==false)continue;
+   for(const p of b.components){
+    if(p.kind!=='board'||p.removed||!p.profile)continue;
+    for(const part of Profiles().transformed(b,p)){
+     if(part.geometry.kind!=='box')continue;
+     const {lo,hi}=Profiles().bounds([part]);
+     let pieces=[[x+lo[0],z+lo[2],x+hi[0],z+hi[2]]];
+     for(const row of rows){
+      pieces=pieces.flatMap(piece=>subtract(piece,row));
+      if(!pieces.length)break;
+     }
+     for(const [l,a,r,v] of pieces)out.push([[l,a],[r,a],[r,v],[l,v]]);
+    }
+   }
+  }
+  return out;
+ }
  // Local plan coordinates. The outer box already includes the front band.
  function carcassFronts(f){
   if(f?.cabinet?.version!==2)return [];
@@ -572,5 +600,5 @@
    return slices.map((parts,leaf)=>({kind:'cabinetdoor',foldDoor:true,column,section:'foldDoor',boxId:row.box.id,componentId:p.id,leaf,poly:hull(parts.flatMap(v=>v.poly)),ranges,slices:parts}));
   }));foldZoneCache.set(key,result);if(foldZoneCache.size>8)foldZoneCache.delete(foldZoneCache.keys().next().value);return result;
  }
- const api={carcassFronts,linearTravel,foldPose,foldParts,foldZones,boxLimits,drawerAppearance,drawerColor,drawerFaceStyle,isPlinth,plinthColor,serviceChanges,ventHoles,boardPieces,detailParts,serviceConfig,transfer,drawerStates,updateDrawer,shelfCollisionIgnored,setShelfCollisionIgnored,shelfRemovable,markShelfRemovable,componentSizeInfo,componentEditInfo,adjustComponent,editComponentSize,componentGuides,drawerInfo,moveDrawer,horizontalShape,shelfShape,horizontalSelection,horizontalPicks,boardParams,editBoardShape,measurements,shelfInfo,moveShelf,editShelfClearance,dividerInfo,moveDivider,resizeBay,equalBays,equalBoxWidths,equalBoxTargets,equalLayerPicks,equalLayers,equalizeInfo,equalShelves,setOpening,hasZones,zoneBounds,zoneParts,shellOptions,linearParts,linearZones,defaultPart,is,palette,doorComponent,starters:starters.map(({id,name,description})=>({id,name,description})),starter,empty,create,box,bays,layout,dimensions,trimParts,railParts,fronts,derived,validate,fit,resize,baseHeight,bodyHeight,innerHeight,frontDepth,addBox,add,update,connect,remove,drop,selection,move,insert,motion,motionState,updateSegment,updateLeaf,splitSegment,removeSegment,setDoorOpening,convertDoor,frontRange,spatial,specification,preset,upgrade};root.FurnishCabinetBuilder=api;if(typeof module==='object'&&module.exports)module.exports=api;
+ const api={planExtensions,carcassFronts,linearTravel,foldPose,foldParts,foldZones,boxLimits,drawerAppearance,drawerColor,drawerFaceStyle,isPlinth,plinthColor,serviceChanges,ventHoles,boardPieces,detailParts,serviceConfig,transfer,drawerStates,updateDrawer,shelfCollisionIgnored,setShelfCollisionIgnored,shelfRemovable,markShelfRemovable,componentSizeInfo,componentEditInfo,adjustComponent,editComponentSize,componentGuides,drawerInfo,moveDrawer,horizontalShape,shelfShape,horizontalSelection,horizontalPicks,boardParams,editBoardShape,measurements,shelfInfo,moveShelf,editShelfClearance,dividerInfo,moveDivider,resizeBay,equalBays,equalBoxWidths,equalBoxTargets,equalLayerPicks,equalLayers,equalizeInfo,equalShelves,setOpening,hasZones,zoneBounds,zoneParts,shellOptions,linearParts,linearZones,defaultPart,is,palette,doorComponent,starters:starters.map(({id,name,description})=>({id,name,description})),starter,empty,create,box,bays,layout,dimensions,trimParts,railParts,fronts,derived,validate,fit,resize,baseHeight,bodyHeight,innerHeight,frontDepth,addBox,add,update,connect,remove,drop,selection,move,insert,motion,motionState,updateSegment,updateLeaf,splitSegment,removeSegment,setDoorOpening,convertDoor,frontRange,spatial,specification,preset,upgrade};root.FurnishCabinetBuilder=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

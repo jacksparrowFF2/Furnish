@@ -1335,7 +1335,59 @@ function nativeOpeningZones(f,{passage=800}={}){if(cornerCabinet(f))return nativ
   let c;try{c=config(f);if(f.cabinet!==undefined)validate(f);}catch{c={invalid:f.cabinet===undefined?null:JSON.parse(JSON.stringify(f.cabinet))};}
   const scrub=v=>{if(!v||typeof v!=='object')return;for(const key of Object.keys(v)){if(['color','doorColor','finish','surface','appearance','pegboardHoles'].includes(key))delete v[key];else scrub(v[key]);}};scrub(c);if(c.tiers){const parts=tierParts(f);return {tierComponentRule:products().cabinetTiers.version,endPanels:c.endPanels,sideClosures:c.sideClosures,tiers:{height:c.tiers.height,lowerDepth:c.tiers.lowerDepth,upperDepth:c.tiers.upperDepth,lower:spatialConfig(parts[0].furniture),upper:spatialConfig(parts[1].furniture)}};}if(drawerComponentVersion(c))c.drawerComponentRule=drawerComponentVersion(c);if(backComponentVersion(c))c.backComponentRule=backComponentVersion(c);if(hardwareComponentVersion(c))c.hardwareComponentRule=hardwareComponentVersion(c);if(c.columns?.some((col,i)=>col.shelves?.length&&depthLayout(f,i,c)))c.shelfDepthRule='solid-rear-face-v1';c.doorPoseRule='finite-thickness-hinges-v1';if(c.sideboard&&c.columns?.some(col=>col.fridgeBay))c.fridgeUpperFrameRule='reserved-door-band-and-top-joint-v2';if(hangingWardrobe(c))c.hangingRule={...products().wardrobeHanging};return c;
  }
- const api={fridgeBay,drawerMotionRules:()=>products().cabinetBuilder.linear,backComponentVersion,backPanelPart,depthSections,drawerDepthLayout,backThicknessAvailable,backThickness,depthLayout,entryLowerDoorDrop,entryLowerDoorDropLimit,entryLowerDoorBounds,entryShoeShelf,frontColor,stackedBoxesAvailable,setStackedBoxes,shelfThickness,sideClosureColor,sideClosureAvailable,sideClosures,setSideClosures,sideClosureParts,sideClosureOutline,hangingWardrobe,hangingLayout,topClosureAvailable,topClosureParts,boxJoints,boxRanges,setBoxJoints,topClosure,bodyHeight,topDoorLimit,setTopClosure,constructionAvailable,setConstruction,boxParts,endPanels,structureWidth,pegboardHatchEnvelope,pegboardHatches,pegboardHatchAlignments,editPegboardHatchMargin,pegboardHatchAlignment,pegboardHatchPadding,setPegboardHatchMode,normalizePegboardHatches,pegboardAutoChecks,pegboardHoles,pegboardBoxCandidates,fitPegboardHatch,defaultPegboardHatch,pegboardRegion,pegboardHatch,movablePegboard,purePegboard,pegboardPlacement,assemblyBounds,resizeAssembly,pegboardParts,spatialConfig,palette,types,templates,supported,defaultId,preset,config,height,frontHeight,kitchenOverlay,doorOverlay,fullOverlay,frontSpan,frontInset,doorWidthRules,doorLeafSpan,frontWidths,validateDoorWidths,setDoorWidth,frontDoor,autoDoorCount,frontLeafCount,rightDoorHinge,doorPairing,doorPairingOptions,doorLayout,fitDoorLayout,validateDoorLayout,editDoorLayout,configureDoorLayout,doorLayoutModes,singleDoorLeaf,doorSingleHinge,widths,layout,scaleWidths,setColumnWidth,autoDoors,mergeDoors,fitDoorLimits,doorLimitCount,inheritedDoorLimit,withDoorLimit,validateDoorLimits,maxDoorAngle,doorAngle,doorState,doorLeafState,doorLeafAngle,splitDoors,drawerCount,drawerState,withDrawerColumns,entryBands,sideboardBands,sideboardDisplayGroups,configureHoodBay,hoodBayCeiling,setHoodSideGap,hoodBay,hoodBayFit,centerHoodInBay,setSideboardDrawerHeight,setSideboardFridgeDepth,fridgeFitsBay,fridgeBayFit,centerFridgeInBay,shelfLimits,moveShelf,shelfClearances,editShelfClearance,moveDivider,spaces,snapShelf,editStructure,openingZones,placeOpening,convexHull,shiftOpening,openingIntersects,validate,resize,setPartOpening,toggle,specification,sideOpenings,joinedSideFinishes,sharedSides,doorOptions,verticalDoor,doorPose,validateDoorSettings,displayDoor,displayAngle};
+ // Local plan surfaces. An outline (e.g. the fridge bay) does not hide
+ // the appliance beneath it. Keep separate rings for stepped assemblies.
+ function planSections(f){
+  const c=f.cabinet,sections=[];
+  const add=(id,left,rear,right,front,inset=0,outlineOnly=false)=>{
+   const ring=[[left,rear],[right,rear],[right,front],[left,front]];
+   const line=inset>0?{id,a:[left,front-inset],b:[right,front-inset]}:null;
+   sections.push({id,ring,line,outlineOnly});
+  };
+  if(componentCabinet(f)){
+   const B=builder();
+   for(const ring of B.planExtensions(f))sections.push({ring});
+   for(const {box:b,x,z} of B.layout(f))add(b.id,x-b.w/2,z-b.d/2,x+b.w/2,z+b.d/2);
+   for(const p of B.trimParts(f))add(p.componentId,p.x-p.w/2,p.z-p.d/2,p.x+p.w/2,p.z+p.d/2);
+   for(const p of B.foldParts(f))sections.push({ring:p.poly});
+   return {sections,lines:B.carcassFronts(f)};
+  }
+  if(c.sideboard){
+   const t=c.thickness;
+   layout(f).forEach((bay,i)=>{
+    for(const key of c.columns[i].fridgeBay?['fridge']:['lower','upper']){
+     const pos=sideboardPosition(f,key,c);
+     add(key+i,bay.left-t,pos.rear,bay.left+bay.width+t,pos.front,t,key==='fridge');
+    }
+   });
+  }else if(c.template==='entry-pegboard'&&assemblyBounds(f)){
+   const b=assemblyBounds(f);
+   if(b)add('pegboard',b.left,b.back,b.right,b.front);
+  }else if(c.tiers){
+   for(const {key,x,z,furniture:g} of tierParts(f)){
+    for(const {id,ring,line} of planSections(g).sections){
+     const [[l,r],,[u,v]]=ring;
+     add(key+id,x+l,z+r,x+u,z+v,line?v-line.a[1]:0);
+    }
+   }
+   const ends=endPanels(c);
+   for(const side of ['left','right'])if(ends[side]){
+    const left=side==='left'?-f.w/2:f.w/2-ends[side];
+    add(side,left,-f.d/2,left+ends[side],f.d/2);
+   }
+  }else{
+   const inset=f.d-carcassFrame(f,c).bodyDepth;
+   if(c.boxConstruction==='independent'){
+    assemblyLayout(f,c).boxes.forEach((b,i)=>add('body'+i,b.left,-f.d/2,b.left+b.width,f.d/2,inset));
+    const ends=endPanels(c);
+    if(ends.left)add('left',-f.w/2,-f.d/2,-f.w/2+ends.left,f.d/2);
+    if(ends.right)add('right',f.w/2-ends.right,-f.d/2,f.w/2,f.d/2);
+   }else add('body',-f.w/2,-f.d/2,f.w/2,f.d/2,inset);
+  }
+  for(const p of sideClosureParts(f,c))add(p.side,p.x-p.w/2,p.z-p.d/2,p.x+p.w/2,p.z+p.d/2);
+  return {sections,lines:sections.flatMap(p=>p.line?[p.line]:[])};
+ }
+ const api={planSections,fridgeBay,drawerMotionRules:()=>products().cabinetBuilder.linear,backComponentVersion,backPanelPart,depthSections,drawerDepthLayout,backThicknessAvailable,backThickness,depthLayout,entryLowerDoorDrop,entryLowerDoorDropLimit,entryLowerDoorBounds,entryShoeShelf,frontColor,stackedBoxesAvailable,setStackedBoxes,shelfThickness,sideClosureColor,sideClosureAvailable,sideClosures,setSideClosures,sideClosureParts,sideClosureOutline,hangingWardrobe,hangingLayout,topClosureAvailable,topClosureParts,boxJoints,boxRanges,setBoxJoints,topClosure,bodyHeight,topDoorLimit,setTopClosure,constructionAvailable,setConstruction,boxParts,endPanels,structureWidth,pegboardHatchEnvelope,pegboardHatches,pegboardHatchAlignments,editPegboardHatchMargin,pegboardHatchAlignment,pegboardHatchPadding,setPegboardHatchMode,normalizePegboardHatches,pegboardAutoChecks,pegboardHoles,pegboardBoxCandidates,fitPegboardHatch,defaultPegboardHatch,pegboardRegion,pegboardHatch,movablePegboard,purePegboard,pegboardPlacement,assemblyBounds,resizeAssembly,pegboardParts,spatialConfig,palette,types,templates,supported,defaultId,preset,config,height,frontHeight,kitchenOverlay,doorOverlay,fullOverlay,frontSpan,frontInset,doorWidthRules,doorLeafSpan,frontWidths,validateDoorWidths,setDoorWidth,frontDoor,autoDoorCount,frontLeafCount,rightDoorHinge,doorPairing,doorPairingOptions,doorLayout,fitDoorLayout,validateDoorLayout,editDoorLayout,configureDoorLayout,doorLayoutModes,singleDoorLeaf,doorSingleHinge,widths,layout,scaleWidths,setColumnWidth,autoDoors,mergeDoors,fitDoorLimits,doorLimitCount,inheritedDoorLimit,withDoorLimit,validateDoorLimits,maxDoorAngle,doorAngle,doorState,doorLeafState,doorLeafAngle,splitDoors,drawerCount,drawerState,withDrawerColumns,entryBands,sideboardBands,sideboardDisplayGroups,configureHoodBay,hoodBayCeiling,setHoodSideGap,hoodBay,hoodBayFit,centerHoodInBay,setSideboardDrawerHeight,setSideboardFridgeDepth,fridgeFitsBay,fridgeBayFit,centerFridgeInBay,shelfLimits,moveShelf,shelfClearances,editShelfClearance,moveDivider,spaces,snapShelf,editStructure,openingZones,placeOpening,convexHull,shiftOpening,openingIntersects,validate,resize,setPartOpening,toggle,specification,sideOpenings,joinedSideFinishes,sharedSides,doorOptions,verticalDoor,doorPose,validateDoorSettings,displayDoor,displayAngle};
  Object.assign(api,{sideboardPosition,plinthPart,bottomParts,localStructureAvailable,hasLocalPlinth,boxPlinth,setBoxPlinth,setBottomPanel,shelfInsetAvailable,shelfInset,shelfDepthLayout,shelfPart,setShelfInset,replaceShelves,tiersAvailable,tierParts,createTiers,configureTiers,withTier,boxTopology,assemblyLayout,drawerBoxParts,drawerComponentVersion,carcassFrame,hardwareComponentVersion,editModules,structuralBoards,editStructuralBoard,moduleLayout,moduleWidths,moduleWidthLimits,adjustModuleWidth,withDoorSetting,templateGroups,templateType,adjustColumnWidth,repartition,fitDoors,scaleStructure,upgradeDesign});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishCabinet=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
