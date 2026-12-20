@@ -387,8 +387,8 @@ const types={
  desk_dl09_max:{
   kind:'电动升降桌',family:'lift-desk',height:745,anchor:'bottom',defaultFrontClearance:0,
   defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],
-  liftDesk:{minHeight:650,maxHeight:1250,minWidth:1200,maxWidth:1800,minDepth:600,maxDepth:800},
-  solidModel:{global:'FurnishLiftDeskModel',module:'lift-desk',geometryVersion:1},
+  liftDesk:{minHeight:625,maxHeight:1275,minWidth:1200,maxWidth:1800,minDepth:600,maxDepth:800},
+  solidModel:{global:'FurnishLiftDeskModel',module:'lift-desk',geometryVersion:2},
   identity:{brand:'普格瑞司',model:'DL09 Max · 白色椭圆三节双电机架配原木色桌板',sourceUrl:'https://detail.tmall.com/item.htm?id=941314958141&skuId=6210922458174'}
  },
  desk:{defaults:{deskLampVisible:true},fields:['deskLampVisible'],deskDecoration:{formatVersion:90}},

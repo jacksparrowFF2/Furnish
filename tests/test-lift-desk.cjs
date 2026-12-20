@@ -8,16 +8,20 @@ const f={type:'desk_dl09_max',id:'desk',name:'升降桌',w:1400,d:650,h:745,cx:0
 (async()=>{
  const T=await import(JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
  assert.equal(P.initial(f).mountHeight,0);
- assert.throws(()=>P.validate({...f,h:649}));
- for(const [h,mountHeight,rot,flip] of [[650,0,0,false],[745,100,90,true],[1250,0,0,true],[920,35,27,false]]){
+ assert.throws(()=>P.validate({...f,h:624}));
+ assert.throws(()=>P.validate({...f,h:1276}));
+ for(const [h,mountHeight,rot,flip] of [[625,0,0,false],[745,100,90,true],[1275,0,0,true],[920,35,27,false]]){
   const item={...f,h,mountHeight,rot,flip};
   P.validate(item);
   const group=M.build(T,item);
   const box=name=>new T.Box3().setFromObject(group.getObjectByName(name),true);
   near(box('top').max.y*1000,h+mountHeight);
   near(box('top').min.y*1000,h+mountHeight-25);
-  near(box('left-lower').min.x*1000,-570);
-  near(box('left-lower').max.x*1000,-500);
+  near(box('left-lower').min.x*1000,-587);
+  near(box('left-lower').max.x*1000,-527);
+  near(box('right-saddle').max.x*1000,600);
+  near(box('right-saddle').max.z*1000,287.5);
+  near(box('right-foot').max.z*1000,290);
   near(box('left-lower').max.y*1000,mountHeight+465);
   near(box('right-middle').max.y*1000,mountHeight+566+(h-745)/2);
   near(box('handset').min.y*1000,mountHeight+h-52);
@@ -35,7 +39,7 @@ const f={type:'desk_dl09_max',id:'desk',name:'升降桌',w:1400,d:650,h:745,cx:0
  const probe={...f,id:'probe',type:'block',w:100,d:100,cx:800,h:850};
  near(S.directional(f,{furniture:[probe]}).r.distance,50);
  const hit=(cx,mountHeight)=>G.volumeOverlap(f,{...probe,cx,h:25,mountHeight});
- assert(!hit(0,300));assert(hit(535,300));assert(hit(605,300));assert(!hit(535,745));
+ assert(!hit(0,300));assert(hit(557,300));assert(hit(605,300));assert(!hit(557,745));
  const fixture=require('./helpers/wall-finish-fixture.cjs').fixture();
  const work={...fixture.work,furniture:[{...f,h:970,mountHeight:20}]};
  const restore=W.create({makeId:()=> 'x',colorFor:()=> '#fff',materials:require('../src/data/catalog.js').materials}).restore;

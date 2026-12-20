@@ -54,26 +54,26 @@ def part(name, size, pos, mat, bevel=1, oval=False):
 
 part('top',(1400,25,650),(0,732.5,0),oak,5)
 part('bridge',(520,34,144),(0,693,0),slide,3)
-part('control-box',(268,36,86),(0,656,0),black,5)
-part('handset',(156,27,58),(438,706.5,295),black,5)
+part('control-box',(268,36,86),(0,656,0),white,5)
+part('handset',(156,27,58),(438,706.5,295),white,5)
 part('screen',(43,17,2),(389,706,324),glass,.8)
 for i in range(6):
     part('key-'+str(i),(12,12,2),(424+15*i,706,324),key,.9)
 for sign, side in [(-1,'left-'),(1,'right-')]:
-    x = sign*535
+    x = sign*(1200-86)/2  # 1200 mm layout setting between the outer saddle edges
     def leg(n,s,y,z=0,mat=white,b=1,oval=False):
         part(side+n,s,(x,y,z),mat,b,oval)
     leg('foot',(82,26,580),22,b=10)
     for a,k in [(-1,'a'),(1,'b')]:
         leg('pad-'+k,(47,9,47),4.5,a*248,black,2,True)
         leg('bolt-'+k,(11,3,11),36.5,a*76,silver,.7,True)
-        part(side+'rail-'+k,(385,43,34),(sign*299,697,a*55),white,3)
-    leg('lower',(70,430,100),250,b=2,oval=True)
-    leg('collar',(72,7,102),464,mat=seal,oval=True)
-    leg('middle',(63,430,93),351,mat=slide,oval=True)
-    leg('guide',(65,7,95),566,mat=seal,oval=True)
-    leg('upper',(56,430,86),453,oval=True)
-    leg('motor',(182,52,126),694,b=7)
+        part(side+'rail-'+k,(407,43,34),(sign*310,697,a*55),white,3)
+    leg('lower',(60,430,90),250,b=2,oval=True)
+    leg('collar',(62,7,92),464,mat=seal,oval=True)
+    leg('middle',(53,430,83),351,mat=slide,oval=True)
+    leg('guide',(55,7,85),566,mat=seal,oval=True)
+    leg('upper',(46,430,76),453,oval=True)
+    part(side+'motor',(182,52,126),(x-sign*48,694,0),white,7)
     leg('saddle',(86,6,575),717,b=2)
     leg('flange',(78,9,124),39.5,b=3)
     leg('bracket',(74,44,172),692,b=4)
