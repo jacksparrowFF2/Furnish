@@ -129,13 +129,17 @@ function snapPoint(p,shift){
 }
 function measurementScene(){const plan=canvasEffectivePlan(),rects=snapRects(null,plan);return {plan,rects,solidWallCount:rects.length-WINS.length,furniture:ui.layers.furn?state.furniture:[]};}
 // The origin toggle is temporary. The reference box belongs to each item.
-let clearanceDatum=null;
+let clearanceDatum=null,clearanceDrag=null;
+function previewClearanceBox(f){
+  return clearanceDrag?.owners.has(f.id)?clearanceDrag.box:f.clearanceBox;
+}
 function clearanceKey(){
   return JSON.stringify([PLAN.id,store.activeDesigns?.[PLAN.id],drawingRotation(),selIds()]);
 }
 function clearanceOptions(items){
   const datum=clearanceDatum?.key===clearanceKey()?clearanceDatum:null;
-  const boundary=FurnishSnapping.clearanceBoundary(items,drawingRotation()),fromCenter=FurnishSnapping.lightCenter(items)&&datum?.fromCenter!==false;
+  const boxes=clearanceDrag?items.map(f=>({clearanceBox:previewClearanceBox(f)})):items;
+  const boundary=FurnishSnapping.clearanceBoundary(boxes,drawingRotation()),fromCenter=FurnishSnapping.lightCenter(items)&&datum?.fromCenter!==false;
   return {boundary,fromCenter,rotation:boundary?drawingRotation():FurnishDrawing.clearanceFrame(items,drawingRotation()).rotation};
 }
 function changeClearanceDatum(patch){
@@ -144,8 +148,7 @@ function changeClearanceDatum(patch){
   closeFabEditor(false);
   renderMeasure();renderSel();openFabEditor('distance');
 }
-function saveClearanceBox(box){
-  const items=selItems();
+function saveClearanceBox(box,items=selItems()){
   if(!items.length||items.some(furnitureLocked))return;
   mutate(()=>{
     for(const item of items){
@@ -154,7 +157,17 @@ function saveClearanceBox(box){
     }
   });
 }
-function drawClearanceBox(){
+function drawClearanceBox(){startClearanceGesture();}
+function startClearanceGesture(handle,down){
+  const original=handle&&getF(handle.dataset.boxOwner)?.clearanceBox;
+  const edge=handle?Number(handle.dataset.boxEdge):null,axis=edge%2;
+  const owners=selItems().filter(f=>!handle||f.clearanceBox?.join(',')===original?.join(','));
+  if(!owners.length||owners.some(furnitureLocked)||handle&&!original)return;
+  const limits=handle&&FurnishSnapping.clearanceLimits(owners);
+  const before=handle&&snap(),origin=down&&toMM(down);
+  const withinClick=e=>Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<2;
+  const resizing=handle&&{owners:new Set(owners.map(f=>f.id)),edge,box:original};
+  const redraw=()=>{renderMeasure();renderSel({refreshCeiling:false});};
   closeFabEditor(false);
   const key=clearanceKey(),controller=new AbortController(),listener={capture:true,signal:controller.signal};
   const scene=measurementScene(),selected=new Set(selIds());
@@ -168,18 +181,36 @@ function drawClearanceBox(){
   outline.setAttribute('style','fill:#00948912;stroke:#008478;stroke-dasharray:6 4;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none');
   svg.append(outline,marker);
   const cursor=svg.style.cursor;
-  svg.style.cursor='crosshair';
-  const finish=()=>{controller.abort();outline.remove();marker.remove();svg.style.cursor=cursor;};
+  svg.style.cursor=handle?handle.style.cursor:'crosshair';
+  const finish=()=>{
+    controller.abort();outline.remove();marker.remove();svg.style.cursor=cursor;
+    if(resizing&&clearanceDrag===resizing){clearanceDrag=null;redraw();}
+  };
   const point=e=>{
-    const p=toMM(e),hit=!e.altKey&&FurnishSnapping.measurePoint(p,{...scene,scale:view.s});
+    const p=toMM(e);
+    // Keep the original grab offset for the full transparent hit strip.
+    if(handle){
+      const key=axis?'y':'x';
+      p[key]+=original[edge]-origin[key];
+    }
+    const hit=!e.altKey&&FurnishSnapping.measurePoint(p,{...scene,scale:view.s});
     const q=hit?.edge?hit.point:{x:Math.round(p.x),y:Math.round(p.y)};
     const xy=drawingPoint([q.x,q.y]);
     marker.setAttribute('visibility',hit?.edge?'visible':'hidden');
     marker.setAttribute('cx',xy[0]);marker.setAttribute('cy',xy[1]);marker.setAttribute('r',5/view.s);
     return [q.x,q.y];
   };
-  let start,pointer;
+  let start,pointer,moved=false;
   const preview=e=>{
+    if(handle){
+      const box=original.slice(),position=point(e);
+      box[edge]=edge<2?Math.min(limits[edge],position[axis]):Math.max(limits[edge],position[axis]);
+      if(box[edge]!==position[axis])marker.setAttribute('visibility','hidden');
+      if(clearanceDrag===resizing&&resizing.box[edge]===box[edge])return box;
+      resizing.box=box;clearanceDrag=resizing;
+      redraw();
+      return box;
+    }
     const [x,y]=point(e);
     const modelBox=[Math.min(start[0],x),Math.min(start[1],y),Math.max(start[0],x),Math.max(start[1],y)];
     const box=FurnishSnapping.rotateClearanceBox(modelBox,drawingRotation());
@@ -190,28 +221,39 @@ function drawClearanceBox(){
   // Hiding the focused bubble blurs its button. Cancel only on window blur.
   window.addEventListener('blur',finish,{signal:controller.signal});
   window.addEventListener('pointerdown',e=>{
-    if(!svg.contains(e.target)||e.button!==0||key!==clearanceKey()){finish();return;}
+    if(pointer!==undefined||!svg.contains(e.target)||e.button!==0||key!==clearanceKey()){finish();return;}
     e.preventDefault();e.stopImmediatePropagation();
     start=point(e);pointer=e.pointerId;svg.setPointerCapture(pointer);
   },listener);
-  svg.addEventListener('pointermove',e=>{
-    if(pointer===undefined){point(e);return;}
-    if(pointer!==e.pointerId)return;
-    e.stopImmediatePropagation();preview(e);
-  },listener);
-  svg.addEventListener('pointercancel',finish,listener);
-  svg.addEventListener('pointerup',e=>{
+  // A canvas refresh can drop SVG capture mid-gesture. Keep tracking the
+  // initiating pointer until release, cancellation or window blur.
+  window.addEventListener('pointermove',e=>{
+    if(pointer===undefined){if(svg.contains(e.target))point(e);return;}
     if(pointer!==e.pointerId)return;
     e.stopImmediatePropagation();
+    if(!(e.buttons&1))return;
+    if(key!==clearanceKey()){finish();return;}
+    if(handle&&!moved&&withinClick(e))return;
+    moved=true;preview(e);
+  },listener);
+  window.addEventListener('pointercancel',finish,listener);
+  window.addEventListener('pointerup',e=>{
+    if(pointer!==e.pointerId)return;
+    e.stopImmediatePropagation();
+    if(key!==clearanceKey()||handle&&(!moved&&withinClick(e)||snap()!==before)){finish();return;}
     const boundary=preview(e);finish();
-    if(key!==clearanceKey())return;
-    const items=selItems();
+    if(handle&&boundary[edge]===original[edge])return;
+    const items=selItems().filter(f=>!handle||resizing.owners.has(f.id));
     if(!FurnishProducts.validClearanceBox(boundary)||!FurnishSnapping.directional(items,{boundary}).l){
       toast(tr('请框住选中物体的完整外沿','Enclose the entire selection'));return;
     }
-    if(!ui.layers.clear)setLayer('clear',true);
-    saveClearanceBox(boundary);
+    if(!handle&&!ui.layers.clear)setLayer('clear',true);
+    saveClearanceBox(boundary,items);
   },listener);
+  if(handle){
+    pointer=down.pointerId;svg.setPointerCapture(pointer);
+    return;
+  }
   toast(tr('拖框包住物体，按住 Alt 暂停吸附，Esc 取消','Drag around selection. Alt bypasses snapping. Esc cancels.'));
 }
 let directionalMeasurementCache=null;
@@ -219,7 +261,10 @@ function directionalMeasurements(f=selItems()){
   // The effective plan tracks architectural dependencies. The clearance also
   // reads current obstacle values, including linked devices and open doors.
   // View translation/scale do not change millimetre distances.
-  const members=Array.isArray(f)?f:[f],basis=clearanceOptions(members),plan=canvasEffectivePlan(),furnitureKey=canvasPlanScope?.clearanceFurnitureKey??JSON.stringify(state.furniture.map(FurnishProducts.planFurnitureInput));
+  const members=Array.isArray(f)?f:[f],basis=clearanceOptions(members);
+  // Measuring to a fixed rectangle reads only the selection and the box.
+  if(basis.boundary)return FurnishSnapping.directional(members,basis);
+  const plan=canvasEffectivePlan(),furnitureKey=canvasPlanScope?.clearanceFurnitureKey??JSON.stringify(state.furniture.map(FurnishProducts.planFurnitureInput));
   if(canvasPlanScope)canvasPlanScope.clearanceFurnitureKey=furnitureKey;
   const key=JSON.stringify([WALLS,WINS,members.map(FurnishProducts.planFurnitureInput),ui.layers.furn,basis]);
   if(directionalMeasurementCache?.key!==key||directionalMeasurementCache.plan!==plan||directionalMeasurementCache.furnitureKey!==furnitureKey)directionalMeasurementCache={key,plan,furnitureKey,value:FurnishSnapping.directional(members,{...measurementScene(),...basis})};
@@ -458,6 +503,10 @@ function initializeCanvasInteractions(){
 svg.addEventListener('keydown',e=>{const target=e.target.closest('[data-kitchen-gap],[data-distance-edit],[data-kitchen-divider],[data-kitchen-divider-width]');if(ui.tool==='select'&&target&&['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();if(target.dataset.kitchenDividerWidth)editKitchenDivider(target.dataset.kitchenDividerKey,target.dataset.kitchenDividerWidth);else if(target.dataset.kitchenDivider)editKitchenDivider(target.dataset.kitchenDivider);else if(target.dataset.kitchenGap)editKitchenGap(target.dataset.kitchenGap);else editDirectionalDistance(target.dataset.distanceEdit);}});
 svg.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
+  const edge=e.target.closest('[data-box-edge]');
+  if(edge&&ui.tool==='select'&&e.button===0&&!spaceDown&&!drag&&!pinch&&ui.planMode!=='lighting'){
+    e.preventDefault();closeCtx();startClearanceGesture(edge,e);return;
+  }
   closeCtx(); closeDrawers(); document.querySelectorAll('details.menu').forEach(m => m.open = false);
   if (e.pointerType !== 'mouse'){
     touches.set(e.pointerId, {x:e.clientX, y:e.clientY});

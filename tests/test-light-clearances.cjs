@@ -41,3 +41,12 @@ assert.deepEqual(copy.clearanceBox,[-400,-200,800,1000]);
 assert.deepEqual(D.replaceFurniture(item,{type:'block',name:'new',color:'#eeeeee',w:150,d:150,h:100}).clearanceBox,item.clearanceBox);
 assert.equal(P.checkFingerprint({},plan,[item],800),P.checkFingerprint({},plan,[light],800));
 console.log('PASS persisted boxes, validation, replacement, copy, rotated drawings and spatial confirmations');
+
+for(const flip of [true,false]){
+ const items=[{...light,rot:37,flip},{...light,id:'second',cx:350,cy:220,flip}];
+ const limits=S.clearanceLimits(items);
+ for(const rotation of [0,90,180,270]){
+  const boundary=S.rotateClearanceBox(limits,rotation);
+  for(const gap of Object.values(S.directional(items,{boundary,rotation})))near(gap.distance,0);
+ }
+}

@@ -160,6 +160,7 @@ main:not(.is3d) #property-peek[data-kind="furn"]{display:none}
 #fab .fab-size{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 10px;line-height:1.3}
 #fab .fab-size b{font-size:12px}#fab .fab-size small{font-size:10px;color:var(--muted)}
 #fab .fab-actions{overflow-x:auto;flex:0 1 auto}#fab .fab-actions>*{flex:none}
+#gSel [data-box-edge]:hover .box-edge-highlight{opacity:1}
 #boundary-bubble{--overlay:#302c27;position:absolute;z-index:4;visibility:hidden;display:flex;align-items:center;border-radius:12px;background:var(--overlay);box-shadow:0 3px 12px #20170938;padding:3px;white-space:nowrap}
 #boundary-bubble::after{content:'';position:absolute;left:var(--tip);top:100%;transform:translateX(-50%);border:7px solid transparent;border-top-color:var(--overlay);pointer-events:none}
 #boundary-bubble.below::after{top:auto;bottom:100%;border-color:transparent;border-bottom-color:var(--overlay)}

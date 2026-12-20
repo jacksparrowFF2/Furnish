@@ -518,12 +518,25 @@ function renderSelectedGeometry(){
   const halo = w => `stroke="${PAL.halo}" stroke-width="${w*k}" paint-order="stroke"`;
   // Keep the datum visible even when distance labels are hidden or a
   // dragged item leaves its box. A shared box needs only one outline.
-  const drawn=new Set();
-  for(const f of selItems()){
-    const box=f.clearanceBox;
+  const drawn=new Set(),members=selItems();
+  for(const f of members){
+    const box=previewClearanceBox(f);
     if(!box||drawn.has(box.join(',')))continue;
     drawn.add(box.join(','));
+    const editable=ui.tool==='select'&&!members.some(item=>item.clearanceBox?.join(',')===f.clearanceBox.join(',')&&furnitureLocked(item));
     s+=`<rect data-edit-overlay="clearance-box" x="${box[0]}" y="${box[1]}" width="${box[2]-box[0]}" height="${box[3]-box[1]}" fill="none" stroke="${TEAL}" stroke-dasharray="6 4" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    if(editable)for(let edge=0;edge<4;edge++){
+      const vertical=edge%2===0,screenVertical=vertical!==(drawingRotation()%180!==0);
+      const x1=vertical?box[edge]:box[0],x2=vertical?box[edge]:box[2];
+      const y1=vertical?box[1]:box[edge],y2=vertical?box[3]:box[edge];
+      const active=clearanceDrag?.edge===edge&&clearanceDrag.owners.has(f.id);
+      s+=`<g data-edit-overlay="clearance-edge" data-box-edge="${edge}" data-box-owner="${esc(f.id)}" style="cursor:${screenVertical?'ew':'ns'}-resize">
+        <title>${tr('拖动调整框线，Alt 暂停吸附，Esc 取消','Drag edge. Alt bypasses snapping. Esc cancels.')}</title>
+        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="${COARSE?22:12}" vector-effect="non-scaling-stroke" pointer-events="stroke"/>
+        <line class="box-edge-highlight" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${TEAL}" stroke-width="3" opacity="${active?1:0}" vector-effect="non-scaling-stroke" pointer-events="none"/>
+        <circle cx="${(x1+x2)/2}" cy="${(y1+y2)/2}" r="${4*k}" fill="white" stroke="${TEAL}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      </g>`;
+    }
   }
   if (ids.length > 1){
     const items = selItems();

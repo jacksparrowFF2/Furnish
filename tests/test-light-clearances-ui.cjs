@@ -74,6 +74,42 @@ async function runTest(){
   await page.evaluate(()=>{selectIds(['light-test']);renderAll();});
   assert.deepEqual(await savedBox(),expected);
   await page.locator('[data-edit-overlay="clearance-box"]').waitFor();
+  const reselect=()=>page.evaluate(()=>{selectIds(['light-test']);renderAll();});
+  const edgeDrag=async (edge,dx,dy)=>{
+    const hit=page.locator(`[data-box-edge="${edge}"] line`).first();
+    const line=await hit.boundingBox();
+    const sx=line.x+line.width*.27,sy=line.y+line.height*.27;
+    await page.mouse.move(sx,sy);await page.mouse.down();
+    await page.mouse.move(sx+dx,sy+dy,{steps:4});
+  };
+  for(const [index,dx,dy,dir] of [[0,-25,0,'l'],[1,0,-25,'t'],[2,25,0,'r'],[3,0,25,'b']]){
+    await edgeDrag(index,dx,dy);
+    assert.deepEqual(await savedBox(),expected);
+    const delta=(await gaps())[dir].distance-m[dir].distance;
+    assert(Math.abs(delta-100)<1,`${dir} preview changed by ${delta} mm`);
+    if(index===2)await page.locator('#stage').screenshot({path:path.join(run.dir,'edge-drag.png'),scale:'css'});
+    await page.mouse.up();
+    const changed=expected.slice();changed[index]+=4*(dx+dy);
+    assert.deepEqual(await savedBox(),changed);
+    assert.deepEqual(await page.evaluate(()=>{const {cx,cy}=getF('light-test');return {cx,cy};}),coords);
+    await page.evaluate(()=>undo());assert.deepEqual(await savedBox(),expected);await reselect();
+  }
+  // The model right edge is the bottom edge on a quarter-turned sheet.
+  await page.evaluate(()=>{
+    const f=getF('light-test');
+    mutate(()=>state.drawing={...state.drawing,rotation:90});
+    selectIds([f.id]);renderAll();
+    view.s=.25;view.x0=-f.cy-svg.clientWidth/2/view.s;view.y0=f.cx-svg.clientHeight/2/view.s;applyView();
+  });
+  await edgeDrag(2,0,25);await page.mouse.up();
+  assert.deepEqual(await savedBox(),expected.map((v,i)=>i===2?v+100:v));
+  await page.evaluate(()=>{undo();undo();selectIds(['light-test']);renderAll();});
+  await zoom(.25);
+  assert.deepEqual(await savedBox(),expected);
+  await edgeDrag(2,-155,0);
+  assert.equal((await gaps()).r.distance,225);
+  await page.keyboard.press('Escape');await page.mouse.up();
+  assert.deepEqual(await savedBox(),expected);assert.equal((await gaps()).r.distance,m.r.distance);
   await page.waitForFunction(()=>!savePending);
   await page.evaluate(()=>repositoryClient.flush());
   await page.screenshot({path:path.join(run.dir,'box.png'),scale:'css'});
@@ -95,6 +131,12 @@ async function runTest(){
   assert.deepEqual(await savedBox(),expected);
   await click('#boundary-bubble [data-draw-boundary]');await page.keyboard.press('Escape');
   assert.equal(await page.locator('[data-edit-overlay="boundary-preview"]').count(),0);
+  // Grab away from the corner, then snap to the nearby block's outer corner.
+  await edgeDrag(2,45,214);
+  await page.locator('[data-edit-overlay="boundary-snap"][visibility="visible"]').waitFor();
+  await page.mouse.up();
+  expected[2]+=200;
+  assert.deepEqual(await savedBox(),expected);
   await page.waitForFunction(()=>!savePending);await page.evaluate(()=>repositoryClient.flush());
   await page.reload();await ready();
   assert(Math.abs(await page.evaluate(()=>getF('light-test').cx)-coords.cx-20)<.01);
@@ -112,6 +154,12 @@ async function runTest(){
   await page.evaluate(()=>{selectIds(['light-test','snap-test']);renderAll();});
   await click('#boundary-bubble [data-clear-boundary]');assert.equal(await savedBox(),undefined);
   await page.evaluate(()=>undo());assert.deepEqual(await savedBox(),expected);
+  await page.evaluate(()=>{
+    const light=getF('light-test');
+    mutate(()=>{light.locked=true;});selectIds([light.id]);renderAll();
+  });
+  assert.equal(await page.locator('[data-box-edge]').count(),0);
+  assert.equal(await page.locator('[data-edit-overlay="clearance-box"]').count(),1);
   assert.deepEqual(errors,[]);passed=true;
  }finally{
   if(!passed){console.log(errors);await page?.screenshot({path:path.join(run.dir,'failure.png'),scale:'css'}).catch(()=>{});}

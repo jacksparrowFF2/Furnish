@@ -453,6 +453,10 @@
   function solidTargets(entity,parts){let cache=targetPartsCache.get(parts);if(!cache){cache=new WeakMap();targetPartsCache.set(parts,cache);}let targets=cache.get(entity);if(!targets){targets=parts.map(part=>({...entity,...part,rings:[part.p],edges:edges([part.p])}));cache.set(entity,targets);}return targets;}
   function clippedTarget(source,range,M){let cache=targetSectionsCache.get(source);if(!cache){cache=new Map();targetSectionsCache.set(source,cache);}const key=range?range.bottom+':'+range.top:'all';if(cache.has(key))return cache.get(key);const p=M.section(source,range),value={...source,rings:[p],edges:edges([p])};cache.set(key,value);if(cache.size>8)cache.delete(cache.keys().next().value);return value;}
   function rotatedTarget(target,rotation,rotate){let cache=targetRotationCache.get(target);if(!cache){cache=new Map();targetRotationCache.set(target,cache);}if(!cache.has(rotation)){const list=target.edges.map(g=>({a:rotate(g.a),b:rotate(g.b)})),points=list.flatMap(e=>[e.a,e.b]),bounds={x0:Math.min(...points.map(p=>p.x)),x1:Math.max(...points.map(p=>p.x)),y0:Math.min(...points.map(p=>p.y)),y1:Math.max(...points.map(p=>p.y))};cache.set(rotation,{...target,edges:list,bounds});if(cache.size>4)cache.delete(cache.keys().next().value);}return cache.get(rotation);}
+  // Use the same silhouette as boxDistances, including kitchen worktops.
+  function clearanceLimits(items){
+    return geometry.bbox(items.flatMap(f=>furnitureRings(f).flat()));
+  }
   // Stored corners are always in plan coordinates. Drawing rotations are
   // quarter turns, so two opposite corners still define the full rectangle.
   function clearanceBoundary(items,rotation=0){
@@ -691,7 +695,7 @@
     }
     return best;
   }
-  const api={rotateClearanceBox,clearanceBoundary,lightCenter,cabinetTargets,alignCabinet,cabinetMove,elevationTargets,elevation,cabinetInterior,surfaceOpening,hobOpening:surfaceOpening,kitchenGaps,setKitchenGap,resizeKitchenDivider,resizeKitchenExtension,resizeAssemblyCabinet,resizeKitchenOuter,resizeKitchenRun,move,resize,point,measurePoint,nearest,directional};
+  const api={clearanceLimits,rotateClearanceBox,clearanceBoundary,lightCenter,cabinetTargets,alignCabinet,cabinetMove,elevationTargets,elevation,cabinetInterior,surfaceOpening,hobOpening:surfaceOpening,kitchenGaps,setKitchenGap,resizeKitchenDivider,resizeKitchenExtension,resizeAssemblyCabinet,resizeKitchenOuter,resizeKitchenRun,move,resize,point,measurePoint,nearest,directional};
   if(typeof module === 'object' && module.exports)module.exports=api;
   else root.FurnishSnapping=api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
