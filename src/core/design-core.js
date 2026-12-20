@@ -404,7 +404,7 @@
   if(work.furniture.find(v=>v.id===id)?.groupId)throw Error('编组物体请使用整组净距定位入口，无需解组');
   return placeSelectionAtDirectionalGap(plan,work,[id],dir,gap,{rotation,visibleFurniture})[0];
  }
- function placeSelectionAtDirectionalGap(plan,work,selection,dir,gap,{rotation=0,visibleFurniture=true}={}){
+ function placeSelectionAtDirectionalGap(plan,work,selection,dir,gap,{rotation=0,visibleFurniture=true,boundary,fromCenter}={}){
   const surveyPlan=plan;plan=finished(plan);
   const S=root.FurnishSnapping||require('./snapping.js'),G=root.FurnishGeometry||require('./layout-geometry.js'),P=root.FurnishProject||require('./project-core.js'),K=root.FurnishKitchen||require('./kitchen-core.js');
   if(!Array.isArray(selection)||!selection.length||selection.some(id=>!work.furniture.some(f=>f.id===id)))throw Error('物体已不存在，请重新选择');
@@ -415,7 +415,7 @@
   if(!Number.isFinite(gap)||gap<0||gap>20000)throw Error('目标净距须为 0–20000 mm');
   const localSink=f=>f.counterLink&&!ids.has(f.counterLink.hostId)&&products().definition(f)?.linkedSurfaceOffset;
   for(const f of members){const stack=laundryStack(f,work.furniture);if(f.counterLink&&!ids.has(f.counterLink.hostId)&&!localSink(f)||stack&&!ids.has(stack.lowerId)||work.furniture.some(v=>!ids.has(v.id)&&(v.counterLink?.hostId===f.id||laundryStack(v,work.furniture)?.lowerId===f.id)))throw Error('请将关联厨房设备或叠放设备全部选中后整体定位');}
-  const rects=(plan.walls||[]).map(w=>w.slice(0,4)).concat((plan.wins||[]).map(w=>w.rect)),options={plan,rotation,rects,solidWallCount:(plan.walls||[]).length,furniture:visibleFurniture?work.furniture:[]},current=S.directional(members,options)[dir];
+  const rects=(plan.walls||[]).map(w=>w.slice(0,4)).concat((plan.wins||[]).map(w=>w.rect)),options={plan,rotation,boundary,fromCenter,rects,solidWallCount:(plan.walls||[]).length,furniture:visibleFurniture?work.furniture:[]},current=S.directional(members,options)[dir];
   if(!current)throw Error('该方向没有可用的参考实体');
   if(current.containedBoundary&&Math.abs(current.distance-gap)>1e-7)throw Error('当前为包络内边距，尚未确认柜内空腔；请拖动定位并核对实际板件');
   const sign=dir==='r'||dir==='b'?1:-1,a=rotation*Math.PI/180,delta=sign*(current.distance-gap),dx=(dir==='l'||dir==='r'?Math.cos(a):Math.sin(a))*delta,dy=(dir==='l'||dir==='r'?-Math.sin(a):Math.cos(a))*delta;
@@ -429,7 +429,7 @@
   const destination=serviceMove?finished(P.effectivePlan(surveyPlan,{...work,furniture:proposed})):plan,destinationRects=(destination.walls||[]).map(w=>w.slice(0,4)).concat((destination.wins||[]).map(w=>w.rect));
   const after=S.directional(moved,{...options,plan:destination,rects:destinationRects,solidWallCount:destination.walls.length,furniture:visibleFurniture?proposed:[]})[dir];
   if(!after||Math.abs(after.distance-gap)>.01||current.moduleBoundary&&after.entity.moduleKey!==current.entity.moduleKey||current.cabinetInterior&&after.entity.boardKey!==current.entity.boardKey)throw Error('移动后最近参考发生变化或存在重叠，无法达到目标净距');
-  const reference=S.directional(moved,{plan,rotation,rects:current.entity.kind==='wall'?[rects[current.entity.id]]:[],furniture:current.entity.kind==='furniture'?[work.furniture.find(v=>v.id===current.entity.id)]:[]})[dir];
+  const reference=S.directional(moved,{plan,rotation,boundary,fromCenter,rects:current.entity.kind==='wall'?[rects[current.entity.id]]:[],furniture:current.entity.kind==='furniture'?[work.furniture.find(v=>v.id===current.entity.id)]:[]})[dir];
   if(!reference||Math.abs(reference.distance-gap)>.01||current.cabinetInterior&&reference.entity.boardKey!==current.entity.boardKey)throw Error('无法相对原参考实体达到目标净距，请重新选择');
   const boxOf=poly=>[Math.min(...poly.map(p=>p[0])),Math.min(...poly.map(p=>p[1])),Math.max(...poly.map(p=>p[0])),Math.max(...poly.map(p=>p[1]))],disjoint=(a,b)=>a[2]<b[0]||b[2]<a[0]||a[3]<b[1]||b[3]<a[1];
   const parts=members.flatMap(f=>G.bodyParts(f,plan,work.furniture).map(part=>({...part,owner:f,end:part.p.map(p=>[p[0]+dx,p[1]+dy]),swept:translationHull(part.p,dx,dy)}))),overlap=(a,b)=>G.polygonOverlap(a,b,1e-6),rooms=plan.physicalRooms||plan.rooms;

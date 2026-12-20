@@ -127,15 +127,74 @@ function snapPoint(p,shift){
   ui.mSnap=result.edge?{point:result.point,edge:result.edge,kind:result.kind}:null;return result.point;
 }
 function measurementScene(){const plan=canvasEffectivePlan(),rects=snapRects(null,plan);return {plan,rects,solidWallCount:rects.length-WINS.length,furniture:ui.layers.furn?state.furniture:[]};}
+// Temporary measuring datums belong to one selection, never to the project.
+let clearanceDatum=null;
+function clearanceKey(){
+  return JSON.stringify([PLAN.id,store.activeDesigns?.[PLAN.id],drawingRotation(),selIds()]);
+}
+function clearanceOptions(items){
+  const datum=clearanceDatum?.key===clearanceKey()?clearanceDatum:null;
+  const boundary=datum?.boundary,fromCenter=FurnishSnapping.lightCenter(items)&&datum?.fromCenter!==false;
+  return {boundary,fromCenter,rotation:boundary?drawingRotation():FurnishDrawing.clearanceFrame(items,drawingRotation()).rotation};
+}
+function changeClearanceDatum(patch){
+  const key=clearanceKey();
+  clearanceDatum={...(clearanceDatum?.key===key?clearanceDatum:{}),key,...patch};
+  closeFabEditor(false);
+  renderMeasure();renderSel();openFabEditor('distance');
+}
+function drawClearanceBox(){
+  closeFabEditor(false);
+  const key=clearanceKey(),controller=new AbortController(),listener={capture:true,signal:controller.signal};
+  const outline=document.createElementNS(svg.namespaceURI,'rect');
+  outline.setAttribute('data-edit-overlay','boundary-preview');
+  outline.setAttribute('style','fill:#00948912;stroke:#008478;stroke-dasharray:6 4;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none');
+  svg.append(outline);
+  const cursor=svg.style.cursor;
+  svg.style.cursor='crosshair';
+  const finish=()=>{controller.abort();outline.remove();svg.style.cursor=cursor;};
+  const point=e=>{const p=toMM(e);return drawingPoint([p.x,p.y]).map(Math.round);};
+  let start,pointer;
+  const preview=e=>{
+    const [x,y]=point(e),box=[Math.min(start[0],x),Math.min(start[1],y),Math.max(start[0],x),Math.max(start[1],y)];
+    for(const [name,value] of Object.entries({x:box[0],y:box[1],width:box[2]-box[0],height:box[3]-box[1]}))outline.setAttribute(name,value);
+    return box;
+  };
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish();}},listener);
+  window.addEventListener('blur',finish,listener);
+  window.addEventListener('pointerdown',e=>{
+    if(!svg.contains(e.target)||e.button!==0||key!==clearanceKey()){finish();return;}
+    e.preventDefault();e.stopImmediatePropagation();
+    start=point(e);pointer=e.pointerId;svg.setPointerCapture(pointer);
+  },listener);
+  svg.addEventListener('pointermove',e=>{
+    if(pointer!==e.pointerId)return;
+    e.stopImmediatePropagation();preview(e);
+  },listener);
+  svg.addEventListener('pointercancel',finish,listener);
+  svg.addEventListener('pointerup',e=>{
+    if(pointer!==e.pointerId)return;
+    e.stopImmediatePropagation();
+    const boundary=preview(e);finish();
+    if(key!==clearanceKey())return;
+    const items=selItems();
+    if(!FurnishSnapping.directional(items,{boundary,rotation:drawingRotation()}).l){
+      toast(tr('请框住选中物体的完整外沿','Enclose the entire selection'));openFabEditor('distance');return;
+    }
+    if(!ui.layers.clear)setLayer('clear',true);
+    changeClearanceDatum({boundary});
+  },listener);
+  toast(tr('拖出矩形框住选中物体，Esc 取消','Drag a rectangle around the selection. Esc cancels.'));
+}
 let directionalMeasurementCache=null;
 function directionalMeasurements(f=selItems()){
   // The effective plan tracks architectural dependencies. The clearance also
   // reads current obstacle values, including linked devices and open doors.
   // View translation/scale do not change millimetre distances.
-  const members=Array.isArray(f)?f:[f],rotation=FurnishDrawing.clearanceFrame(members,drawingRotation()).rotation,plan=canvasEffectivePlan(),furnitureKey=canvasPlanScope?.clearanceFurnitureKey??JSON.stringify(state.furniture.map(FurnishProducts.planFurnitureInput));
+  const members=Array.isArray(f)?f:[f],basis=clearanceOptions(members),plan=canvasEffectivePlan(),furnitureKey=canvasPlanScope?.clearanceFurnitureKey??JSON.stringify(state.furniture.map(FurnishProducts.planFurnitureInput));
   if(canvasPlanScope)canvasPlanScope.clearanceFurnitureKey=furnitureKey;
-  const key=JSON.stringify([WALLS,WINS,members.map(FurnishProducts.planFurnitureInput),ui.layers.furn,rotation]);
-  if(directionalMeasurementCache?.key!==key||directionalMeasurementCache.plan!==plan||directionalMeasurementCache.furnitureKey!==furnitureKey)directionalMeasurementCache={key,plan,furnitureKey,value:FurnishSnapping.directional(members,{...measurementScene(),rotation})};
+  const key=JSON.stringify([WALLS,WINS,members.map(FurnishProducts.planFurnitureInput),ui.layers.furn,basis]);
+  if(directionalMeasurementCache?.key!==key||directionalMeasurementCache.plan!==plan||directionalMeasurementCache.furnitureKey!==furnitureKey)directionalMeasurementCache={key,plan,furnitureKey,value:FurnishSnapping.directional(members,{...measurementScene(),...basis})};
   return directionalMeasurementCache.value;
 }
 function editKitchenDivider(key,side='left'){
@@ -157,7 +216,7 @@ function editKitchenGap(key){
 function editDirectionalDistance(direction){
   if(ui.sel?.memberOf&&selIds().length===1&&FurnishDesign.expandGroups(state.furniture,selIds()).length>1)return toast(tr('请先按 Esc 返回整组，再调整四向净距','Select the whole group before adjusting clearances'));
   const items=selItems(),ids=items.map(f=>f.id),current=items.length&&directionalMeasurements(items)[direction];if(!current)return;
-  const plan=FurnishProject.effectivePlan(PLAN,state),drawing=drawingRotation(),options={rotation:FurnishDrawing.clearanceFrame(items,drawing).rotation,visibleFurniture:ui.layers.furn};
+  const plan=FurnishProject.effectivePlan(PLAN,state),drawing=drawingRotation(),options={...clearanceOptions(items),visibleFurniture:ui.layers.furn};
   try{FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,current.distance,options);}catch(e){toast(e.message);return;}
   const before=snap(),planId=PLAN.id,labels=measurementDirectionNames(items),target=measurementReferenceName(current);
   const apply=()=>{try{
@@ -168,7 +227,7 @@ function editDirectionalDistance(direction){
     return true;
   }catch(e){$('#directional-gap-error').textContent=e.message;return false;}};
   const name=items.length===1?nm(items[0].name):tr(`整组 ${items.length} 件`,`${items.length} selected items`),linkedSink=items.length===1&&items[0].counterLink&&FurnishProducts.definition(items[0])?.linkedSurfaceOffset;
-  openDialog({floating:true,title:tr('编辑四向净距','Edit directional clearance'),body:`<p><b>${esc(name)}</b> · ${labels[direction]} → ${esc(target)}</p><label>${tr('目标净距 (mm)','Target clearance (mm)')}<input id="directional-gap-input" type="number" min="0" max="20000" step="any" value="${Math.round(current.distance*1000)/1000}"></label><p class="muted">${linkedSink?tr('在关联模块及台面内调整水槽，保留关联并随橱柜移动、旋转和镜像。超出边界时不应用；保存的测量线保持原位置。','Repositions the sink within its linked module and worktop, retaining the link through cabinet movement, rotation and mirroring. Out-of-bounds edits are rejected; saved measurements stay fixed.'):tr('固定参考实体，所有选中成员沿此方向移动相同距离，保持相对位置。输入 0 可贴边；保存的测量线保持原位置。','Keeps the reference fixed and translates all selected items equally, preserving relative positions. Use 0 for contact. Saved measurements stay fixed.')}</p><p id="directional-gap-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('应用距离','Apply distance'),cls:'primary',fn:apply}],onOpen:()=>{const input=$('#directional-gap-input');input.select();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#dlgActions .primary')?.click();}};}});
+  openDialog({floating:true,title:options.fromCenter?tr('编辑灯心距离','Edit center distance'):tr('编辑四向净距','Edit directional clearance'),body:`<p><b>${esc(name)}</b> · ${labels[direction]} → ${esc(target)}</p><label>${options.fromCenter?tr('灯心距离 (mm)','Center distance (mm)'):tr('目标净距 (mm)','Target clearance (mm)')}<input id="directional-gap-input" type="number" min="0" max="20000" step="any" value="${Math.round(current.distance*1000)/1000}"></label><p class="muted">${options.fromCenter?tr('从灯心量起。移动后灯具需留在边界内，并避开实体。','Measured from the light center. Keep the fixture inside the boundary and clear of obstacles.'):linkedSink?tr('在关联模块及台面内调整水槽，保留关联并随橱柜移动、旋转和镜像。超出边界时不应用；保存的测量线保持原位置。','Repositions the sink within its linked module and worktop, retaining the link through cabinet movement, rotation and mirroring. Out-of-bounds edits are rejected; saved measurements stay fixed.'):tr('固定参考实体，所有选中成员沿此方向移动相同距离，保持相对位置。输入 0 可贴边；保存的测量线保持原位置。','Keeps the reference fixed and translates all selected items equally, preserving relative positions. Use 0 for contact. Saved measurements stay fixed.')}</p><p id="directional-gap-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('应用距离','Apply distance'),cls:'primary',fn:apply}],onOpen:()=>{const input=$('#directional-gap-input');input.select();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#dlgActions .primary')?.click();}};}});
 }
 function saveDirectionalMeasurements(direction){
   const items=selItems();if(!items.length)return;

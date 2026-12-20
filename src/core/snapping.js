@@ -453,12 +453,31 @@
   function solidTargets(entity,parts){let cache=targetPartsCache.get(parts);if(!cache){cache=new WeakMap();targetPartsCache.set(parts,cache);}let targets=cache.get(entity);if(!targets){targets=parts.map(part=>({...entity,...part,rings:[part.p],edges:edges([part.p])}));cache.set(entity,targets);}return targets;}
   function clippedTarget(source,range,M){let cache=targetSectionsCache.get(source);if(!cache){cache=new Map();targetSectionsCache.set(source,cache);}const key=range?range.bottom+':'+range.top:'all';if(cache.has(key))return cache.get(key);const p=M.section(source,range),value={...source,rings:[p],edges:edges([p])};cache.set(key,value);if(cache.size>8)cache.delete(cache.keys().next().value);return value;}
   function rotatedTarget(target,rotation,rotate){let cache=targetRotationCache.get(target);if(!cache){cache=new Map();targetRotationCache.set(target,cache);}if(!cache.has(rotation)){const list=target.edges.map(g=>({a:rotate(g.a),b:rotate(g.b)})),points=list.flatMap(e=>[e.a,e.b]),bounds={x0:Math.min(...points.map(p=>p.x)),x1:Math.max(...points.map(p=>p.x)),y0:Math.min(...points.map(p=>p.y)),y1:Math.max(...points.map(p=>p.y))};cache.set(rotation,{...target,edges:list,bounds});if(cache.size>4)cache.delete(cache.keys().next().value);}return cache.get(rotation);}
+  // A temporary rectangle is expressed in the measurement frame. Its edges
+  // are datums only; placement still sweeps the real solids against the plan.
+  function boxDistances(box,sources,center,unrotate){
+    const out={l:null,r:null,t:null,b:null};
+    if(!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite)||box[0]>=box[2]||box[1]>=box[3])return out;
+    const points=sources.flatMap(source=>source.edges.map(e=>e.a));
+    if(!points.length||points.some(p=>p.x<box[0]-1e-6||p.y<box[1]-1e-6||p.x>box[2]+1e-6||p.y>box[3]+1e-6))return out;
+    for(const [dir,key,sign,index] of [['l','x',-1,0],['r','x',1,2],['t','y',-1,1],['b','y',1,3]]){
+      const start=center||points.reduce((best,p)=>sign*(p[key]-best[key])>0?p:best);
+      out[dir]={a:unrotate(start),b:unrotate({...start,[key]:box[index]}),distance:Math.abs(box[index]-start[key]),entity:{kind:'boundary',id:dir},fromCenter:!!center};
+    }
+    return out;
+  }
+  function lightCenter(items){
+    const P=root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null);
+    return items.length===1&&!items[0].obj&&P.family(items[0],'surface-light');
+  }
   function directional(f,{rotation=0,...options}){
     const out={l:null,r:null,t:null,b:null},preferredWalls={l:null,r:null,t:null,b:null},angle=rotation*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
     const rotate=p=>({x:p.x*c-p.y*s,y:p.x*s+p.y*c}),unrotate=p=>({x:p.x*c+p.y*s,y:-p.x*s+p.y*c});
     const transform=e=>({...e,edges:e.edges.map(g=>({a:rotate(g.a),b:rotate(g.b)}))});
     const members=Array.isArray(f)?f:[f],sources=entities({furniture:members});if(!sources.length||sources.length!==members.length)return out;
     const ids=new Set(members.map(v=>v.id)),transformedSources=sources.map(transform);
+    const center=options.fromCenter!==false&&lightCenter(members)?rotate({x:members[0].cx,y:members[0].cy}):null;
+    if(options.boundary)return boxDistances(options.boundary,transformedSources,center,unrotate);
     const sourceBounds=new Map(transformedSources.map(source=>{const points=source.edges.flatMap(e=>[e.a,e.b]);return [source,{x0:Math.min(...points.map(p=>p.x)),x1:Math.max(...points.map(p=>p.x)),y0:Math.min(...points.map(p=>p.y)),y1:Math.max(...points.map(p=>p.y))}];}));
     const products=root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null),surfaceSource=members.length===1&&(products?.definition(members[0])?.measureSurfaceBoundary||members[0].counterLink&&products?.definition(members[0])?.linkedSurfaceOffset)&&!members[0].obj?members[0]:null;
     const cabinets=root.FurnishCabinet||(typeof require==='function'?require('./cabinet-core.js'):null);
@@ -511,6 +530,23 @@
       if(originalTarget.actualBoard){
         const M=root.FurnishCabinetMotion||require('./cabinet-motion.js'),ranges=verticals.filter((_,i)=>eligible.includes(transformedSources[i])),range=ranges.every(Boolean)?{bottom:Math.min(...ranges.map(r=>r.bottom)),top:Math.max(...ranges.map(r=>r.top))}:null;
         originalTarget=clippedTarget(originalTarget,range,M);if(originalTarget.rings[0].length<3)continue;
+      }
+      if(center){
+        // Intersect the actual center rays. An off-axis obstacle touching
+        // only the shade must not shorten a centerline dimension.
+        const target=rotatedTarget(originalTarget,rotation,rotate);
+        for(const [key,cross,neg,pos] of [['x','y','l','r'],['y','x','t','b']]){
+          for(const edge of target.edges){
+            const lo=Math.min(edge.a[cross],edge.b[cross]),hi=Math.max(edge.a[cross],edge.b[cross]);
+            if(hi-lo<1e-7||center[cross]<lo-1e-7||center[cross]>hi+1e-7)continue;
+            const end=at(edge,key,cross,center[cross]),delta=end-center[key],dir=delta<0?neg:pos,distance=Math.abs(delta);
+            if(out[dir]&&out[dir].distance<=distance)continue;
+            out[dir]={fromCenter:true,a:{x:members[0].cx,y:members[0].cy},b:unrotate({...center,[key]:end}),distance,
+              entity:{kind:target.kind,id:target.id,name:target.name,...(wall?{wallDatum:wall[4]==='finish'?'finished':'survey'}:{}),...(target.actualBoard?{boardKey:target.boardKey,boardName:target.boardName}:{})},
+              ...(target.actualBoard?{cabinetInterior:true,enclosingStructure:encloses(entity,sources)}:{})};
+          }
+        }
+        continue;
       }
       const source=eligible.length===1?eligible[0]:{edges:eligible.flatMap(e=>e.edges)},sourceHits=[];
       // Overlapping rotated members may exchange the outermost edge between vertices.
@@ -639,7 +675,7 @@
     }
     return best;
   }
-  const api={cabinetTargets,alignCabinet,cabinetMove,elevationTargets,elevation,cabinetInterior,surfaceOpening,hobOpening:surfaceOpening,kitchenGaps,setKitchenGap,resizeKitchenDivider,resizeKitchenExtension,resizeAssemblyCabinet,resizeKitchenOuter,resizeKitchenRun,move,resize,point,measurePoint,nearest,directional};
+  const api={lightCenter,cabinetTargets,alignCabinet,cabinetMove,elevationTargets,elevation,cabinetInterior,surfaceOpening,hobOpening:surfaceOpening,kitchenGaps,setKitchenGap,resizeKitchenDivider,resizeKitchenExtension,resizeAssemblyCabinet,resizeKitchenOuter,resizeKitchenRun,move,resize,point,measurePoint,nearest,directional};
   if(typeof module === 'object' && module.exports)module.exports=api;
   else root.FurnishSnapping=api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

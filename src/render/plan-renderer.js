@@ -1,5 +1,6 @@
 function measurementReferenceName(m){
  if(!m)return tr('该方向无实体','No entity in this direction');
+ if(m.entity.kind==='boundary')return tr('自绘边界','Drawn boundary');
  const external=m.entity.kind==='furniture'&&(!m.cabinetInterior||m.enclosingStructure===false)&&!m.containedBoundary&&!m.surfaceBoundary;
  const name=m.entity.kind==='wall'?(m.wallPriority?tr('紧邻实体墙','Adjoining solid wall'):tr('外部墙面／窗边','External wall / window')):m.entity.kind==='window'?tr('窗边','Window edge'):(external?tr('外部障碍 · ','External obstacle · '):'')+(typeof nm==='function'?nm(m.entity.name):m.entity.name);
  const pendingThickness=state.wallFinishes?.surfaces.some(s=>s.tileThickness===undefined||s.bondThickness===undefined);
@@ -7,9 +8,11 @@ function measurementReferenceName(m){
 }
 function measurementDirectionNames(items){
  const names={left:tr('左','Left'),right:tr('右','Right'),front:tr('前','Front'),back:tr('后','Back'),drawingLeft:tr('图纸左','Drawing left'),drawingRight:tr('图纸右','Drawing right'),drawingUp:tr('图纸上','Drawing up'),drawingDown:tr('图纸下','Drawing down')};
- return Object.fromEntries(Object.entries(FurnishDrawing.clearanceFrame(items).directions).map(([dir,key])=>[dir,names[key]]));
+ return Object.fromEntries(Object.entries(FurnishDrawing.clearanceFrame(clearanceOptions(Array.isArray(items)?items:[items]).boundary?[]:items).directions).map(([dir,key])=>[dir,names[key]]));
 }
 function measurementReferenceShort(m){
+ if(m.fromCenter)return tr('灯心','Center');
+ if(m.entity.kind==='boundary')return tr('框边','Box');
  if(m.cabinetInterior)return (m.enclosingStructure===false?tr('外部障碍·','External · '):'')+(m.entity.boardName||tr('实际板件','Board'));
  if(m.moduleBoundary)return tr('模块边界','Module edge');
  if(m.surfaceBoundary)return tr('台面边界','Worktop edge');
@@ -17,7 +20,7 @@ function measurementReferenceShort(m){
  return m.entity.kind==='wall'?tr('外部墙面','External wall'):m.entity.kind==='window'?tr('窗边','Window edge'):tr('外部障碍','External obstacle');
 }
 function measurementDirectionLabel(dir,m,items){
- return m?`${measurementDirectionNames(items)[dir]} ${Math.round(m.distance)} mm · ${measurementReferenceName(m)}`:'';
+ return m?`${m.fromCenter?tr('灯心 · ','Center · '):''}${measurementDirectionNames(items)[dir]} ${Math.round(m.distance)} mm · ${measurementReferenceName(m)}`:'';
 }
 /* Classic script: SVG layer adapters read live application state on each call.
  * Declarations only; load before app.js. Selection, history and persistence
@@ -496,6 +499,7 @@ function kitchenGapSVG(f,k){
  }).join('');
 }
 function renderSelectedGeometry(){
+  if(clearanceDatum&&clearanceDatum.key!==clearanceKey())clearanceDatum=null;
   const k = 1/view.s, ids = selIds(); let s = '';
   if(ui.sel?.layerObject&&FurnishLayers.visible(state,ui.sel.layerObject)){const b=FurnishObservationLayers.bounds(ui.sel.layerObject);if(b)s+=`<rect data-layer-selection="${esc(ui.sel.layerObject)}" x="${b[0]}" y="${b[1]}" width="${Math.max(1,b[2]-b[0])}" height="${Math.max(1,b[3]-b[1])}" fill="none" stroke="${ACC}" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;}
 
@@ -588,17 +592,24 @@ function renderSelectedGeometry(){
 }
 // Single products use their own axes; groups use explicitly named drawing axes.
 function clearanceSVG(f, k){
-  const labels=measurementDirectionNames(f);
-  return Object.entries(directionalMeasurements(f)).filter(([,m])=>m&&!state.measures.some(saved=>sameMeasurement(saved.a,saved.b,m))).map(([dir,m])=>{
+  const labels=measurementDirectionNames(f),{boundary,fromCenter}=clearanceOptions(Array.isArray(f)?f:[f]);
+  const outline=boundary?`<rect data-edit-overlay="clearance-box" transform="rotate(${-drawingRotation()})" x="${boundary[0]}" y="${boundary[1]}" width="${boundary[2]-boundary[0]}" height="${boundary[3]-boundary[1]}" fill="none" stroke="${TEAL}" stroke-dasharray="6 4" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`:'';
+  return outline+Object.entries(directionalMeasurements(f)).filter(([,m])=>m&&!state.measures.some(saved=>sameMeasurement(saved.a,saved.b,m))).map(([dir,m])=>{
     const {a,b}=m,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,v=Math.max(m.distance,1),nx=-(b.y-a.y)/v*4*k,ny=(b.x-a.x)/v*4*k;
     let angle=FurnishDrawing.textAngle(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,drawingRotation()),tx=mx,ty=my-8*k,anchor='middle';
     // Short gaps cannot contain a board name. Keep that label horizontal and
     // beside the line, away from the product's own direction badge.
-    if(m.distance/k<120){
+    if(fromCenter&&m.distance/k>=120){
+      const p=FurnishDrawing.rotate([a.x+(b.x-a.x)*.69,a.y+(b.y-a.y)*.69],drawingRotation());
+      const d=FurnishDrawing.rotate([b.x-a.x,b.y-a.y],drawingRotation());
+      const vertical=Math.abs(d[1])>Math.abs(d[0]);
+      [tx,ty]=FurnishDrawing.rotate([p[0]+(vertical?10*k:0),p[1]-(vertical?0:8*k)],-drawingRotation());
+      if(vertical){angle=-drawingRotation();anchor='start';}
+    }else if(m.distance/k<120){
       const p=FurnishDrawing.rotate([mx,my],drawingRotation()),d=FurnishDrawing.rotate([b.x-a.x,b.y-a.y],drawingRotation()),vertical=Math.abs(d[1])>Math.abs(d[0]);
       [tx,ty]=FurnishDrawing.rotate([p[0]+(vertical?16*k:0),p[1]-(vertical?0:16*k)],-drawingRotation());angle=-drawingRotation();anchor=vertical?'start':'middle';
     }
-    return `<g data-edit-overlay="directional-distance" data-distance-dir="${dir}" pointer-events="none"><path d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x-nx} ${a.y-ny}L${a.x+nx} ${a.y+ny}M${b.x-nx} ${b.y-ny}L${b.x+nx} ${b.y+ny}" fill="none" stroke="${TEAL}" stroke-width="1.5" vector-effect="non-scaling-stroke"/><text ${directionalEditAttributes(dir,f,measurementDirectionLabel(dir,m,f))} x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${12*k}" fill="${TEAL}" transform="rotate(${angle} ${tx} ${ty})" stroke="${PAL.halo}" stroke-width="${3*k}" paint-order="stroke"><title>${esc(measurementDirectionLabel(dir,m,f))} · ${tr('点击输入目标净距并移动物体','Click to enter target clearance and move this item')}</title>${esc(labels[dir])} · ${esc(measurementReferenceShort(m))} ${Math.round(m.distance)} mm</text></g>`;
+    return `<g data-edit-overlay="directional-distance" data-distance-dir="${dir}" pointer-events="none"><path d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x-nx} ${a.y-ny}L${a.x+nx} ${a.y+ny}M${b.x-nx} ${b.y-ny}L${b.x+nx} ${b.y+ny}" fill="none" stroke="${TEAL}" stroke-width="1.5" vector-effect="non-scaling-stroke"/><text ${directionalEditAttributes(dir,f,measurementDirectionLabel(dir,m,f))} x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${12*k}" fill="${TEAL}" transform="rotate(${angle} ${tx} ${ty})" stroke="${PAL.halo}" stroke-width="${3*k}" paint-order="stroke"><title>${esc(measurementDirectionLabel(dir,m,f))} · ${tr('点击输入目标净距并移动物体','Click to enter target clearance and move this item')}</title>${fromCenter?'':esc(labels[dir])+' · '}${esc(measurementReferenceShort(m))} ${Math.round(m.distance)} mm</text></g>`;
   }).join('');
 }
 
