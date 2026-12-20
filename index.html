@@ -605,6 +605,7 @@
 <script src="src/render/window-lining-model.js"></script>
 <script src="src/render/art-glass-model.js"></script>
 <script src="src/render/bath-heater-model.js"></script>
+<script src="src/render/lift-desk-model.js"></script>
 <script src="src/render/desk-lamp-model.js"></script>
 <script src="src/render/night-light-mijia-4-model.js"></script>
 <script src="src/render/acwall-midea-model.js"></script>
@@ -1439,6 +1440,7 @@ const syncIdentity=FurnishPartIdentity;
   if(FurnishYeswoodBedModel.supported(f)){const model=FurnishYeswoodBedModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(FurnishMideaWallAirconModel.supported(f)){const model=FurnishMideaWallAirconModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(!f.obj&&(FurnishProducts.definition(f)?.dryingCrank||FurnishProducts.dryingRackLayout(f))){const model=FurnishDryingRackModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
+  if(FurnishLiftDeskModel.supported(f)){const model=FurnishLiftDeskModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(FurnishDeskLampModel.supported(f)){const model=FurnishDeskLampModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(FurnishMijiaNightLight4Model.supported(f)){const model=FurnishMijiaNightLight4Model.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   const furniture=context.furniture||(typeof state!=='undefined'?state.furniture.filter(item=>typeof furnitureError!=='function'||!furnitureError(item)):[]);

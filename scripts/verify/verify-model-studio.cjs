@@ -10,9 +10,18 @@ async function main(root,output,id='washer-tg10k60w'){
  root=path.resolve(root);output=path.resolve(output);if(root===V.projectRoot)throw Error('Studio requires an isolated workspace');
  const source=require(path.join(root,'scripts/lib/model-profiles.cjs')).profiles().find(p=>p.id===id);assert(source,'Unknown studio profile');
  const planId=F.projectPlanId(root,source),profile=F.studioFixture(source,planId);
- fs.mkdirSync(output,{recursive:true});const server=await V.staticServer(root);process.env.FURNISH_VERIFY_ROOT=root;process.env.FURNISH_VERIFY_URL=server.baseURL;let browser;const errors=[];
+ fs.mkdirSync(output,{recursive:true});const server=await V.staticServer(root,undefined,{localWorkspace:!!planId});process.env.FURNISH_VERIFY_ROOT=root;process.env.FURNISH_VERIFY_URL=server.baseURL;let browser;const errors=[];
  try{
-  browser=await V.launch();const page=await browser.newPage({viewport:{width:1000,height:1000}});page.on('pageerror',e=>errors.push(e.message));await page.goto(server.baseURL+'index.html');await F.install(page,profile,planId);
+  browser=await V.launch();const page=await browser.newPage({viewport:{width:1000,height:1000}});page.on('pageerror',e=>errors.push(e.message));await page.goto(server.baseURL+'index.html');
+  // Restore the registered project before entering 3D, just as in the production browser check.
+  if(planId){
+   await F.prepareProjectPlan(page,planId);
+   await page.evaluate(f=>mutate(()=>{state.furniture=f;}),[profile.fixture,...(profile.companions||[])]);
+   await V.configuration().waitForCache(page);
+   await page.evaluate(()=>FurnishRepository.flush());
+   await page.reload();
+  }
+  await F.install(page,profile,planId);
   const productionFile=path.join(output,'../browser/production.json'),production=fs.existsSync(productionFile)?JSON.parse(fs.readFileSync(productionFile)):null,bounds=[[Infinity,Infinity,Infinity],[-Infinity,-Infinity,-Infinity]];
   for(const state of ['nominal',...(profile.alternateKind!=='back'?['alternate']:[])]){
    let geometry=production?.exports.find(e=>e.mode==='http'&&e.state===state)?.geometry;

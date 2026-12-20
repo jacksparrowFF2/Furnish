@@ -16,6 +16,7 @@ assetTypes['mattress-y83b33']='bed_mattress_y83b33';
 assetTypes['pillow-atour-pro4']='bed_pillow_atour_pro4';
 assetTypes['pillow-y83b33']='bed_pillow_y83b33';
 assetTypes['duvet-y83b33']='bed_duvet_y83b33';
+assetTypes['desk-dl09-max']='desk_dl09_max';
 assetTypes['desk-lamp-mijia-pro']='desk_lamp_mijia_pro';
 assetTypes['night-light-mijia-4']='night_light_mijia_4';
 assetTypes['drying-rack-hotata-y024']='drying_rack_hotata_y024';
@@ -54,6 +55,7 @@ for(const id of ['mijia-xhqb10mj103','haier-ec8fa','panasonic-ni-m150np-p'])suit
 suites['drying-rack-hotata-y024']=suites['drying-rack-hotata-y024-2m']=['drying-rack-hotata'];
 suites['crank-hotata-y024-2m']=['drying-rack-hotata'];
 suites['night-light-mijia-4']=['night-light-mijia-4'];
+suites['desk-dl09-max']=['lift-desk'];
 suites['desk-lamp-mijia-pro']=['desk-lamp'];suites.cove_light=['cove-light'];
 const mijiaCeilingLights=require('./mijia-ceiling-light-specs.json');
 for(const [id,spec] of Object.entries(mijiaCeilingLights)){assetTypes[id]=spec.type;suites[id]=['lighting-preview'];}

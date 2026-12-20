@@ -645,6 +645,7 @@
     "src/render/cherry-coffee-table-model.js",
     "src/render/circulator-model.js",
     "src/render/corner-bookcase-model.js",
+    "src/render/lift-desk-model.js",
     "src/render/desk-lamp-model.js",
     "src/render/dishwasher-asset-model.js",
     "src/render/dishwasher-model.js",

@@ -288,6 +288,10 @@ if(t==='pocketdoor_double'||t==='pocketdoor_triple'){
     }
     case 'cabinet': case 'shoecab': return rc(x,y,w,d,c) + ln(x,y+d,x+w,y);
     case 'dresser': return rc(x,y,w,d,c,'rx="20"') + rc(x+w*.2,y,w*.6,55,'#dfe9ee') + ec(0,d/2+180,160,140,shade(c,.9));
+    case 'desk_dl09_max': {
+      const marks=[-1,1].map(side=>rc(side*(w/2-165)-35,-50,70,100,'none','rx="35" stroke-dasharray="9 6" opacity=".5"')).join('');
+      return rc(x,y,w,d,c,'rx="6"')+marks+rc(w/2-340,d/2-18,156,18,'#363638','rx="4"');
+    }
     case 'desk': return rc(x,y,w,d,c,'rx="20"') + rc(-w*.18,y+50,w*.36,45,'#555') + rc(-w*.14,y+d*.45,w*.28,d*.28,'#f4f4f4','rx="10"');
     case 'chair': return rc(x+25,y+d*.16,w-50,d*.84-10,c,'rx="60"') + rc(x,y,w,d*.2,shade(c,.78),'rx="40"');
     case 'bookshelf_yeswood_y00y06058':

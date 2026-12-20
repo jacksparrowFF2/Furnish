@@ -384,6 +384,13 @@ const types={
   defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],
   identity:{brand:'源氏木语',model:'Y83B33180TV1',sourceUrl:'https://item.jd.com/100044602286.html?pcdk=MG4r60Y2ibeWxq_vo-JHkagkgWIlqGNJ52dg6jGhCaw%3D.M8AW.sbc1'},
   solidModel:{global:'FurnishYeswoodBedModel',module:'bed-yeswood-y83b33',geometryVersion:3}},
+ desk_dl09_max:{
+  kind:'电动升降桌',family:'lift-desk',height:745,anchor:'bottom',defaultFrontClearance:0,
+  defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],
+  liftDesk:{minHeight:650,maxHeight:1250,minWidth:1200,maxWidth:1800,minDepth:600,maxDepth:800},
+  solidModel:{global:'FurnishLiftDeskModel',module:'lift-desk',geometryVersion:1},
+  identity:{brand:'普格瑞司',model:'DL09 Max · 白色椭圆三节双电机架配原木色桌板',sourceUrl:'https://detail.tmall.com/item.htm?id=941314958141&skuId=6210922458174'}
+ },
  desk:{defaults:{deskLampVisible:true},fields:['deskLampVisible'],deskDecoration:{formatVersion:90}},
  track_socket_bull_gb50k:{
   kind:'轨道插座',family:'track-socket',height:94,anchor:'bottom',clearanceReview:'missing',
@@ -918,6 +925,9 @@ function validClearanceBox(box){
  return Array.isArray(box)&&box.length===4&&box.every(v=>Number.isFinite(v)&&Math.abs(v)<=1e7)&&box[2]>box[0]&&box[3]>box[1];
 }
 function validate(f){
+ const lift=definition(f)?.liftDesk;
+ if(lift&&!f.obj&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<lift.minWidth||f.w>lift.maxWidth||f.d<lift.minDepth||f.d>lift.maxDepth||height(f)<lift.minHeight||height(f)>lift.maxHeight))
+  throw Error(`DL09 Max 布局模型宽 ${lift.minWidth}–${lift.maxWidth}、深 ${lift.minDepth}–${lift.maxDepth}、高 ${lift.minHeight}–${lift.maxHeight} mm`);
  if(f.clearanceBox!==undefined&&!validClearanceBox(f.clearanceBox))throw Error('家具测距边界框无效');
  const motor=curtainMotor(f);if(motor&&(!motor.styles.includes(value(f,'curtainStyle'))||![f.w,f.d,height(f)].every(Number.isFinite)||f.w<motor.footprintMin.w||f.d<motor.footprintMin.d||height(f)<motor.minHeight))throw Error(`${motor.model} 布局模型适用于${motor.styles.map(style=>style==='single'?'单开':'双开').join('／')}，宽至少 ${motor.footprintMin.w}、深至少 ${motor.footprintMin.d}、高至少 ${motor.minHeight} mm`);if(definition(f)?.dryingRack)dryingRackLayout(f);if(definition(f)?.coveLight&&!f.obj)coveLightLayout(f);if(f.paperArray!==undefined){validateField(f,'paperArray',f.paperArray);const l=paperArrayLayout(f);if(['w','d','h'].some(k=>!Number.isFinite(f[k])||Math.abs(f[k]-l[k])>.001))throw Error('纸品阵列整体尺寸须与单件和排列一致');}if(definition(f)?.feedingFrame&&!f.obj)(root.FurnishPetFeedingCore||require('./pet-feeding-core.js')).layout(f);const tower=!f.obj&&definition(f)?.catTower;if(tower&&(!Number.isFinite(height(f))||height(f)<tower.minHeight||height(f)>tower.maxHeight))throw Error(`通天柱模型高度须为${tower.minHeight}–${tower.maxHeight}mm`);artGlass(f);gardenLayout(f);const garden=definition(f)?.garden;if(!f.obj&&garden?.kind==='rack'&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<garden.minWidth||f.d<garden.minDepth||height(f)<garden.minHeight))throw Error(`开放花架宽至少${garden.minWidth}、深至少${garden.minDepth}、高至少${garden.minHeight}mm`);windowLining(f);const cb=definition(f)?.cornerBookcase;if(!f.obj&&cb&&(f.w<cb.minWidth||f.d<cb.minDepth||height(f)<cb.minHeight))throw Error(`转角书柜布局草模宽深至少${cb.minWidth}、高至少${cb.minHeight} mm`);const st=definition(f)?.sideTable;if(!f.obj&&st&&(f.w<st.minWidth||f.d<st.minDepth||height(f)<st.minHeight))throw Error(`边几布局草模宽至少${st.minWidth}、深至少${st.minDepth}、高至少${st.minHeight} mm`);if(definition(f)?.covering&&f.type!=='curtain'&&(![f.w,f.d,height(f)].every(Number.isFinite)||f.w<100||f.d<20||height(f)<100))throw Error('通用窗饰模型宽至少100、深至少20、高至少100mm');pocketLayout(f);if(!f.obj&&definition(f)?.telescopic?.leafDepth)slidingTracks(f);for(const key of Object.keys(fields))if(f[key]!==undefined)validateField(f,key,f[key]);manifoldLayout(f);if(family(f,'pipe-box')&&!f.obj)pipeBoxPanels(f);if(vesselSink(f)&&(![f.w,f.d].every(v=>Number.isFinite(v)&&v>=definition(f).vessel.minSize)))throw Error('台上盆宽深至少 80 mm');return f;}
 // User-facing kinds are independent of renderer IDs, product identities and plan names.
