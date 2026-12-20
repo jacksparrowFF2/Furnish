@@ -124,7 +124,7 @@ function snapCanvasPanel(f,cx,cy){
   });
 }
 function snapPoint(p,shift){
-  const result=FurnishSnapping.measurePoint(p,{scale:view.s,...measurementScene(),anchor:shift?ui.mA:null});
+  const result=FurnishSnapping.measurePoint(p,{scale:view.s,grid:ui.grid,...measurementScene(),anchor:shift?ui.mA:null});
   ui.mSnap=result.edge?{point:result.point,edge:result.edge,kind:result.kind}:null;return result.point;
 }
 function measurementScene(){const plan=canvasEffectivePlan(),rects=snapRects(null,plan);return {plan,rects,solidWallCount:rects.length-WINS.length,furniture:ui.layers.furn?state.furniture:[]};}

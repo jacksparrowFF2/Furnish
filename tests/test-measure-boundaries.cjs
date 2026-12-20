@@ -2,6 +2,17 @@ const assert=require('node:assert/strict'),S=require('../src/core/snapping.js'),
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} != ${b}`),f={id:'a',name:'A',type:'block',cx:0,cy:0,w:100,d:100,rot:0};
 const base={scale:1,rects:[[100,-100,120,100]],furniture:[f]};
 const before=JSON.stringify(base);
+const free={x:137.4,y:-163.2};
+assert.deepEqual(S.point(free,base),{x:140,y:-160});
+for(const [grid,x,y] of [[1,137,-163],[10,140,-160],[50,150,-150],[100,100,-200]]){
+ const options={...base,grid};
+ assert.deepEqual(S.point(free,options),{x,y});
+ assert.deepEqual(S.point(free,{...options,anchor:{x:-300,y:-163.5}}),{x,y:-163.5});
+ assert.deepEqual(S.point(free,{...options,anchor:{x:137.5,y:300}}),{x:137.5,y});
+ const edge=S.point({x:55,y:17.25},options);
+ close(edge.x,50);close(edge.y,17.25);
+ assert.equal(S.measurePoint({x:62.01,y:17},options).edge,null);
+}
 close(S.point({x:55,y:17},base).x,50);close(S.point({x:55,y:17},base).y,17);
 assert.equal(S.measurePoint({x:62,y:17},base).edge!==null,true); // Exactly 12px included.
 assert.equal(S.measurePoint({x:61.99,y:17},base).edge!==null,true);

@@ -386,10 +386,10 @@
     for(const entity of scene.filter(e=>!e.smooth))for(const e of entity.edges)considerFeature({x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2},e,entity.kind==='wall','midpoint');
     return feature;
   }
-  function measurePoint(p,{scale,rects=[],furniture=[],anchor}){
+  function measurePoint(p,{scale,grid=10,rects=[],furniture=[],anchor}){
     const tol=12/scale,horizontal=anchor&&Math.abs(p.x-anchor.x)>Math.abs(p.y-anchor.y);
     const at=anchor?{x:horizontal?p.x:anchor.x,y:horizontal?anchor.y:p.y}:p;
-    let best=tol,edge=null,point={x:Math.round(at.x/10)*10,y:Math.round(at.y/10)*10};
+    let best=tol,edge=null,point={x:Math.round(at.x/grid)*grid,y:Math.round(at.y/grid)*grid};
     if(anchor)point[horizontal?'y':'x']=anchor[horizontal?'y':'x'];
     const scene=entities({rects,furniture});
     const feature=featureSnap(at,{scene,rects,tol,anchor,horizontal});
