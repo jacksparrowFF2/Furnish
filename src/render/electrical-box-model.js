@@ -11,20 +11,74 @@ function toggleInspection(f){
  if(canInspect(f)){if(inspected.has(f))inspected.delete(f);else inspected.add(f);}
 }
 
+// The hinge belongs to a single scene instance. Do not put Three objects in
+// userData (exporters clone it), or let a preview drive the live door.
+const hinges=new WeakMap();
+function target(model,open){
+ const hinge=hinges.get(model);
+ if(hinge)hinge.goal=open?1:0;
+}
+function advance(model,dt){
+ const hinge=hinges.get(model);
+ if(!hinge||hinge.phase===hinge.goal)return false;
+ const step=dt/.45;
+ const u=hinge.phase=hinge.goal?Math.min(1,hinge.phase+step):Math.max(0,hinge.phase-step);
+ hinge.pivot.rotation.y=-Math.PI/2*u*u*(3-2*u);
+ return true;
+}
+
 function build(T,f,{inspect=false}={}){
  const P=root.FurnishProducts||require('../core/product-rules.js'),g=new T.Group(),w=f.w/1000,d=f.d/1000,h=P.height(f)/1000,t=Math.min(.003,w/15,d/8,h/15),bottom=P.value(f,'mountHeight')/1000;
  const body=new T.MeshStandardMaterial({color:f.color||'#eceeea',roughness:.65});
- function box(W,H,D,x,y,z,m,part){const mesh=syncIdentity.produce("electrical-box-model:site-1",()=>new T.Mesh(new T.BoxGeometry(W,H,D),m));mesh.position.set(x,y+bottom,z);mesh.userData.electricalBoxPart=part;mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);}
+ let pivot;
+ function box(W,H,D,x,y,z,m,part,parent=g){
+  const mesh=syncIdentity.produce("electrical-box-model:site-1",()=>new T.Mesh(new T.BoxGeometry(W,H,D),m));
+  mesh.position.set(x,y+bottom,z);
+  mesh.userData.electricalBoxPart=part;
+  mesh.castShadow=mesh.receiveShadow=true;
+  if(parent===pivot){
+   mesh.userData.weakBoxDoor=true;
+   mesh.position.sub(pivot.position);
+  }
+  parent.add(mesh);
+ }
+ const rim=canInspect(f)?t:0;
  syncIdentity.produce("electrical-box-model:site-2",()=>box(w,h,t,0,h/2,-d/2+t/2,body,'back'));
- for(const x of syncIdentity.items("electrical-box-model.js:generator-1",[["item-a",-1],["item-b",1]]))syncIdentity.produce("electrical-box-model:site-3",()=>box(t,h,d-t,x*(w-t)/2,h/2,t/2,body,'side'));
- for(const y of syncIdentity.items("electrical-box-model.js:generator-2",[["item-a",t/2],["item-b",h-t/2]]))syncIdentity.produce("electrical-box-model:site-4",()=>box(w-2*t,t,d-t,0,y,t/2,body,'horizontal'));
- if(inspect&&canInspect(f))return g;
+ for(const x of syncIdentity.items("electrical-box-model.js:generator-1",[["item-a",-1],["item-b",1]]))syncIdentity.produce("electrical-box-model:site-3",()=>box(t,h,d-t-rim,x*(w-t)/2,h/2,(t-rim)/2,body,'side'));
+ for(const y of syncIdentity.items("electrical-box-model.js:generator-2",[["item-a",t/2],["item-b",h-t/2]]))syncIdentity.produce("electrical-box-model:site-4",()=>box(w-2*t,t,d-t-rim,0,y,(t-rim)/2,body,'horizontal'));
+
  const dark=new T.MeshStandardMaterial({color:'#586169',roughness:.8});
- syncIdentity.produce("electrical-box-model:site-5",()=>box(w*.94,h*.94,t*.3,0,h/2,d/2-t*.65,dark,'door-seam'));
- syncIdentity.produce("electrical-box-model:site-6",()=>box(w*.92,h*.92,t*.6,0,h/2,d/2-t*.5,body,'door'));
- syncIdentity.produce("electrical-box-model:site-7",()=>box(w*.025,h*.12,t*.2,w*.35,h*.5,d/2-t*.1,dark,'latch'));
+ if(canInspect(f)){
+  // A fixed rim and two coaxial pins surround a clear opening. Leave
+  // enough room for the hinge-side edge throughout the quarter turn.
+  const x=-w*.46+t*.4,z=d/2-t*.5;
+  pivot=new T.Group();
+  pivot.position.set(x,bottom+h/2,z);
+  pivot.rotation.y=inspect?-Math.PI/2:0;
+  g.add(pivot);
+  hinges.set(g,{pivot,phase:inspect?1:0,goal:inspect?1:0});
+  for(const side of syncIdentity.items('electrical-box:frame',[['lower',-1],['upper',1]])){
+   syncIdentity.produce('electrical-box:rail',()=>box(w,h*.03,t,0,h*(.5+side*.485),z,body,'rail'));
+   syncIdentity.produce('electrical-box:horizontal-stop',()=>box(w*.94,h*.012,t*.25,0,h*(.5+side*.464),z-t*.8,dark,'stop'));
+   const pin=syncIdentity.produce('electrical-box:pin',()=>new T.Mesh(new T.CylinderGeometry(t*.28,t*.28,h*.01,16),dark));
+   pin.position.set(x,bottom+h*(.5+side*.465),z);
+   pin.userData.electricalBoxPart='pin';
+   g.add(pin);
+  }
+  for(const side of syncIdentity.items('electrical-box:jambs',[['left',-1],['right',1]])){
+   syncIdentity.produce('electrical-box:vertical-stop',()=>box(w*.012,h*.916,t*.25,side*w*.464,h/2,z-t*.8,dark,'stop'));
+   syncIdentity.produce('electrical-box:jamb',()=>box(w*.03,h*.94,t,side*w*.485,h/2,z,body,'jamb'));
+  }
+ }else syncIdentity.produce("electrical-box-model:site-5",()=>box(w*.94,h*.94,t*.3,0,h/2,d/2-t*.65,dark,'door-seam'));
+ syncIdentity.produce("electrical-box-model:site-6",()=>box(w*.92,h*.92,t*.6,0,h/2,d/2-t*.5,body,'door',pivot));
+ syncIdentity.produce("electrical-box-model:site-7",()=>box(w*.025,h*.12,t*.2,w*.35,h*.5,d/2-t*.1,dark,'latch',pivot));
+ if(pivot){
+  syncIdentity.produce('electrical-box:catch',()=>box(w*.035,h*.13,t,w*.35,h*.5,d/2-t*1.3,dark,'catch',pivot));
+  for(const i of syncIdentity.range('electrical-box:inner-vents',0,5,1,false))
+   syncIdentity.produce('electrical-box:vent-back',()=>box(w*.36,h*.012,t*.1,0,h*(.22+i*.035),d/2-t*.85,dark,'inner-vent',pivot));
+ }
  const weak=f.type==='electrical_box_weak';
- for(let i of syncIdentity.range("electrical-box-model.js:generator-3",0,weak?5:1,1,false))syncIdentity.produce("electrical-box-model:site-8",()=>box(w*(weak?.36:.18),h*.012,t*.1,0,h*(weak?.22+i*.035:.76),d/2-t*.05,dark,weak?'vent':'label'));
+ for(let i of syncIdentity.range("electrical-box-model.js:generator-3",0,weak?5:1,1,false))syncIdentity.produce("electrical-box-model:site-8",()=>box(w*(weak?.36:.18),h*.012,t*.1,0,h*(weak?.22+i*.035:.76),d/2-t*.05,dark,weak?'vent':'label',pivot));
  return g;
 }
 // Subtract convex box interiors from wall triangles; interpolate UVs and normals.
@@ -44,5 +98,5 @@ function cutMesh(T,mesh,cuts,{wx=v=>v/1000,wz=v=>v/1000}={}){
  }
  const result=new T.BufferGeometry();for(const [k,a] of attrs)result.setAttribute(k,new T.Float32BufferAttribute(out[k],a.itemSize));for(const g of groups)result.addGroup(g.start,g.count,g.materialIndex);mesh.geometry=result;source.dispose();geo.dispose();mesh.userData.recessCut=true;
 }
-const api={build,cutMesh,canInspect,inspecting,toggleInspection};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishElectricalBoxModel=api;
+const api={build,cutMesh,canInspect,inspecting,toggleInspection,target,advance};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishElectricalBoxModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

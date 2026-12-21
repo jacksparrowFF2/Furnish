@@ -33,12 +33,35 @@ for(const rot of [0,37,90])for(const flip of [false,true]){const a={...f,cx:1500
  loadSceneFurniture(html,cacheContext);vm.runInContext('buildFurn()',cacheContext);assert.equal(cacheContext.furnitureRenderErrors.size,0);const cached=sceneGroup.children[0];near(new T.Box3().setFromObject(cached).min.y,1.2);cacheState.furniture[0].cx+=100;vm.runInContext('buildFurn()',cacheContext);assert.equal(sceneGroup.children[0],cached);near(new T.Box3().setFromObject(cached).min.y,1.2);
  const weak={...embedded,type:'electrical_box_weak',flip:true,rot:37};
  cacheState.furniture=[weak];
- const parts=()=>{vm.runInContext('buildFurn()',cacheContext);return sceneGroup.children[0].children.map(m=>m.userData.electricalBoxPart);};
- const closed=parts();assert(closed.includes('door'));assert.equal(closed.filter(k=>k==='vent').length,5);
- M.toggleInspection(weak);
- assert.deepEqual(parts(),['back','side','side','horizontal','horizontal']);
- assert(!M.inspecting({...weak}));assert(!M.canInspect(embedded));
- M.toggleInspection(weak);assert.deepEqual(parts(),closed);
+ const rebuild=()=>{vm.runInContext('buildFurn()',cacheContext);assert.equal(cacheContext.furnitureRenderErrors.size,0);return sceneGroup.children[0];};
+ const model=rebuild(),pivot=model.children.find(m=>m.isGroup);
+ const plate=pivot.children.find(m=>m.userData.electricalBoxPart==='door');
+ assert(pivot.children.every(m=>m.userData.weakBoxDoor));
+ const pins=model.children.filter(m=>m.userData.electricalBoxPart==='pin');
+ assert.equal(pins.length,2);
+ for(const pin of pins){near(pin.position.x,pivot.position.x);near(pin.position.z,pivot.position.z);}
+ assert(!M.canInspect(embedded));assert.equal(M.advance(cached,1),false);
+ M.toggleInspection(weak);assert.equal(rebuild(),model);assert(!M.inspecting({...weak}));
+ M.advance(model,.225);near(pivot.rotation.y,-Math.PI/4);
+ M.toggleInspection(weak);rebuild();M.advance(model,.225);near(pivot.rotation.y,0);
+ M.toggleInspection(weak);rebuild();
+ const axis=pivot.getWorldPosition(new T.Vector3()),radius=plate.getWorldPosition(new T.Vector3()).distanceTo(axis);
+ for(let i=0;i<45;i++){
+  M.advance(model,.01);
+  near(plate.getWorldPosition(new T.Vector3()).distanceTo(axis),radius);
+  near(pivot.getWorldPosition(new T.Vector3()).distanceTo(axis),0);
+ }
+ near(pivot.rotation.y,-Math.PI/2);assert(!M.advance(model,.01));
+ for(const rot of [0,37,90])for(const flip of [false,true]){
+  model.rotation.y=-rot*Math.PI/180;model.scale.x=flip?-1:1;
+  const world=plate.getWorldPosition(new T.Vector3()),a=rot*Math.PI/180;
+  const offset=world.sub(pivot.getWorldPosition(new T.Vector3()));
+  near(offset.x,-radius*Math.sin(a));near(offset.z,radius*Math.cos(a));
+  model.updateMatrixWorld(true);
+  const ray=new T.Raycaster(model.localToWorld(new T.Vector3(0,1.4,.5)),new T.Vector3(Math.sin(a),0,-Math.cos(a)));
+  assert.equal(ray.intersectObject(model,true)[0].object.userData.electricalBoxPart,'back');
+ }
+ M.toggleInspection(weak);rebuild();M.advance(model,1);near(pivot.rotation.y,0);
  const renderer=fs.readFileSync(require.resolve('../src/render/plan-renderer.js'),'utf8'),layer={innerHTML:'',attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},insertAdjacentHTML(where,v){this.innerHTML=v+this.innerHTML;}},state={furniture:[embedded],demolished:[]};
  const context=vm.createContext({FurnishDownlightModel:{supported:()=>false,setLights(){}},$:()=>layer,state,WALLS:plan.walls,PAL:{},ui:{layers:{}},tr:a=>a,furnitureError:()=>null,FurnishProducts:R,FurnishGeometry:G,FurnishZoneGeometry:require('../src/core/zone-geometry.js')});vm.runInContext(renderer.slice(renderer.indexOf('function renderWalls(){'),renderer.indexOf('function offsetBayPath')),context);vm.runInContext('renderWalls()',context);assert.equal(layer.attrs['clip-path'],'url(#electrical-wall-plan-cut)');assert(layer.innerHTML.includes('clipPathUnits="userSpaceOnUse"'));state.furniture=[];vm.runInContext('renderWalls()',context);assert.equal(layer.attrs['clip-path'],undefined);
  for(const type of ['electrical_box_strong','electrical_box_weak'])for(const [w,d,h] of [[300,120,400],[680,160,520],[50,50,10]])for(const rot of [0,37,90])for(const flip of [false,true]){const model=M.build(T,{...f,type,w,d,h,flip});model.rotation.y=-rot*Math.PI/180;model.scale.x=flip?-1:1;const b=new T.Box3().setFromObject(model),size=b.getSize(new T.Vector3()),a=rot*Math.PI/180;near(b.min.y,1.2);near(size.y,h/1000);near(size.x,(Math.abs(Math.cos(a))*w+Math.abs(Math.sin(a))*d)/1000);near(size.z,(Math.abs(Math.sin(a))*w+Math.abs(Math.cos(a))*d)/1000);}
