@@ -2,11 +2,16 @@
 const {execFileSync,spawnSync}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path');
 const id='local.furnish.desktop';
-function identity({portable,adhoc,fingerprint=process.env.FURNISH_MAC_SIGN_IDENTITY,run=execFileSync}={}){
+function configuredFingerprint(){
+ const file=path.resolve(__dirname,'../.local/macos-signing.json');
+ return process.env.FURNISH_MAC_SIGN_IDENTITY??(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')).fingerprint:undefined);
+}
+function identity({portable,adhoc,fingerprint,run=execFileSync}={}){
  if(adhoc){
   if(!portable)throw Error('--adhoc 仅限便携包，不能安装为日常版');
   return '-';
  }
+ if(fingerprint===undefined)fingerprint=configuredFingerprint();
  if(!/^[0-9a-f]{40}$/i.test(fingerprint||''))throw Error('请按 docs/MACOS.md 设置 FURNISH_MAC_SIGN_IDENTITY 为固定代码签名证书的 40 位指纹');
  const list=run('/usr/bin/security',['find-identity','-v','-p','codesigning'],{encoding:'utf8'});
  const hash=fingerprint.toUpperCase();
@@ -24,7 +29,7 @@ function verify(app,hash,run=execFileSync){
  run('/usr/bin/codesign',['--verify','--deep','--strict',app],{stdio:'pipe'});
  if(hash==='-')return;
  const args=['--verify'];
- args.push('-R',`identifier "${id}" and certificate leaf = H"${hash}"`);
+ args.push('-R',`=identifier "${id}" and certificate leaf = H"${hash}"`);
  run('/usr/bin/codesign',[...args,app],{stdio:'pipe'});
  return requirement(app);
 }
@@ -65,4 +70,4 @@ if(require.main===module){
   execFileSync('/usr/bin/swift',[path.join(__dirname,'update-macos-dock.swift'),target],{stdio:'inherit'});
  }catch(error){console.error(error.message);process.exitCode=1;}
 }
-module.exports={identity,verify,install,requirement};
+module.exports={configuredFingerprint,identity,verify,install,requirement};

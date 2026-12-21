@@ -38,7 +38,7 @@ try{
  assert(fs.existsSync(legacy));
  assert.throws(()=>verify(source,hash,(_,args)=>{
   if(args.includes('-R')){
-   assert(args.includes('identifier "local.furnish.desktop" and certificate leaf = H"'+hash+'"'));
+   assert(args.includes('=identifier "local.furnish.desktop" and certificate leaf = H"'+hash+'"'));
    throw Error('mismatch');
   }
  }),/mismatch/);

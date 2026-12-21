@@ -46,7 +46,7 @@ node scripts/doctor-macos.cjs --json > output/mac-preflight/environment.json
 - Cmd+S 保存；Cmd+Z / Cmd+Shift+Z 撤销／重做。Mac“编辑”菜单在普通文本输入中调用原生编辑，在画布和编辑器中沿现有键盘／撤销链处理。关闭最后一个窗口后保留应用及其后台，点击 Dock 或再次启动可重开；Cmd+Q 才退出并关闭自己拥有的后台，借用后台保留。
 ## 日常版固定签名与安装
 
-在 Xcode 设置的 Apple Accounts 中选自己的账号和团队，在 Manage Certificates 中创建或选用 Apple Development 代码签名身份（已有 Developer ID Application 也可）。私钥留在登录钥匙串。运行 `security find-identity -v -p codesigning`，核对团队并把所选证书的 40 位指纹填入下行，可将该 export 放进本机 shell 配置。不要提交私钥或设置全局信任。没有有效身份时停止日常打包。
+在 Xcode 设置的 Apple Accounts 中选自己的账号和团队，在 Manage Certificates 中创建或选用 Apple Development 代码签名身份（已有 Developer ID Application 也可）。私钥留在登录钥匙串。运行 `security find-identity -v -p codesigning`，核对团队并把所选证书的 40 位指纹填入下行，也可在仓库内被忽略的 `.local/macos-signing.json` 写入 `{"fingerprint":"证书的40位指纹"}`，仅存公开指纹。环境变量优先。不要提交私钥或设置全局信任。没有有效身份时停止日常打包。
 
 ```bash
 export FURNISH_MAC_SIGN_IDENTITY='替换为固定的40位指纹'
@@ -59,7 +59,7 @@ node scripts/package-desktop.cjs --out "$out" &&
 
 执行前保存并用 Cmd+Q 正常退出旧版。若仅安装被运行检查阻止，退出后从安装命令继续。固定实体路径为 `~/Applications/Furnish.app`，原仓库的工作目录与缓存键沿用。首次迁移保留旧链接和目标，后续旧包留在安装器打印的隐藏 .noindex 备份目录。只在新版验收后清理。已固定的 Dock 项由脚本同步，未固定时可从 Applications 手动拖入。若 Dock 步骤失败，先核实安装结果，再单独运行 `swift scripts/update-macos-dock.swift ~/Applications/Furnish.app`。检查 `.local/desktop-executable.json` 和 `FURNISH_DESKTOP_EXE` 是否另行覆盖启动路径。
 
-本机包核对证书、标识 `local.furnish.desktop` 和系统生成的指定要求，拒绝按 cdhash 绑定。启动测试在隔离副本中用同一身份签署两种不同内容并比较要求。未设置指纹时该测试只做临时签名启动检查。更新时旧实体包也须通过相同证书与要求检查，证书轮换前需另行核对新旧要求并安排迁移。原理见 [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。
+本机包核对证书、标识 `local.furnish.desktop` 和系统生成的指定要求，拒绝按 cdhash 绑定。启动测试在隔离副本中用同一身份签署两种不同内容并比较要求。两处都未设置指纹时该测试只做临时签名启动检查。更新时旧实体包也须通过相同证书与要求检查，证书轮换前需另行核对新旧要求并安排迁移。原理见 [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。
 
 首次切换后按实际需要授权，记录弹窗请求方与资源。再用另一提交安装，核实 Dock、工作目录与同一操作是否仍提示。不要重置 TCC 或开启全盘访问。独立进程、不同资源及系统策略可能另行请求权限。
 

@@ -31,7 +31,7 @@ async function main(){
   const local=path.join(path.dirname(policy),'local-root.json');
   fs.copyFileSync(path.join(root,'desktop/main.cjs'),path.join(path.dirname(policy),'main.cjs'));
   const signing=require('./macos-signing.cjs');
-  const hash=process.env.FURNISH_MAC_SIGN_IDENTITY?signing.identity():'-';
+  const hash=signing.configuredFingerprint()!==undefined?signing.identity():'-';
   let previous;
   console.log(hash==='-'?'Isolated ad-hoc startup test only':'Testing signing continuity');
   function sign(){
