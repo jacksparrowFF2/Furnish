@@ -100,7 +100,13 @@ const wirelessPanelVariants=Object.fromEntries([
  requiresWiring:false,depth:11,totalDepth:11,brand:'小米/Xiaomi',model:'XMWS01XS',
  sourceUrl:'https://item.m.jd.com/product/'+sku+'.html'
 }]));
-const panelOptions=Object.freeze({...panelVariants,...xiaomiPanelVariants,...wirelessPanelVariants});
+const panelOptions=Object.freeze({...panelVariants,...xiaomiPanelVariants,...wirelessPanelVariants,
+ 'xiaomi-screen-white':Object.freeze({
+  label:'小米智能中控屏 · 白色',listLabel:'小米智能中控屏 · 白色',group:'小米智能中控屏',
+  control:'smart',series:'screen',color:'white',requiresWiring:true,depth:12.4,totalDepth:39.4,
+  brand:'小米/Xiaomi',model:'XMZHP02LM',sourceUrl:'https://item.jd.com/100224242369.html'
+ })
+});
 // Series finish names from the official shop. Hex values are layout previews.
 const g12Colors=Object.freeze([
  ['#f5f5f2','暮雪白'],['#adacaa','太空银'],['#c2a989','星辰金'],

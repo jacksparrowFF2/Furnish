@@ -13,7 +13,9 @@ const wirelessGrey={
 };
 function build(T,f){
  const P=products(),key=P.value(f,'panelVariant'),{series,color}=P.panelSpec(f);
- let asset=series==='wireless'
+ let asset=series==='screen'
+  ?root.FurnishPanelXiaomiScreenAsset||(typeof require==='function'?require('../io/model-assets.js').local('panel-xiaomi-screen-blender-asset.js'):null)
+  :series==='wireless'
   ?root.FurnishPanelXiaomiWirelessAsset||(typeof require==='function'?require('../io/model-assets.js').local('panel-xiaomi-wireless-blender-asset.js'):null)
   :series
    ?(root.FurnishPanelXiaomiSwitch2Asset||(typeof require==='function'?require('../io/model-assets.js').local('panel-xiaomi-switch2-blender-asset.js'):null))?.variants[key]

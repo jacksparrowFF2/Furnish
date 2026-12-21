@@ -118,7 +118,9 @@ function buildProductPrices(dossiers){
   for(const [panelVariant,spec] of Object.entries(Products.panelOptions)){
     if(!spec.series)continue;
     const color=spec.color==='white'?'白色':'深空灰';
-    if(spec.series==='wireless'){
+    if(spec.series==='screen'){
+      bind('panel-xiaomi-screen','白色 · XMZHP02LM',{fields:{panelVariant},nominalOnly:true});
+    }else if(spec.series==='wireless'){
       bind('panel-xiaomi-wireless',color+' · 无线双开',{fields:{panelVariant},nominalOnly:true});
     }else{
       const productId=spec.series==='2pro'?'25749':'25273';

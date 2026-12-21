@@ -64,6 +64,7 @@ for(const [id,spec] of Object.entries(mijiaCeilingLights)){assetTypes[id]=spec.t
 suites.surface_light=['lighting-preview','lighting-planning'];
 const copy=o=>JSON.parse(JSON.stringify(o));
 assetTypes['panel-xiaomi-switch2']='panel_bull_g12';suites['panel-xiaomi-switch2']=['panel-xiaomi-switch2'];
+assetTypes['panel-xiaomi-screen']='panel_bull_g12';suites['panel-xiaomi-screen']=['panel-xiaomi-screen','electrical-planning'];
 assetTypes['panel-xiaomi-wireless']='panel_bull_g12';suites['panel-xiaomi-wireless']=['panel-xiaomi-wireless','electrical-planning'];
 assetTypes['panel-bull-g12']='panel_bull_g12';suites['panel-bull-g12']=['panel-bull-g12'];
 assetTypes['corner-bookcase']='bookshelf_yeswood_y00y06';assetTypes['corner-bookcase-580']='bookshelf_yeswood_y00y06058';suites['corner-bookcase-580']=['corner-bookcase-580'];suites['corner-bookcase']=['corner-bookcase'];
@@ -122,7 +123,7 @@ function sourceFiles(profile){
 }
 function profiles(){
  const items=C.library.flatMap(c=>c.items),byType=new Map(items.map(i=>[i[0],i])),out=[];
- for(const [id,type]of Object.entries(assetTypes)){const f=itemFixture(id==='curtain-mijia-3-pro-motor'?[type,'米家智能窗帘 3 Pro',2400,100,'#d3ba9e']:byType.get(type));if(id==='curtain-mijia-3-motor')Object.assign(f,{name:P.mijiaCurtain3Motor.model,curtainStyle:'single',curtainDrive:{mode:'electric',motor:P.mijiaCurtain3Motor.id}});if(id==='panel-xiaomi-switch2')Object.assign(f,P.editPanelVariant(f,'xiaomi-2pro-2-white'));if(id==='panel-xiaomi-wireless')Object.assign(f,P.editPanelVariant(f,'xiaomi-wireless-2-white'),{name:'小米智能无线开关（双开） · 白色'});if(id==='y52y09')Object.assign(f,B.preset('book-y52y09-low'),{type});out.push({id,type,route:'blender',fixture:f,asset:sourceFiles(id),tests:testsFor(id,type)});}
+ for(const [id,type]of Object.entries(assetTypes)){const f=itemFixture(id==='curtain-mijia-3-pro-motor'?[type,'米家智能窗帘 3 Pro',2400,100,'#d3ba9e']:byType.get(type));if(id==='curtain-mijia-3-motor')Object.assign(f,{name:P.mijiaCurtain3Motor.model,curtainStyle:'single',curtainDrive:{mode:'electric',motor:P.mijiaCurtain3Motor.id}});if(id==='panel-xiaomi-switch2')Object.assign(f,P.editPanelVariant(f,'xiaomi-2pro-2-white'));if(id==='panel-xiaomi-screen')Object.assign(f,P.editPanelVariant(f,'xiaomi-screen-white'),{name:'小米智能中控屏'});if(id==='panel-xiaomi-wireless')Object.assign(f,P.editPanelVariant(f,'xiaomi-wireless-2-white'),{name:'小米智能无线开关（双开） · 白色'});if(id==='y52y09')Object.assign(f,B.preset('book-y52y09-low'),{type});out.push({id,type,route:'blender',fixture:f,asset:sourceFiles(id),tests:testsFor(id,type)});}
  for(const [type,item]of byType)if(!originalTypes.has(type)&&!Object.values(assetTypes).includes(type))out.push({id:type,type,route:'parametric',fixture:itemFixture(item),tests:testsFor(type,type)});
  for(const [id,type]of [['mirror','mirror'],['curtain-single','curtain'],['curtain-double','curtain'],['tv-75','tv'],['tv-85','tv'],['tv-100','tv']]){
   const item=items.find(i=>i[0]===type&&(type==='tv'?i[1].startsWith(id.slice(3)):true));

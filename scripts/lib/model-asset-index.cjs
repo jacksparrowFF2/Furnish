@@ -31,6 +31,7 @@ docs['toshiba-d232']='OVEN-TOSHIBA-D232.md';
 const balcony=new Set(['mijia-xhqb10mj103','haier-ec8fa','panasonic-ni-m150np-p']);
 for(const id of balcony)docs[id]='BALCONY-APPLIANCES-24.md';
 docs['panel-bull-g12']='PANEL-BULL-G12.md';docs['panel-xiaomi-switch2']='PANEL-XIAOMI-SWITCH2.md';
+docs['panel-xiaomi-screen']='PANEL-XIAOMI-SCREEN.md';
 docs['panel-xiaomi-wireless']='PANEL-XIAOMI-WIRELESS.md';
 const supplies=require('./storage-supply-specs.json');for(const id of Object.keys(supplies))docs[id]='STORAGE-CABINET-2400.md';
 const garments=require('./garment-photo-specs.json');for(const id of Object.keys(garments))docs[id]='GARMENT-PHOTO-CARDS.md';

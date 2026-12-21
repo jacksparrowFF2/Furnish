@@ -160,9 +160,11 @@ function lightTerminal(from,target){
 function lightingControls(work,rooms,visible=()=>true){
  const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
  for(const t of lights)if(t.source.section?.light)t.stripLines=stripLines(t.source);
- const byId=new Map(lights.map(t=>[t.id,t])),routes=[];
+ const byId=new Map(lights.map(t=>[t.id,t])),routes=[],screens=[];
  for(const source of work.furniture){
-  if(!source.panelActions?.length||!panel(source)||!visible(source,source.id))continue;
+  if(!panel(source)||!visible(source,source.id))continue;
+  if(P().panelSpec(source)?.series==='screen')screens.push(source);
+  if(!source.panelActions?.length)continue;
   const spec=P().panelSpec(source),control=spec?.control==='smart'?'smart':'conventional';
   // Planning reminder for mains-powered smart lighting switches only.
   const reserveNeutral=control==='smart'&&spec.requiresWiring!==false;
@@ -184,7 +186,7 @@ function lightingControls(work,rooms,visible=()=>true){
    routes.push({source,key,label,stops,control,reserveNeutral,anchor:lightKeyAnchor(source,key,spec)});
   }
  }
- return {lights,routes};
+ return {lights,routes,screens};
 }
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
 // uses a common tangent through intermediate lamps and wall detours.
@@ -757,7 +759,7 @@ function endpointKind(f){
  if(spec?.requiresWiring===false)return null;
  if(P().supports(f,'networkPort')&&P().value(f,'networkPort')===true)return 'network';
  if(spec?.group==='信息类'&&/net[56]/.test(P().value(f,'panelVariant')))return 'network';
- if(spec?.gangs||spec?.group==='插座类'||spec?.control==='sensor'||P().definition(f)?.trackSocket)return 'power';
+ if(spec?.requiresWiring||spec?.gangs||spec?.group==='插座类'||spec?.control==='sensor'||P().definition(f)?.trackSocket)return 'power';
  return null;
 }
 function endpoint(f,plan,furniture){

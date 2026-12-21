@@ -127,9 +127,9 @@ globalThis.FurnishElectricalUI=(()=>{
   node.onpointerleave=()=>previewLighting(null);
  }
  function drawLighting(g,exporting,visibleLayers,palette){
-  const {lights,routes,focused,highlight}=lightMap(visibleLayers);
+  const {lights,routes,screens,focused,highlight}=lightMap(visibleLayers);
   const k=1/(exporting ? .075:view.s),rotation=-drawingRotation();
-  const curvesByKey=lightPaths(lights,routes),switches=new Map(),connected=new Set(),lit=new Set();
+  const curvesByKey=lightPaths(lights,routes),switches=new Map(screens.map(f=>[f,!focused||exporting])),connected=new Set(),lit=new Set();
   const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
   const curves=routes.map((r,index)=>{
    const on=exporting||highlight(r),color=lightStyles[r.control].color;
@@ -167,7 +167,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const [x,y]=project(f);
    let dx=0,dy=0;
    const keys=routes.filter(r=>r.source===f);
-   const pitch=keys[0].anchor.pitch/k;
+   const pitch=keys.length?keys[0].anchor.pitch/k:0;
    const separated=keys.length>1||f.w/k>=20;
    if(pitch>=7&&separated){
     const slots=FurnishProducts.panelKeys(f).length,width=slots*pitch;
@@ -205,7 +205,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/>`:'';
 
    const number=relations.locations.get(f.id).number;
-   const neutral=keys[0].reserveNeutral?`<g data-neutral-for="${esc(f.id)}" transform="translate(${dx<0?-14:14} ${dy>0?10:-10})">
+   const neutral=(keys[0]?.reserveNeutral??FurnishProducts.panelSpec(f).requiresWiring)?`<g data-neutral-for="${esc(f.id)}" transform="translate(${dx<0?-14:14} ${dy>0?10:-10})">
     <title>${number} · 预留零线（N）</title>
     <circle r="7" fill="#28669b" stroke="${palette.paper}" stroke-width="1.4"/>
     <text text-anchor="middle" dominant-baseline="central" fill="white" font-weight="700" font-size="9">N</text>
@@ -374,6 +374,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const series=product.panelLine&&tr(...product.panelLine);
    const model=r.variant.model?detail:series;
    const type=product.trackSocket?`${tr('轨道插座','Track socket')} · ${variantLabel}`
+    :r.variant.series==='screen'?tr('智能中控屏','Smart control screen')
     :r.variant.requiresWiring===false?tr('无线开关','Wireless switch')
     :r.variant.control==='smart'?tr('墙壁开关','Wall switch'):detail;
    const control=r.variant.control||product.trackSocket?.control,category=controlLabels[control];
