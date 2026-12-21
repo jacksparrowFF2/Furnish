@@ -155,3 +155,35 @@ console.log('PASS wiring geometry, anchor changes and loss, edit protection, imp
  assert.throws(()=>apply([route]),/端点/);
  assert.equal(route.points.at(-1).furnitureId,socket.id);
 }
+
+// Two independent cables may terminate at one pass-through without changing its model.
+{
+ const P=require('../src/core/product-rules.js');
+ const hole={...data,panelVariant:'cable'};
+ assert.equal(P.value(hole,'networkPort'),false);
+ const active={...hole,networkPort:true},weak={...box,type:'electrical_box_weak'};
+ assert.equal(E.endpointKind(active),'network');
+ assert.throws(()=>P.validate({...data,networkPort:true}),/网络端口/);
+ assert.throws(()=>P.validate({...active,networkPort:'yes'}),/网络端口/);
+ const wires=['wan','spare'].map(id=>({id,kind:'network',name:id,points:[route.points[0],{...route.points.at(-1),furnitureId:active.id}]}));
+ const view={...legacy,furniture:[weak,active],wireRoutes:wires};
+ const project=J.pack({...payload,current:view,designs:[{name:'直出',work:view}]});
+ assert.equal(project.version,125);
+ const restored=J.unpack(project);
+ const disk={...next,v:125,work:{[plan.id]:view},designs:[{name:'直出',planId:plan.id,work:view}]};
+ const stored=R.parse(JSON.parse(R.text(disk)));
+ const cached=Cache.load({key:'huxing-design-v125',read:key=>key==='huxing-design-v125'?JSON.stringify(stored):null,firstPlan:plan,restore:W.restore});
+ for(const item of [restored.current,restored.designs[0].work,stored.work[plan.id],cached.work[plan.id],W.restore(W.restore(clone(view),plan),plan)]){
+  const moved=clone(item.furniture);
+  Object.assign(moved[1],{cx:3200,cy:910,mountHeight:607});
+  assert.equal(item.wireRoutes.length,2);
+  for(const wire of item.wireRoutes){
+   assert.deepEqual(E.routeGeometry(wire,model,moved).points.at(-1),{x:3200,y:910,z:650});
+   assert(E.routeGeometry(wire,model,[weak,hole]).unresolved);
+  }
+ }
+ const changed={...active};
+ P.applyPanelEdit(changed,P.editPanelVariant(changed,'tv'));
+ assert(!Object.hasOwn(changed,'networkPort'));
+ assert.equal(E.endpointKind(changed),null);
+}

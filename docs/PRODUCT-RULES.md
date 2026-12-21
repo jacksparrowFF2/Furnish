@@ -1,3 +1,6 @@
+
+2026-12-21（出线孔关联）。出线孔的 networkPort 仅对非导入模型的 cable 面板有效，缺失为关闭，显式布尔值使用 v125。换成其他款式清除标记，原网口照常支持网线。此属性不改变实体、材质或空间确认。
+
 2026-12-20（组合吊柜安装标高）。有组合包络的厨房吊柜在 nativeVertical 中将局部上下界加上 baseElevation，保留原有 mountHeight 默认值与顶部模块偏移。独立模块偏移由组合包络处理，地柜仍只走原偏移路径。wallAssemblyElevationRule 仅用于这类吊柜的派生空间指纹，旧方案无需重写。验证见 tests/test-kitchen-plan-edges.cjs。
 
 2026-12-20（测距框）。家具可选布局属性 `clearanceBox` 为户型原始毫米坐标 [左, 上, 右, 下]，四值有限、绝对值不超过 10⁷，宽高严格为正。默认及历史缺失保持无框。导入拒绝无效框，宽松恢复丢弃无效框。移动、旋转、剪切和替换保留原地参照，复制粘贴按实际偏移平移独立副本。框不属于实体，不改变空间确认；测距缓存读取框及图纸方向。验证见 tests/test-light-clearances.cjs、tests/test-light-clearances-ui.cjs。

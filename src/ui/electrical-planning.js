@@ -864,7 +864,7 @@ globalThis.FurnishElectricalUI=(()=>{
   return `<form id="electrical-form">
     ${propertyObjectHeader('',`${r.number} · ${r.variant.label}`,{meta:locked?'<p class="property-lock">已锁定</p>':''})}
     ${furniturePriceField(f,locked)}
-    <div class="form"><div class="full electrical-type-row"><div><small class="muted">名称（款式）</small><div data-electrical-style>${esc(r.variant.label)}</div></div><button type="button" class="btn outline" data-electrical-replace ${dis}>原位替换</button></div>${panelColorSelect(f,'name="panelColor"',dis)}</div>${usage}
+    <div class="form"><div class="full electrical-type-row"><div><small class="muted">名称（款式）</small><div data-electrical-style>${esc(r.variant.label)}</div></div><button type="button" class="btn outline" data-electrical-replace ${dis}>原位替换</button></div>${panelColorSelect(f,'name="panelColor"',dis)}${networkPortControl(f,dis)}</div>${usage}
     <h3>安装高度</h3>${propertyMetrics([['完成面底高',height(r.finishedBottom),r.finishedBottom===null?'':'mm'],['完成面中心高',height(r.finishedCenter),r.finishedCenter===null?'':'mm']])}
     <div class="form"><label class="full">底部离地 · 方案基准 (mm)<input name="bottom" type="number" min="0" max="20000" step="any" value="${r.bottom}" ${dis}></label></div><h3>位置与朝向</h3><div class="form"><label>中心 X (mm)<input name="cx" type="number" step="any" value="${f.cx}" ${dis}></label><label>中心 Y (mm)<input name="cy" type="number" step="any" value="${f.cy}" ${dis}></label><label>朝向 (°)<input name="rot" type="number" step="any" value="${f.rot}" ${dis}></label></div><div class="actions"><button class="btn primary" type="submit" ${dis}>应用面板属性</button></div></form>${actionEditor(f)}<details class="property-fold" data-property-fold="electrical-surface"><summary>贴墙／柜体侧面定位</summary><p class="muted">先应用高度，再选择该高度实际存在的板面。起点距离按面板中心计；放置后可继续独立调整。</p><label>安装面<select id="electrical-surface" ${dis}><option value="">请选择安装面</option>${surfaces.map((s,i)=>`<option value="${esc(s.key)}">${esc(s.label)} · 面${i+1} · ${Number(s.length.toFixed(1))} mm</option>`).join('')}</select></label><label>沿面中心距起点 mm<input id="electrical-offset" type="number" step="any" ${dis}></label><p id="electrical-surface-info" class="muted"></p><button class="btn" id="electrical-place" ${dis}>贴此面放置</button></details><div class="actions"><button class="btn" data-act="dup" ${dis}>复制面板</button><button class="btn danger" data-act="del" ${dis}>删除面板</button></div>`;
  }
@@ -884,6 +884,7 @@ globalThis.FurnishElectricalUI=(()=>{
      return Number(value);
     };
     const next={...current};
+    if(data.has('networkPort'))next.networkPort=FurnishProducts.validateField(current,'networkPort',data.get('networkPort')==='on');
     const purpose=data.get('purpose');
     if(purpose!==null){
      const input=E.pointName(purpose);

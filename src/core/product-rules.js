@@ -145,6 +145,7 @@ function editPanelVariant(f,key){
  return keepPanelActions(next);
 }
 function keepPanelActions(f){
+ if(!supports(f,'networkPort'))delete f.networkPort;
  if(f.panelLinks!==undefined&&!supports(f,'panelLinks'))delete f.panelLinks;
  if(f.panelActions!==undefined){
   const kept=retainedPanelActions(f,f.panelActions);
@@ -155,11 +156,13 @@ function keepPanelActions(f){
 }
 function applyPanelEdit(f,next){
  if(next.panelActions===undefined)delete f.panelActions;
+ if(next.networkPort===undefined)delete f.networkPort;
  if(next.panelLinks===undefined)delete f.panelLinks;
  return Object.assign(f,next);
 }
 const fields={
  panelVariant:{values:Object.keys(panelOptions),message:'请选择有效的86面板种类'},
+ networkPort:{boolean:true,formatVersion:125,message:'网络端口仅适用于出线孔，须为布尔值'},
  panelLinks:{formatVersion:115,message:'面板双控关联无效'},
  panelActions:{message:'面板按键配置无效'},
  inventoryArray:{message:'物品阵列参数无效'},
@@ -400,7 +403,7 @@ const types={
   solidModel:{global:'FurnishBullGB50KModel',module:'track-socket-bull-gb50k',geometryVersion:1},
   identity:{brand:'公牛/BULL',model:'GN-GB50K · 墨云灰 · 50厘米＋3个五孔',sourceUrl:'https://item.jd.com/100396204646.html'}
  },
- panel_bull_g12:{kind:'86开关插座面板',family:'wall-panel',panelLine:['公牛 G12','BULL G12'],clearanceReview:'missing',height:86,anchor:'bottom',footprintMin:{w:20,d:2},defaultFrontClearance:0,defaults:{mountHeight:0,panelVariant:'socket5-diagonal'},fields:['mountHeight','panelVariant'],create:['mountHeight','panelVariant'],nightLight:{variant:'nightlight',part:'diffuser',color:'#ffe2aa',previewCandela:.6,reach:1800},solidModel:{global:'FurnishPanelBullG12Model',module:'panel-bull-g12',geometryVersion:1},identity:{brand:'公牛/BULL',model:'G12 · 暮雪白 · 86型面板',sourceUrl:'https://item.jd.com/100071863715.html'}},
+ panel_bull_g12:{kind:'86开关插座面板',family:'wall-panel',panelLine:['公牛 G12','BULL G12'],clearanceReview:'missing',height:86,anchor:'bottom',footprintMin:{w:20,d:2},defaultFrontClearance:0,defaults:{mountHeight:0,panelVariant:'socket5-diagonal',networkPort:false},fields:['mountHeight','panelVariant'],create:['mountHeight','panelVariant'],nightLight:{variant:'nightlight',part:'diffuser',color:'#ffe2aa',previewCandela:.6,reach:1800},solidModel:{global:'FurnishPanelBullG12Model',module:'panel-bull-g12',geometryVersion:1},identity:{brand:'公牛/BULL',model:'G12 · 暮雪白 · 86型面板',sourceUrl:'https://item.jd.com/100071863715.html'}},
  art_glass_partition:{kind:'玻璃隔断',family:'art-glass',height:2400,anchor:'bottom',defaultFrontClearance:0,defaults:{mountHeight:0,artGlassPattern:'fluted'},fields:['mountHeight','artGlassPattern'],create:['mountHeight','artGlassPattern'],glass:{minWidth:100,minDepth:3,maxDepth:30,minHeight:100,maxSize:6000},solidModel:{global:'FurnishArtGlassModel',module:'art-glass',geometryVersion:1}},
  drying_rack_hotata_y024:hotataRack('2.4',2444,'100220349957','FurnishHotataY024Asset'),
  drying_rack_hotata_y024_2m:hotataRack('2',2030,'100294066834','FurnishHotataY024TwoMetreAsset'),
@@ -749,7 +752,7 @@ function coveringLayout(f){
  }
  return {...spec,open,h,head,hem,drop,bottom,parts};
 }
-const supports=(f,key)=>key==='curtainMotorSide'?curtainDrive(f)?.mode==='electric':curtainOpening.sideFields.includes(key)?!!curtainMotor(f)?.independent:(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='sinkDrain'?!!definition(f)?.fields?.includes(key)&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
+const supports=(f,key)=>key==='networkPort'?family(f,'wall-panel')&&!f.obj&&value(f,'panelVariant')==='cable':key==='curtainMotorSide'?curtainDrive(f)?.mode==='electric':curtainOpening.sideFields.includes(key)?!!curtainMotor(f)?.independent:(key==='curtainDrive'||key==='curtainPrices'||key==='curtainFullness')?!!curtainDrive(f):key==='panelLinks'?!!panelSpec(f)?.gangs&&!f.obj:key==='panelActions'?panelKeys(f).length>0:key==='paperArray'?!!definition(f)?.paperArray&&!f.obj:key==='pose3D'?!!definition(f)?.freeRotation&&!f.obj:key==='sinkDrain'?!!definition(f)?.fields?.includes(key)&&!f.obj:key==='groupId'||key==='mountHeight'&&bottomMode(f)==='offset'||definition(f)?.fields?.includes(key)||false;
 const family=(f,name)=>definition(f)?.family===name;
 function value(f,key){
  if(f[key]!=null)return f[key];

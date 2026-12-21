@@ -38,7 +38,7 @@ async function main(){
   await page.evaluate(async()=>{
    FurnishElectricalUI.setMode('furniture');
    drawer('panel',true);
-   const panel={id:'test-net-panel',name:'网络面板',type:'panel_bull_g12',color:'#fff',panelVariant:'phone-net6',w:86,d:10,h:86,cx:5500,cy:5284,rot:0,mountHeight:500};
+   const panel={id:'test-net-panel',name:'网络面板',type:'panel_bull_g12',color:'#fff',panelVariant:'cable',w:86,d:10,h:86,cx:5500,cy:5284,rot:0,mountHeight:500};
    const box={id:'test-net-box',name:'弱电箱',type:'electrical_box_weak',color:'#fff',w:300,d:120,h:400,cx:863,cy:3600,rot:-90,mountHeight:300};
    mutate(()=>{
     state.furniture.push(panel,box);
@@ -59,6 +59,31 @@ async function main(){
    };
    window.testThree=THREE;
   });
+  await page.evaluate(()=>{
+   FurnishElectricalUI.setMode('electrical');
+   selectIds(['test-net-panel']);
+  });
+  const portField=page.locator('#electrical-form select[name="networkPort"]');
+  assert.equal(await portField.inputValue(),'off');
+  await portField.selectOption('on');
+  await page.locator('#electrical-form').evaluate(form=>form.requestSubmit());
+  const linked=()=>page.evaluate(()=>FurnishElectrical.endpointKind(getF('test-net-panel')));
+  assert.equal(await linked(),'network');
+  await page.evaluate(()=>undo());
+  assert.equal(await linked(),null);
+  await page.evaluate(()=>redo());
+  assert.equal(await linked(),'network');
+  await page.screenshot({path:path.join(job.dir,'network-port.png')});
+  await page.evaluate(()=>{
+   FurnishElectricalUI.setMode('furniture');
+   selectIds(['test-net-panel']);
+  });
+  const setting=page.locator('[data-panel-settings] select[name="networkPort"]');
+  await setting.selectOption('off');
+  assert.equal(await linked(),null);
+  await setting.selectOption('on');
+  assert.equal(await linked(),'network');
+  await page.evaluate(()=>select(null));
   const toView=async view=>{
    await page.locator(`#viewSeg [data-view="${view}"]`).click();
    await page.waitForFunction(view=>viewMode===view&&!switching,view);
@@ -165,6 +190,8 @@ async function main(){
   await page.locator('#repository-loading').waitFor({state:'hidden'});
   assert.deepEqual(await page.evaluate(()=>state.wireRoutes[0].points[1]),{x:863,y:3600,z:60});
   assert.equal(await page.evaluate(()=>state.wireRoutes[0].conduitDiameter),25);
+  assert.equal(await linked(),'network');
+  assert.equal(await page.evaluate(async()=>(await FurnishMcp.execute('get_furniture_parameters',{id:'test-net-panel'})).parameters.networkPort.value),true);
   const route=await page.evaluate(()=>state.wireRoutes[0]);
   const receipt=await page.evaluate(async()=>{
    const {routes,revision}=await FurnishMcp.execute('get_wire_routes');
