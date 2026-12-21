@@ -127,9 +127,9 @@ globalThis.FurnishElectricalUI=(()=>{
   node.onpointerleave=()=>previewLighting(null);
  }
  function drawLighting(g,exporting,visibleLayers,palette){
-  const {lights,routes,screens,focused,highlight}=lightMap(visibleLayers);
+  const {lights,routes,smartPanels,focused,highlight}=lightMap(visibleLayers);
   const k=1/(exporting ? .075:view.s),rotation=-drawingRotation();
-  const curvesByKey=lightPaths(lights,routes),switches=new Map(screens.map(f=>[f,!focused||exporting])),connected=new Set(),lit=new Set();
+  const curvesByKey=lightPaths(lights,routes),switches=new Map(smartPanels.map(f=>[f,!focused||exporting])),connected=new Set(),lit=new Set();
   const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
   const curves=routes.map((r,index)=>{
    const on=exporting||highlight(r),color=lightStyles[r.control].color;
@@ -167,6 +167,8 @@ globalThis.FurnishElectricalUI=(()=>{
    const [x,y]=project(f);
    let dx=0,dy=0;
    const keys=routes.filter(r=>r.source===f);
+   const spec=FurnishProducts.panelSpec(f),smart=spec.control==='smart',wireless=spec.requiresWiring===false;
+   const halfHeight=smart?18:9;
    const pitch=keys.length?keys[0].anchor.pitch/k:0;
    const separated=keys.length>1||f.w/k>=20;
    if(pitch>=7&&separated){
@@ -176,42 +178,42 @@ globalThis.FurnishElectricalUI=(()=>{
    }
    const back=drawingPoint(FurnishKitchen.world(f,0,-k)).map((v,i)=>v/k-[x,y][i]);
    const vertical=Math.abs(back[0])>.7;
-   const offset=back.map(v=>v*(vertical?24:19));
+   const offset=back.map(v=>v*(vertical?24:halfHeight+10));
    // Keep the numbers of adjacent panels on the wall side, in physical order.
-   const axis=vertical?1:0,spacing=vertical?24:34;
+   const axis=vertical?1:0,spacing=vertical?40:34;
    const peers=anchors.filter(([u,v,p])=>switches.has(p)&&p!==f&&
     Math.abs(vertical?u-x:v-y)<5&&Math.abs(vertical?v-y:u-x)<spacing);
    for(const peer of peers){
     const gap=(vertical?y:x)-peer[axis];
     offset[axis]+=Math.sign(gap)*(spacing-Math.abs(gap))/2;
    }
-   // Keep the panel number and its neutral badge clear of the zoom controls.
+   // Keep the panel number and its supply badge clear of the zoom controls.
    let shifted=false;
    if(bounds){
     const left=bounds.left+x-view.x0/k,top=bounds.top+y-view.y0/k;
     const [a,b]=separated||peers.length?offset:[0,0];
-    if(left+a+22>hud.left&&left+a-22<hud.right&&top+b+18>hud.top&&top+b-18<hud.bottom){
-     shifted=true;offset[1]=hud.bottom+20-top;
+    if(left+a+22>hud.left&&left+a-22<hud.right&&top+b+halfHeight+2>hud.top&&top+b-halfHeight-2<hud.bottom){
+     shifted=true;offset[1]=hud.bottom+halfHeight+4-top;
      offset[0]=a;
     }
    }
    for(let ring=0;ring<=switches.size;ring++){
-    const options=ring?[[0,-22*ring],[-32*ring,0],[32*ring,0],[0,22*ring]]:shifted||separated||peers.length?[offset]:[[0,0]];
-    const free=options.find(([a,b])=>!occupied.some(([u,v])=>Math.abs(x+a-u)<32&&Math.abs(y+b-v)<22)
-     &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<21&&Math.abs(y+b-v)<16));
+    const options=ring?[[0,-40*ring],[-32*ring,0],[32*ring,0],[0,40*ring]]:shifted||separated||peers.length?[offset]:[[0,0]];
+    const free=options.find(([a,b])=>!occupied.some(([u,v,h])=>Math.abs(x+a-u)<32&&Math.abs(y+b-v)<halfHeight+h+4)
+     &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<21&&Math.abs(y+b-v)<halfHeight+7));
     if(free){[dx,dy]=free;break;}
    }
-   occupied.push([x+dx,y+dy]);
+   occupied.push([x+dx,y+dy,halfHeight]);
    const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/>`:'';
 
    const number=relations.locations.get(f.id).number;
-   const neutral=(keys[0]?.reserveNeutral??FurnishProducts.panelSpec(f).requiresWiring)?`<g data-neutral-for="${esc(f.id)}" transform="translate(${dx<0?-14:14} ${dy>0?10:-10})">
-    <title>${number} · 预留零线（N）</title>
-    <circle r="7" fill="#28669b" stroke="${palette.paper}" stroke-width="1.4"/>
-    <text text-anchor="middle" dominant-baseline="central" fill="white" font-weight="700" font-size="9">N</text>
+   const badge=smart?`<g data-${wireless?'wireless':'neutral'}-for="${esc(f.id)}" transform="translate(0 18)">
+    <title>${number} · ${wireless?'无线开关，免布线':'零火供电，预留零线'}</title>
+    <rect x="-15" y="-8" width="30" height="16" rx="6" fill="${wireless?'#16734b':'#28669b'}" stroke="${palette.paper}" stroke-width="1"/>
+    <text text-anchor="middle" dominant-baseline="central" fill="white" font-weight="700" font-size="10">${wireless?'无线':'零火'}</text>
    </g>`:'';
 
-   return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text>${neutral}</g>`);
+   return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy-(smart?9:0)})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text>${badge}</g>`);
   });
   const ports=routes.map(r=>{
    const {anchor,source}=r,step=anchor.pitch/k;

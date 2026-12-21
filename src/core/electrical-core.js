@@ -160,13 +160,13 @@ function lightTerminal(from,target){
 function lightingControls(work,rooms,visible=()=>true){
  const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
  for(const t of lights)if(t.source.section?.light)t.stripLines=stripLines(t.source);
- const byId=new Map(lights.map(t=>[t.id,t])),routes=[],screens=[];
+ const byId=new Map(lights.map(t=>[t.id,t])),routes=[],smartPanels=[];
  for(const source of work.furniture){
   if(!panel(source)||!visible(source,source.id))continue;
-  if(P().panelSpec(source)?.series==='screen')screens.push(source);
-  if(!source.panelActions?.length)continue;
   const spec=P().panelSpec(source),control=spec?.control==='smart'?'smart':'conventional';
-  // Planning reminder for mains-powered smart lighting switches only.
+  // Show the supply type even for an unassigned panel or curtain-only switch.
+  if(control==='smart')smartPanels.push(source);
+  if(!source.panelActions?.length)continue;
   const reserveNeutral=control==='smart'&&spec.requiresWiring!==false;
   for(const {key,label,gestures} of P().panelKeys(source)){
    const targets=new Set();
@@ -186,7 +186,7 @@ function lightingControls(work,rooms,visible=()=>true){
    routes.push({source,key,label,stops,control,reserveNeutral,anchor:lightKeyAnchor(source,key,spec)});
   }
  }
- return {lights,routes,screens};
+ return {lights,routes,smartPanels};
 }
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
 // uses a common tangent through intermediate lamps and wall detours.

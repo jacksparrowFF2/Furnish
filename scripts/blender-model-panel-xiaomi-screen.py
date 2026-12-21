@@ -149,16 +149,50 @@ for j, color in enumerate(['0b1439', '162762', '164ab0']):
         radii[[(-1,-1),(1,-1),(1,1),(-1,1)].index((sx, sy))] = h-1.52
         finish(loft(f'wave-{j}-{i}', sx*(34.5-w/2), 43.5+sy*(34.5-h/2),
                     w, h, radii, [(5.91+j*.045, 0), (5.955+j*.045, 0)]), wave)
-for digit, x in [('0', -23.5), ('8', -9.3), ('6', 22.8)]:
+def six(x, y):
+    # A continuous upper hook and a lower bowl with its own rounded shoulder.
+    contour = [(-6.1, -6.8)]
+
+    def curve(a, b, end):
+        start = contour[-1]
+        for step in range(1, 13):
+            t = step / 12
+            u = 1 - t
+            contour.append(tuple(u**3*start[k] + 3*u*u*t*a[k] +
+                                 3*u*t*t*b[k] + t**3*end[k] for k in (0, 1)))
+
+    contour.append((-6.1, 6.4))
+    curve((-6.1, 15.4), (5.8, 15.5), (5.8, 7.0))
+    contour.append((2.65, 7.0))
+    curve((2.65, 11.35), (-2.8, 11.35), (-2.8, 6.35))
+    contour.append((-2.8, 1.25))
+    curve((.45, 4.7), (6.1, 2.9), (6.1, -2.9))
+    contour.append((6.1, -6.8))
+    curve((6.1, -15.33), (-6.1, -15.33), contour[0])
+    contour.pop()
+    n = len(contour)
+    vertices = [((x+px)/1000, -z/1000, (y+py)/1000)
+                for z in (5.91, 6.08) for px, py in contour]
+    faces = [tuple(range(n)), tuple(reversed(range(n, 2*n)))]
+    faces.extend((i, i+n, (i+1)%n+n, (i+1)%n) for i in range(n))
+    mesh = bpy.data.meshes.new('digit-6')
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new('digit-6', mesh)
+    scene.collection.objects.link(obj)
+    recess(obj, capsule('tool', x, y-5.15, 5.6, 9.5, 5.5, 6.35))
+    finish(obj, ink)
+
+
+for digit, x in [('0', -23.5), ('8', -9.3)]:
     shape = loft('digit-'+digit, x, 43.5, 12.2, 26.4, [6]*4, [(5.91, 0), (6.08, 0)])
     if digit == '0':
         recess(shape, capsule('tool', x, 43.5, 5.6, 20, 5.5, 6.35))
     else:
         for y in [37.7, 49.3]:
             recess(shape, capsule('tool', x, y, 5.6, 8.6, 5.5, 6.35))
-        if digit == '6':
-            recess(shape, loft('tool', x+5, 49.1, 6, 5, [.25]*4, [(5.6, 0), (6.4, 0)]))
     finish(shape, ink)
+six(22.8, 43.5)
 plate('digit-1', 10, 43.5, 3.35, 26.4, .2, 5.91, 6.08, ink)
 plate('flag', 7.15, 55.15, 2.35, 3.1, .12, 5.91, 6.08, ink)
 for i in range(2):

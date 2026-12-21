@@ -16,7 +16,7 @@ assert.equal(E.endpointKind(screen),'power');
 assert.equal(P.panelSpec(screen).requiresWiring,true);
 const map=E.lightingControls({furniture:[screen]},[]);
 assert.deepEqual(map.routes,[]);
-assert.deepEqual(map.screens,[screen]);
+assert.deepEqual(map.smartPanels,[screen]);
 assert.equal(P.editPanelVariant(screen,'socket5-diagonal').d,10);
 const near=(a,b)=>assert(Math.abs(a-b)<.025);
 assert.equal(A.parts.length,29);

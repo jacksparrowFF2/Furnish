@@ -14,3 +14,14 @@
 | 970c5ec80b39490da932a8ebd182d7ff1477c77f78c7b7ae5c5cd9c312017adb | GLB |
 | 09366b49d35990694dff27ac52fabbbf0d554de80a03b3304699908422fe3cd4 | 作者脚本 |
 | 6967eccecf54b3259e4706207069fd31c8cbef05ab479c09046d31c857e60dd7 | 离线脚本 |
+
+## 2026-12-21 数字 6 局部修正
+
+首版数字 6 由双孔形状侧切，右侧仍留近似横杠。按原标注图改为连续上弧和独立闭合下环，正面机位、场景与光照沿用。已对照 verification.noindex/xmh/v2 与 digit6 的正面灰模、正面和斜面材质渲染。现可读为 08:16。按部件名比较发布数据，仅 digit-6 变化。其余 28 件及墙外包络不变。旧源与离线文件保留在项目模型目录 previous-clock-20261221。
+
+| SHA256 | 更新文件 |
+| --- | --- |
+| e345af58bfd319d59882c29fbaf044fbdc73f2cd7c9610a8d9cbd778f13c694b | blend |
+| 7319f69b67c7512d69d42f360e3df008d6bc42359665d337c91fef07000258cb | GLB |
+| 71ef35b5c6aeb0fd17dd832cab5e4c3211ed8d4613906f349ca0e800c0c1a986 | 作者脚本 |
+| da2c83d96910cb4291004dd8e0676a59cf89ffb72d759155efcd30ba8b25796b | 离线脚本 |
