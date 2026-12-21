@@ -774,7 +774,6 @@ window.View3D = {
   shot:() => impl?.shot(), groundAt:(x, y) => impl?.groundAt(x, y) ?? null, flyToRoom:id => impl?.flyToRoom(id),
   image:() => impl?.image()||null, focusSelection:options => impl?.focusSelection(options),
   materialCatalog:() => impl?.materialCatalog()??[], locateMaterial:target => impl?.locateMaterial(target),
-  toggleWeakBox:id=>impl?.toggleWeakBox(id),
   furnitureScreenPoint:f => impl?.furnitureScreenPoint(f)??null,
   highlightIssue:(item,volumes,options) => impl?.highlightIssue(item,volumes,options),
   refreshSwitchLights:() => impl?.refreshSwitchLights(),
@@ -3878,7 +3877,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,toggleWeakBox,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>

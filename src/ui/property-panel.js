@@ -129,7 +129,6 @@ function renderFab(){
     ? `<div class="fab-primary"><span class="name">${f ? esc(nm(propertyFurnitureName(f))) : tr(`已选 ${ids.length} 件`, `${ids.length} selected`)}</span>`
       + (f?`<button class="btn fab-size" data-fab-edit="size" aria-haspopup="dialog" aria-expanded="false" ${furnitureLocked(f)||furnitureError(f)||f.paperArray?'disabled':''} title="${f.paperArray?tr('通过纸品阵列参数调整整体尺寸','Adjust overall size through paper array settings'):furnitureUsesDetailedDesign(f)?tr('打开柜体详细设计','Open cabinet designer'):tr('调整占地尺寸','Edit footprint size')}"><b>${Number(FurnishProducts.dimensions(f).w.toFixed(2))} × ${Number(FurnishProducts.dimensions(f).d.toFixed(2))}${FurnishProducts.definition(f)?.wallRecess?' × '+Number(FurnishProducts.height(f).toFixed(2)):''}</b><small>mm · ${furnitureUsesDetailedDesign(f)?tr('详细设计','Design'):tr('尺寸','Size')}</small></button>`:'')
       + `<button class="btn" data-fab-edit="distance" aria-haspopup="dialog" aria-expanded="false" ${selItems().some(v=>furnitureError(v))?'disabled':''}>${tr('四向净距','Clearances')}</button></div><div class="fab-actions">`
-      + (is3D()&&FurnishElectricalBoxModel.canInspect(f)?`<button class="btn" data-box-inspect title="${tr('也可直接点箱门开合，不改变方案','Click the door to swing it open or closed')}">${FurnishElectricalBoxModel.inspecting(f)?tr('关闭箱门','Close cover'):tr('打开箱门','Open cover')}</button>`:'')
       + (is3D()?moveButton():'')
       + b('rotL', 'rotL', tr('逆时针 90°', 'Rotate left')) + b('rotR', 'rotR', tr('顺时针 90°', 'Rotate right')) + b('flip', 'flip', tr('镜像', 'Mirror'))
       + (ids.length>1?`<button class="btn" data-act="${selItems().every(f=>f.groupId&&f.groupId===selItems()[0].groupId)?'ungroup':'group'}">${selItems().every(f=>f.groupId&&f.groupId===selItems()[0].groupId)?tr('解组','Ungroup'):tr('打组','Group')}</button>`:'')
@@ -148,10 +147,6 @@ function renderFab(){
     bubble.querySelector('[data-clear-boundary]')?.addEventListener('click',()=>saveClearanceBox(null));
     fab.before(bubble);
   }
-  fab.querySelector('[data-box-inspect]')?.addEventListener('click',()=>{
-    window.View3D.toggleWeakBox(f.id);
-    fab.querySelector('[data-box-inspect]')?.focus({preventScroll:true});
-  });
   const move=fab.querySelector('[data-scene-move]');if(move)move.onclick=()=>{ui.sceneMove=!ui.sceneMove;window.View3D?.sync();renderFab();};
   fab.querySelectorAll('[data-fab-edit]').forEach(b=>b.onclick=()=>openFabEditor(b.dataset.fabEdit));
   queueFabPosition();

@@ -17,28 +17,33 @@ async(page,V)=>{
    await V.waitForCache(p);
    await p.getByRole('button',{name:'3D 场景',exact:true}).click();await p.waitForFunction(()=>is3D()&&!switching&&window.testBox);
    await V.clickCanvasTool(p,'#vSelection');await p.waitForTimeout(850);
-   const button=p.locator('[data-box-inspect]'),before=await p.evaluate(()=>snap());
+   const before=await p.evaluate(()=>snap());
+   const checkToolbar=async()=>{
+    check(await p.locator('#fab [data-scene-move]').isVisible(),'move action remains');
+    check(!await p.locator('#fab [data-box-inspect]').count()&&!/打开箱门|关闭箱门/.test(await p.locator('#fab').innerText()),'no separate cover button');
+   };
    const end=open=>p.waitForFunction(open=>{
     const leaf=window.testBox.children.find(c=>c.children.some(m=>m.userData.weakBoxDoor));
     return leaf&&leaf.rotation.y===(open?-Math.PI/2:0);
    },open,{timeout:6000});
-   await end(false);
+   await end(false);await checkToolbar();
    const canvas=await p.locator('#view3d canvas').first().boundingBox();
    const click=(x,y)=>p.mouse.click(canvas.x+canvas.width*x,canvas.y+canvas.height*y);
    await click(.5,.59);
    await end(true);
+   await checkToolbar();
    await p.screenshot({path:V.output('playwright/weak-box/'+mode+'.png')});
    await click(.13,.58);
-   await end(false);
+   await end(false);await checkToolbar();
    await click(.5,.59);
    await end(true);
    await click(.5,.59);
    check(await p.evaluate(()=>selIds()[0]==='device'),'click through opening');
-   check(!await button.count(),'inspection remains during device selection');
    await end(true);
-   await p.evaluate(()=>selectIds(['weak']));check(await button.innerText()==='关闭箱门','close action');
-   await button.click();await end(false);check(await p.evaluate(()=>snap())===before,'restore without editing');
-   await button.click();await p.reload();await p.waitForFunction(()=>!repositoryBooting);
+   await click(.13,.58);await end(false);
+   check(await p.evaluate(()=>snap())===before,'restore without editing');
+   await click(.5,.59);await end(true);
+   await p.reload();await p.waitForFunction(()=>!repositoryBooting);
    check(await p.evaluate(()=>getF('device')?.mountHeight===1300&&!FurnishElectricalBoxModel.inspecting(getF('weak'))),'refresh');
    check(!errors.length,errors.join(';'));results.push({mode,passed:true});
   }finally{await ctx.close();}
