@@ -2219,6 +2219,23 @@ function refreshElectricalRoom(){
     (camera.position.y<=H&&roomAtWorld(camera.position));
   return FurnishElectricalUI.updateCameraRoom(room||null);
 }
+// Round only the preview of short, unbound leads. Keep every endpoint and
+// limit both trims to less than half a span, including closely spaced turns.
+function patchTrace(points,radius){
+  const curve=new THREE.CurvePath();
+  let start=points[0];
+  for(let i=1;i<points.length-1;i++){
+    const a=points[i-1],b=points[i],c=points[i+1];
+    const left=b.distanceTo(a),right=b.distanceTo(c);
+    const trim=Math.min(.032,left*.42,right*.42);
+    const enter=b.clone().lerp(a,trim/left),exit=b.clone().lerp(c,trim/right);
+    curve.add(new THREE.LineCurve3(start,enter));
+    curve.add(new THREE.QuadraticBezierCurve3(enter,b,exit));
+    start=exit;
+  }
+  curve.add(new THREE.LineCurve3(start,points.at(-1)));
+  return new THREE.TubeGeometry(curve,Math.ceil(curve.getLength()/.003)+12,radius,12,false);
+}
 function syncElectrical(){
   if(demo)return;
   refreshElectricalRoom();
@@ -2239,7 +2256,7 @@ function syncElectrical(){
   }
   const world=({x,y,z})=>new THREE.Vector3(wx(x),M(z),wz(y));
   const up=new THREE.Vector3(0,1,0),part=new THREE.Object3D();
-  for(const {kind,path,editing,diameter} of overlay.paths){
+  for(const {kind,path,editing,diameter,freeEnds} of overlay.paths){
     const points=path.map(world);
     if(overlay.conduitView){
       electricalG.add(FurnishConduitModel.build(THREE,points,FurnishElectrical.conduitProfile(diameter),{kind,editing}));
@@ -2251,10 +2268,18 @@ function syncElectrical(){
       if(!a.equals(b))segments.push([a,b]);
     }
     if(!segments.length)continue;
-    const radius=editing ? .014 : .008;
-    const material=new THREE.MeshBasicMaterial({color:FurnishWiringUI.colors[kind],depthTest:false,depthWrite:false,transparent:true,toneMapped:false});
-    const bars=new THREE.InstancedMesh(new THREE.CylinderGeometry(radius,radius,1,6),material,segments.length);
-    segments.forEach(([a,b],i)=>{
+    const network=kind==='network',color=FurnishWiringUI.colors[kind];
+    const radius=network?(editing ? .0045 : .0032):(editing ? .014 : .008);
+    const patch=network&&freeEnds&&segments.length===points.length-1&&segments.length>1&&
+      segments.reduce((sum,[a,b])=>sum+a.distanceTo(b),0)<=2;
+    // Opaque surfaces hide the foreground pass. The faint pass keeps buried
+    // runs readable without painting solid pipes across panels and furniture.
+    const material=network
+      ? new THREE.MeshPhongMaterial({color,emissive:0x0a3977,specular:0x426b94,shininess:22,toneMapped:false})
+      : new THREE.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true,toneMapped:false});
+    const bars=patch?new THREE.Mesh(patchTrace(points,radius),material):
+      new THREE.InstancedMesh(new THREE.CylinderGeometry(radius,radius,1,network?12:6),material,segments.length);
+    if(!patch)segments.forEach(([a,b],i)=>{
       const direction=new THREE.Vector3().subVectors(b,a);
       part.position.copy(a).lerp(b,.5);
       part.scale.set(1,direction.length()+radius,1);
@@ -2263,6 +2288,26 @@ function syncElectrical(){
       bars.setMatrixAt(i,part.matrix);
     });
     bars.renderOrder=editing?61:60;
+    if(network){
+      bars.name=patch?'Network patch trace':'Network trace';
+      const hidden=bars.clone(false);
+      hidden.name='Occluded network trace';
+      hidden.material=new THREE.MeshBasicMaterial({color,depthFunc:THREE.GreaterDepth,depthWrite:false,
+        transparent:true,opacity:editing ? .55 : .24,toneMapped:false});
+      bars.add(hidden);
+      // Mark the exact free coordinates, without inventing a socket or
+      // extending a cable to the nearest faceplate.
+      if(patch)for(const [tip,next] of [[points[0],points[1]],[points.at(-1),points.at(-2)]]){
+        const length=Math.min(.012,tip.distanceTo(next)*.4);
+        const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(radius*1.42,radius*1.15,length,12),
+          new THREE.MeshPhongMaterial({color:0xb3d5ed,emissive:0x374450,toneMapped:false}));
+        sleeve.name='Network trace end';
+        const direction=tip.clone().sub(next).normalize();
+        sleeve.position.copy(tip).addScaledVector(direction,-length/2);
+        sleeve.quaternion.setFromUnitVectors(up,direction);
+        bars.add(sleeve);
+      }
+    }
     electricalG.add(bars);
   }
 }

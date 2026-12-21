@@ -11,7 +11,7 @@ const {runtimeFiles}=require('../scripts/package-desktop.cjs');
 const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
 
 const root=path.resolve(__dirname,'..');
-const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json');
+const source=process.env.FURNISH_TEST_PROJECT||require('../scripts/project-models.cjs').projectPath(root,'projects/1601/archives/legacy-root-workspace.furnish.json');
 const hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex');
 
 async function main(){
@@ -47,7 +47,10 @@ async function main(){
       {x:box.cx,y:box.cy,z:500,furnitureId:box.id},{x:box.cx+400,y:box.cy,z:2200},
       {x:panel.cx,y:box.cy,z:2200},{x:panel.cx,y:panel.cy,z:2200},{x:panel.cx,y:panel.cy,z:543,furnitureId:panel.id}
      ]},
-     {id:'test-power',kind:'power',name:'客厅电线',points:[{x:3500,y:3900,z:300},{x:5000,y:3900,z:300}]}
+     {id:'test-power',kind:'power',name:'客厅电线',points:[{x:3500,y:3900,z:300},{x:5000,y:3900,z:300}]},
+     {id:'test-patch',kind:'network',name:'柜内跳线',points:[
+      {x:5300,y:5284,z:460},{x:5400,y:5284,z:460},{x:5400,y:5284,z:670},{x:5300,y:5284,z:670}
+     ]}
     ];
    });
    // Observe the actual scene submitted to Three.js without a production test API.
@@ -123,6 +126,19 @@ async function main(){
    });
   });
   assert(await assertRendered(),'rendered network segments follow the shared chamfered 3D path');
+  assert(await page.evaluate(()=>{
+   const patch=testElectricalGroup.getObjectByName('Network patch trace');
+   const wire=testElectricalGroup.getObjectByName('Network trace');
+   const hidden=wire.getObjectByName('Occluded network trace');
+   const ends=patch.children.filter(o=>o.name==='Network trace end');
+   const curve=patch.geometry.parameters.path;
+   return patch.geometry.type==='TubeGeometry'&&patch.geometry.parameters.radius===.0032&&
+    curve.curves.filter(c=>c.isQuadraticBezierCurve3).length===2&&ends.length===2&&
+    Math.abs(curve.getPoint(0).distanceTo(curve.getPoint(1))-.21)<1e-6&&
+    wire.geometry.parameters.radiusTop===.0032&&wire.material.depthTest&&
+    hidden.material.depthFunc===testThree.GreaterDepth&&hidden.material.opacity<.5&&
+    hidden.count===wire.count;
+  }),'network trace keeps endpoints, rounds patch leads and dims hidden sections');
   assert(await page.locator('.electrical-scene-marker').filter({hasText:'弱'}).count());
   assert.equal(await page.evaluate(()=>View3D.progressiveState()?.editing),true);
   const network=page.locator('[data-wire-inspect="test-network"]');
@@ -233,7 +249,7 @@ async function main(){
   console.log('PASS 3D wiring, real conduit geometry, route isolation, 2D draft, undo/redo, saved reload and offline file://. '+job.dir);
  }finally{
   if(browser)await browser.close();
-  if(app){if(!passed)app.process().kill('SIGKILL');await app.close().catch(()=>{});}
+  if(app){await app.close().catch(()=>{});}
   assert.equal(hash(),before);
   job.finish(passed);
  }
