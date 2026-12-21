@@ -4,7 +4,7 @@
 
 Furnish 1.0 的 Apple Silicon 便携包发布状态见 [GitHub Releases](https://github.com/jacksparrowFF2/Furnish/releases/tag/v1.0)。下载后用 Finder 将 ZIP 完整解压到有写入权限的位置，双击其中的 `Furnish.app`，保留同目录的程序资源。便携包内置运行时，可直接离线启动。源码安装及本机工作区迁移见下文。
 
-应用使用 ad-hoc 签名，未经 Apple 公证。如果首次启动时提示开发者无法验证，可在确认下载来源和 SHA-256 后，在「系统设置 → 隐私与安全性」中对该应用选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
+历史便携包使用 ad-hoc 签名，未经 Apple 公证。如果首次启动时提示开发者无法验证，可在确认下载来源和 SHA-256 后，在「系统设置 → 隐私与安全性」中对该应用选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
 
 2026-11-16快捷启动修复：保留Electron原文件名的Mac包及符号链接快捷入口现按实际嵌入位置找到包外配置。源码更新后，已有 `.app` 内的桌面壳也需更新并重新签名；不能仅更新网页源码。新增无root覆盖变量的真实启动验收见[修复记录](validation/macos-startup-20261116/README.md)。
 
@@ -28,32 +28,48 @@ node -p 'process.platform + " " + process.arch'
 npm ci
 mkdir -p output/mac-preflight
 node scripts/doctor-macos.cjs --json > output/mac-preflight/environment.json
-npm run desktop:package
-open release/Furnish-darwin-arm64.noindex/Furnish.app
+# 日常安装按下文配置签名后执行
 ```
 
-首次依赖安装需要联网。若 `npm ci` 的 Electron 安装脚本被本机 npm 策略禁用，先按本机策略允许该依赖，再执行 `node node_modules/electron/install.js`；不要从 Windows 复制 `node_modules`。本机包旁的 `furnish-desktop.json` 指向本次 Mac 源码目录，后续更新网页源码刷新即可；更新 `desktop/` 壳需用新的空输出目录重新打包并重启。
+首次依赖安装需要联网。若 `npm ci` 的 Electron 安装脚本被本机 npm 策略禁用，先按本机策略允许该依赖，再执行 `node node_modules/electron/install.js`；不要从 Windows 复制 `node_modules`。本机包内签名保护的 `local-root.json` 指向本次 Mac 源码目录，后续更新网页源码刷新即可；更新 `desktop/` 壳需用新的空输出目录重新打包并重启。
 
 环境预检只读检查平台、Node/Electron 架构、工作目录写权限、macOS 打包工具，以及 Blender／Codex 程序发现；返回 `preflightPassed` 不代表实机验收完成。预检失败返回非零退出码；JSON 仍完整输出，便于排查。24GB 是目标机器配置，不是程序要预先申请的内存。
 
 ## 日常入口与文件位置
 
-- 源码桌面：`npm run desktop`，或打包后双击 `start-furnish-desktop.command`。源码入口需要 Node，打包目录内的同名入口可直接使用包内运行时。
+- 日常桌面：`npm run desktop`（开发模式另用 `npm run desktop:dev`，使用独立的 Electron 身份），或打包后双击 `start-furnish-desktop.command`。源码入口需要 Node，打包目录内的同名入口可直接使用包内运行时。
 - 本地服务：双击 `start-furnish.command`，或 `node scripts/serve.cjs --open`，默认打开系统浏览器并绑定 `127.0.0.1:8765`。
 - 原离线入口：直接打开 `index.html`，保留二维、三维、缓存和手动导入导出；正式文件自动保存与 Blender 服务需要 HTTP／桌面入口。
 - `.command` 保持 LF 和可执行位；若通过 ZIP/文件复制丢失执行位，可在仓库中执行 `chmod +x ./*.command`。Finder 不读取交互 shell 的启动配置，入口补充 `/opt/homebrew/bin` 和 `/usr/local/bin`；nvm 等自定义 Node 路径可从已配置的 Terminal 启动。
-- 工作区位于 `.app` **旁边**。本机包连接源码目录。`--portable` 包使用包外层目录的 `projects/workspace.furnish.json`，可加 `--with-project 1601` 随包复制已登记的私有模型。移动时一起保留包旁的程序资源和工作区。
+- 便携工作区位于 `.app` **旁边**。本机包连接源码目录。`--portable` 包使用包外层目录的 `projects/workspace.furnish.json`，可加 `--with-project 1601` 随包复制已登记的私有模型。移动时一起保留包旁的程序资源和工作区。
 - 桌面缓存：`~/Library/Application Support/Furnish/desktop/<工作目录哈希>`；不同工作目录隔离，区分大小写的 Mac 文件系统不会混用仅大小写不同的路径。
 - Cmd+S 保存；Cmd+Z / Cmd+Shift+Z 撤销／重做。Mac“编辑”菜单在普通文本输入中调用原生编辑，在画布和编辑器中沿现有键盘／撤销链处理。关闭最后一个窗口后保留应用及其后台，点击 Dock 或再次启动可重开；Cmd+Q 才退出并关闭自己拥有的后台，借用后台保留。
-- 本机正式桌面版升级时，确认新包通过验收且连接原工作目录，更新 `~/Applications/Furnish.app` 后同步执行 `swift scripts/update-macos-dock.swift ~/Applications/Furnish.app`。Dock 会记录应用包的实际位置。脚本保留 Furnish 在 Dock 中的位置，并刷新 Dock。升级后用 Cmd+Q 退出旧实例，再从 Dock 打开。
+## 日常版固定签名与安装
+
+在 Xcode 设置的 Apple Accounts 中选自己的账号和团队，在 Manage Certificates 中创建或选用 Apple Development 代码签名身份（已有 Developer ID Application 也可）。私钥留在登录钥匙串。运行 `security find-identity -v -p codesigning`，核对团队并把所选证书的 40 位指纹填入下行，可将该 export 放进本机 shell 配置。不要提交私钥或设置全局信任。没有有效身份时停止日常打包。
+
+```bash
+export FURNISH_MAC_SIGN_IDENTITY='替换为固定的40位指纹'
+out="release/Furnish-darwin-$(uname -m)-$(git rev-parse --short HEAD).noindex"
+node scripts/package-desktop.cjs --out "$out" &&
+  FURNISH_DESKTOP_EXE="$PWD/$out/Furnish.app/Contents/MacOS/Electron" node scripts/verify-desktop-startup.cjs &&
+  node scripts/macos-signing.cjs "$out/Furnish.app" &&
+  open "$HOME/Applications/Furnish.app"
+```
+
+执行前保存并用 Cmd+Q 正常退出旧版。若仅安装被运行检查阻止，退出后从安装命令继续。固定实体路径为 `~/Applications/Furnish.app`，原仓库的工作目录与缓存键沿用。首次迁移保留旧链接和目标，后续旧包留在安装器打印的隐藏 .noindex 备份目录。只在新版验收后清理。已固定的 Dock 项由脚本同步，未固定时可从 Applications 手动拖入。若 Dock 步骤失败，先核实安装结果，再单独运行 `swift scripts/update-macos-dock.swift ~/Applications/Furnish.app`。检查 `.local/desktop-executable.json` 和 `FURNISH_DESKTOP_EXE` 是否另行覆盖启动路径。
+
+本机包核对证书、标识 `local.furnish.desktop` 和系统生成的指定要求，拒绝按 cdhash 绑定。启动测试在隔离副本中用同一身份签署两种不同内容并比较要求。未设置指纹时该测试只做临时签名启动检查。更新时旧实体包也须通过相同证书与要求检查，证书轮换前需另行核对新旧要求并安排迁移。原理见 [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。
+
+首次切换后按实际需要授权，记录弹窗请求方与资源。再用另一提交安装，核实 Dock、工作目录与同一操作是否仍提示。不要重置 TCC 或开启全盘访问。独立进程、不同资源及系统策略可能另行请求权限。
 
 便携包命令（输出必须尚不存在）：
 
 ```bash
-node scripts/package-desktop.cjs --portable --out "$HOME/Documents/Furnish-portable"
+node scripts/package-desktop.cjs --portable --adhoc --out "$HOME/Documents/Furnish-portable.noindex"
 ```
 
-打包按 [Electron 手工分发结构](https://www.electronjs.org/docs/latest/tutorial/application-distribution) 放置 `Contents/Resources/app`，更新应用及 Helper 标识，写入 Furnish 图标并执行本机 ad-hoc 签名与校验。签名或校验失败即打包失败，保留失败目录以便排查，不把它作为有效包继续使用；再次打包选择新路径。**未提供 Developer ID 签名、公证、安装器或跨平台预制 Mac 二进制**。首次本机启动的系统提示待实测，不通过关闭 Gatekeeper 或沙箱处理故障。
+打包按 [Electron 手工分发结构](https://www.electronjs.org/docs/latest/tutorial/application-distribution) 放置 `Contents/Resources/app`，更新应用及 Helper 标识，写入 Furnish 图标并执行签名与校验。仅便携包可显式使用 `--adhoc`，不承诺跨版本授权延续。签名或校验失败即打包失败，保留失败目录以便排查，不把它作为有效包继续使用；再次打包选择新路径。便携流程不含公证。首次本机启动的系统提示待实测，不通过关闭 Gatekeeper 或沙箱处理故障。
 
 ## DMG 打包与本机更新
 
@@ -64,14 +80,14 @@ revision="$(git rev-parse --short HEAD)"
 version="$(node -p 'require("./package.json").version')"
 staging="release/build-${revision}.noindex"
 image="release/dmg/Furnish-${version}-${revision}.dmg"
-node scripts/package-desktop.cjs --portable --out "$staging/Furnish-macos-arm64" &&
+node scripts/package-desktop.cjs --portable --adhoc --out "$staging/Furnish-macos-arm64" &&
   bash scripts/package-macos-dmg.sh "$staging/Furnish-macos-arm64" "$image" &&
   node tests/test-desktop-portable.cjs "$image"
 ```
 
 挂载 DMG 后，把整个 `Furnish-macos-arm64` 目录复制到用户可写位置，再打开目录中的 `Furnish.app`。应用使用同目录的运行资源和工作区。
 
-本机日常版另用 `node scripts/package-desktop.cjs --out "release/Furnish-darwin-arm64-${revision}.noindex"` 构建，核对包旁的 `furnish-desktop.json` 指向现用工作目录。在隔离副本中验证新版后，正常退出旧应用，同步切换 Applications 快捷入口和 Dock，再启动并核对工作目录。安装验收完成后按 Git 提交先后在 `release/dmg/` 中保留最近两个通过验证的版本，删除此目录更早的 Furnish DMG。便携构建副本属于当次打包，可在验收后清理。
+本机日常版按上文固定签名与安装流程执行。安装验收完成后按 Git 提交先后在 `release/dmg/` 中保留最近两个通过验证的版本，删除此目录更早的 Furnish DMG。便携构建副本属于当次打包，可在验收后清理。
 
 ## 从 Windows 迁移
 

@@ -28,14 +28,28 @@ async function main(){
   const policy=path.join(app,'Contents/Resources/app/policy.cjs');
   if(fs.realpathSync(policy)!==policy)throw Error('Expected the policy file inside the private app copy');
   fs.copyFileSync(path.join(root,'desktop/policy.cjs'),policy);
-  execFileSync('/usr/bin/codesign',['--force','--deep','--sign','-','--timestamp=none',app],{stdio:'pipe'});
-  execFileSync('/usr/bin/codesign',['--verify','--deep','--strict',app],{stdio:'pipe'});
+  const local=path.join(path.dirname(policy),'local-root.json');
+  fs.copyFileSync(path.join(root,'desktop/main.cjs'),path.join(path.dirname(policy),'main.cjs'));
+  const signing=require('./macos-signing.cjs');
+  const hash=process.env.FURNISH_MAC_SIGN_IDENTITY?signing.identity():'-';
+  let previous;
+  console.log(hash==='-'?'Isolated ad-hoc startup test only':'Testing signing continuity');
+  function sign(){
+   execFileSync('/usr/bin/codesign',['--force','--deep','--sign',hash,'--timestamp=none',app],{stdio:'pipe'});
+   const rule=signing.verify(app,hash);
+   if(previous)assert.equal(rule,previous);
+   previous=rule;
+  }
+  fs.writeFileSync(local,JSON.stringify({root:isolated}));
+  sign();
   const config=path.join(out,'furnish-desktop.json'),results=[];
   const shortcuts=path.join(job.dir,'Applications');fs.mkdirSync(shortcuts);
   const shortcut=path.join(shortcuts,'Furnish.app');fs.symlinkSync(app,shortcut,'dir');
-  for(const mode of ['configured','shortcut','portable']){
+  for(const mode of ['installed','configured','shortcut','portable']){
    const workspace=mode==='portable'?out:isolated;
-   if(mode!=='portable')fs.writeFileSync(config,JSON.stringify({root:workspace}));else fs.unlinkSync(config);
+   if(mode==='configured'){fs.unlinkSync(local);sign();}
+   if(mode==='installed')fs.writeFileSync(config,JSON.stringify({root:'/invalid'}));
+   else if(mode!=='portable')fs.writeFileSync(config,JSON.stringify({root:workspace}));else fs.unlinkSync(config);
    const project=path.join(workspace,'projects/workspace.furnish.json'),before=crypto.createHash('sha256').update(fs.readFileSync(project)).digest('hex');
    const env={...process.env,FURNISH_DESKTOP_PROFILE:path.join(job.dir,'profile-'+mode),FURNISH_PORT:String(await freePort()),FURNISH_MCP_DISABLE:'1'};
    delete env.FURNISH_DESKTOP_ROOT;delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_FORCE_IS_PACKAGED;
@@ -58,7 +72,7 @@ async function main(){
    results.push({mode,...state,workspaceId:id,sourceUnchanged:true,rootOverride:false});
   }
   fs.writeFileSync(path.join(job.dir,'result.json'),JSON.stringify({passed:true,results},null,2));
-  console.log('PASS native configured, symlink shortcut and portable .app startup without root override; evidence: '+job.dir);
+  console.log('PASS native installed, configured, symlink shortcut and portable .app startup without root override; evidence: '+job.dir);
   passed=true;
  }finally{if(desktop)await desktop.close();job.finish(passed);}
 }

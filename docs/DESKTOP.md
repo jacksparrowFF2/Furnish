@@ -142,4 +142,4 @@ node scripts/package-desktop.cjs --portable --with-project 1601 --runtime-only -
 
 ## 2026-11-17：聚焦搜索中的测试应用副本
 
-macOS 的 test-artifacts 新建运行目录追加 `.noindex`，保留失败证据时也避免 Spotlight 收录测试应用；默认 Mac 打包目录改为 `release/Furnish-darwin-<arch>.noindex`。启动器优先新路径，兼容已有正式安装的旧路径。显式 `--out` 不改写调用方路径，Mac 测试／临时打包及备份必须放在 `.noindex` 目录内；只有正式安装入口供日常搜索。清理旧副本时先检查 Applications 链接真实目标与运行进程，只删除闲置应用包，保留项目、缓存、报告和回执。迁移正式应用时保持包旁 `furnish-desktop.json` 指向原工作目录，并同步更新 Applications 与 Dock 入口。Spotlight 旧结果消退取决于系统索引刷新，不以 mdfind 空结果宣称 UI 已验收。
+macOS 的 test-artifacts 新建运行目录追加 `.noindex`，保留失败证据时也避免 Spotlight 收录测试应用；默认 Mac 打包目录改为 `release/Furnish-darwin-<arch>.noindex`。macOS 启动器优先匹配当前仓库的固定安装路径，兼容已有正式安装的旧路径。显式 `--out` 不改写调用方路径，Mac 测试／临时打包及备份必须放在 `.noindex` 目录内；只有正式安装入口供日常搜索。清理旧副本时先检查 Applications 链接真实目标与运行进程，只删除闲置应用包，保留项目、缓存、报告和回执。正式安装使用[固定签名与安装流程](MACOS.md#日常版固定签名与安装)，内嵌工作目录，旧包仍读取旁置配置。Spotlight 旧结果消退取决于系统索引刷新，不以 mdfind 空结果宣称 UI 已验收。

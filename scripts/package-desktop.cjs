@@ -10,7 +10,8 @@ function macArchitecture(file){
  if(header.readUInt32LE(0)!==0xfeedfacf)return null;
  return ({[0x0100000c]:'arm64',[0x01000007]:'x64'})[header.readUInt32LE(4)]||null;
 }
-function macIdentity(out,{run=execFileSync}={}){
+const signing=require("./macos-signing.cjs");
+function macIdentity(out,hash,{run=execFileSync}={}){
  const bundle=path.join(out,'Furnish.app'),contents=path.join(bundle,'Contents');
  const plists=[[path.join(contents,'Info.plist'),'Furnish','local.furnish.desktop']];
  for(const name of fs.readdirSync(path.join(contents,'Frameworks')).filter(n=>/^Electron Helper.*\.app$/.test(n))){
@@ -29,12 +30,11 @@ function macIdentity(out,{run=execFileSync}={}){
  const png=fs.readFileSync(path.join(root,'assets/icons/icon-512.png')),icns=Buffer.alloc(16);
  icns.write('icns');icns.writeUInt32BE(16+png.length,4);icns.write('ic09',8);icns.writeUInt32BE(8+png.length,12);
  fs.writeFileSync(path.join(contents,'Resources/electron.icns'),Buffer.concat([icns,png]));
- // Replacing resources/plists invalidates Electron's upstream signature. This
- // ad-hoc signature is for local use; it is not Developer ID or notarization.
- run('/usr/bin/codesign',['--force','--deep','--sign','-','--timestamp=none',bundle],{stdio:'pipe'});
- run('/usr/bin/codesign',['--verify','--deep','--strict',bundle],{stdio:'pipe'});
+ run('/usr/bin/codesign',['--force','--deep','--sign',hash,'--timestamp=none',bundle],{stdio:'pipe'});
+ const rule=signing.verify(bundle,hash,run);
+ if(rule)console.log('designated => '+rule);
 }
-function build({out,portable=false,runtimeOnly=false,withProject,platform=process.platform,arch=process.arch,electronExecutable,run=execFileSync}={}){
+function build({out,portable=false,adhoc=false,runtimeOnly=false,withProject,platform=process.platform,arch=process.arch,electronExecutable,run=execFileSync}={}){
  const project=withProject&&projectModels.registered(root).find(item=>item.name===withProject);
  if(withProject&&(!portable||!project))throw Error('--with-project 需要 --portable 和已登记的模型项目');
  if(runtimeOnly&&!project)throw Error('--runtime-only 需要用 --with-project 明确指定模型项目');
@@ -44,6 +44,7 @@ function build({out,portable=false,runtimeOnly=false,withProject,platform=proces
  if(!(platform==='win32'&&arch==='x64'||platform==='darwin'&&['arm64','x64'].includes(arch)))throw Error('当前打包入口支持 Windows x64 和 macOS arm64/x64；请在目标系统原生打包。');
  const mac=platform==='darwin',binary=electronExecutable||require('electron');
  if(mac&&macArchitecture(binary)!==arch)throw Error('Electron 不是目标架构的原生 macOS 运行时；请在 Mac 上用对应架构 Node.js 重新 npm ci，不要复制 Windows node_modules。');
+ const hash=mac&&signing.identity({portable,adhoc,run});
  const electron=mac?path.resolve(path.dirname(binary),'../../..'):path.dirname(binary);
  fs.mkdirSync(out,{recursive:true});fs.cpSync(electron,out,{recursive:true,verbatimSymlinks:true});
  if(mac)fs.renameSync(path.join(out,'Electron.app'),path.join(out,'Furnish.app'));
@@ -70,12 +71,13 @@ function build({out,portable=false,runtimeOnly=false,withProject,platform=proces
  const appDir=path.join(out,mac?'Furnish.app/Contents/Resources/app':'resources/app');fs.mkdirSync(appDir,{recursive:true});
  for(const name of ['main.cjs','preload.cjs','policy.cjs','backend.cjs','diagnostics.cjs'])fs.copyFileSync(path.join(root,'desktop',name),path.join(appDir,name));
  fs.writeFileSync(path.join(appDir,'package.json'),JSON.stringify({name:'furnish-desktop',version,main:'main.cjs'},null,2)+'\n');
+ if(mac&&!portable)fs.writeFileSync(path.join(appDir,'local-root.json'),JSON.stringify({root}));
  if(!portable)fs.writeFileSync(path.join(out,'furnish-desktop.json'),JSON.stringify({root},null,2)+'\n');
- fs.writeFileSync(path.join(out,'桌面版使用说明.txt'),`双击 ${mac?'Furnish.app':'Furnish.exe'} 启动。整个文件夹需要一起保留。\n`+(portable?'本目录为独立工作目录；设计保存在 projects/workspace.furnish.json。\n':'本机版本连接源码工作目录：'+root+'\n')+'直接打开 index.html 保留离线入口。跨机器请从原应用导出最新项目，再在新电脑导入；不要复制 Windows 的 .local 配置或 node_modules。\n缓存不读取其他浏览器；Blender 工程需在新电脑重新登记。\n'+(runtimeOnly?'本包保留离线运行模型及商品参考图。查阅或编辑档案链接中的 Blender 源与发布 GLB，请使用完整仓库。\n':'')+(mac?'本包为本机 ad-hoc 签名，未经公证；请放在用户可写目录，并保留 app 旁的文件。\n':''));
+ fs.writeFileSync(path.join(out,'桌面版使用说明.txt'),`双击 ${mac?'Furnish.app':'Furnish.exe'} 启动。整个文件夹需要一起保留。\n`+(portable?'本目录为独立工作目录；设计保存在 projects/workspace.furnish.json。\n':'本机版本连接源码工作目录：'+root+'\n')+'直接打开 index.html 保留离线入口。跨机器请从原应用导出最新项目，再在新电脑导入；不要复制 Windows 的 .local 配置或 node_modules。\n缓存不读取其他浏览器；Blender 工程需在新电脑重新登记。\n'+(runtimeOnly?'本包保留离线运行模型及商品参考图。查阅或编辑档案链接中的 Blender 源与发布 GLB，请使用完整仓库。\n':'')+(mac?(hash==='-'?'便携包使用 ad-hoc 临时签名。':'使用指定证书签名。')+'未经公证；请放在用户可写目录，并保留 app 旁的文件。\n':''));
  const executable=path.join(out,mac?'Furnish.app/Contents/MacOS/Electron':'Furnish.exe');
- if(mac){for(const name of ['start-furnish.command','start-furnish-desktop.command','connect-codex.command'])fs.chmodSync(path.join(out,name),0o755);macIdentity(out,{run});}
+ if(mac){for(const name of ['start-furnish.command','start-furnish-desktop.command','connect-codex.command'])fs.chmodSync(path.join(out,name),0o755);macIdentity(out,hash,{run});}
  try{if(!mac)require('./windows-integrity.cjs').assertDesktopIntegrity(executable);console.log('Desktop ready: '+executable);}catch(e){console.warn('桌面文件已生成，但启动完整性检查未通过：'+e.message+'\n位置：'+executable);}
  return out;
 }
-if(require.main===module){try{const args=process.argv.slice(2),i=args.indexOf('--out'),p=args.indexOf('--with-project');if(i>=0&&!args[i+1])throw Error('--out 需要目录');if(p>=0&&!args[p+1])throw Error('--with-project 需要项目目录名');build({...(i>=0?{out:args[i+1]}:{}),...(p>=0?{withProject:args[p+1]}:{}),portable:args.includes('--portable'),runtimeOnly:args.includes('--runtime-only')});}catch(e){console.error(e.message);process.exitCode=1;}}
+if(require.main===module){try{const args=process.argv.slice(2),i=args.indexOf('--out'),p=args.indexOf('--with-project');if(i>=0&&!args[i+1])throw Error('--out 需要目录');if(p>=0&&!args[p+1])throw Error('--with-project 需要项目目录名');build({...(i>=0?{out:args[i+1]}:{}),...(p>=0?{withProject:args[p+1]}:{}),adhoc:args.includes('--adhoc'),portable:args.includes('--portable'),runtimeOnly:args.includes('--runtime-only')});}catch(e){console.error(e.message);process.exitCode=1;}}
 module.exports={build,runtimeFiles,macArchitecture};

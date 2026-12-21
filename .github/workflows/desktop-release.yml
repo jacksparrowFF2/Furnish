@@ -73,7 +73,7 @@ jobs:
       - name: Build and archive
         run: |
           node -e "if (process.arch !== 'arm64') throw Error('Expected Apple Silicon runner')"
-          node scripts/package-desktop.cjs --portable --out release/build.noindex/Furnish-macos-arm64
+          node scripts/package-desktop.cjs --portable --adhoc --out release/build.noindex/Furnish-macos-arm64
           ditto -c -k --sequesterRsrc --keepParent release/build.noindex/Furnish-macos-arm64 release/Furnish-macos-arm64.zip
       - run: node tests/test-desktop-portable.cjs release/Furnish-macos-arm64.zip
       - name: Build Furnish.dmg

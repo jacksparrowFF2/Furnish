@@ -7,7 +7,8 @@ const appRoot=applicationRoot({packaged:app.isPackaged,executable:process.execPa
 let root,backend,mcpStarting,mainWindow,quitting=false,reopenRequested=false;
 let diagnostics={record(){},window(){}};
 try{
- const file=path.join(appRoot,'furnish-desktop.json');
+ const embedded=path.join(__dirname,'local-root.json');
+ const file=process.platform==='darwin'&&fs.existsSync(embedded)?embedded:path.join(appRoot,'furnish-desktop.json');
  root=workspaceRoot({appRoot,config:fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null,override:process.env.FURNISH_DESKTOP_ROOT});
  const id=crypto.createHash('sha256').update(process.platform==='win32'?root.toLowerCase():root).digest('hex').slice(0,16);
  app.setPath('userData',process.env.FURNISH_DESKTOP_PROFILE||path.join(app.getPath('appData'),'Furnish','desktop',id));

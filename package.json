@@ -5,7 +5,8 @@
   "scripts": {
     "check": "node scripts/check.cjs",
     "verify:browser": "node scripts/verify-browser.cjs",
-    "desktop": "electron desktop/main.cjs",
+    "desktop": "node scripts/launch-desktop.cjs --npm",
+    "desktop:dev": "electron desktop/main.cjs",
     "desktop:package": "node scripts/package-desktop.cjs",
     "verify:desktop": "node scripts/verify-desktop.cjs",
     "doctor:mac": "node scripts/doctor-macos.cjs",
