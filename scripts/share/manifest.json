@@ -133,6 +133,7 @@
     "src/io/dxf-import.js",
     "src/io/dxf-outline.js",
     "src/io/dxf-repair.js",
+    "src/io/network-report.js",
     "src/io/image-export.js",
     "src/io/project-storage.js",
     "src/io/recovery-storage.js",

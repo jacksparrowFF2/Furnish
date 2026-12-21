@@ -257,6 +257,7 @@ function initialize(){
  addEventListener('resize',positionMenus);
  const buttons=[
   ...(location.protocol==='file:'||document.documentElement.hasAttribute('data-furnish-static')?[]:[['file-demo','导出交互式演示','Export interactive demo',exportInteractiveDemo]]),
+  ['file-network','网络分析报告','Network report',()=>openNetworkReport()],
   ['file-dxf','导出 DXF 布局图','Export DXF layout',exportDXF]
  ];
  for(const [id,zh,en,fn] of buttons){
