@@ -15,7 +15,7 @@ const xyz=p=>[p.x,p.y,p.z];
 const same=(p,q)=>xyz(p).every((v,i)=>Math.abs(v-xyz(q)[i])<1e-6);
 const round=n=>Math.round(n*1e6)/1e6;
 
-const ends=r=>[r.points[0],r.points.at(-1)].map(p=>p.furnitureId??xyz(p));
+const ends=r=>[r.points[0],r.points.at(-1)].map(p=>p.jack?{id:p.furnitureId,jack:p.jack}:p.furnitureId??xyz(p));
 function topology(links){
  const ids=new Set(),ports=new Set(),rows=[];
  for(const {id,from,to,spare=false} of links){
@@ -107,6 +107,12 @@ function planner(root){
   function locate(spec,terminal=true){
    if(Array.isArray(spec))return point(spec);
    const f=get(spec.id);
+   if(spec.jack!==undefined){
+    check(terminal&&spec.port===undefined&&spec.offset===undefined,'交换机网口必须是独立端点');
+    const p=E.switchJack(f,spec.jack,room,items);
+    check(p,'交换机型号、网口或标高无效：'+spec.id);
+    return p;
+   }
    if(spec.port!==undefined){
     check(spec.offset===undefined,'不能同时指定模型网口与手动偏移');
     const router=require(path.resolve(root,'src/render/router-ra80-model.js'));
@@ -134,12 +140,18 @@ function planner(root){
    const choices=link.by?Object.values(link.rules):[link.rule];
    const rule=link.by?link.rules[sites[link.by]]:link.rule;
    check(rule&&(!link.by||Object.hasOwn(sites,link.by)),'缺少安装区路由：'+link.id);
-   const a=locate(rule.a),b=locate(rule.b);
+   const anchor=locate(rule.a),b=locate(rule.b);
+   const a=rule.lead?locate(rule.lead.start):anchor;
+   if(rule.lead)check(rule.mode==='floor'&&a.jack&&anchor.furnitureId&&P.supports(get(anchor.furnitureId),'networkPort'),'柜内引线须连接交换机及出线孔');
+   for(const p of [a,b])if(p.jack){
+    check(!link.spare&&[link.from,link.to].includes('Switch.'+p.jack),'物理网口与逻辑拓扑不符：'+link.id);
+   }
    const original=ends(r);
    // Both ends must belong to ONE installation. Unbound coordinates are
    // accepted only at the computed position or an explicitly recorded pair.
    const known=choices.some(c=>['a','b'].every((key,i)=>{
-    const spec=c[key];
+    const spec=key==='a'&&c.lead&&typeof original[i]!=='string'?c.lead.start:c[key];
+    if(spec.jack!==undefined)return equal(original[i],{id:spec.id,jack:spec.jack});
     if(Array.isArray(spec))return equal(spec,original[i]);
     if(spec.port===undefined&&spec.offset===undefined)return spec.id===original[i];
     return Array.isArray(original[i]);
@@ -148,7 +160,10 @@ function planner(root){
    check(known&&(original.every(p=>typeof p==='string')||equal(original,ends({points:[a,b]}))||
     registered.some(pair=>equal(pair,original))),'原线路端点未登记，拒绝覆盖：'+r.id);
    check(!same(a,b),'端点重合：'+r.id);
-   const points=solve(rule,a,b,locate);
+   const through=r.points.slice(1,-1).filter(p=>p.furnitureId);
+   check(through.length<=1&&through.every(p=>choices.some(c=>c.lead&&c.a.id===p.furnitureId)),'出线孔改接，请核对：'+link.id);
+   const floor=solve(rule,anchor,b,locate);
+   const points=rule.lead?[...solve({mode:'patch',via:rule.lead.via},a,anchor,locate).slice(0,-1),...floor]:floor;
    const before=E.routeGeometry(r,room,items,map);
    const [candidate]=E.updateRoutePoints([r],[{id:r.id,points}],room,items);
    const after=E.routeGeometry(candidate,room,items,map);

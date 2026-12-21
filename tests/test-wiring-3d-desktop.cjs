@@ -220,6 +220,34 @@ async function main(){
   await page.reload();
   await page.locator('#repository-loading').waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>state.wireRoutes[0].points[1].z),30);
+  // Upgrade the loaded network cable with a cabinet section; keep its
+  // previous last anchor as an interior pass-through. Verify the real editor.
+  await page.evaluate(()=>{
+   FurnishElectricalUI.setMode('furniture');
+   mutate(()=>state.furniture.push({id:'fixture-switch',name:'SG1008D',type:'switch_tplink_sg1008d',color:'#46474d',cx:5500,cy:5000,w:158,d:100,h:25,mountHeight:42,rot:0}));
+   FurnishElectricalUI.setMode('electrical');drawer('panel',true);
+  });
+  const connected=await page.evaluate(async()=>{
+   const {routes,revision}=await FurnishMcp.execute('get_wire_routes');
+   const {id,points}=routes[0];
+   points.push({x:5464,y:5180,z:55.5},{x:5464,y:5050,z:55.5,furnitureId:'fixture-switch',jack:2});
+   const result=await FurnishMcp.execute('update_wire_routes',{planId:PLAN.id,revision,requestId:'test-switch-patch',updates:[{id,points}]});
+   return result.applied&&result.persisted;
+  });
+  assert(connected);
+  await page.locator('#electrical-wiring').click();
+  await page.locator('[data-wire-edit="test-network"]').click();
+  await page.locator('[data-wire-jack]').selectOption('3');
+  await page.locator('#wiring-form button[type="submit"]').click();
+  const jack=()=>page.evaluate(()=>state.wireRoutes[0].points.at(-1).jack);
+  assert.equal(await jack(),3);
+  await page.evaluate(()=>undo());assert.equal(await jack(),2);
+  await page.evaluate(()=>redo());assert.equal(await jack(),3);
+  await page.evaluate(()=>FurnishRepository.flush());
+  await page.reload();
+  await page.locator('#repository-loading').waitFor({state:'hidden'});
+  assert.equal(await jack(),3);
+  assert.equal(await page.evaluate(()=>state.wireRoutes[0].points.at(-3).furnitureId),'test-net-panel');
   await app.close();app=null;
   browser=await chromium.launch({channel:process.env.FURNISH_BROWSER_CHANNEL||'chrome',args:['--enable-unsafe-swiftshader']});
   const offline=await browser.newPage({offline:true,viewport:{width:1400,height:900}});

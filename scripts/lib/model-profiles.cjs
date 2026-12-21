@@ -54,6 +54,7 @@ suites['toshiba-d232']=['kitchen-countertop-appliance-assets'];
 for(const id of ['mijia-xhqb10mj103','haier-ec8fa','panasonic-ni-m150np-p'])suites[id]=suites['toshiba-d232'];
 suites['drying-rack-hotata-y024']=suites['drying-rack-hotata-y024-2m']=['drying-rack-hotata'];
 suites['crank-hotata-y024-2m']=['drying-rack-hotata'];
+assetTypes['switch-tplink-sg1008d']='switch_tplink_sg1008d';suites['switch-tplink-sg1008d']=['switch-sg1008d'];
 assetTypes['router-xiaomi-ra80']='router_xiaomi_ra80';suites['router-xiaomi-ra80']=['router-ra80'];
 suites['night-light-mijia-4']=['night-light-mijia-4'];
 suites['desk-dl09-max']=['lift-desk'];

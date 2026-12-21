@@ -725,7 +725,7 @@ const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
 function validateRoutes(routes){
  if(routes===undefined)return;
  if(!Array.isArray(routes)||routes.length>routeLimits.routes)throw Error('布线路径列表无效，最多 500 条');
- const ids=new Set();
+ const ids=new Set(),occupied=new Set();
  for(const route of routes){
   if(!identifier(route?.id)||ids.has(route.id)||!Object.hasOwn(wireKinds,route.kind)||typeof route.name!=='string'||!route.name.trim()||route.name.length>80)throw Error('线路编号、类别或名称无效');
   conduitProfile(route.conduitDiameter);
@@ -734,7 +734,14 @@ function validateRoutes(routes){
   if(!Array.isArray(pts)||pts.length<2||pts.length>routeLimits.points)throw Error('每条线路须有 2–100 个路径点');
   for(const [i,p] of pts.entries()){
    if(!p||!validCoordinate(p.x,routeLimits.xy)||!validCoordinate(p.y,routeLimits.xy)||!validCoordinate(p.z,routeLimits.z))throw Error('线路坐标或标高无效');
-   if(p.furnitureId!==undefined&&(!identifier(p.furnitureId)||(i!==0&&i!==pts.length-1)))throw Error('只有线路首尾可关联有效点位编号');
+   const end=i===0||i===pts.length-1;
+   if(p.furnitureId!==undefined&&(!identifier(p.furnitureId)||(!end&&route.kind!=='network')))throw Error('仅网线可在中途关联出线孔');
+   if(p.jack!==undefined){
+    if(!end||!p.furnitureId||route.kind!=='network'||!Number.isInteger(p.jack)||p.jack<1||p.jack>8)throw Error('交换机网口编号无效');
+    const key=JSON.stringify([p.furnitureId,p.jack]);
+    if(occupied.has(key))throw Error('交换机网口重复占用');
+    occupied.add(key);
+   }
    if(i&&distance(pts[i-1],p)===0&&!pts[i-1].furnitureId&&!p.furnitureId)throw Error('线路相邻路径点重合');
   }
  }
@@ -757,6 +764,20 @@ function endpoint(f,plan,furniture){
  const base=P().floorBase(plan,f,furniture),range=P().vertical(f);
  return {x:f.cx,y:f.cy,z:base.known&&range?base.z+(range.bottom+range.top)/2:null};
 }
+// Local +plan Y faces the connector row. Resolve using the same rigid body
+// transformation as the product and the same finished floor as panel anchors.
+function switchJack(f,jack,plan,furniture){
+ const spec=f&&!f.obj&&P().definition(f)?.networkJacks;
+ if(!spec||!Number.isInteger(jack)||jack<1||jack>spec.count)return null;
+ const pose=root.FurnishProductPose||require('./product-pose.js');
+ const p=endpoint(f,plan,furniture);
+ if(p.z===null)return null;
+ const x=(jack-(spec.count+1)/2)*spec.pitch*f.w/158;
+ const local=[f.flip?-x:x,f.d/2,(spec.center/25-.5)*P().height(f)];
+ const delta=pose.rotate(pose.multiply(f.pose3D??[0,0,0,1],pose.axis('z',f.rot||0)),local);
+ const mm=n=>Math.round(n*1e6)/1e6;
+ return {x:mm(p.x+delta[0]),y:mm(p.y+delta[1]),z:mm(p.z+delta[2]),furnitureId:f.id,jack};
+}
 // Equal trims bisect the turn in the measured plane. The 3D pass then
 // handles elevation changes while keeping each plan bend within its angle.
 const cornerTrim=150;
@@ -773,7 +794,7 @@ function chamfer(points,axes){
   if(dot<=-1+1e-8)reversals.push(i);
   // Keep a conduit at the junction where a level run meets a wall riser.
   const wallRiser=axes===coordinates&&((vertical(incoming)&&level(outgoing))||(level(incoming)&&vertical(outgoing)));
-  if(wallRiser||!Number.isFinite(dot)||dot>1e-9||reversals.at(-1)===i){path.push(b);source.push(i);continue;}
+  if(b.furnitureId||wallRiser||!Number.isFinite(dot)||dot>1e-9||reversals.at(-1)===i){path.push(b);source.push(i);continue;}
   const trim=Math.min(cornerTrim,ab/3,bc/3);
   const toward=(p,len)=>Object.fromEntries(coordinates.map(k=>[k,b[k]+(p[k]-b[k])*(trim/len)]));
   path.push(toward(a,ab),toward(c,bc));
@@ -808,11 +829,15 @@ function updateRoutePoints(routes,updates,plan,furniture){
  return next;
 }
 function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,f]))){
- const points=route.points.map(p=>{
+ const points=route.points.map((p,i)=>{
   if(!p.furnitureId)return p;
   const f=byId.get(p.furnitureId);
+  if(p.jack!==undefined)return switchJack(f,p.jack,plan,furniture)??{...p,unresolved:true};
+  const through=i>0&&i<route.points.length-1;
+  if(through&&(!f||!P().supports(f,'networkPort')))return {...p,unresolved:true};
   if(endpointKind(f)!==route.kind)return {...p,unresolved:true};
   const current=endpoint(f,plan,furniture);
+  if(through)current.furnitureId=f.id;
   return current.z===null?{...p,x:current.x,y:current.y,unresolved:true}:current;
  });
  const unresolved=points.some(p=>p.unresolved);
@@ -820,6 +845,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

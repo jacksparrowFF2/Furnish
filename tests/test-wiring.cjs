@@ -187,3 +187,42 @@ console.log('PASS wiring geometry, anchor changes and loss, edit protection, imp
  assert(!Object.hasOwn(changed,'networkPort'));
  assert.equal(E.endpointKind(changed),null);
 }
+
+// The cabinet lead and the room run form ONE cable. Its panel is a pinned
+// waypoint; neither chamfer pass may cut across it.
+{
+ const sw={id:'switch',name:'SG1008D',type:'switch_tplink_sg1008d',color:'#444',cx:2500,cy:1000,rot:270,w:158,d:100,h:25,mountHeight:42};
+ const through={...data,id:'through',networkPort:true,panelVariant:'cable'};
+ const end={...data,id:'room',cx:5000};
+ const network={kind:'network',name:'03',id:'third',points:[
+  {...E.switchJack(sw,2,model,[sw])},{x:2800,y:980,z:55.5},
+  {x:3000,y:1000,z:500,furnitureId:'through'},{x:3000,y:1000,z:30},
+  {x:5000,y:1000,z:30},{x:5000,y:1000,z:500,furnitureId:'room'}
+ ]};
+ const wired={...legacy,furniture:[sw,through,end],wireRoutes:[network]};
+ const project=J.pack({...payload,current:wired,designs:[{name:'柜内段',work:wired}]});
+ assert.equal(project.version,126);
+ const restored=J.unpack(project);
+ const disk=R.parse(JSON.parse(R.text({...next,v:126,work:{[plan.id]:wired},designs:[{name:'柜内段',planId:plan.id,work:wired}]})));
+ assert.equal(disk.v,126);
+ const cached=Cache.load({key:'huxing-design-v126',read:k=>k.endsWith('126')?JSON.stringify(disk):null,firstPlan:plan,restore:W.restore});
+ for(const item of [restored.current,restored.designs[0].work,disk.work[plan.id],cached.work[plan.id],W.restore(W.restore(clone(wired),plan),plan)]){
+  const [r]=item.wireRoutes;
+  assert.deepEqual(r,network);
+  const g=E.routeGeometry(r,model,[{...sw,cx:2600},{...through,cy:1111},end]);
+  assert.equal(g.points[0].x,2650);
+  assert.equal(g.points[2].y,1111);
+  assert(g.path.includes(g.points[2]));
+  assert.equal(g.unresolved,false);
+  assert(E.routeGeometry(r,model,[sw,{...through,networkPort:false},end]).unresolved);
+  assert(E.routeGeometry(r,model,[through,end]).unresolved);
+ }
+ const bad=clone(network);
+ for(const jack of [0,9,2.5,'3']){
+  bad.points[0].jack=jack;
+  assert.throws(()=>E.validateRoutes([bad]),/网口编号/);
+ }
+ assert.throws(()=>E.validateRoutes([network,{...network,id:'duplicate'}]),/重复占用/);
+ const second=clone(network);second.id='fourth';second.points[0].jack=3;
+ E.validateRoutes([network,second]);
+}

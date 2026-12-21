@@ -37,7 +37,7 @@ try{
   for(const role of ['ont','switch']){
    const f=find(moved,profile.devices[role].id);
    const target=find(other.snapshot,other.profile.devices[role].id);
-   for(const k of ['cx','cy','rot','mountHeight','pose3D','flip']){
+   for(const k of ['type','w','d','h','cx','cy','rot','mountHeight','pose3D','flip']){
     if(k in target)f[k]=target[k];else delete f[k];
    }
   }
@@ -55,6 +55,7 @@ try{
     for(const key of ['a','b'])for(const role of ['ont','switch']){
      if(tv[key].id===other.profile.devices[role].id)tv[key].id=profile.devices[role].id;
     }
+    if(tv.lead)tv.lead.start.id=profile.devices.switch.id;
     link.rules.tv=tv;
    }
   }

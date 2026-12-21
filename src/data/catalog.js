@@ -56,6 +56,7 @@ const LIB = [
     ["washer","洗衣机",600,600,"#e6ebee",2800,products.height({type:"washer"})],
     ["waterheater","电热水器",800,450,"#f4f4f2",1800],
     ["waterheater_flat","扁桶电热水器 60L",700,320,"#fafafa",0,products.height({type:"waterheater_flat"})],
+    ["switch_tplink_sg1008d","TP-LINK TL-SG1008D · 8 口千兆交换机",158,100,"#46474d",undefined,25],
     ["router_xiaomi_ra80","小米 AX3000 路由器 · RA80",97,97,"#282b30",undefined,222],
     ["tv","65 寸电视",1450,80,"#1d1d1f",4500],
     ["tv","55 寸电视",1230,80,"#1d1d1f",3000],
@@ -383,7 +384,7 @@ function navigation(library=browseLibrary()){
 }
 const uses=[['living','客厅','Living'],['bedroom','卧室','Bedroom'],['dining','餐厅','Dining'],['study','书房','Study'],['kitchen','厨房','Kitchen'],['laundry','洗衣家政','Laundry'],['bathroom','卫浴','Bathroom'],['entry','玄关','Entry'],['pet','宠物','Pets']];
 const useTypes={
- living:['art_glass_partition','quartz_sill','window_surround','sofa_bed_yeswood_y107h03','armchair_yeswood_berlin','armchair_yeswood_y09hs','sofa','sofa_yeswood_cherry','cornersofa','armchair','beanbag','coffeetable','coffeetable_yeswood_cherry','roundtable','sidetable','sidetable_tmall_635382906309','tea_table_800','router_xiaomi_ra80','tea_bar_mijia_pro','tv','tvstand','aircon','aircon_midea_ultra_2hp','acwall','acwall_midea_mxc3p','purifier','plant','rug','floorlamp'],
+ living:['art_glass_partition','quartz_sill','window_surround','sofa_bed_yeswood_y107h03','armchair_yeswood_berlin','armchair_yeswood_y09hs','sofa','sofa_yeswood_cherry','cornersofa','armchair','beanbag','coffeetable','coffeetable_yeswood_cherry','roundtable','sidetable','sidetable_tmall_635382906309','tea_table_800','switch_tplink_sg1008d','router_xiaomi_ra80','tea_bar_mijia_pro','tv','tvstand','aircon','aircon_midea_ultra_2hp','acwall','acwall_midea_mxc3p','purifier','plant','rug','floorlamp'],
  bedroom:['quartz_sill','window_surround','bed_yeswood_y83b33','bed_yeswood_y17b02','bed_mattress_y83b33','bed_mattress_y17b02','bed_pillow_atour_pro4','bed_pillow_y83b33','bed_duvet_y83b33','bed_duvet_y17b02','bed','crib','nightstand','wardrobe','chest','dresser','curtain','curtain_sheer','blind_venetian','blind_honeycomb','blind_zebra','blind_bamboo','blind_roller','mirror','acwall','acwall_midea_mxc3p'],
  dining:['chair_ikea_vihals','table','table_folding_1100','table_folding_1200','table_folding_1300','roundtable','chair','barstool','island','cabinet','pendant'],
  study:['chair_ikea_vihals','quartz_sill','window_surround','chair_yeswood_s05118','stool_citylong_370','desk','desk_dl09_max','chair','officechair','bookshelf','bookshelf_yeswood_y52y09','bookshelf_yeswood_y00y06','bookshelf_yeswood_y00y06058','armchair','floorlamp'],

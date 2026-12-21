@@ -51,7 +51,16 @@ globalThis.FurnishWiringUI=(()=>{
    if(inspected&&route.id!==inspected)continue;
    const {path,points}=geometry(route,plan,byId);
    if(!routeDraft&&!inspected&&![points[0],points.at(-1)].some(p=>p&&FurnishElectricalUI.visibleAt(p.x,p.y)))continue;
-   if(path.length&&path.every(p=>[p.x,p.y,p.z].every(Number.isFinite)))paths.push({kind:route.kind,path,freeEnds:!route.points[0]?.furnitureId&&!route.points.at(-1)?.furnitureId,editing:route===routeDraft,diameter:route.conduitDiameter});
+   if(!path.length||!path.every(p=>[p.x,p.y,p.z].every(Number.isFinite)))continue;
+   const first=route.points[0],last=route.points.at(-1);
+   const draw=(span,freeEnds)=>paths.push({kind:route.kind,path:span,freeEnds,editing:route===routeDraft,diameter:route.conduitDiameter});
+   // Keep the in-wall section on the measured path. Round only the exposed
+   // flexible lead, ending precisely at the linked aperture.
+   const through=path.findIndex((p,i)=>i>0&&i<path.length-1&&p.furnitureId);
+   if(!conduitView&&through>0&&(first.jack||last.jack)){
+    draw(path.slice(0,through+1),!!first.jack);
+    draw(path.slice(through),!!last.jack);
+   }else draw(path,(!first.furnitureId||!!first.jack)&&(!last.furnitureId||!!last.jack));
   }
   const locations=E.pointLocations(furniture,plan.rooms);
   const markers=[];
@@ -164,11 +173,13 @@ globalThis.FurnishWiringUI=(()=>{
   const {points,length,reversals}=geometry(route),existing=routes().some(r=>r.id===route.id);
   const formRows=route.points.map((p,i)=>{
    const f=p.furnitureId&&getF(p.furnitureId),q=points[i];
+   const jack=p.jack&&f&&FurnishProducts.definition(f)?.networkJacks;
+   const port=jack?`<select aria-label="交换机网口" data-wire-jack="${i}">${Array.from({length:jack.count},(_,j)=>`<option value="${j+1}" ${p.jack===j+1?'selected':''}>${j+1} 口</option>`).join('')}</select>`:'';
    const link=p.furnitureId?`<small>${esc(E.displayName(f)||'原点位已删除')}${q.unresolved?' · 待核对':''}</small><button class="btn" type="button" data-wire-detach="${i}">解除关联</button>`:'';
    const fields=p.furnitureId?'':Object.keys(axisLabels).map(axis=>`<label>${axisLabels[axis]}<input type="number" step="any" data-wire-axis="${axis}" data-wire-index="${i}" value="${Number.isFinite(p[axis])?p[axis]:''}" required></label>`).join('');
-   const riser=p.furnitureId&&!q.unresolved&&points.length>1
+   const riser=p.furnitureId&&!p.jack&&(i===0||i===points.length-1)&&!q.unresolved&&points.length>1
     ?`<button class="btn" type="button" data-wire-riser="${i}" aria-label="点 ${i+1} 改为贴墙升降">贴墙升降</button>`:'';
-   return `<li><div><b>点 ${i+1}</b> <small>${p.furnitureId?`(${mm(q.x)}, ${mm(q.y)}, ${q.unresolved?'待核对':mm(q.z)}) mm`:''}</small></div><div class="wiring-point-fields">${fields}${link}${riser}<button class="btn" type="button" data-wire-remove="${i}" aria-label="移除点 ${i+1}">移除</button></div></li>`;
+   return `<li><div><b>点 ${i+1}</b> <small>${p.furnitureId?`(${mm(q.x)}, ${mm(q.y)}, ${q.unresolved?'待核对':mm(q.z)}) mm`:''}</small></div><div class="wiring-point-fields">${fields}${link}${port}${riser}<button class="btn" type="button" data-wire-remove="${i}" aria-label="移除点 ${i+1}">移除</button></div></li>`;
   }).join('');
   panel.innerHTML=`${propertyObjectHeader(E.wireKinds[route.kind],route.name||E.wireKinds[route.kind])}<section class="electrical-panel"><h3>线路设置</h3><form id="wiring-form"><div class="form"><label class="full">线路名称<input id="wiring-name" required maxlength="80" value="${esc(route.name)}"></label><label class="full">PVC-U 线管外径<select id="wiring-diameter"><option value="">未指定 · 预览 Ø${E.conduitDefault} mm</option>${E.conduitDiameters.map(d=>`<option value="${d}" ${d===route.conduitDiameter?'selected':''}>Ø${d} mm</option>`).join('')}</select></label><label class="full">新点标高（方案基准，mm）<input id="wiring-height" type="number" step="any" value="${Number.isFinite(height)?height:''}"></label></div><p class="muted">点击平面添加路径点，按住 Shift 对齐。点选对应的箱体或面板可关联首尾，末端已关联时，新点加在末端之前。「贴墙升降」按相邻点标高放置竖管的起点。${route.kind==='network'?'网线平面弯道仍自动切角，水平管接竖管保留直角。':''}</p><h3>路径点</h3><ol class="wiring-list">${formRows}</ol><p id="wiring-length">路径长度 ${route.points.length<2?'—':metres(length)}</p><p id="wiring-error" class="project-error" role="alert">${reversals.length?reversalMessage(reversals):''}</p><div class="actions"><button class="btn primary" type="submit">保存线路</button><button class="btn" type="button" id="wiring-cancel">取消</button>${existing?'<button class="btn danger" type="button" id="wiring-delete">删除线路</button>':''}</div></form></section>`;
   panel.querySelector('#wiring-diameter').onchange=e=>{
@@ -183,6 +194,12 @@ globalThis.FurnishWiringUI=(()=>{
    const g=geometry(route);panel.querySelector('#wiring-length').textContent='路径长度 '+(g.points.length<2?'—':metres(g.length));
    report(g.reversals.length?reversalMessage(g.reversals):'');
    FurnishElectricalUI.draw();
+  };
+  for(const select of panel.querySelectorAll('[data-wire-jack]'))select.onchange=()=>{
+   const p=route.points[Number(select.dataset.wireJack)];
+   p.jack=Number(select.value);
+   Object.assign(p,E.switchJack(getF(p.furnitureId),p.jack,canvasEffectivePlan(),state.furniture));
+   refresh();
   };
   for(const b of panel.querySelectorAll('[data-wire-remove]'))b.onclick=()=>{route.points.splice(Number(b.dataset.wireRemove),1);refresh();};
   for(const b of panel.querySelectorAll('[data-wire-detach]'))b.onclick=()=>{
