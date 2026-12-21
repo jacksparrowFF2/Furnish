@@ -65,7 +65,11 @@ try{
   for(const r of changed.expected){
    const old=snapshot.work.wireRoutes.find(t=>t.id===r.id);
    const target=other.snapshot.work.wireRoutes.find(t=>t.id===r.id);
-   assert.deepEqual(r,ids.has(r.id)?{...old,points:target.points}:old);
+   // A simulated move preserves the original furniture ID. The actual
+   // destination has a different switch instance after replacing the block.
+   const expected=ids.has(r.id)?target.points.map(p=>p.jack&&p.furnitureId===other.profile.devices.switch.id
+    ?{...p,furnitureId:profile.devices.switch.id}:p):old.points;
+   assert.deepEqual(r,{...old,points:expected});
   }
   assert.equal(changed.summary.totalMm,other.result.summary.totalMm);
   moved.work.wireRoutes=changed.expected;
