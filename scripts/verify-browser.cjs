@@ -55,7 +55,9 @@ async function main(args=process.argv.slice(2)){
  }
  fs.mkdirSync(path.join(root,'verification.noindex/playwright/workflow-tools'),{recursive:true});fs.copyFileSync(path.join(fixtureDir,'reimport-input.furnish.json'),path.join(root,'verification.noindex/playwright/workflow-tools/reimport-input.furnish.json'));
  fs.cpSync(fixtureDir,path.join(root,'verification.noindex/playwright/real-drawing'),{recursive:true});
- const prepared=await child([path.join(root,'scripts/generate-previews.cjs')]);fs.writeFileSync(path.join(run,'previews.log'),prepared.output);if(prepared.code!==0)throw Error('Preview preparation failed: '+prepared.output);
+ if(selected.some(name=>name!=='weak-box')){
+  const prepared=await child([path.join(root,'scripts/generate-previews.cjs')]);fs.writeFileSync(path.join(run,'previews.log'),prepared.output);if(prepared.code!==0)throw Error('Preview preparation failed: '+prepared.output);
+ }
  job.generated(path.join(root,'output'));
  job.generated(path.join(root,'verification.noindex'));
  server=await V.staticServer(root,process.env.FURNISH_VERIFY_URL);const env={...process.env,FURNISH_VERIFY_ROOT:root,FURNISH_VERIFY_URL:server.baseURL};

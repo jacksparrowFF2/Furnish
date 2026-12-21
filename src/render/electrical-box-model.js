@@ -3,13 +3,23 @@
 // Stable authoring-site labels: keep existing labels when moving code; allocate new labels for new sites.
 const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?require('../core/part-identity.js'):null);
 
-function build(T,f){
+// A restored design gets new records, so even reused furniture IDs start closed.
+const inspected=new WeakSet();
+const canInspect=f=>f?.type==='electrical_box_weak'&&!f.obj;
+const inspecting=f=>canInspect(f)&&inspected.has(f);
+function toggleInspection(f){
+ if(canInspect(f)){if(inspected.has(f))inspected.delete(f);else inspected.add(f);}
+}
+
+function build(T,f,{inspect=false}={}){
  const P=root.FurnishProducts||require('../core/product-rules.js'),g=new T.Group(),w=f.w/1000,d=f.d/1000,h=P.height(f)/1000,t=Math.min(.003,w/15,d/8,h/15),bottom=P.value(f,'mountHeight')/1000;
- const body=new T.MeshStandardMaterial({color:f.color||'#eceeea',roughness:.65}),dark=new T.MeshStandardMaterial({color:'#586169',roughness:.8});
+ const body=new T.MeshStandardMaterial({color:f.color||'#eceeea',roughness:.65});
  function box(W,H,D,x,y,z,m,part){const mesh=syncIdentity.produce("electrical-box-model:site-1",()=>new T.Mesh(new T.BoxGeometry(W,H,D),m));mesh.position.set(x,y+bottom,z);mesh.userData.electricalBoxPart=part;mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);}
  syncIdentity.produce("electrical-box-model:site-2",()=>box(w,h,t,0,h/2,-d/2+t/2,body,'back'));
  for(const x of syncIdentity.items("electrical-box-model.js:generator-1",[["item-a",-1],["item-b",1]]))syncIdentity.produce("electrical-box-model:site-3",()=>box(t,h,d-t,x*(w-t)/2,h/2,t/2,body,'side'));
  for(const y of syncIdentity.items("electrical-box-model.js:generator-2",[["item-a",t/2],["item-b",h-t/2]]))syncIdentity.produce("electrical-box-model:site-4",()=>box(w-2*t,t,d-t,0,y,t/2,body,'horizontal'));
+ if(inspect&&canInspect(f))return g;
+ const dark=new T.MeshStandardMaterial({color:'#586169',roughness:.8});
  syncIdentity.produce("electrical-box-model:site-5",()=>box(w*.94,h*.94,t*.3,0,h/2,d/2-t*.65,dark,'door-seam'));
  syncIdentity.produce("electrical-box-model:site-6",()=>box(w*.92,h*.92,t*.6,0,h/2,d/2-t*.5,body,'door'));
  syncIdentity.produce("electrical-box-model:site-7",()=>box(w*.025,h*.12,t*.2,w*.35,h*.5,d/2-t*.1,dark,'latch'));
@@ -34,5 +44,5 @@ function cutMesh(T,mesh,cuts,{wx=v=>v/1000,wz=v=>v/1000}={}){
  }
  const result=new T.BufferGeometry();for(const [k,a] of attrs)result.setAttribute(k,new T.Float32BufferAttribute(out[k],a.itemSize));for(const g of groups)result.addGroup(g.start,g.count,g.materialIndex);mesh.geometry=result;source.dispose();geo.dispose();mesh.userData.recessCut=true;
 }
-const api={build,cutMesh};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishElectricalBoxModel=api;
+const api={build,cutMesh,canInspect,inspecting,toggleInspection};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishElectricalBoxModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
