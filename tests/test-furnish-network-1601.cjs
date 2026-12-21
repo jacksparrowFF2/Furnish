@@ -44,6 +44,20 @@ try{
   const box=cases[0].snapshot.work.furniture.find(f=>f.type==='electrical_box_weak');
   if(i)moved.work.furniture.push(structuredClone(box));
   else moved.work.furniture=moved.work.furniture.filter(f=>f.id!==box.id);
+  // A destination can add the physical main router to a previously
+  // unmodelled WAN/LAN pair. Retain the source ONT and switch identities.
+  const router=other.snapshot.work.furniture.find(f=>f.type==='router_xiaomi_ra80');
+  if(!i&&router){
+   moved.work.furniture.push(structuredClone(router));
+   for(const link of profile.links){
+    const target=other.profile.links.find(l=>l.id===link.id);
+    const tv=structuredClone(target.rules.tv);
+    for(const key of ['a','b'])for(const role of ['ont','switch']){
+     if(tv[key].id===other.profile.devices[role].id)tv[key].id=profile.devices[role].id;
+    }
+    link.rules.tv=tv;
+   }
+  }
   const changed=plan(moved,profile);
   assert.equal(changed.summary.updates.length,7);
   const ids=new Set(profile.links.map(l=>l.id));

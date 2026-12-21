@@ -107,6 +107,11 @@ function planner(root){
   function locate(spec,terminal=true){
    if(Array.isArray(spec))return point(spec);
    const f=get(spec.id);
+   if(spec.port!==undefined){
+    check(spec.offset===undefined,'不能同时指定模型网口与手动偏移');
+    const router=require(path.resolve(root,'src/render/router-ra80-model.js'));
+    spec={id:spec.id,offset:router.portOffset(f,spec.port)};
+   }
    if(spec.offset===undefined){
     check(terminal&&E.endpointKind(f)==='network','需要已启用的网络面板或弱电箱：'+spec.id);
     const p=E.endpoint(f,room,items);triple(xyz(p));
@@ -136,7 +141,7 @@ function planner(root){
    const known=choices.some(c=>['a','b'].every((key,i)=>{
     const spec=c[key];
     if(Array.isArray(spec))return equal(spec,original[i]);
-    if(spec.offset===undefined)return spec.id===original[i];
+    if(spec.port===undefined&&spec.offset===undefined)return spec.id===original[i];
     return Array.isArray(original[i]);
    }));
    const registered=[...(link.acceptedEnds??[]),profile.lastEnds?.[r.id]];
