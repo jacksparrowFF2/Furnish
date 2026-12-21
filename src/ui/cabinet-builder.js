@@ -199,7 +199,7 @@
     if(B.drawerAppearance(p))html+=drawerAppearanceFields(p);
     if(p.kind==='drawers')html+=select('handle','把手',p.handle??'bar',[['bar','长条'],['knob','圆钮'],['none','无把手']]);
     if(p.kind==='drawerModule'){const v=B.drawerInfo(draft,selected);html+=number('drawerBottom','抽盒底基准距柜底 mm',v.position,v.min,v.max)+number('height','抽屉层高 mm',p.height,60,600)+number('lanes','并列抽屉数',p.lanes,1,8)+number('boxTopInset','抽盒上沿退让 mm',p.boxTopInset,0,p.height-40)+number('frontBottomOffset','抽面下边相对偏移 mm',p.frontBottomOffset,-300,300)+number('frontTopOffset','抽面上边相对偏移 mm',p.frontTopOffset,-300,300)+select('handle','把手',p.handle,[['bar','长条'],['knob','圆钮'],['none','无把手']])+`<p>拖动抽屉上下定位；方向键10 mm，Shift精调1 mm。可调 ${Number(v.min.toFixed(2))}–${Number(v.max.toFixed(2))} mm，保留原抽出状态。</p>`;}
-    if(p.kind==='slidingTop')html+=number('cableGap','上盖后方藏线空隙 mm',p.cableGap,0,150)+'<p>上盖、抽面和托盘整体平移；抽出行程为柜深的70%。添加时移除固定顶板，并保留其他隔间顶板。</p>';
+    if(p.kind==='slidingTop')html+=number('cableGap','上盖后方藏线空隙 mm',p.cableGap,0,150)+'<p>上盖、前板和左右侧板一起抽出，底部和后侧敞开；抽出行程为柜深的70%。添加时移除固定顶板，并保留其他隔间顶板。</p>';
     if(p.kind==='slidingTop')html+=number('extension','抽出比例 0–1',p.extension??1,0,1);
     if(['door','splitDoor'].includes(p.kind))html+='<button type="button" class="btn" data-builder-convert-door>转为多段门／逐扇编辑</button>';
     if(p.kind==='drawers')html+=`<label>各层名义层高 mm（从下到上）<input data-builder-value="heights" value="${p.heights.join(', ')}"></label>`;

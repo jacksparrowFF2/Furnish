@@ -13,6 +13,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
   for(const group of groups){
    const parts=group.children.filter(o=>o.userData.cabinetDrawerBoard),bounds=role=>parts.filter(o=>o.userData.cabinetDrawerBoard===role).map(o=>new THREE.Box3().setFromObject(o));
    const [front]=bounds('front'),[bottom]=bounds('bottom'),sides=bounds('side'),[back]=bounds('back');
+   if(group.userData.cabinetPart?.lid){
+    assert.deepEqual(parts.map(o=>o.userData.cabinetDrawerBoard).sort(),['front','side','side']);
+    assert.equal(group.children.length,4,'cap and three vertical panels only');
+    for(const side of sides)near(side.max.z,front.min.z,'sliding side joins front');
+    continue;
+   }
    near(bottom.max.z,front.min.z,'bottom joins front panel');
    for(const side of sides){near(side.max.z,front.min.z,'side joins front panel');near(side.min.y,bottom.max.y,'side rests on bottom panel');assert(side.max.x>=front.min.x&&side.min.x<=front.max.x);if(back)near(side.min.z,back.max.z,'side joins rear panel');}
    if(back)near(bottom.min.z,back.max.z,'bottom joins rear panel');

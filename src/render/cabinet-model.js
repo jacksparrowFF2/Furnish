@@ -66,7 +66,7 @@ const syncIdentity=root.FurnishPartIdentity||(typeof require==='function'?requir
    const rear=-d+cableGap,notch=Math.min(.12,W*.35),cut=cableGap?Math.min(.015,d*.05):0,shape=new THREE.Shape();shape.moveTo(-W/2,0);shape.lineTo(W/2,0);shape.lineTo(W/2,rear);shape.lineTo(notch/2+.015,rear);shape.lineTo(notch/2,rear+cut);shape.lineTo(-notch/2,rear+cut);shape.lineTo(-notch/2-.015,rear);shape.lineTo(-W/2,rear);shape.closePath();
    const face=syncIdentity.produce('cabinet-model:site-61',()=>add(node,W,t,d,0,0,-d/2));face.geometry.dispose();face.geometry=new THREE.ExtrudeGeometry(shape,{depth:t,bevelEnabled:false});face.geometry.rotateX(Math.PI/2);face.position.set(0,t,0);
    syncIdentity.produce('cabinet-model:site-62',()=>add(node,fullOverlay?faceRight-faceLeft-.002:bayWidth-.004,fullOverlay?H-t-base-faceInset-.002:inner,t,fullOverlay?(faceLeft+faceRight-left-right)/2:0,fullOverlay?base+faceInset+.001-(H-t):-inner,-t/2,faceColor)).userData.cabinetDrawerBoard='front';
-   const depth=d-3*t,center=-d/2+t/2;syncIdentity.produce('cabinet-model:site-63',()=>add(node,bayWidth-2*t,r.trayThickness/1000,depth,0,-inner+r.trayLift/1000,center)).userData.cabinetDrawerBoard='bottom';
+   const depth=d-3*t,center=-d/2+t/2;
    for(const side of syncIdentity.items('cabinet-model.js:generator-35',[['item-a',-1],['item-b',1]]))syncIdentity.produce('cabinet-model:site-64',()=>add(node,t,Math.max(r.sideTop/1000,inner-r.sideTop/1000),depth,side*(bayWidth/2-t),-inner+r.sideLift/1000,center)).userData.cabinetDrawerBoard='side';
    node.traverse(o=>o.userData.cabinetPart={column,lid:true});parent.add(node);return node;
   };
