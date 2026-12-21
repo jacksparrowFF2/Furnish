@@ -1,0 +1,4 @@
+interface:
+  display_name: "Furnish 网络规划"
+  short_description: "设备移位后保留端口连接，重排网线并核对路径、长度和保存结果"
+  default_prompt: "请使用 $furnish-network 检查当前 Furnish 方案，保持网络拓扑并为移位设备重新布线。"
