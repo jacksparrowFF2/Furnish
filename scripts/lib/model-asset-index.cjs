@@ -20,6 +20,7 @@ docs['bed-yeswood-y17b02']=docs['mattress-y17b02']=docs['duvet-y17b02']='BED-YES
 docs['pillow-atour-pro4']='PILLOW-ATOUR-PRO4.md';
 docs['desk-dl09-max']='DESK-DL09-MAX.md';
 docs['desk-lamp-mijia-pro']='DESK-LAMP-MIJIA-PRO.md';
+docs['filter-xiaoyuer-dbp10']='FILTER-DBP10.md';
 docs['switch-tplink-sg1008d']='SWITCH-SG1008D.md';
 docs['router-xiaomi-ra80']='ROUTER-RA80.md';
 docs['night-light-mijia-4']='NIGHT-LIGHT-MIJIA-4.md';

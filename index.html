@@ -638,6 +638,7 @@
 <script src="src/render/shoe-bench-model.js"></script>
 <script src="src/data/cherry-coffee-veneer.js"></script>
 <script src="src/render/cherry-coffee-table-model.js"></script>
+<script src="src/render/filter-dbp10-model.js"></script>
 <script src="src/render/switch-sg1008d-model.js"></script>
 <script src="src/render/router-ra80-model.js"></script>
 <script src="src/render/cat-tower-model.js"></script>
@@ -1482,6 +1483,7 @@ const syncIdentity=FurnishPartIdentity;
   if(typeof FurnishTeaBarModel!=='undefined'&&FurnishTeaBarModel.supported(f)){const model=FurnishTeaBarModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(typeof FurnishPetFeederModel!=='undefined'&&FurnishPetFeederModel.supported(f)){const model=FurnishPetFeederModel.build(THREE,f,RoundedBoxGeometry);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(typeof FurnishLitterBoxModel!=='undefined'&&FurnishLitterBoxModel.supported(f)){const model=FurnishLitterBoxModel.build(THREE,f,RoundedBoxGeometry);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
+  if(typeof FurnishDBP10Model!=='undefined'&&FurnishDBP10Model.supported(f)){const model=FurnishDBP10Model.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(typeof FurnishDishwasherModel!=='undefined'&&FurnishDishwasherModel.supported(f)){const model=FurnishDishwasherModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(typeof FurnishFotileModel!=='undefined'&&FurnishFotileModel.supported(f)){const model=FurnishFotileModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
   if(typeof FurnishAquariumModel!=='undefined'&&FurnishAquariumModel.supported(f)){const model=FurnishAquariumModel.build(THREE,f);model.position.set(wx(f.cx),0,wz(f.cy));model.rotation.y=-f.rot*Math.PI/180;model.scale.x=f.flip?-1:1;model.userData.fid=f.id;return model;}
