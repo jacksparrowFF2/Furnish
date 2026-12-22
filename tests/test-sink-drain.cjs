@@ -54,7 +54,15 @@ assert.equal(P.sinkDrainPlacement(vessel).flange,false);
 assert.notDeepEqual([P.sinkOutlet(asymmetric).x,P.sinkOutlet(asymmetric).z],[0,0]);
 assert.equal(P.sinkOutlet(through({w:800})).x,-184);
 
-const overlap=G.bodyParts(arrow).find(p=>p.sinkDrainPart==='outlet-tail');
+const overlap=G.bodyParts(arrow).find(p=>p.sinkDrainPart==='compact-tail');
+assert(!G.bodyParts(arrow).some(p=>p.sinkDrainPart==='outlet-tail'));
+assert(!G.bodyParts(kitchen).some(p=>p.sinkDrainPart==='compact-tail'));
+for(const [host,drop] of [[arrow,340],[kitchen,465]]){
+ const placement=P.sinkDrainPlacement(host);
+ const bottom=Math.min(...G.sinkDrainParts(host).map(p=>p.vertical.bottom));
+ close(placement.reference+placement.seat-bottom,drop);
+ close(P.vertical(host).bottom,bottom);
+}
 const hit={...bed,cx:(overlap.p[0][0]+overlap.p[2][0])/2,cy:(overlap.p[0][1]+overlap.p[2][1])/2,mountHeight:overlap.vertical.bottom};
 assert(G.collisions([arrow,hit]).some(pair=>pair.includes(arrow.id)));
 assert(Project.spaceCheck(plan,[arrow,hit],{scanPassages:false}).some(i=>i.kind==='overlap'&&i.message.startsWith('下水器')));
@@ -77,7 +85,7 @@ const packed=Project.pack(payload);
 assert.equal(packed.version,122);
 assert.deepEqual(Project.unpack(JSON.parse(JSON.stringify(packed))),payload);
 assert.equal(K.assemblyConfig(vesselCabinet).sink.sinkDrain,id);
-assert(G.bodyParts(vesselCabinet).some(p=>p.sinkDrainPart==='outlet-tail'));
+assert(G.bodyParts(vesselCabinet).some(p=>p.sinkDrainPart==='compact-tail'));
 assert(!G.bodyParts(cabinet).some(p=>p.sinkDrainPart));
 assert.throws(()=>Assembly.editSink(cabinet,{sinkDrain:'other'}),/下水器/);
 const restored=D.restoreFurniture(payload.current.furniture,{makeId,colorFor:()=> '#fff'});

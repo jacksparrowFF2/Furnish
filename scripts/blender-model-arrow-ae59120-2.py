@@ -10,7 +10,7 @@ from mathutils import Vector
 OUTPUT = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 OUTPUT.mkdir(parents=True, exist_ok=True)
 KIT = '--kit' in sys.argv
-NAME = 'arrow-ae59120-2-v4' + ('-kit' if KIT else '')
+NAME = 'arrow-ae59120-2-v5' + ('-kit' if KIT else '')
 # Stable names preserve the identity of parts carried over from the first mesh.
 IDENTITY = 'arrow-ae59120-2-v1:'
 if (OUTPUT / (NAME + '.blend')).exists() or (OUTPUT / (NAME + '.glb')).exists():
@@ -195,9 +195,9 @@ profile('outlet-neck', outlet_origin, outlet_axis,
 union('outlet-union', Vector(outlet_origin)+Vector(outlet_axis)*40, outlet_axis, 25, 30, 17)
 
 
-def tail(origin):
+def tail(origin, name='outlet-tail'):
     # Two nominal pipe interfaces on one stepped end, kept hollow.
-    return profile('outlet-tail', origin, vertical,
+    return profile(name, origin, vertical,
                    [(0, 15.8), (3, 17), (8, 17), (8, 20), (17, 20), (17, 24.6), (20, 25),
                     (36, 25), (36, 21), (40, 21), (40, 15), (0, 13)], gray, closed=True)
 
@@ -258,6 +258,11 @@ else:
                                    (144, -86, trap_z)], 21, 15, radial=outlet_radial)
     tail((144, -125, trap_z))
 
+    # Other bowls retain their short installation pose, sharing the union.
+    hose('compact-bellows', [(67, 174, trap_z), (159, 174, trap_z), (176, 101, trap_z), (176, 39, trap_z)],
+         21, 39, radial=outlet_radial)
+    tail((176, 0, trap_z), 'compact-tail')
+
     # AE5575459G23-YNC only. Slot centre (-347,-40,0) relative to the rim.
     # Transport the radial direction continuously through both bends.
     start = overflow_origin + 37*overflow_axis
@@ -300,6 +305,11 @@ for obj in scene.objects:
     if any(not e.is_manifold for e in check.edges) or any(f.calc_area() < 1e-13 for f in check.faces):
         raise ValueError('Non-manifold or degenerate mesh: '+obj.name)
     check.free()
+# Keep alternate hose poses out of the default authoring view. Export both.
+for obj in scene.objects:
+    if obj.name.startswith('compact-'):
+        obj.hide_render = True
+        obj.hide_set(True)
 bpy.ops.wm.save_as_mainfile(filepath=str(OUTPUT / (NAME + '.blend')))
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT / (NAME + '.glb')), export_extras=True)
 

@@ -27,3 +27,13 @@ e383243f7d389eb09e0e3c3cff39297e6902a7bc1dd1b299e573626e2fbb59aa  v4/arrow-ae591
 e56878a5278d1cfbf2cb82cddc1799cd369ec83ba561faa4bee6bed2570acfe8  kit/arrow-ae59120-2-v4-kit.blend
 09df338e1069cf8e49aaf7e59f22e1ee2f2cfe201616040b3e963a04f071411f  v4/arrow-ae59120-2-blender-asset.js
 ```
+
+## v5 兼容复验
+
+v4 竖排套用到洗衣柜后碰到小厨宝，v5 另存收拢波纹管及尾件，按宿主互斥显示。750 的 36 个部件与 v4 逐项一致，HTTP 和 file:// 重新导出并回读。洗衣柜按柜内实体复核，恢复 340 mm 收拢落差后尾件不再相交。
+
+```
+f3a99012a6e6c9fed4e6fab51bff4422de8dc36b7f2639f7e49c3186fa329d53  scripts/blender-model-arrow-ae59120-2.py
+455a2cfa4af6d79737b87cdfa24f9a326a42bdf41adae06b3748dd2a1a6ffa4e  arrow-ae59120-2-v5-kit.glb
+5d695ee700d1ca9ba330492d58c8b6b32e2c9c66bd6bba258eba2aa9af3ffd21  arrow-ae59120-2-v5.glb
+```

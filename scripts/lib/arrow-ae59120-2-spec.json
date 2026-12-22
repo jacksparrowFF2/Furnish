@@ -1,13 +1,13 @@
 {
   "size": [
-    357,
+    389,
     681,
     315.5
   ],
   "boundsMm": [
     [
       -188,
-      169
+      201
     ],
     [
       0,
@@ -27,6 +27,8 @@
     "basket-seat-ring",
     "basket-union",
     "basket-union-washer",
+    "compact-bellows",
+    "compact-tail",
     "outlet-bellows",
     "outlet-lower-bellows",
     "outlet-neck",
@@ -57,5 +59,5 @@
     "trap-union-washer"
   ],
   "global": "FurnishArrowAE59120BlenderAsset",
-  "assetVersion": 4
+  "assetVersion": 5
 }

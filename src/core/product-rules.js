@@ -1027,7 +1027,7 @@ function supportsAction(f,action){return !f?.obj&&!!definition(f)?.actions?.incl
 // Exact historical defaults only: personal plan names are never inferred or overwritten.
 function upgradeIdentity(f){return f.type==='washer_littleswan_tg10k60w'&&f.name==='小天鹅 TG10K60W · 10kg'?{...f,name:'小天鹅洗衣机 TG10K60W · 10kg'}:f;}
 // Drain seats are relative to the sink reference plane, in local millimetres.
-const sinkDrainModel=Object.freeze({id:'arrow-ae59120-2',version:4,inlet:110,outlet:50,seat:465,faceParts:Object.freeze(['top-flange','top-strainer'])});
+const sinkDrainModel=Object.freeze({id:'arrow-ae59120-2',version:5,inlet:110,outlet:50,seat:465,compactDrop:340,faceParts:Object.freeze(['top-flange','top-strainer'])});
 // AE5575459G23-YNC. The hole centre is scaled from the 750 x 450 plan,
  // not the 185.5 dimension of the small front mounting hole.
 function arrow750Layout(f){
@@ -1060,7 +1060,8 @@ function sinkOutlet(f, customInset=false){
  return {x:f.w>=750?-f.w*.23:0,z:30,level:4,reference,opening:null,legacy:true};
 }
 function sinkDrainPartVisible(placement,name){
- if(name.startsWith('return750-'))return placement.return750;
+ if(name.startsWith('compact-'))return !placement.return750;
+ if(name.startsWith('return750-')||['outlet-bellows','outlet-smooth','outlet-lower-bellows','outlet-tail'].includes(name))return placement.return750;
  return placement.flange||!sinkDrainModel.faceParts.includes(name);
 }
 function sinkDrainPlacement(f, customInset=false){
@@ -1073,7 +1074,7 @@ function sinkDrainPlacement(f, customInset=false){
  const stub=p.vessel?40:p.inset&&!featured?definition(f).notch.floor:0;
  const drop=stub||(p.legacy?12:3);
  const return750=f.type==='sink_arrow_750'&&f.w===750&&f.d===450&&height(f)===240;
- return {...p,return750,seat:p.level-drop,flange:!p.vessel&&(!p.inset||featured),stub};
+ return {...p,return750,drop:return750?sinkDrainModel.seat:sinkDrainModel.compactDrop,seat:p.level-drop,flange:!p.vessel&&(!p.inset||featured),stub};
 }
 const sinkBodyDepth=f=>f.sinkBowlHeight??definition(f).notch.bodyDepth;
 const vesselSink=f=>f?.type==='ksink'&&!f.obj&&value(f,'sinkStyle')==='vessel';
@@ -1268,7 +1269,7 @@ function vertical(f){if(f.pose3D){const info=(root.FurnishProductPose||require('
 function nativeVertical(f){
  const drain=sinkDrainPlacement(f);
  if(drain){
-  const range=nativeVertical({...f,sinkDrain:undefined}),bottom=drain.reference+drain.seat-sinkDrainModel.seat;
+  const range=nativeVertical({...f,sinkDrain:undefined}),bottom=drain.reference+drain.seat-drain.drop;
   return {bottom:Math.min(bottom,range?.bottom??bottom),top:Math.max(drain.reference+drain.level,range?.top??0),source:'model'};
  }
  if(f.obj)return {bottom:0,top:f.h||800,source:f.h===undefined?'model':'recorded'};
