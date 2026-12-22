@@ -38,16 +38,19 @@ globalThis.FurnishElectricalUI=(()=>{
  const blocked=f=>lighting()||active()&&!E.panel(f);
  function assertEditable(before,after){
   if(lighting()&&JSON.stringify(before.furniture)!==JSON.stringify(after.furniture))throw Error('灯光控制图仅供查看，请切换到插座或家具视图编辑');
+  if(globalThis.FurnishWaterUI?.active())return FurnishSiteBook.assertWaterEdit(before,after);
   if(active())E.assertEditable(before,after);
  }
  function setMode(mode){
   if(!['furniture','ceiling','electrical','lighting'].includes(mode))return;
-  if(mode==='electrical'&&ui.planMode===mode)return;
+  if(globalThis.FurnishWaterUI?.hasDraft()){drawer('panel',true);return toast('请先保存或取消水路草稿');}
+  if(mode==='electrical'&&ui.planMode===mode&&!globalThis.FurnishWaterUI?.active())return;
   lightFocus=null;
   if(mode==='lighting')setListOpen(false);
   if(active())clearActionPreview();
   endDrag(true);closeFabEditor(false);if(!$('#dlg').hidden)closeDialog();
   globalThis.FurnishWiringUI?.leave();
+  globalThis.FurnishWaterUI?.leave();
   adding=false;poseHost=null;ui.sceneMove=false;ui.sel=null;ui.tool='select';ui.planMode=mode;saveUI();renderAll();applyView();
  }
  function selection(sel){
@@ -297,6 +300,14 @@ globalThis.FurnishElectricalUI=(()=>{
   if(!active()){g?.remove();globalThis.FurnishWiringUI?.draw(root);return;}
   if(!g){g=document.createElementNS(NS,'g');g.id='gElectrical';root.querySelector('#gSel')?.before(g);if(!g.parentNode)root.append(g);}
   g.setAttribute('transform',`rotate(${drawingRotation()})`);
+  if(globalThis.FurnishWaterUI?.active()){
+   root.querySelector('#gWiring')?.remove();
+   FurnishWaterUI.draw(g,exporting);
+   for(const node of root.querySelectorAll('#gFurn > [data-fid]')){
+    node.setAttribute('opacity','.38');node.setAttribute('pointer-events','none');
+   }
+   return;
+  }
   if(lighting()){
    if(exporting){
     root.querySelectorAll('#gFurn,#gCeilings,#gLabels,#gNotes,#gMeasure,[data-service],[data-floor-level]').forEach(n=>n.remove());
@@ -336,6 +347,7 @@ globalThis.FurnishElectricalUI=(()=>{
    focusLight(node.dataset.lightFocus);
    return true;
   }
+  if(globalThis.FurnishWaterUI?.active())return FurnishWaterUI.pointer(e);
   if(globalThis.FurnishWiringUI?.pointer(e))return true;
   if(!active()||!adding||e.button!==0||spaceDown)return false;
   const p=toMM(e),item=LIB.flatMap(c=>c.items).find(i=>FurnishProducts.supports({type:i[0]},'panelVariant'));if(!item)return false;
@@ -603,7 +615,7 @@ globalThis.FurnishElectricalUI=(()=>{
  let sceneSwitchHost=null,sceneSwitchView=null;
  function sceneSwitchSelection(){
   const ids=selIds();
-  if(!active()||!is3D()||ids.length!==1||FurnishWiringUI.active())return null;
+  if(!active()||!is3D()||ids.length!==1||globalThis.FurnishWaterUI?.active()||FurnishWiringUI.active())return null;
   const f=getF(ids[0]);
   return FurnishProducts.panelKeys(f).length?f:null;
  }
@@ -784,6 +796,7 @@ globalThis.FurnishElectricalUI=(()=>{
  function panel(p){
   if(!active())return false;
   if(lighting()){lightingPanel(p);return true;}
+  if(globalThis.FurnishWaterUI?.panel(p))return true;
   if(globalThis.FurnishWiringUI?.panel(p))return true;
   const f=selItems().length===1&&selItems()[0],rows=E.points(state,canvasEffectivePlan()),locked=f&&physicalLocked(f);
   const listOpen=p.querySelector('#electrical-panel-list')?.open??!f;
@@ -914,17 +927,19 @@ globalThis.FurnishElectricalUI=(()=>{
   document.querySelectorAll('[data-plan-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.planMode));
   const dock=$('#electrical-list-dock');
   $('#electrical-list').onclick=()=>setListOpen(dock.hidden);
-  $('#wiring-toggle').onclick=()=>{
-   if(FurnishWiringUI.active()){
-    FurnishWiringUI.close();
-    return;
+  for(const id of ['wiring','water'])$('#'+id+'-toggle').onclick=()=>{
+   const editor=id==='water'?FurnishWaterUI:FurnishWiringUI;
+   if(editor.active())return editor.close();
+   if(FurnishWaterUI.hasDraft()||FurnishWiringUI.hasDraft()){
+    drawer('panel',true);return toast('请先保存或取消当前管线草稿');
    }
+   FurnishWaterUI.leave();FurnishWiringUI.leave();
    const restoreHiddenPanel=$('#tgPanel').getAttribute('aria-expanded')!=='true';
    setListOpen(false);
    setMode('electrical');
    adding=false;
    drawer('panel',true);
-   FurnishWiringUI.open(restoreHiddenPanel);
+   editor.open(restoreHiddenPanel);
    afterRender();
   };
   $('#electrical-list-close').onclick=()=>setListOpen(false);

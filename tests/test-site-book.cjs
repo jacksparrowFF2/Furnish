@@ -19,3 +19,19 @@ for(const change of [{diameter:-1},{kind:'__proto__'},{points:[points[0],points[
 }
 assert.throws(()=>B.validate({...work.siteBook,records:[{...work.siteBook.records[0],file:'../a'}]}));
 console.log('PASS site book');
+{
+ const before={furniture:[]},after={...before,siteBook:{routes:work.siteBook.routes,records:[]}};
+ for(const kind of B.waterKinds){
+  const next=structuredClone(after);
+  next.siteBook.routes[0].kind=kind;
+  B.assertWaterEdit(before,next);
+  B.assertWaterEdit(next,before);
+ }
+ for(const kind of ['air','network','power','control']){
+  const next=structuredClone(after);
+  next.siteBook.routes[0].kind=kind;
+  assert.throws(()=>B.assertWaterEdit(before,next));
+ }
+ assert.throws(()=>B.assertWaterEdit(before,{...after,siteBook:work.siteBook}));
+ assert.throws(()=>B.assertWaterEdit(before,{...after,wireRoutes:[]}));
+}

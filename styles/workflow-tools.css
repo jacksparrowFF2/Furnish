@@ -236,14 +236,14 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .design-picker select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:var(--surface-radius);padding:7px 8px;min-height:36px;min-width:0;width:100%;text-overflow:ellipsis}
 .design-actions{display:flex;flex:none;gap:4px}
 .design-actions .btn,#historyBtns .btn,#paneBtns .btn{min-width:34px;padding:5px 8px}
-.design-actions .btn,#paneBtns .btn,#electrical-list,#wiring-toggle{border:1px solid var(--line);background:var(--panel)}
-.design-actions .btn:hover,#paneBtns .btn:hover,#electrical-list:hover,#wiring-toggle:hover{background:var(--hover)}
+.design-actions .btn,#paneBtns .btn,#electrical-list,:is(#wiring-toggle,#water-toggle){border:1px solid var(--line);background:var(--panel)}
+.design-actions .btn:hover,#paneBtns .btn:hover,#electrical-list:hover,:is(#wiring-toggle,#water-toggle):hover{background:var(--hover)}
 #paneBtns{padding:0;gap:4px;border:0;background:transparent}
 #paneBtns .btn:is(.on,[aria-expanded="true"],[aria-pressed="true"]){background:var(--accent-soft);color:var(--accent-ink)}
 #design-actions-menu{display:none}
 .plan-display{display:flex;flex:none;gap:2px;padding:2px;border:1px solid var(--line);border-radius:var(--surface-radius);background:var(--panel)}
 .plan-display .btn{min-height:30px;padding:4px 12px}
-.plan-display .btn[aria-pressed="true"],.design-bar #wiring-toggle[aria-pressed="true"],.design-bar #electrical-list[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:650}
+.plan-display .btn[aria-pressed="true"],.design-bar :is(#wiring-toggle,#water-toggle)[aria-pressed="true"],.design-bar #electrical-list[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:650}
 .design-bar #viewSeg{--seg-w:50px;padding:2px;background:var(--panel)}
 .design-bar #viewSeg .pill{left:2px;top:2px;bottom:2px;border-radius:6px;box-shadow:none}
 .design-bar #viewSeg .btn{min-height:30px}
@@ -512,3 +512,9 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .ab-frame:not(.original)::before{content:'';position:absolute;z-index:1;top:0;bottom:0;left:var(--split,50%);width:2px;background:white;box-shadow:0 0 4px #152b26}
 .ab-frame.side::before{left:50%}
 .ab-frame img[hidden]{display:none}
+
+.water-row{width:100%;margin-bottom:6px;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere}
+.water-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:center;gap:5px;margin:10px 0}
+.water-grid input{width:100%;min-width:0;padding:6px 3px;font-variant-numeric:tabular-nums}
+.electrical-panel .water-examples{display:flex;align-items:center;gap:6px;margin:12px 0 4px}
+.electrical-panel .water-examples input[type=checkbox]{width:auto;margin:0}

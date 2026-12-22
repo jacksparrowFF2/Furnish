@@ -281,6 +281,7 @@
   }
   else if(name==='update_wire_routes'){
    visualReady();
+   if(globalThis.FurnishWaterUI?.hasDraft())throw Error('请先完成当前水路草稿');
    if(FurnishWiringUI.hasDraft())throw Error('请先完成当前布线草稿');
    const next=FurnishElectrical.updateRoutePoints(state.wireRoutes||[],args.updates,canvasEffectivePlan(),state.furniture);
    mutate(()=>{state.wireRoutes=next;});

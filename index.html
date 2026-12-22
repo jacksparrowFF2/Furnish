@@ -181,6 +181,7 @@
         </div>
         <button class="btn" id="electrical-list" aria-controls="electrical-list-dock" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span data-en="Socket list">插座清单</span></button>
         <button class="btn" id="wiring-toggle" aria-controls="panel" aria-pressed="false"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 5H17a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h9.5"/></svg><span data-en="Wiring">布线</span></button>
+        <button class="btn" id="water-toggle" aria-controls="panel" aria-pressed="false"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z M9 15q0 3 3 3"/></svg><span data-en="Water">水路</span></button>
       </div>
       <div class="grp only2d" id="tools">
         <button class="btn on" data-tool="select" title="选择 / 移动 (V) · Shift+点击多选" data-en-title="Select / Move (V) · Shift+click to multi-select"><svg class="i"><use href="#i-cursor"/></svg><span class="t" data-en="Select">选择</span></button>
@@ -673,6 +674,7 @@
 <script src="src/core/layers-core.js"></script>
 <script src="src/core/electrical-core.js"></script>
 <script src="src/render/conduit-model.js"></script>
+<script src="src/render/sink-service-preview.js"></script>
 <script src="src/core/work-state.js"></script>
 <script src="src/io/workspace-cache.js"></script>
 <script src="src/io/project-storage.js"></script>
@@ -712,6 +714,7 @@
 <script src="src/ui/ceiling-editor.js"></script>
 <script src="src/ui/electrical-planning.js"></script>
 <script src="src/ui/wiring-ui.js"></script>
+<script src="src/ui/water-ui.js"></script>
 <script src="src/ui/ceiling-section-editor.js"></script>
 <script src="src/ui/ceiling-design.js"></script>
 <script src="src/ui/floor-finishes.js"></script>
@@ -937,6 +940,7 @@ function releaseViewportIfIdle(){
 }
 let archFloor, archUp, furnG, clearanceG, labelG, wallLabelG, lampG, colliders = [], selKey = null, selHelper = null;
 let electricalG, electricalKey='';
+let sinkServices,waterShown=false;
 let elevationG,issueG,sceneIssue=null,issueTimer=0,selectionTransform=null,sceneMeasure=null;
 const observation=FurnishSceneObservation.create(THREE);
 const ceilingDisplay=FurnishCeilingModel.createDisplay(THREE);
@@ -1078,7 +1082,8 @@ function init(){
   scene.add(archFloor, archUp, furnG, clearanceG, labelG, wallLabelG, lampG);
   elevationG=new THREE.Group();issueG=new THREE.Group();scene.add(elevationG,issueG);
   electricalG=new THREE.Group();electricalG.name='Electrical planning';scene.add(electricalG);
-
+  sinkServices=FurnishSinkServices.create(THREE);
+  scene.add(sinkServices.group);
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown',e=>{
     if(e.isPrimary&&e.button>=0&&e.button<=2){
@@ -2248,7 +2253,7 @@ function patchTrace(points,radius){
 function syncElectrical(){
   if(demo)return;
   refreshElectricalRoom();
-  const overlay=FurnishElectricalUI.active()?FurnishWiringUI.sceneOverlay():null;
+  const overlay=FurnishWaterUI.active()?FurnishWaterUI.sceneOverlay():FurnishElectricalUI.active()?FurnishWiringUI.sceneOverlay():null;
   const movingPanel=ui.sceneMove?ui.sel?.id:null;
   const key=overlay?JSON.stringify([OX,OY,overlay,movingPanel]):'';
   if(key===electricalKey)return;
@@ -2277,17 +2282,17 @@ function syncElectrical(){
       if(!a.equals(b))segments.push([a,b]);
     }
     if(!segments.length)continue;
-    const network=kind==='network',color=FurnishWiringUI.colors[kind];
-    const radius=network?(editing ? .0045 : .0032):(editing ? .014 : .008);
+    const network=kind==='network',color=overlay.water?FurnishSiteBook.kinds[kind][1]:FurnishWiringUI.colors[kind];
+    const radius=overlay.water?M(diameter/2):network?(editing ? .0045 : .0032):(editing ? .014 : .008);
     const patch=network&&freeEnds&&segments.length===points.length-1&&segments.length>1&&
       segments.reduce((sum,[a,b])=>sum+a.distanceTo(b),0)<=2;
     // Opaque surfaces hide the foreground pass. The faint pass keeps buried
     // runs readable without painting solid pipes across panels and furniture.
-    const material=network
+    const material=overlay.water?new THREE.MeshPhongMaterial({color,shininess:24,toneMapped:false}):network
       ? new THREE.MeshPhongMaterial({color,emissive:0x0a3977,specular:0x426b94,shininess:22,toneMapped:false})
       : new THREE.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true,toneMapped:false});
     const bars=patch?new THREE.Mesh(patchTrace(points,radius),material):
-      new THREE.InstancedMesh(new THREE.CylinderGeometry(radius,radius,1,network?12:6),material,segments.length);
+      new THREE.InstancedMesh(new THREE.CylinderGeometry(radius,radius,1,overlay.water?20:network?12:6),material,segments.length);
     if(!patch)segments.forEach(([a,b],i)=>{
       const direction=new THREE.Vector3().subVectors(b,a);
       part.position.copy(a).lerp(b,.5);
@@ -2317,6 +2322,7 @@ function syncElectrical(){
         bars.add(sleeve);
       }
     }
+    if(overlay.water)bars.name='Water pipe · '+kind;
     electricalG.add(bars);
   }
 }
@@ -2394,6 +2400,11 @@ function sync(force){
   if(geometryChanged){sceneMeasure?.clear();if(!demo)buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
   if (force || a !== sigArch){ sigArch = a; buildArch(); invalidate(true); }
   if (force || f !== sigFurn){ sigFurn = f; buildFurn(furnitureWork); invalidate(true); }
+  const water=FurnishWaterUI.examples();
+  if(geometryChanged||water!==waterShown){
+    waterShown=water;
+    sinkServices.build(furnG,furnitureWork.furniture,water);
+  }
   if(geometryChanged){
     bloomRevision++;
     daylightGeometryRevision++;
@@ -2590,7 +2601,7 @@ function setTour(activeTour){
 }
 function tourFrame(view,target){
  if(indoorDaylightStatus()?.state==='preparing'||productionMotionPending()||opt.lamps&&ceilingWashNeeded)return false;
- const helpers=[selHelper,clearanceG,elevationG,issueG,wallLabelG,labelG].filter(g=>g?.visible);
+ const helpers=[selHelper,sinkServices.group,clearanceG,elevationG,issueG,wallLabelG,labelG].filter(g=>g?.visible);
  ceilingDisplay.restore();
  try{
   for(const g of helpers)g.visible=false;
@@ -2725,6 +2736,7 @@ function parkGraphics(){
   clearSceneIssue();
   clearAnnotations(elevationG);
   clearAnnotations(electricalG);electricalKey='';
+  sinkServices.clear();
   if(selHelper){clearAnnotations(selHelper);scene.remove(selHelper);selHelper=null;}
   if(replacementFootprint){
     replacementFootprint.geometry.dispose();
@@ -3590,6 +3602,8 @@ function withGroupFocus(members,draw){
   }
 }
 function renderScene(onlySun=false,interactive=false){
+  sinkServices.group.visible=!demo&&opt.furn&&!materialLook&&!globalThis.FurnishTilePresetUI?.inspecting();
+  if(sinkServices.group.visible)sinkServices.update();
   const preview=!demo&&FurnishElectricalUI.lightPreview();
   if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false,interactive));
   const members=!demo&&(interactive||onlySun)&&!materialLook&&!globalThis.FurnishCatalog?.active()&&editingGroupMembers();

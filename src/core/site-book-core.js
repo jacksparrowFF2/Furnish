@@ -73,6 +73,16 @@ function hits(line,boxes){
  const ends=line.path.slice(1);
  return [...new Set(boxes.filter(o=>ends.some((b,i)=>crosses(line.path[i],b,o.lo,o.hi,(line.diameter||0)/2))).map(o=>o.name))];
 }
-const api={validate,kinds,types,lines,crosses,obstacles,hits};
+const waterKinds=Object.freeze(['cold','hot','drain','condensate']);
+function assertWaterEdit(before,after){
+ const E=root.FurnishElectrical||require('./electrical-core.js');
+ if(after.siteBook)validate(after.siteBook);
+ const restricted=w=>({...w,siteBook:{records:[],routes:[],...w.siteBook,
+  routes:(w.siteBook?.routes||[]).filter(r=>!waterKinds.includes(r.kind))}});
+ E.assertEditable(restricted(before),restricted(after));
+ const locked=w=>[w.wireRoutes,w.objectLayers,w.furniture.filter(E.panel)];
+ if(JSON.stringify(locked(before))!==JSON.stringify(locked(after)))throw Error('水路视图中电气点位、布线与图层只读');
+}
+const api={waterKinds,assertWaterEdit,validate,kinds,types,lines,crosses,obstacles,hits};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishSiteBook=api;
 })(globalThis);

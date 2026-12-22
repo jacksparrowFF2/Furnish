@@ -22,7 +22,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  }
  const host=new Element();host.clientWidth=500;host.clientHeight=440;
  let tick;const context=vm.createContext(Object.assign({FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{FurnishCabinet:C,FurnishKitchen:require('../src/core/kitchen-core.js'),FurnishCabinetAssembly:require('../src/core/cabinet-assembly-core.js'),FurnishCabinetBuilder:require('../src/core/cabinet-builder-core.js'),FurnishProducts:require('../src/core/product-rules.js'),document:{createElement:()=>new Element(),createElementNS:()=>new Element()},devicePixelRatio:1,requestAnimationFrame:fn=>{tick=fn;return 1;},cancelAnimationFrame(){},ResizeObserver:class{observe(){}disconnect(){disconnected=true;}}}));
- for(const file of ['cabinet-model','cabinet-preview'])vm.runInContext(fs.readFileSync(require.resolve(`../src/render/${file}.js`),'utf8'),context);
+ for(const file of ['cabinet-model','sink-service-preview','cabinet-preview'])vm.runInContext(fs.readFileSync(require.resolve(`../src/render/${file}.js`),'utf8'),context);
  const box=(w,h,d,color,x,y,z)=>{const mesh=new three.Mesh(new three.BoxGeometry(w,h,d),new three.MeshStandardMaterial({color}));mesh.position.set(x,y+h/2,z);return mesh;};
  let draft=C.setColumnWidth({type:'cabinet',color:'#efe6d8',...C.preset('sideboard-open')},0,350),picked=null,toggles=0;
  const preview=context.FurnishCabinetPreview.create({THREE:{...three,WebGLRenderer:Renderer},OrbitControls:Controls,box,host,f:draft,background:'#eeeae3',actions:{

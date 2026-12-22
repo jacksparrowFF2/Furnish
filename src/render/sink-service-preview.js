@@ -1,0 +1,146 @@
+/* View-only service geometry. Coordinates below are local mm. No furniture,
+ * selection, shadow, BOM or export nodes are added to the production models. */
+(function(root){
+'use strict';
+function create(T){
+ const group=new T.Object3D(),followers=[];
+ group.name='Sink service preview';
+ function follow(anchor,update){
+  const layer=new T.Group();
+  layer.matrixAutoUpdate=false;
+  group.add(layer);
+  followers.push({anchor,layer,update});
+  return layer;
+ }
+ function mesh(layer,shape,color,name){
+  const mat=new T.MeshStandardMaterial({color,roughness:.36,metalness:color===steel ? .48 : 0});
+  const node=new T.Mesh(shape,mat);
+  node.name=name;
+  node.raycast=()=>{};
+  layer.add(node);
+  return node;
+ }
+ const steel=0xb1bac2,white=0xe8eeef,axis=new T.Vector3(0,1,0);
+ const point=v=>new T.Vector3(...v).multiplyScalar(.001);
+ function box(layer,name,size,at,color=steel){
+  const node=mesh(layer,new T.BoxGeometry(...size.map(v=>v/1000)),color,name);
+  node.position.copy(point(at));return node;
+ }
+ function span(node,a,b){
+  node.position.lerpVectors(a,b,.5);
+  node.scale.y=a.distanceTo(b);
+  node.quaternion.setFromUnitVectors(axis,b.clone().sub(a).normalize());
+ }
+ function rod(layer,name,a,b,d,color=steel){
+  const node=mesh(layer,new T.CylinderGeometry(d/2000,d/2000,1,24),color,name);
+  span(node,point(a),point(b));return node;
+ }
+ function elbow(layer,at){
+  mesh(layer,new T.SphereGeometry(.018,20,12),white,'PPR elbow').position.copy(point(at));
+ }
+ function filter(model,f){
+  const layer=follow(model);
+  // Asset socket axis, not the centre of the product envelope.
+  const h=(f.mountHeight??0)+273,z=6.32,low=h-161;
+  for(const sign of [-1,1]){
+   const x=sign*155,c=sign===1?0x1689c3:0x16977e;
+   rod(layer,'Main',[sign*91.5,h,z],[x,h,z],25,white);
+   rod(layer,'Union',[sign*91.5,h,z],[sign*131.5,h,z],42,white);
+   rod(layer,'Nut',[sign*99,h,z],[sign*116,h,z],48);
+   rod(layer,'Flow mark',[sign*121,h,z],[sign*127,h,z],44,c);
+   for(const y of [h,low])elbow(layer,[x,y,z]);
+   rod(layer,'Riser',[x,h,z],[x,low,z],25,white);
+   rod(layer,'Wall connection',[x,low,z],[x,low,-91.5],25,white);
+   rod(layer,'Valve',[x,low+45,z],[x,low+105,z],44);
+   rod(layer,'Valve stem',[x,low+75,z],[x,low+75,z+40],18);
+   box(layer,'Valve handle',[20,51,14],[x,low+75,z+40],c);
+  }
+ }
+ function purifier(model){
+  // Only show the connection allowance. No guessed tap or waste endpoints.
+  const layer=follow(model);
+  for(const [x,y,c] of [[-38,117,0x188aca],[0,85,0xf8fafb],[38,53,0x727e89]]){
+   rod(layer,'Rear connector',[x,y,-222.5],[x,y,-247.5],17,white);
+   const path=new T.CurvePath(),a=point([x,y,-247.5]),b=point([x+30,y,-277.5]);
+   path.add(new T.QuadraticBezierCurve3(a,point([x,y,-277.5]),b));
+   path.add(new T.LineCurve3(b,point([105,y,-277.5])));
+   mesh(layer,new T.TubeGeometry(path,32,.004,10,false),c,'Service tube stub');
+  }
+ }
+ const rule=(root.FurnishProducts||require('../core/product-rules.js')).cabinetBuilder.sideHinge;
+ function hinge(pivot,face,count){
+  const {height,width}=face.userData.cabinetDoorSize;
+  const sign=Math.sign(face.position.x),t=-2*face.position.z*1000;
+  if(!count||!sign||height<rule.minHeight||width<rule.minWidth||t<rule.minThickness-1e-6||t>rule.maxThickness+1e-6)return;
+  // Fixed shoe follows the carcass. Cup follows the live door pivot, including
+  // animation. Link is a variable-length illustration, not four-bar kinematics.
+  const links=[],fixed=follow(pivot.parent,()=>{
+   pivot.updateWorldMatrix(true,false);
+   for(const {arm,a,b} of links)span(arm,a,b.clone().applyMatrix4(pivot.matrix));
+  }),leaf=follow(pivot);
+  const origin=pivot.position.clone().multiplyScalar(1000);
+  for(let i=0;i<count;i++){
+   const y=rule.inset+i*(height-2*rule.inset)/(count-1);
+   const x=sign*(t-1),cx=sign*22;
+   const base=(u,v,w)=>[origin.x+x+sign*u,origin.y+y+v,origin.z-t+w];
+   box(fixed,'Mounting plate',[5,48,45],base(2.5,0,-37));
+   box(fixed,'Soft close body',[17,18,59],base(13,0,-32),0x929ba3);
+   for(const dy of [-16,16])rod(fixed,'Plate screw',base(5,dy,-37),base(7,dy,-37),7);
+   rod(leaf,'35 mm cup',[cx,y,-t-3],[cx,y,-t+12.8],35);
+   box(leaf,'Cup flange',[23,56,3],[cx,y,-t-1.5]);
+   for(const dy of [-23,23])rod(leaf,'Cup screw',[cx,y+dy,-t-5],[cx,y+dy,-t-3],6,0x515a60);
+   const a=point(base(14,0,-17)),b=point([cx,y,-t-6]);
+   const arm=box(fixed,'Hinge link',[15,1000,12],[0,0,0]);
+   links.push({arm,a,b});
+  }
+ }
+ function collect(model,f){
+  if(f.obj||f.pose3D)return;
+  if(f.type==='filter_xiaoyuer_dbp10'&&f.w===183&&f.d===183&&(f.h??345)===345&&model.userData.furnishAsset)filter(model,f);
+  if(f.type==='water_purifier_mijia_1200g'&&f.w===163&&f.d===445&&(f.h??379)===379&&model.userData.waterPurifier)purifier(model);
+ }
+ function hinges(model,f){
+  if(!f.kitchen&&f.cabinet?.version!==2)return;
+  model.traverse(node=>{
+   const {motion,sideHinges}=node.userData;
+   if(motion?.kind!=='cabinetdoor'||motion.axis!=='y'||motion.section==='pegboardHatch')return;
+   const face=node.children.find(o=>o.userData.cabinetDoorSize);
+   if(face)hinge(node,face,sideHinges??(f.kitchen?rule.defaultCount:0));
+  });
+ }
+ function cabinet(model,f){
+  clear();hinges(model,f);update();
+ }
+ function update(){
+  for(const {anchor,layer,update} of followers){
+   let shown=true;
+   for(let o=anchor;o;o=o.parent)if(!o.visible){shown=false;break;}
+   layer.visible=shown;
+   if(!shown)continue;
+   anchor.updateWorldMatrix(true,false);
+   layer.matrix.copy(anchor.matrixWorld);layer.matrixWorldNeedsUpdate=true;
+   update?.();
+  }
+ }
+ function clear(){
+  followers.length=0;
+  group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+  group.clear();
+ }
+ function build(models,furniture,water=true){
+  clear();
+  const items=new Map(furniture.map(f=>[f.id,f]));
+  for(const model of models.children){
+   const f=items.get(model.userData.fid);
+   if(!f)continue;
+   hinges(model,f);
+   if(water)collect(model,f);
+  }
+  update();
+ }
+ return {group,build,update,clear,cabinet};
+}
+const api={create};
+if(typeof module==='object'&&module.exports)module.exports=api;
+else root.FurnishSinkServices=api;
+})(globalThis);

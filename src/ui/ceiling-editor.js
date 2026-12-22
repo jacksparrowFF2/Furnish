@@ -136,9 +136,9 @@ function selectionChanged(){
 }
 function applyMode(){
  const mode=planMode(),ceiling=mode==='ceiling';
- document.querySelectorAll('[data-plan-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.planMode===mode)));
+ document.querySelectorAll('[data-plan-mode]').forEach(b=>b.setAttribute('aria-pressed',String(!globalThis.FurnishWaterUI?.active()&&b.dataset.planMode===mode)));
  const note=document.querySelector('#plan-display-note');
- note.textContent=mode==='lighting'
+ note.textContent=globalThis.FurnishWaterUI?.active()?tr('水路标高使用项目绝对高度。','Water elevations are absolute project heights.'):mode==='lighting'
   ?tr('每条曲线代表一个按键的灯光控制关系。','Each curve shows the lights controlled by one button.')
   :mode==='electrical'
   ?tr('家具底图只读。点位高度从完成地面计。','Furniture is read-only. Socket heights are measured from the finished floor.')

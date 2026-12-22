@@ -28,6 +28,9 @@ assert(!/NaN|undefined/.test(SVG.render(f.type,f.w,f.d,f.color,{ink:'#333'},f)))
  }
  const o=Model.build(T,{...f,mountHeight:0},RoundedBoxGeometry);o.updateMatrixWorld(true);
  const hits=new T.Raycaster(new T.Vector3(-.004,.111,1),new T.Vector3(0,0,-1)).intersectObject(o,true);assert.equal(hits[0].object.userData.waterPurifierPart,'logo');
+ vm.runInContext(html.slice(html.indexOf('const renderedObjPositions='),html.indexOf('function buildFurn(')),ctx);
+ ctx.FurnishDrawerContents=require("../src/core/drawer-contents.js");
+ ctx.materialLighting=null;ctx.materialLook=false;ctx.interiorDaylight=null;ctx.demo=false;ctx.continuousCove=false;ctx.FurnishKitchen=require("../src/core/kitchen-core.js");
  ctx.state={furniture:[installed]};ctx.furnG=new T.Group();ctx.clearGroup=g=>g.clear();ctx.opt={furn:true};ctx.applyGrow=()=>{};ctx.furnitureError=R.modelError;ctx.furnitureRenderErrors=new Map();ctx.syncModelErrors=()=>{};ctx.FurnishProject={effectivePlan:()=>({})};ctx.PLAN={};
  require('./helpers/production-source.cjs').loadSceneFurniture(html,ctx);vm.runInContext('buildFurn()',ctx);const before=ctx.furnG.children[0];vm.runInContext('buildFurn()',ctx);assert.equal(ctx.furnG.children[0],before);near(new T.Box3().setFromObject(before).min.y,.12);
  ctx.state.furniture=[{...installed,mountHeight:0}];vm.runInContext('buildFurn()',ctx);assert.notEqual(ctx.furnG.children[0],before);near(new T.Box3().setFromObject(ctx.furnG.children[0]).min.y,0);
