@@ -136,12 +136,22 @@ function expiredImages(dir,receipts,history){
  }
  return [...new Set(verified.sort((a,b)=>a.rank-b.rank).map(item=>item.file))].slice(2);
 }
-function prune(){
+function prune(job){
+ const {clean,protectedPaths}=require('./lib/macos-release-cleanup.cjs');
+ const history=git('rev-list','--first-parent','HEAD').split('\n');
  const receipts=fs.readdirSync(records).filter(name=>/^[a-f0-9]{40}\.json$/.test(name)).map(name=>read(path.join(records,name)));
- for(const file of expiredImages(images,receipts,git('rev-list','--first-parent','HEAD').split('\n'))){
+ const results=clean({root,history,receipts,preview:false});
+ for(const file of expiredImages(images,receipts,history)){
+  if(protectedPaths(root,os.homedir())(file)){
+   results.push({name:path.basename(file),kept:'正在使用'});
+   continue;
+  }
   fs.unlinkSync(file);
-  console.log('已清理旧 DMG',file);
+  results.push({name:path.basename(file),action:'removed'});
  }
+ for(const item of results.filter(r=>r.kept))console.warn('保留',item.name||'',item.kept);
+ console.log('已清理旧构建、备份及镜像共',results.filter(r=>r.action==='removed').length,'项');
+ write(path.join(job.dir,'cleanup.json'),results);
 }
 // Read only the short startup interval. Never store raw system logs.
 function permissionEvidence(log,pid){
@@ -227,8 +237,8 @@ async function update(job){
  receipt.verified=new Date().toISOString();
  save();
  write(path.join(job.dir,'result.json'),receipt);
- console.log('4/4 清理已验证的旧 DMG');
- prune();
+ console.log('4/4 按验收版本清理旧打包目录、应用备份与 DMG');
+ prune(job);
  console.log('更新验收完成',target,path.join(images,receipt.image));
 }
 async function main(){
