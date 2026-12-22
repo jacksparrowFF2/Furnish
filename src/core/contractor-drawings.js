@@ -28,7 +28,7 @@ const detailLayouts={
 const palette={
  PANEL_FILL:['#df191d',1,0], PANEL_EDGE:['#087835',100,13],
  OUTLET_NOTE:['#162c3a',7,30], OUTLET_DIM:['#174970',7,30], OUTLET_ID:['#863a15',30,35],
- SWITCH_DIM:['#854378',212,15], PANEL_LEADER:['#365773',152,30], SMART:['#009ca6',131,30], NORMAL:['#e36d17',30,30], STRIP:['#ce8c07',42,60],
+ OUTLET_MEASURE:['#854378',212,15], SWITCH_DIM:['#854378',212,15], PANEL_LEADER:['#365773',152,30], SMART:['#009ca6',131,30], NORMAL:['#e36d17',30,30], STRIP:['#ce8c07',42,60],
  NEUTRAL:['#28669b',154,18], RADIO:['#16734b',94,18], RULE:['#b1bfc6',253,9],
  FRAME:['#25435b',161,25], BORDER:['#858585',251,9], WALL:['#3f3f3f',252,20],
  CONTEXT:['#606060',252,13], OPEN:['#235c64',4,13], TEXT:['#262626',7,13], DIM:['#434343',252,13],
@@ -738,9 +738,30 @@ function switchIndex(rows){
  }
  return pages.length?pages:[[]];
 }
+// Adjacent axes on one face share a baseline. Coaxial stacked plates
+// share a single tick. Never infer the interval from the product width.
+function dimensionRuns(rows,lighting){
+ const runs=[];
+ for(const row of rows.slice().sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity))){
+  if(!row.datum||row.distance<.05)continue;
+  const run=!lighting&&runs.find(items=>{
+   const last=items.at(-1),pitch=row.distance-last.distance;
+   return row.group===last.group&&(pitch<1e-5||
+    items.length===1||Math.abs(items[1].distance-items[0].distance-pitch)<1e-5);
+  });
+  if(!run)runs.push([row]);
+  else if(row.distance-run.at(-1).distance>1e-5)run.push(row);
+ }
+ return lighting?runs:runs.sort((a,b)=>b.length-a.length);
+}
 // A short dimension may be only 1 mm on paper. Keep both witness lines at
 // their measured positions and move the number outside the ticks instead.
-function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
+function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,lighting=false}={}){
+ let scoreTotal=0;
+ const layer=lighting?'SWITCH_DIM':'OUTLET_MEASURE';
+ const left=lighting?58:18,right=lighting?213:255,bottom=lighting?177:181;
+ const labels=lighting?[]:rows.map(r=>r.box);
+ const leaders=lighting?[]:rows.flatMap(p=>p.knee?[[p.at,p.knee],[p.knee,p.end]]:[[p.at,p.end]]);
  const boxes=annotationBoxes(backdrop);
  const boxAt=([x,y],w,h)=>[x-w,y-h,x+w,y+h];
  rows.forEach(r=>boxes.push(boxAt(r.at,1,1)));
@@ -753,9 +774,10 @@ function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
  const walls=segments(backdrop),routes=segments(controls),placed=[];
  const hits=(lines,box)=>lines.some(([a,b])=>segmentHits(a,b,box));
  const penalty=box=>{
-  if(box[0]<58||box[2]>213||box[1]<21||box[3]>177)return Infinity;
+  if(box[0]<left||box[2]>right||box[1]<21||box[3]>bottom)return Infinity;
+  if(labels.some(b=>overlaps(b,box))||hits(leaders,box)||(!lighting&&hits(walls,box)))return Infinity;
   if(boxes.some(b=>overlaps(b,box)))return Infinity;
-  return (hits(walls,box)?16:0)+(hits(routes,box)?45:0)+(hits(placed,box)?80:0);
+  return (hits(walls,box)?16:0)+(hits(routes,box)?45:0)+(hits(placed,box)?(lighting?80:1100):0);
  };
  const crossings=(a,b)=>routes.some(([p,q])=>crosses(a,b,p,q))?12:0;
  const dimensionBoxes=[],spans=[];
@@ -769,22 +791,24 @@ function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
   let end=0;
   for(const [p,q] of walls){
    const gap=across(p);
-   if(Math.abs(gap)>1||Math.abs(across(q)-gap)>1e-5)continue;
+   if(Math.abs(gap)>(lighting?1:.45)||Math.abs(across(q)-gap)>1e-5)continue;
    const u=along(p),v=along(q);
    if(Math.min(u,v)<len+1e-5)end=Math.max(end,Math.max(u,v));
   }
   return end;
  }
- for(const {at,datum,foot,distance} of rows.slice().sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity))){
-  if(!datum||distance<.05)continue;
+ for(const run of dimensionRuns(rows,lighting)){
+  const {at,datum,foot,distance}=run.at(-1);
   const dx=foot[0]-datum[0],dy=foot[1]-datum[1],length=Math.hypot(dx,dy);
   const axis=[dx/length,dy/length],normal=[-axis[1],axis[0]];
   const point=(t,d)=>datum.map((v,i)=>v+t*axis[i]+d*normal[i]);
-  const value=mm(distance),w=value.length*.62+.35;
+  const ticks=run.map(r=>r===run.at(-1)?length:length*r.distance/distance);
+  const value=mm(run[0].distance)+(run.length>1?'+'+(run.length>2?(run.length-1)+'×':'')+mm(run[1].distance-run[0].distance):'');
+  const w=lighting?value.length*.62+.35:value.length*.5+.25;
   let best;
-  for(const sign of [-1,1])for(const gap of [4.5,6.5,9,12,15,19,23]){
+  for(const sign of [-1,1])for(const gap of lighting?[4.5,6.5,9,12,15,19,23]:[2,2.6,3.2,3.8,4.5,5.2,6,7,8,9,10,11,12,13,15,18,21,24]){
    const d=sign*gap,a=point(0,d),b=point(length,d);
-   if([a,b].some(([x,y])=>x<58||x>213||y<21||y>177))continue;
+   if([a,b].some(([x,y])=>x<left||x>right||y<21||y>bottom))continue;
    if(wallRun(a,b)>1e-5)continue;
    let cut=0;
    const witness=(origin,t)=>{
@@ -795,28 +819,52 @@ function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
     return [add(origin,normal.map(v=>v*sign*skip)),point(t,d+sign*.75)];
    };
    const parts=[witness(datum,0),witness(at,length),[a,b]];
-   if(!parts[0]||!parts[1])continue;
-   for(const t of [0,length])parts.push([point(t-.55,d+.55),point(t+.55,d-.55)]);
+   for(let i=0;i<run.length-1;i++)parts.push(witness(run[i].at,ticks[i]));
+   if(parts.includes(null))continue;
+   for(const t of [0,...ticks])parts.push([point(t-.55,d+.55),point(t+.55,d-.55)]);
+   if(labels.some(box=>hits(parts,box)))continue;
+   const close=parts.some(([p,q])=>leaders.some(([u,v])=>{
+    const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);
+    const dot=r=>((r[0]-p[0])*dx+(r[1]-p[1])*dy)/len;
+    const off=r=>((r[1]-p[1])*dx-(r[0]-p[0])*dy)/len;
+    return Math.abs(off(u)-off(v))<.6&&Math.min(Math.abs(off(u)),Math.abs(off(v)))<.5&&
+     Math.min(len,Math.max(dot(u),dot(v)))-Math.max(0,Math.min(dot(u),dot(v)))>.4;
+   }));
+   if(close)continue;
+   const cuts=parts.reduce((n,[p,q])=>n+leaders.filter(([u,v])=>crosses(p,q,u,v)).length,0);
    const crowded=spans.some(([p,q])=>segmentHits(p,q,[
     Math.min(a[0],b[0])-3.5,Math.min(a[1],b[1])-3.5,Math.max(a[0],b[0])+3.5,Math.max(a[1],b[1])+3.5]));
    const throughWall=walls.some(([p,q])=>crosses(a,b,p,q));
-   const cost=gap+cut*.65+(throughWall?24:0)+(walls.some(([p,q])=>crosses(at,b,p,q))?4:0)+
-    (crowded?180:0)+parts.slice(0,3).reduce((n,[p,q])=>n+crossings(p,q)+
+   const stacked=!lighting&&spans.some(([p,q])=>
+    Math.abs((p[0]-a[0])*normal[0]+(p[1]-a[1])*normal[1])<.8&&segmentHits(p,q,[
+     Math.min(a[0],b[0])-.8,Math.min(a[1],b[1])-.8,Math.max(a[0],b[0])+.8,Math.max(a[1],b[1])+.8]));
+   const cost=(stacked?3000:0)+cuts*100+gap+cut*.65+(throughWall?24:0)+(walls.some(([p,q])=>crosses(at,b,p,q))?4:0)+
+    (crowded?180:0)+parts.slice(0,lighting?3:parts.length).reduce((n,[p,q])=>n+crossings(p,q)+
     (lamps.some(l=>segmentHits(p,q,boxAt(l,1.6,1.6)))?35:0)+
-    (dimensionBoxes.some(box=>segmentHits(p,q,box))?60:0)+
+    (dimensionBoxes.some(box=>segmentHits(p,q,box))?(lighting?60:1100):0)+
     (placed.some(([u,v])=>crosses(p,q,u,v))?5:0),0);
-   for(const t of [length/2,-w-1,length+w+1])for(const side of [1,-1]){
-    const pos=point(t,d+sign*side*(1.95+Math.abs(normal[0])*(w-.9))),box=boxAt(pos,w,1.4);
+   if(best&&cost>=best.score)continue;
+   const positions=[length/2,-w-1,length+w+1];
+   if(!lighting)positions.push(length*.25,length*.75,length*.1,length*.9,-w-3,length+w+3,0,length);
+   for(const extra of lighting?[0]:[0,1,2,3.5,5])for(const t of positions)for(const side of [1,-1]){
+    const base=1.95+Math.abs(normal[0])*(w-.9);
+    const pos=point(t,d+sign*side*(base+extra)),box=boxAt(pos,w,lighting?1.4:1.1);
     if(hits(parts,box))continue;
-    const score=cost+penalty(box)+(t===length/2?0:6)+(side<0?2:0);
+    const score=cost+penalty(box)+(t===length/2?0:6)+(side<0?2:0)+extra*4;
     if(Number.isFinite(score)&&(!best||score<best.score))best={parts,score,pos,box};
    }
   }
-  if(!best)continue;
+  if(!best){scoreTotal+=run.length*1e5;continue;}
+  scoreTotal+=best.score;
   spans.push(best.parts[2]);
-  for(const pair of best.parts)entities.push(path('SWITCH_DIM',pair));
-  text(best.pos,value,1.95,'SWITCH_DIM','center');
+  if(entities){
+   for(const pair of best.parts)entities.push(path(layer,pair));
+   text(best.pos,value,lighting?1.95:1.75,layer,'center');
+  }
   boxes.push(best.box);dimensionBoxes.push(best.box);placed.push(...best.parts);
+ }
+ if(!lighting){
+  return {score:scoreTotal,placed};
  }
  for(const row of rows){
   const {at,code}=row,w=code.length*.78+.6;
@@ -835,7 +883,7 @@ function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
   entities.push(path('PANEL_LEADER',[at,best.end]));
   text(best.pos,code,2.55,'TITLE','center');
  }
- return dimensionBoxes;
+ return {dimensionBoxes};
 }
 // Project onto the visible wall outline, never onto a construction joint.
 // The measurement is along the wall (not the normal gap behind the plate).
@@ -933,7 +981,7 @@ function lateralReferences(items,rotation,plan,work){
   for(let i=1;i<options[0].length;i++)if(score(i)<score(side)-1e-6)side=i;
   for(const member of members){
    const {label,distance,datum,foot}=references.get(member)[side];
-   labels.set(member.id,{offset:label+mm(distance),datum,foot,distance});
+   labels.set(member.id,{offset:label+mm(distance),datum,foot,distance,group:members});
   }
  }
  return labels;
@@ -948,9 +996,50 @@ function segmentHits(a,b,box){
  }
  return start<=end;
 }
+// Keep the CAD dimension continuous. At unavoidable crossings break
+// only the visual connection from the note to the plate.
+function outletLeader(row,dimensions){
+ const points=row.knee?[row.at,row.knee,row.end]:[row.at,row.end];
+ const paths=[];
+ let current=[points[0]];
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+  const cuts=[];
+  for(const [p,q] of dimensions){
+   if(!crosses(a,b,p,q))continue;
+   const u=q[0]-p[0],v=q[1]-p[1];
+   cuts.push(((p[0]-a[0])*v-(p[1]-a[1])*u)/(dx*v-dy*u));
+  }
+  const point=t=>[a[0]+t*dx,a[1]+t*dy];
+  const half=.42/length;
+  let start=0;
+  for(const t of cuts.sort((x,y)=>x-y)){
+   const end=Math.max(t/2,t-half);
+   if(end>start){
+    current.push(point(end));paths.push(current);
+   }
+   start=Math.min((1+t)/2,t+half);current=[point(start)];
+  }
+  current.push(b);
+ }
+ paths.push(current);
+ return paths;
+}
 // Search free intervals on each side at increasing distances from the point.
 // Reserve the complete text block and its leader before placing another one.
 function outletLabels(rows,backdrop){
+ let best,score=Infinity;
+ for(const space of [1,5,5.5,6,4,8,10]){
+  const result=outletPages(rows,backdrop,space);
+  if(!result||best&&result.length>best.length)continue;
+  let cost=result.length*1e8;
+  for(const page of result)cost+=panelAnnotations(page,backdrop).score;
+  if(cost<score){best=result;score=cost;}
+  if(!rows.some(r=>r.datum)||score<1e8+80)break;
+ }
+ return best;
+}
+function outletPages(rows,backdrop,space=1){
  // Units are normalized to the common frame. Keep a leader within 31 mm
  // on A3; crowding should cause a continuation, not a remote callout.
  const limit=22;
@@ -974,7 +1063,7 @@ function outletLabels(rows,backdrop){
  const pages=[];
  let pending=groups;
  while(pending.length){
-  const fixed=obstacles.concat(pending.flatMap(g=>g.items.map(({at:[x,y]})=>[x-1,y-1,x+1,y+1])));
+  const fixed=obstacles.concat(pending.flatMap(g=>g.items.map(({at:[x,y]})=>[x-space,y-space,x+space,y+space])));
   const place=ordered=>{
    const placed=[],rest=[],boxes=fixed.slice();
    let total=0;
@@ -999,7 +1088,17 @@ function outletLabels(rows,backdrop){
          const left=end[0]-w*fraction,box=[left,top,left+w,bottom];
          if(left<18||left+w>255||blocks.some(b=>overlaps(b,box)))continue;
          if(placed.some(p=>hits(p,box)||hits(leader,p.box)||conflict(leader,p)))continue;
-         best={stack:[{...items[0],box,end,knee}],box,cost};
+         let target=end;
+         if(!shift&&Math.abs(Math.sin(items[0].angle*Math.PI/180))<.01){
+          target=null;
+          for(const delta of [2,-2,1.5,-1.5]){
+           const adjusted={at:items[0].at,end:[x+delta,ey]};
+           if(x+delta<left+.3||x+delta>left+w-.3||length(adjusted)>limit)continue;
+           if(!placed.some(p=>hits(adjusted,p.box)||conflict(adjusted,p))){target=adjusted.end;break;}
+          }
+          if(!target)continue;
+         }
+         best={stack:[{...items[0],box,end:target,knee}],box,cost};
          break;
         }
        }
@@ -1056,6 +1155,7 @@ function outletLabels(rows,backdrop){
   }
   if(!best.placed.length){
    const split=pending[0];
+   if(split.items.length===1&&space>1)return null;
    if(split.items.length===1)throw Error('电位标注无可用位置，请检查 '+split.items[0].code);
    pending.splice(0,1,...split.items.map(row=>({...row,items:[row]})));
    continue;
@@ -1100,22 +1200,23 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
   const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
-  const {offset='横距待核',datum,foot,distance}=offsets.get(f.id)||{};
-  const mount={angle:(f.rot||0)+settings.rotation,depth:f.d};
+  const {offset='横距待核',datum,foot,distance,group}=offsets.get(f.id)||{};
+  const mount={angle:(f.rot||0)+settings.rotation,depth:f.d,
+   datum:datum&&projectPoint(datum),foot:foot&&projectPoint(foot),distance,group};
   if(v.gangs||v.control==='smart'){
    const layer=v.control!=='smart'?'NORMAL':v.requiresWiring===false?'RADIO':'NEUTRAL';
    const supply=E.switchType(v)||'中控屏';
    const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,16));
-   switches.push({...mount,at,code,h,offset,supply,layer,lines,datum:datum&&projectPoint(datum),foot:foot&&projectPoint(foot),distance,height:6.5+lines.length*2.85});
+   switches.push({...mount,at,code,h,offset,supply,layer,lines,height:6.5+lines.length*2.85});
   }
   if(v.gangs)continue;
   const purpose=panelPurpose(p);
   const controller=purpose.match(/^(.+?)\s*原厂控制器预留$/);
-  const lines=controller?[...wrap(controller[1],10),'预留原厂控制器']:wrap(purpose,10);
+  const lines=controller?[...wrap(controller[1],9),'预留原厂控制器']:wrap(purpose,9);
   if(controller&&/联动兼容性待核/.test(p.name))lines.push('需确认能否联动');
   const bucket=!Number.isFinite(p.finishedBottom)?unknown:p.finishedBottom<=500?low:high;
 
-  bucket.push({...mount,at,code,h,offset,lines,width:21,height:3.45+lines.length*2.35});
+  bucket.push({...mount,at,code,h,offset,lines,width:18,height:3.45+lines.length*2.35});
  }
  function plate(number,name,rows,summary,notes){
   const lighting=number==='PL-09',controls=[],lamps=[];
@@ -1153,9 +1254,9 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
      for(const sign of [-1,1])entities.push(path('LIGHT',[add(p,[-.73,sign*.73]),add(p,[.73,-sign*.73])]));
     }
    }
-   const dims=lighting?switchAnnotations(column,backdrop,controls,lamps,entities,text):[];
+   const {dimensionBoxes,placed}=panelAnnotations(column,backdrop,{controls,lamps,entities,text,lighting});
    for(const row of column){
-    const {at,end,code,h,lines}=row;
+    const {code,h,lines}=row;
     if(lighting){
      const {x,top}=row;
      entities.push(path('RULE',[[x,top-2],[x+38,top-2]]));
@@ -1168,17 +1269,17 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
       text([x+(shared?3:0),top+5.9+2.85*i],v,shared?1.9:2.1,shared?'PANEL_LEADER':'TITLE');
      });
     }else{
-     entities.push(path('PANEL_LEADER',row.knee?[at,row.knee,end]:[at,end]));
+     for(const points of outletLeader(row,placed))entities.push(path('PANEL_LEADER',points));
      const [left,top,right,bottom]=row.box;
      text([left+.4,top+2.17],code,1.91,'OUTLET_ID');
      text([left+5.35,top+2.17],h,1.66,'OUTLET_DIM');
-     text([left+15.7,top+1.58],row.offset,1.66,'OUTLET_DIM','center');
+     text([left+14.3,top+1.58],row.offset,1.66,'OUTLET_DIM','center');
      lines.forEach((s,j)=>text([left+.4,top+4.7+j*2.35],s,1.72,'OUTLET_NOTE'));
      entities.push(path('RULE',[[left+.5,bottom-.45],[right-.5,bottom-.45]]));
     }
    }
    if(lighting){
-    const occupied=annotationBoxes(entities).concat(dims,column.map(row=>row.box));
+    const occupied=annotationBoxes(entities).concat(dimensionBoxes,column.map(row=>row.box));
     for(const lamp of lights.values()){
      const [x,y]=projectPoint(center(lamp));
      occupied.push([x-1.4,y-1.4,x+1.4,y+1.4]);
@@ -1211,7 +1312,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   });
  }
  plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['柜侧标“下墙”时量至图中下方墙面。灯名下方列出共控按键。仅写“共控”时，方案未注明接法。曲线表示控制关系，不表示线管走向。']);
- const notes=['以图示墙体轮廓为准。“窗上端”指图中窗洞上侧边界。占位仅作定位，安装前请现场复尺。'];
+ const notes=['紫色尺寸线量至面板中心。连排标首块横距＋间隔数×中心距，同轴共用刻线。窗上端指窗洞上侧边界。占位仅作定位，安装前请现场复尺。'];
  plate('PL-10A','低位插座点位图',low,'H ≤ 500 mm',notes);
  plate('PL-10B','高位插座点位图',high,'H > 500 mm',notes);
  if(unknown.length)plate('PL-10U','底高待核电位图',unknown,'底高未知',notes);

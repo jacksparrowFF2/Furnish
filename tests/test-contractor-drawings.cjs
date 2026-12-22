@@ -165,6 +165,40 @@ function core(){
  }
  assert.deepEqual(runOffsets([4350,4440,4530,4531],0,[350,350,350,1057]),
   ['左端 550','左端 640','左端 730','右端 669'].sort());
+ // One baseline per equal-pitch run, with a tick on each plate axis.
+ // Check both elevations and actual plotted lengths including rotation.
+ for(const rotation of [0,90,180,270]){
+  const points=[500,501].flatMap(h=>[4100,4190,4280].map(cx=>({
+   ...socket,id:h+'-'+cx,cx,cy:4005,mountHeight:h
+  })));
+  const book=indexed(rotation,points);
+  for(const sheet of book.sheets.slice(1)){
+   const dims=sheet.entities.filter(e=>e.layer==='OUTLET_MEASURE');
+   assert.deepEqual(dims.filter(e=>e.value).map(e=>e.value),['300+2×90']);
+   const strokes=dims.filter(e=>e.points);
+   assert.equal(strokes.length,9);
+   const [a,b]=strokes[2].points,axis=rotation%180?1:0;
+   const mm=(rotation>=180?-1:1)*book.ratio*420/297;
+   assert(Math.abs((b[axis]-a[axis])*mm-480)<1e-5);
+   assert.deepEqual(strokes.slice(-4).map(({points:[p,q]})=>
+    Math.round(((p[axis]+q[axis])/2-a[axis])*mm)+0),[0,300,390,480]);
+   const side=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+   for(const {points:[p,q]} of strokes)for(const e of sheet.entities){
+    if(!['CONTEXT','PANEL_LEADER'].includes(e.layer))continue;
+    const line=e.closed?[...e.points,e.points[0]]:e.points;
+    for(let i=1;i<line.length;i++){
+     const u=line[i-1],v=line[i];
+     if(e.layer==='PANEL_LEADER')assert(!(side(p,q,u)*side(p,q,v)<-1e-7&&side(u,v,p)*side(u,v,q)<-1e-7));
+     if(Math.abs(side(p,q,u))+Math.abs(side(p,q,v))>1e-6)continue;
+     const j=Math.abs(q[0]-p[0])>.001?0:1;
+     assert(Math.min(Math.max(p[j],q[j]),Math.max(u[j],v[j]))<=
+      Math.max(Math.min(p[j],q[j]),Math.min(u[j],v[j]))+1e-6);
+    }
+   }
+  }
+  assert(DXF.contractor(book).includes('SHEET_OUTLET_MEASURE'));
+ }
+ assert(!indexed(0,[{...socket,cy:4500}]).sheets[1].entities.some(e=>e.layer==='OUTLET_MEASURE'));
  assert(D.palette.PANEL_LEADER[2]>=30);
  assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.4&&e.size*420/297<2.5));
  for(const rotation of [0,90,180,270]){
