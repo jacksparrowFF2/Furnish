@@ -32,7 +32,12 @@ const cabinet=require('../src/render/cabinet-model.js'),preview=require('../src/
  assert.equal(shell.children.length,count);
  assert.equal(all('35 mm cup').length,4);
  assert.equal(all('Service tube stub').length,3);
- near(bounds(all('Wall connection')[0]).getCenter(new T.Vector3()).y,.330);
+ near(bounds(all('Wall connection')[0]).getCenter(new T.Vector3()).y,.306);
+ assert.equal(all("PPR elbow").length,4);
+ assert(all("PPR elbow").every(o=>o.geometry.type==="TubeGeometry"));
+ assert.equal(all("Socket").length,8);
+ near(bounds(all("Escutcheon")[1]).max.x,.231);
+ near(bounds(all("Valve")[0]).getCenter(new T.Vector3()).x,-.205);
  near(bounds(all('Main')[0]).getCenter(new T.Vector3()).y,.491);
  const pivots=[];shell.traverse(o=>{if(o.userData.motion?.kind==='cabinetdoor')pivots.push(o);});
  assert.equal(pivots.length,2);

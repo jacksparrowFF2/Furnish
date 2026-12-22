@@ -35,25 +35,51 @@ function create(T){
   const node=mesh(layer,new T.CylinderGeometry(d/2000,d/2000,1,24),color,name);
   span(node,point(a),point(b));return node;
  }
- function elbow(layer,at){
-  mesh(layer,new T.SphereGeometry(.018,20,12),white,'PPR elbow').position.copy(point(at));
+ // Port directions point out of the fitting. The quarter circle is
+ // tangent to both sockets, including on the return towards the wall.
+ function elbow(layer,at,u,v){
+  const end=(dir,d)=>dir.map((n,i)=>at[i]+n*d);
+  const curve=new T.Curve();
+  curve.getPoint=t=>{
+   const a=t*Math.PI/2;
+   return point(at.map((n,i)=>n+19*(u[i]*(1-Math.sin(a))+v[i]*(1-Math.cos(a)))));
+  };
+  mesh(layer,new T.TubeGeometry(curve,16,.016,24,false),white,'PPR elbow');
+  for(const dir of [u,v]){
+   rod(layer,'Socket',end(dir,18),end(dir,31.5),34,white);
+   rod(layer,'Socket lip',end(dir,28),end(dir,30),35,white);
+  }
  }
  function filter(model,f){
   const layer=follow(model);
-  // Asset socket axis, not the centre of the product envelope.
-  const h=(f.mountHeight??0)+273,z=6.32,low=h-161;
+  // Asset socket axis. Trial dn25 layout, see WATER-AND-HINGES.md.
+  const h=(f.mountHeight??0)+273,z=6.32,low=h-185,mid=(low+h)/2;
   for(const sign of [-1,1]){
-   const x=sign*155,c=sign===1?0x1689c3:0x16977e;
-   rod(layer,'Main',[sign*91.5,h,z],[x,h,z],25,white);
-   rod(layer,'Union',[sign*91.5,h,z],[sign*131.5,h,z],42,white);
-   rod(layer,'Nut',[sign*99,h,z],[sign*116,h,z],48);
-   rod(layer,'Flow mark',[sign*121,h,z],[sign*127,h,z],44,c);
-   for(const y of [h,low])elbow(layer,[x,y,z]);
-   rod(layer,'Riser',[x,h,z],[x,low,z],25,white);
-   rod(layer,'Wall connection',[x,low,z],[x,low,-91.5],25,white);
-   rod(layer,'Valve',[x,low+45,z],[x,low+105,z],44);
-   rod(layer,'Valve stem',[x,low+75,z],[x,low+75,z+40],18);
-   box(layer,'Valve handle',[20,51,14],[x,low+75,z+40],c);
+   const x=sign*205,c=sign===1?0x1689c3:0x16977e;
+   const across=(name,a,b,d,color)=>rod(layer,name,[sign*a,h,z],[sign*b,h,z],d,color);
+   across('Union',91.5,131.5,42,white);
+   const nut=mesh(layer,new T.CylinderGeometry(.025,.025,.019,6),steel,'Nut');
+   nut.rotation.z=Math.PI/2;
+   nut.position.copy(point([sign*109,h,z]));
+   across('Flow mark',121,125,44,c);
+   across('Adapter',131,151,34,white);
+   across('Main',150,187,25,white);
+   elbow(layer,[x,h,z],[-sign,0,0],[0,-1,0]);
+   elbow(layer,[x,low,z],[0,1,0],[0,0,-1]);
+   rod(layer,'Wall connection',[x,low,z-18],[x,low,-91.5],25,white);
+   rod(layer,'Escutcheon',[x,low,-87],[x,low,-91.5],52,white);
+   for(const side of [-1,1]){
+    const vertical=(name,a,b,d,color)=>rod(layer,name,[x,mid+side*a,z],[x,mid+side*b,z],d,color);
+    vertical('Riser',48,74,25,white);
+    vertical('Valve socket',31,49,36,white);
+    vertical('Valve collar',21,33,47,steel);
+   }
+   rod(layer,'Valve',[x,mid-22,z],[x,mid+22,z],42);
+   rod(layer,'Valve stem',[x,mid,z],[x,mid,z+50],18);
+   rod(layer,'Lever hub',[x,mid,z+44],[x,mid,z+58],24,c);
+   box(layer,'Valve handle',[18,44,12],[x,mid,z+51],c);
+   for(const dy of [-22,22])
+    rod(layer,'Lever tip',[x,mid+dy,z+45],[x,mid+dy,z+57],18,c);
   }
  }
  function purifier(model){
