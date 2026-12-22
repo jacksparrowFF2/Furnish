@@ -86,6 +86,27 @@ const cabinet=require('../src/render/cabinet-model.js'),preview=require('../src/
  p.build(models,[{...f,w:250}]);assert.equal(p.group.children.length,0);
  p.build(models,items);p.clear();assert.equal(p.group.children.length,0);
  const B=require('../src/core/cabinet-builder-core.js'),P=require('../src/core/project-core.js');
+ const bay=structuredClone(k);
+ const {w,d,h,cabinet:config}=B.resize(B.create(),{w:1000,d:600,h:830});
+ config.boxes[0].backThickness=0;
+ bay.kitchen.modules[0].structure={w,d,h,cabinet:config};
+ const bottle={...f,name:'DBP',color:'#fff',rot:0,cx:0,cy:-136.5};
+ const work={furniture:[bay,bottle]};
+ const restored=P.unpack(P.pack({planId:'demo',current:work,designs:[],catalog:[]})).current.furniture;
+ p.build(models,restored,false,[],false,'screen');
+ assert.equal(all('Cover').length,12);
+ assert.equal(all('Bypass riser').length,0);
+ near(bounds(all('Cover')[0]).max.z,-.0935);
+ p.build(models,restored,true,[],true,'open');
+ assert.equal(all('Cover').length,0);
+ assert.equal(all('Bypass tee').length,2);
+ p.build(models,restored,true,[],false,'xray');
+ assert.equal(all('Wall run').length,2);
+ assert.equal(all('Cover').length,0);
+ assert(preview.coveredBay({...bottle,rot:270,cx:-136.5,cy:0},[{...bay,rot:270,flip:true}]));
+ assert.equal(preview.coveredBay({...bottle,cy:-137.5},[bay]),null);
+ config.boxes[0].backThickness=18;
+ assert.equal(preview.coveredBay(bottle,[bay]),null);
  const v=B.add(B.create({id:'test',cx:1500,cy:1500,rot:0}),'door',{boxId:'box1'});
  assert.throws(()=>B.update(v.furniture,v.selected,{hingeCount:1}),/铰链/);
  for(const mode of ['double','left','right','up'])for(const n of [0,2,3,4]){

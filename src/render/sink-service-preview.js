@@ -5,6 +5,25 @@
 function supportsFilter(f){
  return f.type==='filter_xiaoyuer_dbp10'&&!f.obj&&!f.pose3D&&f.w===183&&f.d===183&&(f.h??345)===345;
 }
+// Match the saved installation geometry in cabinet coordinates, including rotated runs.
+function coveredBay(f,items){
+ if(!supportsFilter(f)||!Number.isFinite(f.cx)||!Number.isFinite(f.cy))return null;
+ const K=root.FurnishKitchen;
+ for(const host of items){
+  if(!host.kitchen?.modules?.some(m=>m.role==='sink'&&m.structure?.cabinet?.boxes?.length===1))continue;
+  for(const m of K.cabinetLayout(host)){
+   if(m.role!=='sink'||m.structure?.cabinet?.boxes?.length!==1)continue;
+   const part=K.moduleFurniture(host,m),b=part.cabinet.boxes[0];
+   if(b.backThickness!==0||((part.rot||0)-(f.rot||0))%360!==0)continue;
+   const [x,z]=root.FurnishServices.local(part,{at:[f.cx,f.cy]}).at;
+   const gap=z+part.d/2-f.d/2;
+   const bottom=(part.mountHeight||0)+(b.components.find(c=>c.kind==='plinth'&&!c.removed)?.height||0)+b.thickness;
+   if(Math.abs(gap-72)<.01&&Math.abs(x)+240<=part.w/2-b.thickness&&
+      f.mountHeight>=bottom&&f.mountHeight+345<=(part.mountHeight||0)+part.h)return {bottom};
+  }
+ }
+ return null;
+}
 function create(T){
  const group=new T.Object3D(),followers=[];
  group.name='Sink service preview';
@@ -58,20 +77,21 @@ function create(T){
    rod(layer,'Socket lip',end(dir,28),end(dir,30),35,white);
   }
  }
- function filter(model,f,pipes,bypass){
+ function filter(model,f,pipes,bypass,bay,mode){
   const layer=follow(model);
   // Asset socket axis. Trial dn25 layout, see WATER-AND-HINGES.md.
   const h=(f.mountHeight??0)+273,z=6.32,low=h-185,mid=(low+h)/2;
-  const rear=-57.5,top=h+106;
+  const wall=bay?-163.5:-91.5,rear=bay?wall+40:-57.5,top=h+106;
+  if(bay)box(layer,'Stand-off',[96,102,72],[0,h+21,wall+36],0xc2c5c0);
   for(const sign of [-1,1]){
    // Try a threaded elbow with a vertical union only where the full
    // branch hits a riser and the compact assembly fits laterally.
-   const compact=pipes.some(pipe=>{
+   const compact=!bay&&pipes.some(pipe=>{
     const [dx,dz]=root.FurnishServices.local(f,pipe).at;
     return sign*dx-pipe.radius>118+31&&sign*dx-pipe.radius<231&&
       sign*dx+pipe.radius>180&&dz+pipe.radius>-91.5&&dz-pipe.radius<z+58;
    });
-   const x=sign*(compact?118:205),c=sign===1?0x1689c3:0x16977e;
+   const x=sign*(compact?118:205),c=bay?0x40515a:sign===1?0x1689c3:0x16977e;
    if(!compact){
     const across=(name,a,b,d,color)=>rod(layer,name,[sign*a,h,z],[sign*b,h,z],d,color);
     across('Union',91.5,131.5,42,white);
@@ -84,12 +104,18 @@ function create(T){
    }
    elbow(layer,[x,h,z],[-sign,0,0],[0,-1,0],compact);
    elbow(layer,[x,low,z],[0,1,0],[0,0,-1]);
-   rod(layer,'Wall connection',[x,low,z-18],[x,low,-91.5],25,white);
-   rod(layer,'Escutcheon',[x,low,-87],[x,low,-91.5],52,white);
+   rod(layer,'Wall connection',[x,low,z-18],[x,low,wall],25,white);
+   rod(layer,'Escutcheon',[x,low,wall+4.5],[x,low,wall],52,white);
    rod(layer,'Riser',[x,mid+48,z],[x,mid+74,z],25,white);
    rod(layer,'Riser',[x,mid-48,z],[x,mid-74,z],25,white);
    valve(layer,[x,mid,z],c,!bypass,false,compact);
 
+   if(bay){
+    rod(layer,'Bypass tee',[x,low,rear-29],[x,low,rear+29],35,white);
+    rod(layer,'Tee branch',[x,low,rear],[x-sign*30,low,rear],35,white);
+    rod(layer,'Bypass',[x-sign*29,low,rear],[124+sign*48,low,rear],25,white);
+    continue;
+   }
    // Branch off the wall stub upstream of each isolation valve. The
    // crossover goes behind the unions and above the hanger, never below
    // the removable cup. Compact elbows already sit on the return axis.
@@ -106,7 +132,51 @@ function create(T){
    elbow(layer,[branch,top,rear],[0,-1,0],[-sign,0,0]);
    rod(layer,'Bypass header',[branch-sign*18,top,rear],[sign*48,top,rear],25,white);
   }
+  if(bay){
+   valve(layer,[124,low,rear],0xc8832d,bypass,true,false);
+   cover(layer,wall,low,bay.bottom,mode);
+   return;
+  }
   valve(layer,[0,top,rear],0xe28922,bypass,true,false);
+ }
+ function cover(layer,wall,low,bottom,mode){
+   if(mode==='screen'){
+    const face=wall+70,ivory=0xf2f1e9;
+    for(const s of [-1,1]){
+     const shape=new T.Shape();shape.moveTo(-240,1);
+     for(const [a,r] of [[-205,16],[124,12],[205,16]]){
+      shape.lineTo(a-r,1);shape.absarc(a,1,r,Math.PI,0,true);
+     }
+     shape.lineTo(240,1);shape.lineTo(240,42);shape.quadraticCurveTo(240,46,236,46);
+     shape.lineTo(-236,46);shape.quadraticCurveTo(-240,46,-240,42);shape.closePath();
+     const skin=mesh(layer,new T.ExtrudeGeometry(shape,{depth:2,bevelEnabled:false,curveSegments:24}),ivory,'Cover');
+     skin.scale.set(.001,s*.001,.001);skin.position.copy(point([0,low,face-2]));
+     box(layer,'Cover',[476,2,67],[0,low+s*45,wall+34.5],ivory);
+     for(const x of [-239,239]){
+      box(layer,'Cover',[2,43,67],[x,low+s*22.5,wall+34.5],ivory);
+      const u=x*.954;
+      rod(layer,'Cover',[u,low+s*32,face],[u,low+s*32,face+1],7,steel);
+     }
+    }
+   }
+   if(mode==='xray'){
+    const depth=wall-62;
+    for(const s of [-1,1]){
+     const x=s*205, end=s*151,c=s===1?0x00ab92:0x087bd9;
+     const path=new T.CurvePath();
+     let a=point([x,low,wall]);
+     for(const b of [[x,low,depth],[end,low,depth],[end,bottom,depth]].map(point)){
+      path.add(new T.LineCurve3(a,b));a=b;
+     }
+     function trace(o,i){
+      o.material.dispose();o.material=new T.MeshBasicMaterial({color:c,transparent:true,opacity:.84,depthTest:false,depthWrite:false});o.renderOrder=1000+i;
+     }
+     trace(mesh(layer,new T.TubeGeometry(path,180,.0125,18,false),c,'Wall run'),0);
+     for(const v of [[x,low,depth],[end,low,depth],[x,low,wall]]){
+      const joint=mesh(layer,new T.SphereGeometry(.015,24,16),c,'Wall elbow');joint.position.copy(point(v));trace(joint,1)
+     }
+    }
+   }
  }
  function valve(layer,at,color,open,horizontal,compact){
   const mount=new T.Group();
@@ -167,9 +237,9 @@ function create(T){
    links.push({arm,a,b});
   }
  }
- function collect(model,f,pipes,bypass){
+ function collect(model,f,pipes,bypass,bay,mode){
   if(f.obj||f.pose3D)return;
-  if(supportsFilter(f)&&model.userData.furnishAsset)filter(model,f,pipes,bypass);
+  if(supportsFilter(f)&&model.userData.furnishAsset)filter(model,f,pipes,bypass,bay,mode);
   if(f.type==='water_purifier_mijia_1200g'&&f.w===163&&f.d===445&&(f.h??379)===379&&model.userData.waterPurifier)purifier(model);
  }
  function hinges(model,f){
@@ -200,20 +270,21 @@ function create(T){
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   group.clear();
  }
- function build(models,furniture,water=true,pipes=[],bypass=false){
+ function build(models,furniture,water=true,pipes=[],bypass=false,mode=null){
   clear();
   const items=new Map(furniture.map(f=>[f.id,f]));
   for(const model of models.children){
    const f=items.get(model.userData.fid);
    if(!f)continue;
    hinges(model,f);
-   if(water)collect(model,f,pipes,bypass);
+   const bay=coveredBay(f,furniture);
+   if(water||(bay&&mode==='screen'))collect(model,f,pipes,bypass,bay,mode||'screen');
   }
   update();
  }
  return {group,build,update,clear,cabinet};
 }
-const api={create,supportsFilter};
+const api={create,supportsFilter,coveredBay};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishSinkServices=api;
 })(globalThis);
