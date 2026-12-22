@@ -58,12 +58,16 @@ function bowl750(T,f,a,outlet,steel,dark,add,round,lip){
  };
  const lift=(points,y)=>points.map(([i,j])=>[i,typeof y==='function'?y(i):y,j]);
  const corners=[[-355,-205,20],[115,-205,25],[115,-133,25],[355,-133,20],[355,197,20],[-355,197,20]];
+ const split=-.075*sx;
  const lipRing=(inset)=>corners.flatMap(([i,j,r],k)=>{
   const concave=k===2,sign=concave?-1:1;
   const from=[Math.PI,1.5*Math.PI,Math.PI,1.5*Math.PI,0,.5*Math.PI][k];
   const cx=i-Math.cos(from)*r-Math.cos(from+sign*Math.PI/2)*r,cz=j-Math.sin(from)*r-Math.sin(from+sign*Math.PI/2)*r;
-  return Array.from({length:13},(_,n)=>{const t=from+n*sign*Math.PI/24;
+  const arc=Array.from({length:13},(_,n)=>{const t=from+n*sign*Math.PI/24;
    return [(cx+(r-sign*inset)*Math.cos(t))*sx/1000,(cz+(r-sign*inset)*Math.sin(t))*sz/1000];});
+  // Both long walls need the same break in elevation as the floor.
+  if(k===0||k===4)arc.push([split,arc[12][1]]);
+  return arc;
  });
  const outer=round(f.w/1000,f.d/1000,.01*u),mouth=lipRing(0);
  outer.holes.push(path(mouth));
@@ -76,15 +80,8 @@ function bowl750(T,f,a,outlet,steel,dark,add,round,lip){
  const tray=(t)=>ring((.2265-t)*sx,(.1615-t)*sz,(.027-t/2)*u);
  // Keep the two gradients on separate faces so triangulation cannot
  // stretch a crease across the drain opening.
- const split=-.075*sx;
  for(const side of [-1,1]){
-  const face=[];
-  base.forEach((pt,k)=>{
-   const [i,j]=pt,[x1,z1]=base[(k+1)%base.length];
-   if((i-split)*side>=0)face.push(pt);
-   if((i-split)*(x1-split)<0)face.push([split,j+(z1-j)*(split-i)/(x1-i)]);
-  });
-  const bottom=path(face);
+  const bottom=path(base.filter(([i])=>(i-split)*side>=0));
   if(side<0)bottom.holes.push(path(tray(0)));
   const floor=flat(bottom,0,steel,side<0?'bowl-floor':'bowl-slope').geometry;
   const pos=floor.attributes.position;

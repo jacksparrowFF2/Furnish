@@ -16,6 +16,12 @@ assert.match(V.render(f.type,f.w,f.d,f.color,{ink:'#333'},{...f,sinkDrain:P.sink
  const body=S.build(T,f);
  const meshes={};
  body.traverse(m=>{if(m.isMesh)meshes[m.userData.sinkPart]=m;});
+ // The flat-to-sloped transition must share both edges with the walls.
+ for(const key of ['bowl-walls','bowl-floor','bowl-slope']){
+  const v=meshes[key].geometry.attributes.position;
+  for(const z of [-188,180])assert(Array.from({length:v.count},(_,i)=>i).some(i=>
+   Math.hypot(v.getX(i)*1000+75,v.getY(i)*1000+200,v.getZ(i)*1000-z)<.001),key+' missing shared vertex '+z);
+ }
  const pos=meshes['sump-floor'].geometry.attributes.position;
  const radii=Array.from({length:pos.count},(_,i)=>Math.hypot(pos.getX(i)*1000-out.x,pos.getZ(i)*1000-out.z));
  close(Math.min(...radii),55);assert(radii.filter(r=>Math.abs(r-55)<.001).length>=24);
