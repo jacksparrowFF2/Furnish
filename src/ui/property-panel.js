@@ -126,7 +126,7 @@ function renderFab(){
   fab.innerHTML = electrical
     ? `<div class="fab-actions">${moveButton(furnitureLocked(f)||!!furnitureError(f))}</div>`
     : ids.length
-    ? `<div class="fab-primary"><span class="name">${f ? esc(nm(propertyFurnitureName(f))) : tr(`已选 ${ids.length} 件`, `${ids.length} selected`)}</span>`
+    ? `<div class="fab-primary"><span class="name"${f ? ` title="${esc(nm(propertyFurnitureName(f)))}"` : ''}>${f ? esc(nm(FurnishProducts.kind(f))) : tr(`已选 ${ids.length} 件`, `${ids.length} selected`)}</span>`
       + (f?`<button class="btn fab-size" data-fab-edit="size" aria-haspopup="dialog" aria-expanded="false" ${furnitureLocked(f)||furnitureError(f)||f.paperArray?'disabled':''} title="${f.paperArray?tr('通过纸品阵列参数调整整体尺寸','Adjust overall size through paper array settings'):furnitureUsesDetailedDesign(f)?tr('打开柜体详细设计','Open cabinet designer'):tr('调整占地尺寸','Edit footprint size')}"><b>${Number(FurnishProducts.dimensions(f).w.toFixed(2))} × ${Number(FurnishProducts.dimensions(f).d.toFixed(2))}${FurnishProducts.definition(f)?.wallRecess?' × '+Number(FurnishProducts.height(f).toFixed(2)):''}</b><small>mm · ${furnitureUsesDetailedDesign(f)?tr('详细设计','Design'):tr('尺寸','Size')}</small></button>`:'')
       + `<button class="btn" data-fab-edit="distance" aria-haspopup="dialog" aria-expanded="false" ${selItems().some(v=>furnitureError(v))?'disabled':''}>${tr('四向净距','Clearances')}</button></div><div class="fab-actions">`
       + (is3D()?moveButton():'')
@@ -283,15 +283,18 @@ function positionFab(){
   const fab=$('#fab'),stage=$('#stage');if(!fab?.classList.contains('show'))return;
   const bounds=stage.getBoundingClientRect(),rail=$('.canvas-rail');
   positionBoundaryBubble(bounds);
-  const railTop=rail&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:bounds.bottom;
-  const bottom=Math.max(18,bounds.bottom-railTop+12);
+  // Focus can scroll the clipped stage. Both bars share its positioning origin.
+  const stageBottom=bounds.bottom-stage.scrollTop;
+  const railTop=rail&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:stageBottom;
+  const bottom=Math.max(18,stageBottom-railTop+12);
   fab.style.left='50%';fab.style.top='auto';fab.style.bottom=bottom+'px';fab.style.transform='translateX(-50%)';
   const stackBottom=bottom+fab.offsetHeight+12;
   stage.style.setProperty('--fab-stack-bottom',stackBottom+'px');
   const editor=$('#fab-editor');
   if(editor){
-    const status=stage.clientWidth<=720?$('.space-status'):null;
-    const editorBottom=status?Math.max(stackBottom,bounds.bottom-status.getBoundingClientRect().top+12):stackBottom;
+    const status=$('.space-status')?.getBoundingClientRect();
+    const editorLeft=bounds.left+(bounds.width-editor.offsetWidth)/2;
+    const editorBottom=status&&status.right+12>editorLeft?Math.max(stackBottom,stageBottom-status.top+12):stackBottom;
     editor.style.left='50%';editor.style.top='auto';editor.style.bottom=editorBottom+'px';editor.style.transform='translateX(-50%)';
     editor.style.maxHeight=Math.max(0,stage.clientHeight-editorBottom-12)+'px';
   }
