@@ -89,7 +89,7 @@ function core(){
  // One common end per run, independent of number order or page rotation.
  const runOffsets=(xs,rotation=0,height=500)=>D.electricalSet({base,
   plan:{...plan,walls:[[3800,3900,4500,4000,'n'],[4500,3900,5200,4000,'n']],wins:[],doors:[],slides:[]},
-  work:{...work,drawing:{rotation},furniture:xs.map((cx,i)=>({...socket,id:'run'+i,cx,cy:4005,mountHeight:height}))}
+  work:{...work,drawing:{rotation},furniture:xs.map((cx,i)=>({...socket,id:'run'+i,cx,cy:4005,mountHeight:Array.isArray(height)?height[i]:height}))}
  }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM'&&e.value.includes('端')).map(e=>e.value)).sort();
  for(const [angle,side] of [[0,'左'],[90,'上'],[180,'右'],[270,'下']]){
   assert.deepEqual(runOffsets([4620,4440,4530,4350],angle),[550,640,730,820].map(v=>side+'端 '+v));
@@ -97,6 +97,17 @@ function core(){
  assert.deepEqual(runOffsets([4460,4550],0,1100),['右端 650','右端 740']);
  assert.deepEqual(runOffsets([4430,4566]),['右端 634','左端 630'].sort());
  assert.deepEqual(runOffsets([4430,4565]),['左端 630','左端 765']);
+ // A high plate over the third low one shares the low row's end. A
+ // second high plate extends the group across both sheets, regardless of order.
+ for(const [angle,side] of [[0,'左'],[90,'上'],[180,'右'],[270,'下']]){
+  const expected=values=>values.map(v=>side+'端 '+v).sort();
+  assert.deepEqual(runOffsets([4530,4620,4440,4530,4350],angle,[1057,350,350,350,350]),
+   expected([550,640,730,730,820]));
+  assert.deepEqual(runOffsets([4350,4440,4530,4530,4620],angle,[350,350,350,1057,1057]),
+   expected([550,640,730,730,820]));
+ }
+ assert.deepEqual(runOffsets([4350,4440,4530,4531],0,[350,350,350,1057]),
+  ['左端 550','左端 640','左端 730','右端 669'].sort());
  assert(D.palette.PANEL_LEADER[2]>=30);
  assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.8));
  for(const rotation of [0,90,180,270]){

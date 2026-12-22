@@ -821,8 +821,9 @@ function lateralOptions(f,faces,rotation,plan,work){
  }
  return null;
 }
-// Use one physical datum per continuous row, even if the individual centres
-// straddle the wall midpoint. Keep the distance to each panel's own centre.
+// Join rows through vertically aligned centres before splitting by elevation.
+// The two outermost centres choose the datum. Stacking extra plates on one
+// axis must not bias the choice or change anyone's measured distance.
 function lateralReferences(items,rotation,plan,work){
  const faces=wallReferences(plan),byFace=new Map(),references=new Map(),labels=new Map();
  for(const f of items){
@@ -834,12 +835,25 @@ function lateralReferences(items,rotation,plan,work){
  }
  for(const group of byFace.values())for(const f of group){
   if(labels.has(f.id))continue;
-  const {row}=E.panelRow(f,group,plan);
-  const first=references.get(row[0].f),last=references.get(row.at(-1).f);
-  const score=i=>first[i].distance+last[i].distance;
+  const members=new Set([f]);
+  // Set iteration also visits the newly reached rows of a stepped array.
+  for(const item of members){
+   const {row}=E.panelRow(item,group,plan);
+   for(const peer of row)members.add(peer.f);
+   const axis=references.get(item)[0].distance;
+   for(const peer of group){
+    if(Math.cos(((peer.rot||0)-(item.rot||0))*Math.PI/180)<.99999)continue;
+    if(Math.abs(references.get(peer)[0].distance-axis)<1e-6)members.add(peer);
+   }
+  }
+  const options=[...members].map(member=>references.get(member));
+  const score=i=>{
+   const spans=options.map(ref=>ref[i].distance);
+   return Math.min(...spans)+Math.max(...spans);
+  };
   let side=0;
-  for(let i=1;i<first.length;i++)if(score(i)<score(side)-1e-6)side=i;
-  for(const {f:member} of row){
+  for(let i=1;i<options[0].length;i++)if(score(i)<score(side)-1e-6)side=i;
+  for(const member of members){
    const {label,distance}=references.get(member)[side];
    labels.set(member.id,label+mm(distance));
   }
