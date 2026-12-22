@@ -86,6 +86,17 @@ function core(){
  assert(located(270,4900).includes('上端 300'));
  assert(located(0,4400,{cy:3895,rot:180}).includes('左端 600'));
  assert(located(0,4400,{cy:4400}).includes('横距待核'));
+ // One common end per run, independent of number order or page rotation.
+ const runOffsets=(xs,rotation=0,height=500)=>D.electricalSet({base,
+  plan:{...plan,walls:[[3800,3900,4500,4000,'n'],[4500,3900,5200,4000,'n']],wins:[],doors:[],slides:[]},
+  work:{...work,drawing:{rotation},furniture:xs.map((cx,i)=>({...socket,id:'run'+i,cx,cy:4005,mountHeight:height}))}
+ }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM'&&e.value.includes('端')).map(e=>e.value)).sort();
+ for(const [angle,side] of [[0,'左'],[90,'上'],[180,'右'],[270,'下']]){
+  assert.deepEqual(runOffsets([4620,4440,4530,4350],angle),[550,640,730,820].map(v=>side+'端 '+v));
+ }
+ assert.deepEqual(runOffsets([4460,4550],0,1100),['右端 650','右端 740']);
+ assert.deepEqual(runOffsets([4430,4566]),['右端 634','左端 630'].sort());
+ assert.deepEqual(runOffsets([4430,4565]),['左端 630','左端 765']);
  assert(D.palette.PANEL_LEADER[2]>=30);
  assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.8));
  for(const rotation of [0,90,180,270]){

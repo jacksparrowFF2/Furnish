@@ -780,14 +780,15 @@ function wallReferences(plan){
  for(const w of plan.wins||[])collect(rect(w.rect),true);
  return faces;
 }
-function lateralReference(f,faces,rotation,plan,work){
+function lateralOptions(f,faces,rotation,plan,work){
  const theta=(f.rot||0)*Math.PI/180,n=[-Math.sin(theta),Math.cos(theta)];
  const direction=vector=>{
   const [x,y]=D.rotate(vector,rotation);
   return Math.abs(x)>Math.abs(y)?(x<0?'左':'右'):(y<0?'上':'下');
  };
  let best;
- for(const {a,b,window} of faces){
+ for(const face of faces){
+  const {a,b,window}=face;
   const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
   if(Math.abs(dx*n[0]+dy*n[1])>len*1e-5)continue;
   const u=f.cx-a[0],v=f.cy-a[1],gap=u*n[0]+v*n[1]-f.d/2,t=(u*dx+v*dy)/len;
@@ -795,16 +796,17 @@ function lateralReference(f,faces,rotation,plan,work){
   if(gap< -2.001||gap>60||t< -1e-5||t>len+1e-5)continue;
   const score=Math.abs(gap)+(window ? .01 : 0);
   if(best&&best.score<=score)continue;
-  const sign=t<=len/2?-1:1;
-  const side=direction([dx*sign,dy*sign]);
-  best={score,value:(window?'窗':'')+side+'端 '+mm(Math.max(0,Math.min(t,len-t)))};
+  const option=(sign,distance)=>({distance:Math.max(0,distance),
+   label:(window?'窗':'')+direction([dx*sign,dy*sign])+'端 '});
+  best={score,face,options:[option(-1,t),option(1,len-t)]};
  }
+ if(best)return best;
  // For a cabinet side perpendicular to the wall, measure to the wall it
  // actually abuts, not the unrelated free end of the cabinet.
- if(!best&&work.furniture.some(v=>v.cabinet||v.kitchen)){
+ if(work.furniture.some(v=>v.cabinet||v.kitchen)){
   const mount=E.nearest(f,E.surfaces(plan,work,f),2);
   if(mount?.surface.kind==='cabinet'){
-   const {a,b,length}=mount.surface;
+   const {a,b,length,key}=mount.surface,options=[];
    for(const end of [a,b])for(const wall of faces){
     if(wall.window)continue;
     const dx=wall.b[0]-wall.a[0],dy=wall.b[1]-wall.a[1],len=Math.hypot(dx,dy);
@@ -812,12 +814,37 @@ function lateralReference(f,faces,rotation,plan,work){
     const u=end[0]-wall.a[0],v=end[1]-wall.a[1],t=(u*dx+v*dy)/len;
     if(t< -2||t>len+2||Math.abs(u*dy-v*dx)>2*len)continue;
     const score=Math.abs((wall.a[0]-f.cx)*n[1]-(wall.a[1]-f.cy)*n[0]);
-    if(score<=length+2&&(!best||score<best.score))
-     best={score,value:direction([end[0]-f.cx,end[1]-f.cy])+'墙 '+mm(score)};
+    if(score<=length+2)options.push({distance:score,label:direction([end[0]-f.cx,end[1]-f.cy])+'墙 '});
    }
+   if(options.length)return {face:JSON.stringify([key,a,b]),options};
   }
  }
- return best?.value||'横距待核';
+ return null;
+}
+// Use one physical datum per continuous row, even if the individual centres
+// straddle the wall midpoint. Keep the distance to each panel's own centre.
+function lateralReferences(items,rotation,plan,work){
+ const faces=wallReferences(plan),byFace=new Map(),references=new Map(),labels=new Map();
+ for(const f of items){
+  const ref=lateralOptions(f,faces,rotation,plan,work);
+  if(!ref)continue;
+  references.set(f,ref.options);
+  if(!byFace.has(ref.face))byFace.set(ref.face,[]);
+  byFace.get(ref.face).push(f);
+ }
+ for(const group of byFace.values())for(const f of group){
+  if(labels.has(f.id))continue;
+  const {row}=E.panelRow(f,group,plan);
+  const first=references.get(row[0].f),last=references.get(row.at(-1).f);
+  const score=i=>first[i].distance+last[i].distance;
+  let side=0;
+  for(let i=1;i<first.length;i++)if(score(i)<score(side)-1e-6)side=i;
+  for(const {f:member} of row){
+   const {label,distance}=references.get(member)[side];
+   labels.set(member.id,label+mm(distance));
+  }
+ }
+ return labels;
 }
 function segmentHits(a,b,box){
  let start=0,end=1;
@@ -962,12 +989,13 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   }
   return {...e,at:projectPoint(e.at)};
  });
- const sheets=[],switches=[],low=[],high=[],unknown=[],faces=wallReferences(plan);
+ const sheets=[],switches=[],low=[],high=[],unknown=[];
+ const offsets=lateralReferences(panels.map(p=>furniture.get(p.id)),settings.rotation,plan,work);
  const {links,locations}=E.controlPairs(work,plan.rooms);
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
   const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
-  const offset=lateralReference(f,faces,settings.rotation,plan,work);
+  const offset=offsets.get(f.id)||'横距待核';
   const mount={angle:(f.rot||0)+settings.rotation,depth:f.d};
   if(v.gangs||v.control==='smart'){
    const layer=v.control!=='smart'?'NORMAL':v.requiresWiring===false?'RADIO':'NEUTRAL';
@@ -1055,7 +1083,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
     }
    }
    entities.push(...panelSigns(column,ratio*paperScale));
-   text([19,186],'H 为底边距完成地面高度。横距从面板或插座中心沿安装面量至最近墙端或转角，方向按图面，单位 mm。',2.05);
+   text([19,186],'H 为底边距完成地面高度。横距从面板中心沿安装面量至墙端或转角。连排按组中点选近端，整组从同一端量。方向按图面，单位 mm。',2.05);
    notes.forEach((s,i)=>text([19,191+i*4.5],s,2.05));
    const flat=entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e);
    sheets.push({number:id,name,paper:'A3',entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
