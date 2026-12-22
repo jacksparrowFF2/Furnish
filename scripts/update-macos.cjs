@@ -239,6 +239,10 @@ async function update(job){
  write(path.join(job.dir,'result.json'),receipt);
  console.log('4/4 按验收版本清理旧打包目录、应用备份与 DMG');
  prune(job);
+ const {cleanVerification}=require('./lib/verification-cleanup.cjs');
+ const summary=cleanVerification({root,preview:false});
+ write(path.join(job.dir,'verification-cleanup.json'),summary);
+ console.log('测试副本与缓存清理',summary.files,'个文件，',summary.bytes,'字节，跳过',summary.skipped.length,'批次');
  console.log('更新验收完成',target,path.join(images,receipt.image));
 }
 async function main(){

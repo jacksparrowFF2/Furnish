@@ -18,7 +18,7 @@ async function main(){
  if(path.extname(bundle)!=='.app'||!fs.statSync(bundle).isDirectory())throw Error('Expected a macOS .app bundle');
  // Retain this signed runtime and screenshots as evidence; never sweep bundles
  // containing framework symlinks with the generic disposable-file cleaner.
- const job=A.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'native-startup-',env:{...process.env,FURNISH_KEEP_TEST_WORKSPACES:'1'}});
+ const job=A.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'native-startup-',deferCleanup:true});
  let passed=false,desktop;
  try{
   const isolated=job.workspace('workspace',root),out=job.workspace('bundle space #',root);
@@ -51,7 +51,7 @@ async function main(){
    if(mode==='installed')fs.writeFileSync(config,JSON.stringify({root:'/invalid'}));
    else if(mode!=='portable')fs.writeFileSync(config,JSON.stringify({root:workspace}));else fs.unlinkSync(config);
    const project=path.join(workspace,'projects/workspace.furnish.json'),before=crypto.createHash('sha256').update(fs.readFileSync(project)).digest('hex');
-   const env={...process.env,FURNISH_DESKTOP_PROFILE:path.join(job.dir,'profile-'+mode),FURNISH_PORT:String(await freePort()),FURNISH_MCP_DISABLE:'1'};
+   const env={...process.env,FURNISH_DESKTOP_PROFILE:job.discard('profile-'+mode),FURNISH_PORT:String(await freePort()),FURNISH_MCP_DISABLE:'1'};
    delete env.FURNISH_DESKTOP_ROOT;delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_FORCE_IS_PACKAGED;
    desktop=await _electron.launch({executablePath:path.join(mode==='shortcut'?shortcut:app,'Contents/MacOS/Electron'),cwd:'/private/tmp',env,timeout:60000});
    const page=await desktop.firstWindow();

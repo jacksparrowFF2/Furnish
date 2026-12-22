@@ -12,7 +12,7 @@ function noLinks(file){
 }
 const profileCaches=['Cache','Code Cache','GPUCache','DawnGraphiteCache','GraphiteDawnCache','GPUPersistentCache','DawnWebGPUCache','ShaderCache','GrShaderCache'];
 function write(file,data){const temp=file+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(data,null,2));fs.renameSync(temp,file);}
-function openRun(directory,{root=verificationRoot,removeEntire=false,env=process.env,existing=false}={}){
+function openRun(directory,{root=verificationRoot,removeEntire=false,env=process.env,existing=false,deferCleanup=false}={}){
  const dir=inside(path.resolve(root),directory);if(fs.lstatSync(path.resolve(root)).isSymbolicLink())throw Error('Linked output root');
  // Check ancestors, not just the leaf (a redirected parent must not authorize deletion).
  for(let p=dir;;p=path.dirname(p)){if(fs.lstatSync(p).isSymbolicLink())throw Error('Linked test parent: '+p);if(p===path.parse(p).root)break;}
@@ -75,7 +75,8 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
    owned=true;
    state.status=passed===true?'passed':'failed';state.finished=new Date().toISOString();
    state.kept=(state.removeEntire&&passed!==true)||!managed||env.FURNISH_KEEP_TEST_WORKSPACES==='1'||fs.existsSync(path.join(dir,'.keep'));
-   if(!state.kept){
+   if(deferCleanup)state.deferred=true;
+   if(!state.kept&&!state.deferred){
     noLinks(dir);
     // A registered browser profile may contain the only copy of unsaved edits.
     const targets=state.disposable.flatMap(rel=>{
@@ -116,4 +117,4 @@ function scratchDirectory(prefix){
  fs.mkdirSync(path.dirname(prefix),{recursive:true});
  return fs.mkdtempSync(prefix);
 }
-module.exports={createRun,openRun,temporaryDirectory,scratchDirectory,verificationDirectory};
+module.exports={createRun,openRun,temporaryDirectory,scratchDirectory,verificationDirectory,marker,lock,profileCaches,sha};
