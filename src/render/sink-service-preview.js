@@ -37,34 +37,48 @@ function create(T){
  }
  // Port directions point out of the fitting. The quarter circle is
  // tangent to both sockets, including on the return towards the wall.
- function elbow(layer,at,u,v){
+ function elbow(layer,at,u,v,threaded=false){
   const end=(dir,d)=>dir.map((n,i)=>at[i]+n*d);
   const curve=new T.Curve();
   curve.getPoint=t=>{
    const a=t*Math.PI/2;
    return point(at.map((n,i)=>n+19*(u[i]*(1-Math.sin(a))+v[i]*(1-Math.cos(a)))));
   };
-  mesh(layer,new T.TubeGeometry(curve,16,.016,24,false),white,'PPR elbow');
+  const brass=0xb69458;
+  mesh(layer,new T.TubeGeometry(curve,16,.016,24,false),threaded?brass:white,threaded?'Threaded elbow':'PPR elbow');
   for(const dir of [u,v]){
+   if(threaded&&dir===u){
+    rod(layer,'Threaded nipple',end(dir,18),end(dir,26.5),30,brass);
+    continue;
+   }
    rod(layer,'Socket',end(dir,18),end(dir,31.5),34,white);
    rod(layer,'Socket lip',end(dir,28),end(dir,30),35,white);
   }
  }
- function filter(model,f){
+ function filter(model,f,pipes){
   const layer=follow(model);
   // Asset socket axis. Trial dn25 layout, see WATER-AND-HINGES.md.
   const h=(f.mountHeight??0)+273,z=6.32,low=h-185,mid=(low+h)/2;
   for(const sign of [-1,1]){
-   const x=sign*205,c=sign===1?0x1689c3:0x16977e;
-   const across=(name,a,b,d,color)=>rod(layer,name,[sign*a,h,z],[sign*b,h,z],d,color);
-   across('Union',91.5,131.5,42,white);
-   const nut=mesh(layer,new T.CylinderGeometry(.025,.025,.019,6),steel,'Nut');
-   nut.rotation.z=Math.PI/2;
-   nut.position.copy(point([sign*109,h,z]));
-   across('Flow mark',121,125,44,c);
-   across('Adapter',131,151,34,white);
-   across('Main',150,187,25,white);
-   elbow(layer,[x,h,z],[-sign,0,0],[0,-1,0]);
+   // Try a threaded elbow with a vertical union only where the full
+   // branch hits a riser and the compact assembly fits laterally.
+   const compact=pipes.some(pipe=>{
+    const [dx,dz]=root.FurnishServices.local(f,pipe).at;
+    return sign*dx-pipe.radius>118+31&&sign*dx-pipe.radius<231&&
+      sign*dx+pipe.radius>180&&dz+pipe.radius>-91.5&&dz-pipe.radius<z+58;
+   });
+   const x=sign*(compact?118:205),c=sign===1?0x1689c3:0x16977e;
+   if(!compact){
+    const across=(name,a,b,d,color)=>rod(layer,name,[sign*a,h,z],[sign*b,h,z],d,color);
+    across('Union',91.5,131.5,42,white);
+    const nut=mesh(layer,new T.CylinderGeometry(.025,.025,.019,6),steel,'Nut');
+    nut.rotation.z=Math.PI/2;
+    nut.position.copy(point([sign*109,h,z]));
+    across('Flow mark',121,125,44,c);
+    across('Adapter',131,151,34,white);
+    across('Main',150,187,25,white);
+   }
+   elbow(layer,[x,h,z],[-sign,0,0],[0,-1,0],compact);
    elbow(layer,[x,low,z],[0,1,0],[0,0,-1]);
    rod(layer,'Wall connection',[x,low,z-18],[x,low,-91.5],25,white);
    rod(layer,'Escutcheon',[x,low,-87],[x,low,-91.5],52,white);
@@ -72,7 +86,7 @@ function create(T){
     const vertical=(name,a,b,d,color)=>rod(layer,name,[x,mid+side*a,z],[x,mid+side*b,z],d,color);
     vertical('Riser',48,74,25,white);
     vertical('Valve socket',31,49,36,white);
-    vertical('Valve collar',21,33,47,steel);
+    vertical(compact?'Vertical union':'Valve collar',21,33,47,steel);
    }
    rod(layer,'Valve',[x,mid-22,z],[x,mid+22,z],42);
    rod(layer,'Valve stem',[x,mid,z],[x,mid,z+50],18);
@@ -120,9 +134,9 @@ function create(T){
    links.push({arm,a,b});
   }
  }
- function collect(model,f){
+ function collect(model,f,pipes){
   if(f.obj||f.pose3D)return;
-  if(f.type==='filter_xiaoyuer_dbp10'&&f.w===183&&f.d===183&&(f.h??345)===345&&model.userData.furnishAsset)filter(model,f);
+  if(f.type==='filter_xiaoyuer_dbp10'&&f.w===183&&f.d===183&&(f.h??345)===345&&model.userData.furnishAsset)filter(model,f,pipes);
   if(f.type==='water_purifier_mijia_1200g'&&f.w===163&&f.d===445&&(f.h??379)===379&&model.userData.waterPurifier)purifier(model);
  }
  function hinges(model,f){
@@ -153,14 +167,14 @@ function create(T){
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   group.clear();
  }
- function build(models,furniture,water=true){
+ function build(models,furniture,water=true,pipes=[]){
   clear();
   const items=new Map(furniture.map(f=>[f.id,f]));
   for(const model of models.children){
    const f=items.get(model.userData.fid);
    if(!f)continue;
    hinges(model,f);
-   if(water)collect(model,f);
+   if(water)collect(model,f,pipes);
   }
   update();
  }

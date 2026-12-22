@@ -130,7 +130,7 @@ if(t==='pocketdoor_double'||t==='pocketdoor_triple'){
   if(t==='filter_xiaoyuer_dbp10')return `<g data-filter="DBP-10" transform="scale(${w/183} ${d/183})" stroke="#777d80" fill="${c}">
    <rect x="-45" y="-91.5" width="90" height="29" rx="3"/>
    <rect x="-91.5" y="-18" width="183" height="48" rx="4"/>
-   <circle cy="6" r="84.5"/><circle cy="6" r="77"/><path d="M-10 73h20l-10 11Z" fill="#818889"/>
+   <circle cy="6" r="84.5"/><circle cy="6" r="82"/><rect x="-65.5" y="-41.5" width="131" height="95" rx="20" fill="#81888b"/>
   </g>`;
   if(t==='switch_tplink_sg1008d')return `<g data-switch="SG1008D" transform="scale(${w/158} ${d/100})"><rect x="-79" y="-50" width="158" height="100" rx="2" fill="${c}" stroke="${PAL.ink}"/>${Array.from({length:8},(_,i)=>`<rect x="${(i-3.5)*14.4-6}" y="42" width="12" height="8" fill="#c4cbd2"/>`).join('')}</g>`;
   if(t==='router_xiaomi_ra80')return `<g data-router="RA80" transform="scale(${w/97} ${d/97})"><path d="M-34 -48.5H34L48.5 -34V34L34 48.5H-34L-48.5 34V-34Z" fill="${c}" stroke="${PAL.ink}"/><path d="M34 -45L45 -34" stroke="#349ef0" stroke-width="4"/><path d="M-34 45L-45 34" stroke="#b6efff" stroke-width="3"/></g>`;

@@ -50,6 +50,15 @@ const cabinet=require('../src/render/cabinet-model.js'),preview=require('../src/
   p.update();const b=bounds(all('Union')[1]);
   near(b.getCenter(new T.Vector3()).y,.551);near(b.getCenter(new T.Vector3()).z,-flip*.1115);
  }
+ global.FurnishServices=require('../src/core/service-core.js');
+ const riser={at:[-24,-201],radius:50};
+ for(const flip of [false,true]){
+  p.build(models,[{...f,rot:270,cx:0,cy:0,flip}],true,[riser]);
+  assert.equal(all('Threaded elbow').length,1);
+  assert.equal(all('Vertical union').length,2);
+  near(all('Threaded nipple')[0].position.x,(flip?-1:1)*.09575);
+ }
+ p.build(models,items);
  filter.visible=false;p.update();assert.equal(all('Union')[0].parent.visible,false);
  p.build(models,[{...f,w:250}]);assert.equal(p.group.children.length,0);
  p.build(models,items);p.clear();assert.equal(p.group.children.length,0);

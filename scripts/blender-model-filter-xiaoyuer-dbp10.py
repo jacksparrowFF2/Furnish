@@ -122,9 +122,30 @@ for i in range(8):
 turn('Lock ring',[(80,203),(83,203.7),(84.5,206),(84.5,246),(83.7,248),
                   (81,249),(74,249),(74,205)],cap)
 turn('Seal',[(77,248.5),(81,248.5),(81,250),(77,250)],rubber)
-turn('Head',[(80,249.6),(82,250),(82,292),(81,294),(79,295),(79,299),
-             (81,300),(81,304),(79,306),(62,309),(35,311),(5,312),(5,249.6)],cap)
-disc('Head plug',0,-7,281,5.2,62,cap)
+# Flat cap with a recessed, rounded rectangular metallic inset.
+head = disc('Head',0,-7,278,82,57,cap)
+
+
+def inset(name,w,d,h,z,mat):
+    outline = []
+    for i,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
+        for j in range(13):
+            a = (i+j/12)*math.pi/2
+            outline.append((sx*(w/2-20)+20*math.cos(a),sy*(d/2-20)+20*math.sin(a)-7))
+    n = len(outline)
+    faces = [tuple(reversed(range(n))),tuple(range(n,2*n))]
+    faces.extend((i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(x*.001,y*.001,t*.001) for t in (z-h/2,z+h/2)
+                      for x,y in outline],[],faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name,mesh)
+    scene.collection.objects.link(obj)
+    return part(name,obj,mat)
+
+
+cut(head,inset('Recess',132,96,8,308,cap))
+inset('Satin panel',131,95,2.1,305.05,finish('Satin silver','666d71',.47,.22))
 for sign, label in [(-1,'Left'),(1,'Right')]:
     def socket(name, points, surface):
         path = [(r,sign*z) for r,z in points]
@@ -134,9 +155,13 @@ for sign, label in [(-1,'Left'),(1,'Right')]:
     for i in range(4):
         socket('thread '+str(i),[(13,83+i*1.8),(13,84+i*1.8),(12.35,83.5+i*1.8)],brass)
     disc(label+' bore',sign*82,-7,273,13.2,1,rubber,'x')
-disc('Red button',-78,-25,201,4.5,5,red)
-disc('Button bezel',-78,-25,203.1,5.5,2,metal)
-box('Lock tab',0,-83,199,11,9,9,metal,1)
+    saddle = box(label+' socket saddle',sign*79,-7,262,17,56,44,milk,7)
+    cut(saddle,disc('Port',sign*80,-7,273,20,46,milk,'x'))
+# Tangential release catch just below the collar.
+catch = box('Red catch',-74,-36,201,8,30,5,red,1.8)
+catch.rotation_euler.z = .41
+
+
 plate = box('Hanger',0,89,298,90,5,94,metal,2.4)
 for x in (-31,31):
     # Cut the complete keyhole once to avoid coincident boolean edges.
@@ -186,6 +211,38 @@ print_line('Wordmark',[[(-3,1),(-5,-2)],[(0,4),(0,-3),(-1,-3)],[(2,1),(4,-2)],
                         [(9,4),(6,1)],[(8,3),(12,3),(10,1)],[(7,1),(14,1),(14,-2),(7,-2),(7,1)],
                         [(10.5,1),(10.5,-2)],[(7,-.5),(14,-.5)],[(6,-3.6),(15,-3.6)],
                         [(20,4),(20,0),(19,-2),(17,-3.6)],[(24,4),(24,-3),(27,-3),(27,-1)]],.84)
+# Follow the taper of the cup. The small text is not legible.
+def label_point(x,z,offset):
+    radius = 63+(z-27)*2/115
+    return (x*.001,(-7-math.sqrt(radius**2-x**2)-offset)*.001,z*.001)
+
+
+def badge(name, width, bottom, top, offset, mat):
+    vertices, faces = [], []
+    for i in range(-8,9):
+        x = width*i/8
+        vertices.extend([label_point(x,z,offset) for z in
+                         (bottom, max(bottom+.25,top-abs(i)*(top-bottom)/8))])
+        if i>-8:
+            j = len(vertices)-4
+            faces.append((j,j+2,j+3,j+1))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices,[],faces)
+    obj = bpy.data.objects.new(name,mesh)
+    scene.collection.objects.link(obj)
+    part(name,obj,mat)
+    bpy.context.view_layer.objects.active = obj
+    m = obj.modifiers.new('Film','SOLIDIFY')
+    m.thickness = .00018
+    bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+badge('Warning outline',18,65,101,.15,ink)
+badge('Warning field',14,67,96,.31,finish('Warning yellow','f5ce13',.43))
+for i in range(3):
+    a = i*math.pi/3
+    bar = box('Snowflake '+str(i),0,-71.2,78,1.2,.8,13,ink,.22)
+    bar.rotation_euler.y = a
 for o in scene.objects:
     # Register the printed crest at the front extent, hanger against the back.
     if o.name != 'Hanger':
@@ -232,7 +289,7 @@ cam=scene.camera=bpy.context.object
 cam.data.type='ORTHO'
 cam.data.ortho_scale=.414
 cam.data.clip_start=.001
-for side,loc in [('clay',(0,-.65,.166)),('front',(0,-.65,.166)),('angle',(.44,-.68,.386)),('rear',(.34,.62,.35))]:
+for side,loc in [('photo',(-.58,-.47,.51)),('clay',(0,-.65,.166)),('front',(0,-.65,.166)),('angle',(.44,-.68,.386)),('rear',(.34,.62,.35))]:
     scene.view_layers[0].material_override=metal if side=='clay' else None
     cam.location=loc
     aim(cam)

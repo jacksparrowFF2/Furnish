@@ -510,7 +510,7 @@ const types={
  filter_xiaoyuer_dbp10:{kind:'前置过滤器',family:'water-prefilter',height:345,anchor:'bottom',defaultFrontClearance:0,
   defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],
   identity:{brand:'小鱼儿',model:'DBP-10',sourceUrl:'https://item.jd.com/10046945494651.html'},
-  solidModel:{global:'FurnishDBP10Model',module:'filter-dbp10',geometryVersion:1}},
+  solidModel:{global:'FurnishDBP10Model',module:'filter-dbp10',geometryVersion:2}},
  water_purifier_mijia_1200g:{family:'under-sink-purifier',height:379,anchor:'bottom',defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],identity:{brand:'米家/Mijia',model:'净水器 2 1200G'}},
  dishwasher_mijia_countertop:{solidModel:{global:'FurnishDishwasherModel',module:'dishwasher'},foldAsset:true,family:'countertop-dishwasher',height:598,anchor:'bottom',defaults:{mountHeight:860,dishwasherDoorOpen:false},fields:['mountHeight','dishwasherDoorOpen'],create:['mountHeight','dishwasherDoorOpen'],identity:{brand:'米家/Mijia',model:'智能洗碗机 台式 5套'},foldDoor:{nominalWidth:550,nominalHeight:598,nominalDepth:350,openDepth:600,openingBottom:52,openingTop:584},installation:{ventSide:'left',sideClearance:200,worktopToCabinet:650,topAccess:50,frontOffset:80}},
  aquarium_mijia_2pro:{family:'aquarium',height:334,anchor:'bottom',defaults:{mountHeight:0},fields:['mountHeight'],create:['mountHeight'],identity:{brand:'米家/Mijia',model:'智能鱼缸 2 Pro',sourceUrl:'https://item.jd.com/100317574693.html'}},
