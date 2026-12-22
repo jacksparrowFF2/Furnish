@@ -75,12 +75,40 @@ function core(){
  assert.deepEqual(leader.points[0],route.points[0]);
  const length=leader.points.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-leader.points[i][0],y-leader.points[i][1]),0);
  assert(length<22);
- assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).size<1.8);
+ assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).size===2.1);
  assert.deepEqual(D.electricalSet({base,plan,work:electricalWork}).sheets[0].entities,lighting);
  assert(low.some(e=>e.value==='H500')&&!low.some(e=>e.value==='H501'));
  assert(high.some(e=>e.value==='H501')&&!high.some(e=>e.value==='H500'));
  for(const value of ['示例','预留原厂控制器','需确认能否联动'])assert(high.some(e=>e.value===value));
  assert(specialty.sheets.every(s=>s.paper==='A3'));
+ // A lined wall moves the plate off the face, but the printed distance
+ // remains parallel to the wall, from the visible end to the plate axis.
+ const indexed=(rotation,items)=>D.electricalSet({base,
+  plan:{...plan,walls:[[3800,3900,4500,4000,'n'],[4500,3900,5200,4000,'n']],wins:[],doors:[],slides:[]},
+  work:{...work,drawing:{rotation},furniture:items}});
+ const mounted={...panel,cx:4400,cy:4040,panelActions:undefined};
+ for(const [rotation,side] of [[0,'左'],[90,'上'],[180,'右'],[270,'下']]){
+  const book=indexed(rotation,[mounted]),es=book.sheets[0].entities;
+  assert(es.some(e=>e.value===side+'端 600'));
+  const dim=es.filter(e=>e.layer==='SWITCH_DIM'&&e.points&&e.points[0][1]<179);
+  assert.equal(dim.length,5);
+  const [a,b]=dim[2].points,axis=rotation%180?1:0;
+  assert(Math.abs(a[1-axis]-b[1-axis])<1e-7);
+  assert(Math.abs((b[axis]-a[axis])*book.ratio*420/297-(rotation>=180?-600:600))<1e-5);
+  assert.equal(a[axis],dim[0].points[0][axis]);
+  assert(Math.abs(b[axis]-dim[1].points[0][axis])<1e-7);
+  assert(es.some(e=>e.layer==='SWITCH_DIM'&&e.value==='600'));
+  assert(DXF.contractor(book).includes('SHEET_SWITCH_DIM'));
+ }
+ const floating=indexed(0,[{...mounted,cy:4300}]).sheets[0].entities;
+ assert(floating.some(e=>e.value==='横距待核'));
+ assert(!floating.some(e=>e.layer==='SWITCH_DIM'&&/^\d/.test(e.value)));
+ const many=indexed(0,Array.from({length:15},(_,i)=>({...mounted,id:'p'+i,cx:3820+90*i})));
+ const pages=many.sheets.filter(s=>s.number.startsWith('PL-09'));
+ assert.equal(pages.length,2);
+ assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='PANEL_FILL')).length,15);
+ assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='TITLE'&&e.size===2.55)).length,15);
+ assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).at[0]<58);
  // A seam at 4500 is not a wall end. The reference is the plate axis, even
  // when the width, viewing direction or orientation changes.
  const located=(rotation,cx,extra={})=>D.electricalSet({base,
