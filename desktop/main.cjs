@@ -221,6 +221,12 @@ if(root){
     return result.filePaths[0]??null;
    });
    ipcMain.handle('furnish:choose-project-file',chooseProjectFile);
+   ipcMain.handle('furnish:export-dwg',async(event,set)=>{
+    projectPickerWindow(event);
+    const bytes=await require(path.join(root,'scripts/dwg-export.cjs')).exportDwg(app.getPath('temp'),set);
+    projectPickerWindow(event);
+    return bytes;
+   });
    let editor;
    ipcMain.handle('furnish:edit-dxf',async(event,raw)=>{
     projectPickerWindow(event);

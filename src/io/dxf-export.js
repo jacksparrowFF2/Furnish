@@ -37,9 +37,12 @@ function drawing(plan,work,{furniture=true,labels=true,measurements=true,dimensi
  return finish();
 }
 function writer(layers,dash){
+ const low=[Infinity,Infinity],high=[-Infinity,-Infinity];
  const pairs=[],put=(...values)=>pairs.push(...values.map(String));
  const number=v=>{if(!Number.isFinite(v))throw Error('图纸包含无效坐标');return Number(v.toFixed(6));};
- const point=p=>[number(p[0]),number(-p[1])];
+ const point=p=>[number(p[0]),number(-p[1])].map((v,i)=>{
+  low[i]=Math.min(low[i],v);high[i]=Math.max(high[i],v);return v;
+ });
  const text=s=>String(s).replace(/[\r\n\x00-\x1f]/g,' ').slice(0,200);
  const entityHandles=!!dash,records=[['*Model_Space','1F','20','21'],['*Paper_Space','23','24','25']];
  let nextHandle=0x100;
@@ -51,10 +54,20 @@ function writer(layers,dash){
   put(70,count);
  };
  put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1021',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1);
- let seedIndex;
+ // The drawings live entirely in model space. Without TILEMODE the R2000
+ // converter defaults to the empty paper layout, even with valid entities.
+ put(9,'$TILEMODE',70,1);
+ const boundsIndex=pairs.length;
+ put(9,'$EXTMIN',10,0,20,0,30,0,9,'$EXTMAX',10,0,20,0,30,0);
+ let seedIndex,viewIndex;
  if(entityHandles){put(9,'$DWGCODEPAGE',3,'ANSI_936',9,'$HANDSEED',5,'0');seedIndex=pairs.length-1;}
  put(0,'ENDSEC',0,'SECTION',2,'TABLES');
  if(entityHandles){
+  beginTable('VPORT','8',1);
+  common('VPORT','8','2E');
+  put(100,'AcDbSymbolTableRecord',100,'AcDbViewportTableRecord',2,'*Active',70,0,10,0,20,0,11,1,21,1);
+  viewIndex=pairs.length;
+  put(12,0,22,0,40,0,41,1.45,16,0,26,0,36,1,17,0,27,0,37,0,0,'ENDTAB');
   beginTable('LTYPE','5',2);
   common('LTYPE','5','14');put(100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',2,'CONTINUOUS',70,0,3,'Solid line',72,65,73,0,40,0);
   common('LTYPE','5','15');put(100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',2,'HANDOFF_DASH',70,0,3,'Control link',72,65,73,2,40,3*dash,49,1.8*dash,74,0,49,-1.2*dash,74,0,0,'ENDTAB');
@@ -101,6 +114,15 @@ function writer(layers,dash){
   if(entityHandles)put(100,'AcDbText',73,0);
  }
  function finish(comments=[]){
+  if(Number.isFinite(low[0])){
+   const [x,y]=low,[X,Y]=high;
+   pairs[boundsIndex+3]=x;pairs[boundsIndex+5]=y;
+   pairs[boundsIndex+11]=X;pairs[boundsIndex+13]=Y;
+   if(entityHandles){
+    pairs[viewIndex+1]=number((x+X)/2);pairs[viewIndex+3]=number((y+Y)/2);
+    pairs[viewIndex+5]=number(Math.max(1,Y-y,(X-x)/1.45)*1.13);
+   }
+  }
   if(entityHandles)pairs[seedIndex]=handle();
   for(const line of comments)put(999,text(line));
   put(0,'ENDSEC',0,'EOF');

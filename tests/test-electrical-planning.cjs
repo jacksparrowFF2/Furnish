@@ -162,9 +162,13 @@ for(const order of [switches,[...switches].reverse()]){
   [smart.id,'low','A01'],[wired.id,'high','B01'],[smartPeer.id,'high','B02'],[wiredPeer.id,'high','B03']
  ]);
  assert.equal(E.controlPairs(moved,floors.rooms).references.get(wired.id).get('E67'),targetId);
+ for(const [index,prefix] of [[7,'H'],[8,'J'],[12,'N'],[13,'P'],[23,'Z'],[24,'AA'],[32,'AJ'],[37,'AP']]){
+  const rooms=Array.from({length:index},(_,i)=>({id:'vacant'+i,poly:[]}));
+  assert.equal(E.pointLocations([outsideA],rooms).get(outsideA.id).number,prefix+'01');
+ }
  const emptyRooms=Array.from({length:25},(_,i)=>({id:'empty'+i,poly:[]}));
  const locations=E.pointLocations(fixtures,[...emptyRooms,...floors.rooms]);
- assert.deepEqual([wired.id,wiredPeer.id,outsideA.id].map(id=>locations.get(id).number),['Z02','AA02','AB01']);
+ assert.deepEqual([wired.id,wiredPeer.id,outsideA.id].map(id=>locations.get(id).number),['AB02','AC02','AD01']);
 }
 {
  const room=floors.rooms[0];

@@ -19,10 +19,12 @@ function assertEditable(before,after){
  const rest=w=>{const out={...w};delete out.furniture;delete out.scene3d;delete out.wireRoutes;if(out.objectLayers){out.objectLayers=structuredClone(out.objectLayers);for(const f of [...before.furniture,...after.furniture].filter(panel))delete out.objectLayers.assignments?.['furniture:'+f.id];}return out;};
  if(!equal(rest(before),rest(after)))throw Error('插座布置视图中建筑、装修及其他方案资料只读');
 }
+// Bijective base 24. Keep I/1 and O/0 distinct on printed panel labels.
+const areaLetters='ABCDEFGHJKLMNPQRSTUVWXYZ';
 function areaPrefix(index){
  let prefix='';
- for(let n=index+1;n>0;n=Math.floor((n-1)/26)){
-  prefix=String.fromCharCode(65+(n-1)%26)+prefix;
+ for(let n=index+1;n>0;n=Math.floor((n-1)/areaLetters.length)){
+  prefix=areaLetters[(n-1)%areaLetters.length]+prefix;
  }
  return prefix;
 }
@@ -259,7 +261,7 @@ function wallDetour(a,b,walls,pad){
  for(let i=prev[1];i!==0;i=prev[i])via.push(points[i]);
  return via.reverse();
 }
-function lightingPaths({routes,lights,walls=[]}){
+function lightingCurves({routes,lights,walls=[]}){
  const distance2=(a,b)=>(a.cx-b.cx)**2+(a.cy-b.cy)**2;
  const cross=(a,b,c)=>(b.cx-a.cx)*(c.cy-a.cy)-(b.cy-a.cy)*(c.cx-a.cx);
  // Near a common terminal allow the lines to converge. Else penalize actual
@@ -367,7 +369,10 @@ function lightingPaths({routes,lights,walls=[]}){
   }
   if(!changed)break;
  }
- return routes.map((_,i)=>selected.get(i).d);
+ return routes.map((_,i)=>selected.get(i));
+}
+function lightingPaths(options){
+ return lightingCurves(options).map(curve=>curve.d);
 }
 function testPanelActions(f,key,gesture,work,preview,lamps=false,entries=f.panelActions,now=Date.now()){
  const products=P(),furniture=Array.isArray(work)?work:work.furniture;
@@ -847,6 +852,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,lightingCurves,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

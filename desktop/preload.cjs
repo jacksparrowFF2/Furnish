@@ -2,6 +2,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 if(process.isMainFrame){
  contextBridge.exposeInMainWorld('FurnishDXFEditor',{
+  exportDwg:set=>ipcRenderer.invoke('furnish:export-dwg',set),
   open:raw=>ipcRenderer.invoke('furnish:edit-dxf',raw),
   read:token=>ipcRenderer.invoke('furnish:read-edited-dxf',token)
  });

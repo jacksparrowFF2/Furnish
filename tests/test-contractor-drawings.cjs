@@ -61,6 +61,21 @@ function core(){
  const plan=P.effectivePlan(base,work),before=JSON.stringify([base,plan,work]);
  const set=D.drawingSet({base,plan,work,date:'2026-12-01'});
  assert.equal(JSON.stringify([base,plan,work]),before);
+ const controlled=[1,2,3,5].map(n=>({...lamp,id:'down'+n,name:'电视侧筒灯 '+n,cx:4600+n*200}));
+ const circuit={...panel,panelActions:controlled.map(light=>({...panel.panelActions[0],targetId:light.id}))};
+ const electricalWork={...work,furniture:[...controlled,circuit,lamp,socket,{...socket,id:'high',name:'门边电源',mountHeight:501}]};
+ const specialty=D.electricalSet({base,plan,work:electricalWork});
+ assert.deepEqual(specialty.sheets.map(s=>s.number),['PL-09','PL-10A','PL-10B']);
+ const [lighting,low,high]=specialty.sheets.map(s=>s.entities);
+ assert(!specialty.sheets.some(s=>s.entities.some(e=>e.layer==='FURN'||e.value==='走廊吸顶灯')));
+ assert(lighting.some(e=>e.value?.includes('电视侧筒灯 1～3、5')));
+ assert(lighting.some(e=>e.layer==='NORMAL'&&e.points?.length>5));
+ assert(low.some(e=>e.value==='H500')&&!low.some(e=>e.value==='H501'));
+ assert(high.some(e=>e.value==='H501')&&!high.some(e=>e.value==='H500'));
+ const raw=DXF.contractor(specialty).split('\r\n');
+ assert.equal(raw[raw.indexOf('$TILEMODE')+2],'1');
+ assert(raw.includes('*Active'));
+ assert(Number(raw[raw.indexOf('$EXTMIN')+4])<0&&Number(raw[raw.indexOf('$EXTMAX')+2])>specialty.ratio*2*D.page.pitch);
  const [original,remove,,,,water,,,control,electric]=set.sheets;
  assert(original.entities.some(e=>e.layer==='WALL'&&e.closed));
  assert(remove.entities.some(e=>e.layer==='REMOVE'&&e.closed));
@@ -80,6 +95,11 @@ function core(){
   ...Array.from({length:42},(_,i)=>({...socket,id:'grouped-'+i,name:'台面插座 '+i,cx:3950+i*10,cy:4000})),
   {...socket,id:'balcony',cx:5000,cy:4000},{...socket,id:'outside',cx:7500,cy:9000}
  ]};
+ const outletSet=D.electricalSet({base,plan:groupedPlan,work:groupedWork});
+ const outletPages=outletSet.sheets.filter(s=>s.number.startsWith('PL-10A'));
+ assert(outletPages.length>1);
+ assert.equal(outletPages.flatMap(s=>s.entities.filter(e=>e.value==='H500')).length,groupedWork.furniture.length-1);
+ assert(outletSet.sheets.find(s=>s.number==='PL-10U')?.entities.some(e=>e.value==='H待核'));
  const grouped=D.drawingSet({base,plan:groupedPlan,work:groupedWork});
  const groupedDetails=grouped.sheets.filter(s=>s.number.startsWith('PL-10-'));
  const headingText=groupedDetails.flatMap(s=>s.entities.filter(e=>e.value?.startsWith('区域 · ')).map(e=>e.value));
@@ -306,7 +326,9 @@ async function browser(){
      });
      const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port)};
      delete env.ELECTRON_RUN_AS_NODE;
-     desktop=await require('playwright')._electron.launch({executablePath:require('../scripts/launch-desktop.cjs').desktopExecutable(root),env,timeout:60000});
+     const executable=process.argv.includes('--source')?{executablePath:require('electron'),args:[path.join(root,'desktop/main.cjs')]}:
+      {executablePath:require('../scripts/launch-desktop.cjs').desktopExecutable(root)};
+     desktop=await require('playwright')._electron.launch({...executable,env,timeout:60000});
      page=await desktop.firstWindow();page.on('pageerror',e=>errors.push(e.message));
      await desktop.evaluate(({BrowserWindow},dir)=>BrowserWindow.getAllWindows()[0].webContents.session.on('will-download',(_e,item)=>item.setSavePath(dir+'/'+item.getFilename())),run);
     }else{
@@ -331,7 +353,7 @@ async function browser(){
     assert.equal(await page.evaluate(()=>state.notes.find(n=>n.text==='水盆接口验收')?.serviceKind),'hot');
     const set=await page.evaluate(()=>FurnishContractorExport.current());
     assert.deepEqual(set.sheets.slice(0,10).map(s=>s.name),names);
-    for(const [button,extension] of [['下载 CAD 图册','dxf'],['下载打印图册','html']]){
+    for(const [button,extension] of [['下载 DXF','dxf'],['下载打印图册','html']]){
      const stage=page.locator('[data-project-stage="delivery"]');
      if(await stage.getAttribute('aria-current')!=='step')await stage.click();
      await page.locator('#delivery-workspace #contractor-sheet-preview svg').waitFor();
@@ -341,7 +363,7 @@ async function browser(){
       const result=await desktop.evaluate(({BrowserWindow,app},extension)=>new Promise(resolve=>{
        const session=BrowserWindow.getAllWindows()[0].webContents.session;
        session.once('will-download',(_e,item)=>item.once('done',(_e,status)=>resolve({status,file:item.getSavePath()})));
-       const window=BrowserWindow.getAllWindows()[0];window.webContents.executeJavaScript(`[...document.querySelectorAll('#delivery-workspace button')].find(b=>b.textContent.trim()===${JSON.stringify(extension==='dxf'?'下载 CAD 图册':'下载打印图册')}).click()`);
+       const window=BrowserWindow.getAllWindows()[0];window.webContents.executeJavaScript(`[...document.querySelectorAll('#delivery-workspace button')].find(b=>b.textContent.trim()===${JSON.stringify(extension==='dxf'?'下载 DXF':'下载打印图册')}).click()`);
       }),extension);
       assert.equal(result.status,'completed');fs.copyFileSync(result.file,target);
      }else{
@@ -403,6 +425,36 @@ async function browser(){
      });
      assert.deepEqual(result,['application/dxf','text/html']);
     }
+    await page.locator('#contractor-scope').selectOption('electrical');
+    await page.locator('[data-drawing-sheet="PL-10A"]').click();
+    await page.locator('#contractor-single').check();
+    await page.screenshot({path:path.join(run,mode+'-electrical.png')});
+    if(desktop&&process.argv.includes('--dwg')){
+     await page.locator('#contractor-dwg').click();
+     await page.waitForFunction(()=>!document.querySelector('#contractor-dwg').disabled);
+     assert.equal(await page.locator('#contractor-error').textContent(),'');
+     const file=fs.readdirSync(run).find(n=>n.endsWith('PL-10A.dwg'));
+     assert(file,'DWG download missing');
+     assert.equal(fs.readFileSync(path.join(run,file)).toString('ascii',0,6),'AC1015');
+     const drawing=JSON.parse(execFileSync('dwgread',['-O','minJSON',path.join(run,file)],{maxBuffer:32*1024*1024}));
+     assert.equal(drawing.HEADER.TILEMODE,1);
+     const vp=drawing.OBJECTS.find(o=>o.object==='VPORT'&&o.name==='*Active');
+     assert(vp&&vp.VIEWSIZE>0);
+     for(const p of [drawing.HEADER.EXTMIN,drawing.HEADER.EXTMAX]){
+      assert(Math.abs(p[0]-vp.VIEWCTR[0])<vp.VIEWSIZE*vp.aspect_ratio/2);
+      assert(Math.abs(p[1]-vp.VIEWCTR[1])<vp.VIEWSIZE/2);
+     }
+     assert(drawing.OBJECTS.some(o=>o.text_value==='低位插座点位图'));
+    }else if(!desktop){
+     const pending=page.waitForEvent('download');
+     await page.locator('#contractor-download-cad').click();
+     const output=await pending;
+     assert(output.suggestedFilename().endsWith('PL-10A.dxf'));
+     const content=fs.readFileSync(await output.path(),'utf8');
+     assert(content.includes('PL-10A')&&!content.includes('PL-10B'));
+    }
+    await page.locator('#contractor-scope').selectOption('all');
+    assert.equal(await page.locator('[data-drawing-sheet="PL-10"]').count(),1);
     assert.deepEqual(errors,[]);
     console.log('PASS '+mode+' note edit, undo/redo, save/reload and menu downloads');
    }finally{if(context)await context.close();if(desktop)await desktop.close();}

@@ -26,6 +26,8 @@ const detailLayouts={
 };
 // CAD index, print color and lineweight in hundredths of a millimetre.
 const palette={
+ PANEL_LEADER:['#536a7b',152,13], SMART:['#009ca6',131,30], NORMAL:['#e36d17',30,30], STRIP:['#ce8c07',42,60],
+ NEUTRAL:['#28669b',154,18], RADIO:['#16734b',94,18], RULE:['#b1bfc6',253,9],
  FRAME:['#25435b',161,25], BORDER:['#858585',251,9], WALL:['#3f3f3f',252,20],
  CONTEXT:['#606060',252,13], OPEN:['#235c64',4,13], TEXT:['#262626',7,13], DIM:['#434343',252,13],
  TITLE:['#143f51',136,20], STAMP_VALUE:['#a52724',1,13], FURN:['#39665f',137,13], REMOVE:['#ac2624',1,18], ADD:['#ac2624',1,18],
@@ -614,12 +616,246 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
   return {...s,entities,contentKey};
  })};
 }
+// Electrical plates use the same model coordinates as the interactive lighting
+// view. Layout in paper mm only after rotating the complete model.
+function groupedLights(names){
+ const groups=new Map(),result=[];
+ for(const name of names){
+  const match=name.match(/^(.*筒灯)\s*(\d+)$/);
+  if(!match){result.push(name);continue;}
+  if(!groups.has(match[1]))groups.set(match[1],[]);
+  groups.get(match[1]).push(Number(match[2]));
+ }
+ for(const [base,values] of groups){
+  const nums=values.sort((a,b)=>a-b),ranges=[];
+  for(let i=0;i<nums.length;i++){
+   const first=nums[i];
+   while(nums[i+1]===nums[i]+1)i++;
+   ranges.push(first===nums[i]?first:first+'～'+nums[i]);
+  }
+  result.push(base+' '+ranges.join('、'));
+ }
+ return result.join('、');
+}
+function switchLines(f,targets){
+ const lines=[],keys=products.panelKeys(f);
+ const gestures={press:'',double:'双击',hold:'长按'},verbs={toggle:'',on:'开启',off:'关闭'};
+ for(const key of keys){
+  const commands=new Map();
+  for(const a of f.panelActions||[]){
+   if(a.key!==key.key||!key.gestures.includes(a.gesture))continue;
+   const target=targets.get(a.targetId);
+   if(!target)continue;
+   const command=key.label+' '+(gestures[a.gesture]??a.gesture)+(verbs[a.action]??a.action);
+   if(!commands.has(command))commands.set(command,[]);
+   commands.get(command).push(target);
+  }
+  for(const [command,lights] of commands)lines.push(command+groupedLights(lights));
+ }
+ if(!lines.length)lines.push(keys.length?'未记录灯控关联':products.panelSpec(f).group);
+ return lines;
+}
+function panelPurpose(p){
+ const name=E.pointName(p.name),parts=name.split(/\s*·\s*/);
+ // Keep explicit non-socket instructions even if the model is a placeholder.
+ const purpose=parts.slice(1).join(' · ')||name||p.variant.label;
+ if(/仅留(一个)?线头/.test(name))return /不装插座/.test(name)?'仅留线头，不装插座':'仅留线头';
+ if(/不装插座/.test(name))return purpose;
+ const [main,detail]=purpose.split(/[，；（]/);
+ return main.length<=4&&detail?main+'，'+detail:main||purpose;
+}
+function crosses(a,b,c,d){
+ const side=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+ return side(a,b,c)*side(a,b,d)<-1e-7&&side(c,d,a)*side(c,d,b)<-1e-7;
+}
+// Fit variable-height callouts to the two gutters. Preserve terminal order
+// for close runs; uncrossing two segments strictly shortens total length.
+function electricalColumns(rows){
+ const pages=[],ordered=rows.slice().sort((a,b)=>a.at[0]-b.at[0]);
+ let cut=0,cost=Infinity,leftHeight=0,rightHeight=rows.reduce((n,r)=>n+r.height,0);
+ // Move the dividing line only as far as necessary to avoid a continuation.
+ for(let i=0;i<=ordered.length;i++){
+  const l=ordered[i-1]?.at[0]??0,r=ordered[i]?.at[0]??Infinity;
+  const score=1000*Math.max(0,leftHeight-152,rightHeight-152)+Math.max(0,l-136,136-r);
+  if(l!==r&&score<cost){cost=score;cut=i;}
+  if(i<ordered.length){leftHeight+=ordered[i].height;rightHeight-=ordered[i].height;}
+ }
+ for(const [side,group] of [ordered.slice(0,cut),ordered.slice(cut)].entries()){
+  const queue=group
+   .sort((a,b)=>a.at[1]-b.at[1]||a.at[0]-b.at[0]);
+  let pageIndex=0;
+  for(let first=0;first<queue.length;){
+   let used=0,last=first;
+   while(last<queue.length&&used+queue[last].height<=152)used+=queue[last++].height;
+   if(last===first)throw Error('电气标注过长，请精简 '+queue[first].code+' 的说明');
+   const column=queue.slice(first,last),edge=side?211:61;
+   first=last;
+   const arrange=()=>{
+    let y=23;
+    for(const row of column){
+     row.y=Math.max(y+row.height/2,row.at[1]);y=row.y+row.height/2;
+    }
+    y=175;
+    for(let i=column.length-1;i>=0;i--){
+     const row=column[i];
+     row.y=Math.min(y-row.height/2,row.y);y=row.y-row.height/2;
+     row.end=[edge,row.y];
+    }
+   };
+   arrange();
+   // Keep slots fixed for equal-height rows; reflow when heights differ.
+   for(let pass=0;pass<column.length;pass++){
+    let changed=false;
+    for(let i=0;i<column.length;i++)for(let j=i+1;j<column.length;j++){
+     const a=column[i],b=column[j];
+     if(!crosses(a.at,a.end,b.at,b.end))continue;
+     column[i]=b;column[j]=a;arrange();changed=true;
+    }
+    if(!changed)break;
+   }
+   (pages[pageIndex++]??=[]).push(...column);
+  }
+ }
+ return pages.length?pages:[[]];
+}
+function electricalSet({base,plan,work,project=base.name,design='当前布置',date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())}){
+ const settings=D.settings(work.drawing),rotate=p=>D.rotate(p,settings.rotation);
+ const background=[...walls(plan,'CONTEXT'),...dimensions(plan,{...settings,dimensions:'overall',openings:false})];
+ const furniture=new Map(work.furniture.map(f=>[f.id,f]));
+ const panels=E.points(work,plan),map=E.lightingControls(work,plan.rooms);
+ const curves=E.lightingCurves({...map,walls:plan.walls||[]});
+ const lights=new Map(map.routes.flatMap(r=>r.stops.map(t=>[t.id,t])));
+ const names=new Map([...lights].map(([id,t])=>{
+  const name=t.label||E.displayName(t.source).split(/\s*·\s*/)[0];
+  if(t.label)return [id,t.label];
+  const kind=products.definition(t.source)?.heaterLight?'照明':products.kind(t.source);
+  return [id,name.includes('灯')||name.includes(kind)?name:name+kind];
+ }));
+ const hull=background.flatMap(e=>e.points||[e.at]).concat(panels.map(p=>center(furniture.get(p.id))),
+  [...lights.values()].flatMap(t=>t.stripLines?.flat()||[center(t)]),curves.flatMap(c=>c.points.map(center)));
+ const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
+ for(const point of hull.length?hull:[[0,0]])rotate(point).forEach((v,i)=>{lo[i]=Math.min(lo[i],v);hi[i]=Math.max(hi[i],v);});
+ const need=Math.max((hi[0]-lo[0])/147,(hi[1]-lo[1])/155);
+ const ratio=[75,100,125,150,200,250,300,400,500].find(n=>n>=need)??Math.ceil(need/100)*100;
+ const mid=middle(lo,hi),projectPoint=p=>rotate(p).map((x,i)=>(i?99:136)+(x-mid[i])/ratio);
+ const backdrop=background.map(({dimension,...e})=>{
+  if(e.points)return {...e,points:e.points.map(projectPoint)};
+  if(dimension){
+   const a=projectPoint(dimension.a),b=projectPoint(dimension.b);
+   e.angle=Math.abs(b[1]-a[1])>Math.abs(b[0]-a[0])?-90:0;
+  }
+  return {...e,at:projectPoint(e.at)};
+ });
+ const sheets=[],switches=[],low=[],high=[],unknown=[];
+ const {links,locations}=E.controlPairs(work.furniture,plan.rooms);
+ const methods={wired:'有线',mijia:'智能'};
+ for(const p of panels){
+  const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
+  const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
+  if(v.gangs||v.control==='smart'){
+   const supply=v.control!=='smart'?'常规':v.requiresWiring===false?'无线':'零火';
+   const layer=supply==='无线'?'RADIO':supply==='零火'?'NEUTRAL':'NORMAL';
+   const lines=switchLines(f,names).flatMap(s=>wrap(s,16));
+   for(const [peer,kinds] of links.get(p.id)||[]){
+    const number=locations.get(peer)?.number;
+    if(number&&number>code){
+     const mode=[...kinds].map(k=>methods[k]).filter(Boolean).join('／')||'方式待核';
+     lines.push('双控 '+number+' · '+mode);
+    }
+   }
+   switches.push({at,code,h,supply,layer,lines,height:8+lines.length*3.55});
+  }
+  if(v.gangs)continue;
+  const layer=v.control==='sensor'?'RADIO':v.group==='信息类'||v.group==='电子类'||v.control==='smart'?'NEUTRAL':'POWER';
+  const purpose=panelPurpose(p),placeholder=/仅留线头|不装插座/.test(purpose);
+  const lines=wrap(purpose,11.5);
+  const bucket=!Number.isFinite(p.finishedBottom)?unknown:p.finishedBottom<=500?low:high;
+  bucket.push({at,code,h:placeholder?h.replace(/^H/,'占位'):h,layer,lines,height:2.65+lines.length*2.95});
+ }
+ function plate(number,name,rows,summary,notes){
+  const lighting=number==='PL-09',columns=electricalColumns(rows);
+  columns.forEach((column,pageIndex)=>{
+   const id=pageIndex?number+'-'+String(pageIndex+1).padStart(2,'0'):number,entities=[];
+   const text=(at,value,size,layer='TITLE',align='left')=>entities.push({...label(layer,at,value,size,align),halo:true,font:'hei'});
+   makeStamp(entities,{name,number:id,project,design,date,scale:'1:'+ratio,index:lighting?8:9});
+   text([19,15],id,2.8,'POWER');text([41,15],name,3.05);
+   text([83,15],summary+'    /    '+rows.length+' 处'+(columns.length>1?'    第 '+(pageIndex+1)+' / '+columns.length+' 页':''),2.3);
+   entities.push(path('TITLE',[[19,19],[254,19]]),...backdrop);
+   if(settings.northAngle!==null){
+    const tail=[239,13],dir=D.rotate([0,-4],settings.northAngle+settings.rotation),tip=add(tail,dir);
+    const wing=a=>add(tip,D.rotate([0,1.6],settings.northAngle+settings.rotation+a));
+    entities.push(path('DIM',[tail,tip,wing(-25),tip,wing(25)]));text(add(tip,[3,0]),'N',2,'DIM','center');
+   }
+   const ring=(p,r,layer)=>entities.push(closed(layer,Array.from({length:24},(_,j)=>add(p,[r*Math.cos(j*Math.PI/12),r*Math.sin(j*Math.PI/12)]))));
+   if(lighting){
+    curves.forEach((curve,i)=>entities.push(path(map.routes[i].control==='smart'?'SMART':'NORMAL',curve.points.map(p=>projectPoint(center(p))))));
+    for(const t of lights.values()){
+     if(t.stripLines?.length){for(const strip of t.stripLines)entities.push(path('STRIP',strip.map(projectPoint)));continue;}
+     const p=projectPoint(center(t));ring(p,1.25,'LIGHT');
+     for(const sign of [-1,1])entities.push(path('LIGHT',[add(p,[-.73,sign*.73]),add(p,[.73,-sign*.73])]));
+    }
+   }
+   for(const row of column){
+    const {at,end,y,code,h,layer,lines,height}=row,x=end[0]===61?19:211;
+    entities.push(path('PANEL_LEADER',[at,end]));ring(at,.42,'POWER');
+    const top=y-height/2+.65;
+    if(lighting){
+     entities.push(closed(layer,rect([x,top,x+42,y+height/2-.65])),path(layer,[[x,top+4.9],[x+42,top+4.9]]));
+     text([x+1.2,top+3.5],code,2.35,'POWER');text([x+13,top+3.5],row.supply,2.1,layer);
+     text([x+34,top+2.55],h,2,layer,'center');
+     lines.forEach((s,j)=>text([x+1.2,top+8.15+j*3.55],s,2.12));
+    }else{
+     text([x+.3,y+.74],code,2.1,layer);
+     lines.forEach((s,j)=>text([x+7,y+.7+(j-(lines.length-1)/2)*2.95],s,1.98));
+     text([x+36.5,y],h,1.98,layer,'center');
+     entities.push(path('RULE',[[x,y+height/2-.25],[x+42,y+height/2-.25]]));
+    }
+   }
+   if(lighting){
+    const occupied=annotationBoxes(entities);
+    for(const lamp of lights.values()){
+     const [x,y]=projectPoint(center(lamp));
+     occupied.push([x-1.4,y-1.4,x+1.4,y+1.4]);
+    }
+    const segments=entities.flatMap(e=>e.points?e.points.slice(1).map((b,i)=>[e.points[i],b]):[]);
+    for(const t of lights.values()){
+     const at=projectPoint(center(t)),n=names.get(t.id),value=n.match(/筒灯\s*(\d+)$/)?.[1]||n;
+     const w=2*value.length/2+.6;
+     const offsets=[3,4.5,6,8].flatMap(d=>[[0,-d],[0,d],[w+d-2,0],[2-w-d,0],[w,-d],[-w,d],[-w,-d],[w,d]]);
+     const spot=offsets.map(d=>add(at,d)).find(([x,y])=>{
+      const box=[x-w,y-1.45,x+w,y+1.45];
+      if(x-w<62||x+w>210||y<23||y>175||occupied.some(b=>overlaps(box,b)))return false;
+      const corners=rect(box);
+      if(segments.some(([a,b])=>(Math.abs(a[0]-x)<w&&Math.abs(a[1]-y)<1.45)||
+       corners.some((p,i)=>crosses(a,b,p,corners[(i+1)%4]))))return false;
+      occupied.push(box);return true;
+     });
+     if(spot)text(spot,value,1.95,'LIGHT','center');
+    }
+    for(const [x,layer,caption] of [[19,'SMART','智能开关控制'],[55,'NORMAL','常规开关控制'],[91,'STRIP','灯带'],[117,'PANEL_LEADER','面板引线']]){
+     entities.push(path(layer,[[x,180],[x+8,180]]));text([x+10,180.75],caption,2.1,layer);
+    }
+   }
+   text([19,186],'H 为面板底边距完成地面的高度，单位 mm。圆点表示面板位置，图示按方案快照生成。',2.05);
+   notes.forEach((s,i)=>text([19,191+i*4.5],s,2.05));
+   const flat=entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e);
+   sheets.push({number:id,name,entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
+  });
+ }
+ plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['仅列灯控按键。曲线表示控制关系，实际线管路径、设备兼容性及双控接法须现场复核。']);
+ const notes=['同一位置的不同底高分别列出。标为占位的点仅作定位，出线位置与设备条件须现场复核。'];
+ plate('PL-10A','低位插座点位图',low,'H ≤ 500 mm',notes);
+ plate('PL-10B','高位插座点位图',high,'H > 500 mm',notes);
+ if(unknown.length)plate('PL-10U','底高待核电位图',unknown,'底高未知',notes);
+ return {title:project+' · 灯控与电位',ratio,sheets};
+}
+
 function reviewBySheet(sheets,items){
  const bySheet=new Map(sheets.map(s=>[s.number,[]])),general=[];
  const layoutKinds=new Set(['outside','wall','overlap','door','swingwall','swings','passage','front','model','dishwasher-opening','dishwasher-side','dishwasher-overhead','dishwasher-support','dishwasher-spec']);
  const cabinetKinds=new Set(['cabinetdoor','cabinetdrawer','drawerfront','cabinet-sweep']);
  function numbers(item){
-  if(item.kind==='manual')return [...(item.name||'').matchAll(/\bPL-\d{2}(?:-\d{2})?\b/gi)].map(match=>match[0].toUpperCase());
+  if(item.kind==='manual')return [...(item.name||'').matchAll(/\bPL-\d{2}[ABU]?(?:-\d{2})?\b/gi)].map(match=>match[0].toUpperCase());
   if(item.kind==='structure'&&!item.survey)return ['PL-01','PL-02','PL-03'];
   if(item.survey?.kind==='beam'||item.issue?.beamId||item.issue?.kind==='ceiling')return ['PL-07'];
   if(item.survey?.kind==='opening'||item.kind==='room')return ['PL-04'];
@@ -632,7 +868,10 @@ function reviewBySheet(sheets,items){
  for(const item of items){
   if(item.ignored||P.deliveryReviewScope(item)!=='drawing')continue;
   total++;
-  const matches=[...new Set(numbers(item))].filter(number=>bySheet.has(number));
+  const matches=[...new Set(numbers(item).flatMap(n=>{
+   if(bySheet.has(n))return [n];
+   return n==='PL-10'?sheets.filter(s=>s.number.startsWith(n)).map(s=>s.number):[];
+  }))];
   if(!matches.length)general.push(item);
   else for(const number of matches)bySheet.get(number).push(item);
  }
@@ -652,6 +891,6 @@ function withDelivery(set,source){
   ...s.entities,{...label('STAMP_VALUE',[262.5,202.1],code,1.48),font:'song'}
  ]}))};
 }
-const api={drawingSet,reviewBySheet,sheetChanges,withDelivery,page,palette};
+const api={drawingSet,electricalSet,reviewBySheet,sheetChanges,withDelivery,page,palette};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishContractorDrawings=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
