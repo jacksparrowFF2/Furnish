@@ -873,6 +873,13 @@ function segmentHits(a,b,box){
 // Search free intervals on each side at increasing distances from the point.
 // Reserve the complete text block and its leader before placing another one.
 function outletLabels(rows,backdrop){
+ // Units are normalized to the common frame. Keep a leader within 31 mm
+ // on A3; crowding should cause a continuation, not a remote callout.
+ const limit=22;
+ const segments=p=>p.knee?[[p.at,p.knee],[p.knee,p.end]]:[[p.at,p.end]];
+ const hits=(p,box)=>segments(p).some(([a,b])=>segmentHits(a,b,box));
+ const conflict=(a,b)=>segments(a).some(([p,q])=>segments(b).some(([r,s])=>crosses(p,q,r,s)));
+ const length=p=>segments(p).reduce((n,[a,b])=>n+Math.hypot(a[0]-b[0],a[1]-b[1]),0);
  const obstacles=annotationBoxes(backdrop);
  for(const e of backdrop)if(e.points){
   for(let i=0;i<e.points.length-(e.closed?0:1);i++){
@@ -897,25 +904,31 @@ function outletLabels(rows,backdrop){
     const {items,width:w,height:h}=group;
     const x=items.reduce((s,p)=>s+p.at[0],0)/items.length,y=items.reduce((s,p)=>s+p.at[1],0)/items.length;
     let best;
-    for(let step=0;step<153;step++){
+    for(let step=0;step<limit+h/2;step++){
      if(best&&step>best.cost+h/2)break;
      for(const dy of step?[step,-step]:[0]){
       const top=y+dy-h/2,bottom=top+h;
       if(top<21||bottom>181)continue;
       const blocks=boxes.filter(b=>b[1]<bottom&&b[3]>top);
       if(items.length===1&&Math.abs(dy)>h/2+2){
-       for(const fraction of [.5,.1,.9,.3,.7]){
-        const left=x-w*fraction,box=[left,top,left+w,bottom],end=[x,dy>0?top:bottom];
-        const cost=Math.abs(dy)+4;
-        if(best&&best.cost<=cost)break;
-        if(left<18||left+w>255||blocks.some(b=>overlaps(b,box)))continue;
-        if(placed.some(p=>segmentHits(p.at,p.end,box)||segmentHits(items[0].at,end,p.box)||crosses(items[0].at,end,p.at,p.end)))continue;
-        best={stack:[{...items[0],box,end}],box,cost};
+       const ey=dy>0?top:bottom;
+       for(const shift of [0,-4,4,-9,9,-14,14]){
+        const knee=shift?[x+shift,ey-Math.sign(dy)*2]:null;
+        const end=[x+shift,ey],leader={at:items[0].at,end,knee};
+        const distance=length(leader),cost=distance+2+(knee?1:0);
+        if(distance>limit||best&&best.cost<=cost)continue;
+        for(const fraction of [.5,.1,.9,.3,.7]){
+         const left=end[0]-w*fraction,box=[left,top,left+w,bottom];
+         if(left<18||left+w>255||blocks.some(b=>overlaps(b,box)))continue;
+         if(placed.some(p=>hits(p,box)||hits(leader,p.box)||conflict(leader,p)))continue;
+         best={stack:[{...items[0],box,end,knee}],box,cost};
+         break;
+        }
        }
       }
       for(const side of [-1,1]){
        let edge=x+side*Math.max(2.5,Math.min(9,h*.35));
-       while(edge>=18&&edge<=255){
+       while(edge>=18&&edge<=255&&Math.abs(edge-x)<=limit){
         const left=side<0?edge-w:edge;
         if(left<18||left+w>255)break;
         const hit=blocks.find(b=>b[0]<left+w&&b[2]>left);
@@ -923,16 +936,16 @@ function outletLabels(rows,backdrop){
         const box=[left,top,left+w,bottom];
         const cost=Math.hypot(edge-x,dy)+Math.max(0,Math.abs(dy)+h*.4-Math.abs(edge-x)*1.35)*.72;
         if(best&&best.cost<=cost)break;
-        const cut=placed.find(p=>segmentHits(p.at,p.end,box));
+        const cut=placed.find(p=>hits(p,box));
         if(cut){edge=(side<0?Math.min(cut.at[0],cut.end[0])-.4:Math.max(cut.at[0],cut.end[0])+.4);continue;}
         let cursor=top;
         const stack=items.slice().sort((a,b)=>a.at[1]-b.at[1]||-Math.sign(dy)*side*(a.at[0]-b.at[0])).map(row=>{
-         const box=[left,cursor,left+w,cursor+row.height],end=[edge,cursor+1.9];
+         const box=[left,cursor,left+w,cursor+row.height],end=[edge,cursor+1.65];
          cursor+=row.height;
          return {...row,box,end};
         });
-        if(stack.some(({at,end},i)=>placed.some(p=>segmentHits(at,end,p.box)||crosses(at,end,p.at,p.end))||
-         stack.slice(0,i).some(p=>crosses(at,end,p.at,p.end))))break;
+        if(stack.some((row,i)=>length(row)>limit||placed.some(p=>hits(row,p.box)||conflict(row,p))||
+         stack.slice(0,i).some(p=>conflict(row,p))))break;
         best={stack,box,cost};break;
        }
       }
@@ -961,7 +974,7 @@ function outletLabels(rows,backdrop){
    const sorted=pending.map((g,i)=>({g,rank:(priority.has(g)?100:0)+g.height*2+Math.sin(i*373+k*71+i*k)*18}));
    trial=place(sorted.sort((a,b)=>b.rank-a.rank).map(v=>v.g));
    if(trial.score<best.score)best=trial;
-   if(!best.rest.length&&best.placed.every(row=>row.cost<27))break;
+   if(!best.rest.length&&best.placed.every(row=>row.cost<14))break;
   }
   if(!best.placed.length){
    const split=pending[0];
@@ -1018,13 +1031,13 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
    switches.push({...mount,at,code,h,offset,supply,layer,lines,height:8+lines.length*3.55});
   }
   if(v.gangs)continue;
-  const purpose=panelPurpose(p),placeholder=/仅留线头|不装插座/.test(purpose);
+  const purpose=panelPurpose(p);
   const controller=purpose.match(/^(.+?)\s*原厂控制器预留$/);
-  const lines=controller?[...wrap(controller[1],11.5),'预留原厂控制器']:wrap(purpose,11);
+  const lines=controller?[...wrap(controller[1],10),'预留原厂控制器']:wrap(purpose,10);
   if(controller&&/联动兼容性待核/.test(p.name))lines.push('需确认能否联动');
   const bucket=!Number.isFinite(p.finishedBottom)?unknown:p.finishedBottom<=500?low:high;
 
-  bucket.push({...mount,at,code,h:placeholder?h.replace(/^H/,'占位'):h,offset,lines,width:26,height:4+lines.length*2.6});
+  bucket.push({...mount,at,code,h,offset,lines,width:21,height:3.45+lines.length*2.35});
  }
  function plate(number,name,rows,summary,notes){
   const lighting=number==='PL-09',columns=lighting?electricalColumns(rows):outletLabels(rows,backdrop);
@@ -1051,7 +1064,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
    }
    for(const row of column){
     const {at,end,code,h,lines}=row;
-    entities.push(path('PANEL_LEADER',[at,end]));
+    entities.push(path('PANEL_LEADER',row.knee?[at,row.knee,end]:[at,end]));
     if(lighting){
      const {y,layer,height}=row,x=end[0]===61?19:211,top=y-height/2+.65;
      entities.push(closed(layer,rect([x,top,x+42,y+height/2-.65])),path(layer,[[x,top+4.9],[x+42,top+4.9]]));
@@ -1064,10 +1077,10 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
      });
     }else{
      const [left,top,right,bottom]=row.box;
-     text([left+.45,top+2.55],code,2.3,'OUTLET_ID');
-     text([left+5.9,top+2.55],h,2.05,'OUTLET_DIM');
-     text([left+19.5,top+1.83],row.offset,2.05,'OUTLET_DIM','center');
-     lines.forEach((s,j)=>text([left+.45,top+5.45+j*2.6],s,2.05,'OUTLET_NOTE'));
+     text([left+.4,top+2.17],code,1.91,'OUTLET_ID');
+     text([left+5.35,top+2.17],h,1.66,'OUTLET_DIM');
+     text([left+15.7,top+1.58],row.offset,1.66,'OUTLET_DIM','center');
+     lines.forEach((s,j)=>text([left+.4,top+4.7+j*2.35],s,1.72,'OUTLET_NOTE'));
      entities.push(path('RULE',[[left+.5,bottom-.45],[right-.5,bottom-.45]]));
     }
    }

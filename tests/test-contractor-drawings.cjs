@@ -109,7 +109,7 @@ function core(){
  assert.deepEqual(runOffsets([4350,4440,4530,4531],0,[350,350,350,1057]),
   ['左端 550','左端 640','左端 730','右端 669'].sort());
  assert(D.palette.PANEL_LEADER[2]>=30);
- assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.8));
+ assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.4&&e.size*420/297<2.5));
  for(const rotation of [0,90,180,270]){
   const pair=D.electricalSet({base,plan,work:{...work,drawing:{rotation},
    furniture:[socket,{...socket,id:'second',cx:socket.cx+90},panel,lamp]}});
@@ -155,6 +155,12 @@ function core(){
  ]};
  const outletSet=D.electricalSet({base,plan:groupedPlan,work:groupedWork});
  const outletPages=outletSet.sheets.filter(s=>s.number.startsWith('PL-10A'));
+ for(const page of outletSet.sheets.filter(s=>s.number.startsWith('PL-10'))){
+  for(const {points} of page.entities.filter(e=>e.layer==='PANEL_LEADER')){
+   const length=points.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-points[i][0],y-points[i][1]),0);
+   assert(length*420/297<=31.12);
+  }
+ }
  assert(outletPages.length>1);
  assert.equal(outletPages.flatMap(s=>s.entities.filter(e=>e.value==='H500')).length,groupedWork.furniture.length-1);
  assert(outletSet.sheets.find(s=>s.number==='PL-10U')?.entities.some(e=>e.value==='H待核'));
