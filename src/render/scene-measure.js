@@ -2,19 +2,20 @@
  * Reads production meshes; never edits the design or its 2D measurement records. */
 (function(root){
 'use strict';
-function create({THREE,stage,canvas,camera,hitAt,available,navigationHeld,invalidate,tr,onStart}){
+function create({THREE,stage,canvas,displayCamera,projectPoint,hitAt,available,navigationHeld,invalidate,tr,onStart}){
  const ns='http://www.w3.org/2000/svg',button=document.getElementById('vMeasure');
  const overlay=document.createElementNS(ns,'svg');overlay.classList.add('scene-measure-overlay');overlay.setAttribute('aria-hidden','true');stage.append(overlay);
  const panel=document.createElement('section');panel.className='scene-measure-panel';panel.hidden=true;
  panel.innerHTML=`<b>${tr('3D 测量','3D measurement')}</b><div class="actions"><button class="btn" data-vertical aria-pressed="false">${tr('垂直锁定','Lock vertical')}</button></div><output aria-live="polite"></output><small></small><div class="actions"><button class="btn" data-back>${tr('重选终点','Reselect end')}</button><button class="btn" data-clear>${tr('清除','Clear')}</button><button class="btn" data-close>${tr('退出 (Esc)','Exit (Esc)')}</button></div>`;stage.append(panel);
  let enabled=false,a=null,b=null,hover=null,down=null,vertical=false,shift=false,lockedEnd=false;
+ const edges=new WeakMap();
  const fmt=v=>String(Math.round(v*1000));
  const locked=()=>b?lockedEnd:vertical||shift;
  const endpoint=p=>p&&a&&locked()?new THREE.Vector3(a.x,p.y,a.z):p;
  function status(){
   const end=endpoint(b),on=locked(),toggle=panel.querySelector('[data-vertical]');toggle.classList.toggle('on',on);toggle.setAttribute('aria-pressed',String(on));
   panel.querySelector('output').textContent=b?`${on?tr('垂直','Vertical'):tr('直线','Distance')} ${fmt(a.distanceTo(end))} mm · ${tr('水平','Horizontal')} ${fmt(Math.hypot(end.x-a.x,end.z-a.z))} mm · ${tr('高差','Height difference')} ${fmt(Math.abs(end.y-a.y))} mm`:a?on?tr('垂直锁定 · 请选择目标表面高度','Vertical locked · choose a target surface height'):tr('请选择终点','Choose the end point'):tr('请选择起点','Choose the start point');
-  panel.querySelector('small').textContent=on?tr('终点取目标表面高度，投影至起点正上／下方；虚线连接实际取点，不代表该竖线上存在实体。结果临时显示，不保存。','Uses the target surface height, projected above/below the start. Dashed line leads to the picked surface; the projected end may be in empty space. Not saved.'):tr('点表面，靠近顶点吸附。按住 Shift 临时垂直锁定。拖动旋转／滚轮缩放。结果临时显示，不保存；再次点选开始新测量。','Click surfaces; nearby vertices snap. Hold Shift to lock vertically. Drag to orbit / scroll to zoom. Not saved; click again for a new measurement.');
+  panel.querySelector('small').textContent=displayCamera().isOrthographicCamera?tr('立面投影尺寸，忽略进深差。点选表面，靠近边缘或顶点吸附。Shift 锁定垂直，拖动平移，滚轮缩放。结果不保存。','Wall projection ignores depth. Edges and vertices snap. Shift locks vertically. Drag to pan, scroll to zoom. Temporary only.'):on?tr('终点取目标表面高度，投影至起点正上／下方；虚线连接实际取点，不代表该竖线上存在实体。结果临时显示，不保存。','Uses the target surface height, projected above/below the start. Dashed line leads to the picked surface; the projected end may be in empty space. Not saved.'):tr('点表面，靠近顶点或边缘吸附。按住 Shift 临时垂直锁定。拖动旋转／滚轮缩放。结果临时显示，不保存；再次点选开始新测量。','Click surfaces; vertices and edges snap. Hold Shift to lock vertically. Drag to orbit / scroll to zoom. Not saved; click again for a new measurement.');
   panel.querySelector('[data-back]').disabled=!b;panel.querySelector('[data-clear]').disabled=!a;
  }
  function clear(){a=b=hover=null;down=null;status();update();}
@@ -23,7 +24,7 @@ function create({THREE,stage,canvas,camera,hitAt,available,navigationHeld,invali
   enabled=!!value;if(enabled)onStart();else {shift=false;clear();}panel.hidden=!enabled;
   button.classList.toggle('on',enabled);button.setAttribute('aria-pressed',String(enabled));canvas.style.cursor=enabled?'crosshair':'';status();update();invalidate();
  }
- function project(p,rect){const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2,shown:v.z>=-1&&v.z<=1};}
+ function project(p,rect){const v=p.clone().project(displayCamera());return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2,shown:v.z>=-1&&v.z<=1};}
  function point(e){
   const hit=hitAt(e);if(!hit)return null;
   const pos=hit.object.geometry?.attributes.position,rect=canvas.getBoundingClientRect();
@@ -32,6 +33,29 @@ function create({THREE,stage,canvas,camera,hitAt,available,navigationHeld,invali
   // or hidden vertex must not replace the surface the user actually pointed at.
   if(pos&&hit.face){const normal=hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
    for(let i=0;i<pos.count;i++){const v=new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(hit.object.matrixWorld);if(Math.abs(v.clone().sub(hit.point).dot(normal))>.0001)continue;const p=project(v,rect),distance=Math.hypot(p.x-e.clientX,p.y-e.clientY);if(p.shown&&distance<limit){best=v;limit=distance;snapped=true;}}
+   // Feature edges exclude coplanar triangulation diagonals. Convert the
+   // screen fraction back to the segment in world space under perspective.
+   if(!snapped){
+    const geometry=hit.object.geometry,view=displayCamera();
+    if(!edges.has(geometry)){
+     const wire=new THREE.EdgesGeometry(geometry,20);
+     edges.set(geometry,wire.attributes.position);wire.dispose();
+    }
+    const lines=edges.get(geometry),v=new THREE.Vector3(),w=new THREE.Vector3();
+    limit=7;
+    for(let i=0;i<lines.count;i+=2){
+     v.fromBufferAttribute(lines,i).applyMatrix4(hit.object.matrixWorld);
+     w.fromBufferAttribute(lines,i+1).applyMatrix4(hit.object.matrixWorld);
+     if(Math.abs(normal.dot(v)-normal.dot(hit.point))>.0001||Math.abs(normal.dot(w)-normal.dot(hit.point))>.0001)continue;
+     const l=project(v,rect),r=project(w,rect),dx=r.x-l.x,dy=r.y-l.y;
+     if(!l.shown||!r.shown||dx*dx+dy*dy<1)continue;
+     const t=Math.min(1,Math.max(0,((e.clientX-l.x)*dx+(e.clientY-l.y)*dy)/(dx*dx+dy*dy)));
+     const distance=Math.hypot(l.x+dx*t-e.clientX,l.y+dy*t-e.clientY);
+     if(distance>=limit)continue;
+     const z1=v.clone().applyMatrix4(view.matrixWorldInverse).z,z2=w.clone().applyMatrix4(view.matrixWorldInverse).z;
+     best=v.clone().lerp(w,view.isOrthographicCamera?t:t*z1/((1-t)*z2+t*z1));limit=distance;snapped=true;
+    }
+   }
   }
   if(snapped){
    // Sample just inside the picked face: a ray exactly through a silhouette
@@ -39,7 +63,7 @@ function create({THREE,stage,canvas,camera,hitAt,available,navigationHeld,invali
    const probe=best.clone().lerp(hit.point,.02),screen=project(probe,rect),check=hitAt({clientX:screen.x,clientY:screen.y});
    if(!check||check.point.distanceTo(probe)>.0001){best=hit.point.clone();snapped=false;}
   }
-  return {p:best,snapped};
+  return {p:projectPoint(best),snapped};
  }
  function update(){
   button.disabled=!available();

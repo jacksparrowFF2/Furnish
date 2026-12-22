@@ -53,7 +53,22 @@
     delta.addScaledVector(axis.setFromMatrixColumn(camera.matrix,1),-action.y*span/height);
     camera.position.add(delta);c.target.add(delta);
    }else{
-    if(camera.isOrthographicCamera){camera.zoom=Math.max(c.minZoom,Math.min(c.maxZoom,camera.zoom*action.factor));camera.updateProjectionMatrix();}
+    if(camera.isOrthographicCamera){
+     const old=camera.zoom;
+     camera.zoom=Math.max(c.minZoom,Math.min(c.maxZoom,old*action.factor));
+     if(zoomToPointer()){
+      const r=element.getBoundingClientRect();
+      if(r.width&&r.height){
+       const anchor=c.target.clone().project(camera);
+       anchor.x=2*(e.clientX-r.left)/r.width-1;
+       anchor.y=1-2*(e.clientY-r.top)/r.height;
+       // The inverse still describes the old span until updateProjectionMatrix.
+       const shift=anchor.unproject(camera).sub(c.target).multiplyScalar(1-old/camera.zoom);
+       camera.position.add(shift);c.target.add(shift);
+      }
+     }
+     camera.updateProjectionMatrix();
+    }
     else if(action.factor!==1){
      const surface=surfaceAt(e);
      if(surface&&zoomToSurface(c,surface,action.factor)){

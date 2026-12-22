@@ -202,6 +202,8 @@
         <button class="btn" id="vTop" data-en="Top">俯视</button>
         <button class="btn" id="vCamera" aria-controls="cameraPanel" aria-expanded="false" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg><span data-en="View settings">视角</span></button>
         <button class="btn" id="vSelection" title="聚焦选中（F）" data-en-title="Focus selection (F)" data-en="Focus selection">聚焦选中</button>
+        <button class="btn only3d" id="vElevation" aria-pressed="false" title="正视所选物体最近的墙面，或双击墙面" data-en-title="Face the nearest wall or double-click a wall"><svg class="i"><use href="#i-grid"/></svg><span data-en="Elevation">正交立面</span></button>
+        <button class="btn on" id="vGaps" aria-pressed="true" data-en="Clearances">四向净距</button>
         <button class="btn" id="vMeasure" aria-pressed="false" title="3D 两点测量 (M)" data-en-title="3D surface measurement (M)"><svg class="i"><use href="#i-ruler"/></svg><span data-en="Measure">测量</span></button>
         <button class="btn" id="vRestoreWalls" hidden data-en="Restore walls">恢复墙体</button>
         <button class="btn" id="vBlender" onclick="FurnishBlenderRender.open()" data-en="Blender render">Blender 渲染</button>
@@ -662,6 +664,8 @@
 <script src="src/render/scene-observation.js"></script>
 <script src="src/render/raster-shadows.js"></script>
 <script src="src/render/selection-transform.js"></script>
+<script src="src/core/wall-elevation.js"></script>
+<script src="src/render/scene-elevation.js"></script>
 <script src="src/render/scene-measure.js"></script>
 <script src="src/core/product-pose.js"></script>
 <script src="src/render/robot-vacuum-model.js"></script>
@@ -779,6 +783,7 @@ window.View3D = {
   load, enter:showLoading => load().then(() => impl.enter(showLoading)), exit:() => impl?.exit(),
   sync:() => impl?.sync(), relang:() => impl?.relang(), replan:() => impl?.replan(), retheme:() => impl?.retheme(),
   shot:() => impl?.shot(), groundAt:(x, y) => impl?.groundAt(x, y) ?? null, flyToRoom:id => impl?.flyToRoom(id),
+  openWallDistances:()=>impl?.openWallDistances(),
   image:() => impl?.image()||null, focusSelection:options => impl?.focusSelection(options),
   materialCatalog:() => impl?.materialCatalog()??[], locateMaterial:target => impl?.locateMaterial(target),
   furnitureScreenPoint:f => impl?.furnitureScreenPoint(f)??null,
@@ -941,7 +946,8 @@ function releaseViewportIfIdle(){
 let archFloor, archUp, furnG, clearanceG, labelG, wallLabelG, lampG, colliders = [], selKey = null, selHelper = null;
 let electricalG, electricalKey='';
 let sinkServices,coverShown,waterShown=false,bypassShown=false;
-let elevationG,issueG,sceneIssue=null,issueTimer=0,selectionTransform=null,sceneMeasure=null;
+let elevationG,issueG,sceneIssue=null,issueTimer=0,selectionTransform=null,sceneMeasure=null,wallView=null;
+const displayCamera=()=>wallView?.controls?.object||camera;
 const observation=FurnishSceneObservation.create(THREE);
 const ceilingDisplay=FurnishCeilingModel.createDisplay(THREE);
 let observationTarget=null,observationSelection='',observationRevision='',observationCutaway=true;
@@ -1025,7 +1031,7 @@ function init(){
     interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly)});
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
-  FurnishNavigation.bindOrbit(renderer.domElement,()=>orbit,{
+  FurnishNavigation.bindOrbit(renderer.domElement,()=>wallView?.controls||orbit,{
     surfaceAt:navigationSurface,
     zoomToPointer:()=>!observationTarget&&!materialObservation,
     onNavigate:()=>{fly=null;},
@@ -1136,7 +1142,16 @@ function init(){
   window.addEventListener('pointercancel',stopViewportDrag,true);
   window.addEventListener('blur',stopViewportDrag);
   cv.addEventListener('lostpointercapture',stopViewportDrag);
-  if(!demo)sceneMeasure=FurnishSceneMeasure.create({THREE,stage,canvas:cv,camera,tr,invalidate,
+  const wallAvailable=()=>active&&!anim&&opt.mode==='orbit'&&!globalThis.FurnishTilePresetUI?.inspecting()&&!globalThis.FurnishMaterialUI?.active()&&!globalThis.FurnishCatalog?.active();
+  if(!demo)wallView=FurnishSceneElevation.create({T:THREE,OrbitControls,stage,canvas:cv,wx,wz,tr,invalidate,available:wallAvailable,
+    selectedVisible:id=>furnG.children.some(o=>o.userData.fid===id&&sceneObjectShown(o)),
+    change:on=>{
+      fly=null;cancelPanelDrag();cancelElevationGesture();clearObservation();sceneMeasure?.clear();
+      orbit.enabled=!on;selectionTransform?.update(false);
+      if(on)globalThis.FurnishProgressiveView?.exit();
+      sync();applyLight();invalidate(true);
+    }});
+  if(!demo)sceneMeasure=FurnishSceneMeasure.create({THREE,stage,canvas:cv,displayCamera,projectPoint:p=>wallView.projectPoint(p),tr,invalidate,
     navigationHeld:()=>spaceDown,
     available:()=>active&&!anim&&opt.mode==='orbit'&&!globalThis.FurnishTilePresetUI?.inspecting()&&!globalThis.FurnishMaterialUI?.active(),
     onStart:()=>{cancelPanelDrag();cancelElevationGesture();selectionTransform?.update(false);fly=null;},hitAt:measurementHit});
@@ -1175,7 +1190,7 @@ function init(){
   }
   // 多选时按住其中任一件可整组移动；锁定的家具不能拖
   host.addEventListener('pointerdown', e => {
-    if (demo || fdrag || globalThis.FurnishMaterialUI?.active() || !ui.sceneMove || sceneMeasure?.active() || e.target !== cv || !e.isPrimary || anim || opt.mode !== 'orbit' || e.shiftKey || spaceDown || e.button!==0) return;
+    if (demo || wallView?.face || fdrag || globalThis.FurnishMaterialUI?.active() || !ui.sceneMove || sceneMeasure?.active() || e.target !== cv || !e.isPrimary || anim || opt.mode !== 'orbit' || e.shiftKey || spaceDown || e.button!==0) return;
     const ids = selIds(), h = pick(e), f = h?.fid && ids.includes(h.fid) && getF(h.fid);
     if (!f || FurnishElectricalUI.active() && ids.length!==1) return;
     const mounting = ids.length===1 && FurnishElectrical.panel(f) && h.point;
@@ -1286,6 +1301,7 @@ function init(){
     }
     if (anim || opt.mode !== 'orbit' || spaceDown || !tap || stage.closest('.beam-reviewing')) return;
     const h = pick(e);
+    if(wallView?.face)return h?.fid?(e.shiftKey?window.toggleSel(h.fid):window.selectCanvasFurniture(h.fid)):window.select(null);
     // Let grouped picks select before activating doors or folding mechanisms.
     if(h?.fid&&getF(h.fid)?.groupId&&!globalThis.FurnishElectricalUI?.active()&&(!ui.sel?.memberOf||ui.sel.id!==h.fid)){
       return e.shiftKey?window.toggleSel(h.fid):window.selectCanvasFurniture(h.fid);
@@ -1303,13 +1319,20 @@ function init(){
   });
   cv.addEventListener('dragover',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();e.dataTransfer.dropEffect='copy';}});
   cv.addEventListener('drop',e=>{if(globalThis.FurnishMaterialUI?.active()&&e.dataTransfer.types.includes('application/x-furnish-material')){e.preventDefault();FurnishMaterialUI.drop(e,pickMaterial(e));}});
-  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim||stage.closest('.beam-reviewing'))return;const hit=pick(e);if(hit?.fid&&window.enterFurnitureGroup(hit.fid))return;if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
+  cv.addEventListener('dblclick', e => { if(demo||globalThis.FurnishMaterialUI?.active()||opt.mode!=='orbit'||anim||stage.closest('.beam-reviewing'))return;
+    if(wallView?.face)return;
+    const wall=measurementHit(e);
+    if(wall&&(wall.object.userData.recessWall||wall.object.userData.wallFinish||wall.object.userData.wallTiling)){
+      const n=wall.face.normal.clone().transformDirection(wall.object.matrixWorld);
+      return wallView.enter([wall.point.x*1000+OX+n.x*2,wall.point.z*1000+OY+n.z*2]);
+    }
+    const hit=pick(e);if(hit?.fid&&window.enterFurnitureGroup(hit.fid))return;if(hit?.ceiling)return window.FurnishCeilingUI.selectObject(hit.ceiling,true); });
   new ResizeObserver(() => {
     if(graphicsParked)return;
     const width=SW(),height=SH();
     const preservePose=stage.closest('.beam-reviewing')||restoredInspectionSize?.width===width&&restoredInspectionSize?.height===height;
     restoredInspectionSize=null;
-    renderer.setSize(width,height);labelRenderer.setSize(width,height);
+    renderer.setSize(width,height);labelRenderer.setSize(width,height);wallView?.resize();
     refreshCameraProjection(!preservePose&&!demo&&!!FurnishNavigation.cameraCalibration()?.orbitEnabled);
     if(!preservePose&&observationTarget&&active&&!anim)frameObservation();
     invalidate();
@@ -2375,7 +2398,7 @@ function sync(force){
   else opt.sunPreview=undefined;
   const changed=opt.nightLights!==settings.nightLights||Object.keys(settings).some(k=>k!=='solar'&&opt[k]!==settings[k])||opt.solar?.latitude!==settings.solar?.latitude||opt.solar?.date!==settings.solar?.date;
   Object.assign(opt,{solar:undefined,nightLights:undefined},settings);
-  if(opt.mode==='walk'||tourActive)opt.cut=2.8;
+  if(opt.mode==='walk'||tourActive||wallView?.face)opt.cut=2.8;
   const north=JSON.stringify(state.drawing?.northAngle??null);
   const displayChanged=force||changed||sigNorth!==north;
   if(displayChanged){
@@ -2397,7 +2420,7 @@ function sync(force){
   if(geometryChanged||displayChanged)materialEntries=null;
   // Read-only scene polling must not reset a pointer gesture on the current models.
   if(displayChanged||geometryChanged)cancelElevationGesture();
-  if(geometryChanged){sceneMeasure?.clear();if(!demo)buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
+  if(geometryChanged){wallView?.sync();sceneMeasure?.clear();if(!demo)buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
   if (force || a !== sigArch){ sigArch = a; buildArch(); invalidate(true); }
   if (force || f !== sigFurn){ sigFurn = f; buildFurn(furnitureWork); invalidate(true); }
   const water=FurnishWaterUI.examples(),bypass=FurnishWaterUI.bypass(),cover=FurnishWaterUI.cover();
@@ -2451,7 +2474,7 @@ function sceneSun({hour=opt.hour,night:nightMode=opt.night}=materialLighting||{}
 }
 let lightSwitches;
 function viewAmbient({night,environment}){return environment.ambient*(materialLook&&!night?.76:1);}
-function wantsIndoorDaylight(){return active&&opt.cut===2.8&&(tourActive||globalThis.FurnishProgressiveView?.mode()==='raster-daylight');}
+function wantsIndoorDaylight(){return !wallView?.face&&active&&opt.cut===2.8&&(tourActive||globalThis.FurnishProgressiveView?.mode()==='raster-daylight');}
 let daylightFixtureKey,daylightFixtures;
 function updateIndoorDaylight(){
  if(!indoorDaylight)return;
@@ -2590,7 +2613,7 @@ function camTween(A, B, e){
   camera.position.copy(t).add(new THREE.Vector3().setFromSpherical(s)); camera.lookAt(t); orbit.target.copy(t);
 }
 function setPose(P){ orbitRange(P.p.distanceTo(P.t));camera.position.copy(P.p); orbit.target.copy(P.t); camera.lookAt(P.t); }
-function flyTo(B, dur = 900){ orbitRange(Math.max(camera.position.distanceTo(orbit.target),B.p.distanceTo(B.t)));fly = {t0:performance.now(), dur, A:curPose(), B}; }
+function flyTo(B, dur = 900){ wallView?.exit(); orbitRange(Math.max(camera.position.distanceTo(orbit.target),B.p.distanceTo(B.t)));fly = {t0:performance.now(), dur, A:curPose(), B}; }
 let closeShowcase,tourActive=false;
 function setTour(activeTour){
  if(tourActive===activeTour)return;
@@ -2643,6 +2666,7 @@ function flyToBox(box){
   flyTo(pose(t, new THREE.Vector3(t.x + dir.x*dist*.7, dist*1.05, t.z + dir.z*dist*.7)));
 }
 function focusSelection({itemId}={}){
+ wallView?.exit();
  if(!active||anim)return;
  if(itemId&&opt.mode==='walk')setMode('orbit');
  if(opt.mode!=='orbit')return;
@@ -2823,6 +2847,7 @@ async function enter(showLoading){
   }
 }
 async function exit(){
+  wallView?.exit();wallView?.clear();
   closeShowcase?.();
   pauseCeilingWash();
   indoorDaylight?.reset();
@@ -2896,6 +2921,7 @@ function cycleFoldingTable(id){
 }
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 function measurementHit(e,visibleDepth=false){
+ const camera=displayCamera();visibleDepth||=camera.isOrthographicCamera;
  const r=renderer.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);
  scene.updateMatrixWorld(true);
  const forwardScale=visibleDepth?ray.ray.direction.dot(camera.getWorldDirection(new THREE.Vector3())):1;
@@ -3038,12 +3064,13 @@ function locateMaterial(target){
   flyTo(next,650);invalidate(true);
 }
 function pick(e){
+  const camera=displayCamera();
   if (!e) ptr.set(0, 0);
   else { const r = renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); }
   ray.setFromCamera(ptr, camera);
   const hits = ray.intersectObjects([...(opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting() ? [furnG] : []), archUp, archFloor], true);
   for (const h of hits){
-    if(observation.clipped(h))continue;
+    if(camera.isOrthographicCamera&&(h.distance<camera.near||h.distance>camera.far)||observation.clipped(h))continue;
     let o = h.object;
     // Raycaster also returns hidden ceilings and helper lines; only visible meshes may block a click.
     if(!o.isMesh)continue;
@@ -3099,7 +3126,7 @@ function refreshTileInspection(){if(!inited)return;const visible=opt.furn&&!glob
 function refreshFloorStepLabels(){for(const o of archFloor?.children??[])if(o.userData.floorStepLabel)o.visible=ui.layers.floorSteps;invalidate();}
 function tileRoomAt(x,y){if(!active||anim)return null;const r=renderer.domElement.getBoundingClientRect();ptr.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);const hit=ray.intersectObjects(archFloor.children,true).find(h=>h.object.userData.floor&&sceneObjectShown(h.object)&&!FurnishLayers.locked(state,'floor:'+h.object.userData.room)&&!observation.clipped(h));return hit?.object.userData.room??null;}
 function groundAt(x, y){
-  if (!active || anim) return null;
+  if (!active || anim || wallView?.face) return null;
   const r = renderer.domElement.getBoundingClientRect(), hit = new THREE.Vector3();
   ptr.set((x - r.left)/r.width*2 - 1, -(y - r.top)/r.height*2 + 1);
   ray.setFromCamera(ptr, camera);
@@ -3269,6 +3296,7 @@ function bindJoystick(){
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 function setMode(m){
+  wallView?.exit();
   sceneMeasure?.set(false);
   cancelPanelDrag();
   cancelElevationGesture();
@@ -3396,6 +3424,7 @@ function bindUI(){
     };
     return;
   }
+  for(const id of ['vCamera','vMaterials','vLightingPreview','vBlender'])document.getElementById(id).addEventListener('click',()=>wallView?.exit(),true);
   $('#vCamera').onclick=()=>{
     if(!$('#cameraPanel').hidden){closeCameraPanel(true);return;}
     walkCtl.unlock();$('#showMenu').open=false;$('#cameraAdvanced').open=false;$('#cameraPanel').hidden=false;$('#cameraPanel .camera-panel-body').scrollTop=0;$('#vCamera').setAttribute('aria-expanded','true');updateProjection();$('#cameraPanelClose').focus({preventScroll:true});
@@ -3500,10 +3529,10 @@ function bindUI(){
   };
   const remember=()=>{
     const settings=FurnishDesign.sceneSettings(opt);
-    if(opt.mode==='walk')settings.cut=FurnishDesign.sceneSettings(state.scene3d).cut;
+    if(opt.mode==='walk'||wallView?.face)settings.cut=FurnishDesign.sceneSettings(state.scene3d).cut;
     state.scene3d=settings;save();
   };
-  document.querySelectorAll('[data-cut]').forEach(b => b.onclick = () => { if (opt.mode === 'walk') return; opt.cut = +b.dataset.cut; remember();syncCutBtns(); sync(); });
+  document.querySelectorAll('[data-cut]').forEach(b => b.onclick = () => { if (opt.mode === 'walk') return; wallView?.exit();opt.cut = +b.dataset.cut; remember();syncCutBtns(); sync(); });
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
     const k = b.dataset.t;
     if(k==='lamps'||k==='nightLights'||k==='night'){
@@ -3602,6 +3631,12 @@ function withGroupFocus(members,draw){
   }
 }
 function renderScene(onlySun=false,interactive=false){
+  if(wallView?.face){
+    const ambient=hemi.intensity;
+    hemi.intensity=Math.max(ambient,2.1);
+    try{return drawRasterScene(onlySun,interactive,displayCamera(),wallView.controls.target);}
+    finally{hemi.intensity=ambient;}
+  }
   sinkServices.group.visible=!demo&&opt.furn&&!materialLook&&!globalThis.FurnishTilePresetUI?.inspecting();
   if(sinkServices.group.visible)sinkServices.update();
   const preview=!demo&&FurnishElectricalUI.lightPreview();
@@ -3705,11 +3740,13 @@ function loop(){
   for(const group of [elevationG,issueG]){const visible=opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim;group.visible=visible;group.traverse(o=>{if(o.isCSS2DObject)o.visible=visible;});}
   for(const o of wallLabelG.children)if(o.userData.wallTileLabel){const f=o.userData.wallTileLabel;o.visible=active&&opt.wallNumbers&&opt.mode==='orbit'&&!anim&&!stage.classList.contains('animating')&&(f.normal===0?camera.position.x-o.position.x:camera.position.z-o.position.z)*f.side>0;}
   applyObservationLayers();
-  labelRenderer.render(scene, camera);
+  if(wallView?.face)elevationG.visible=false;
+  labelRenderer.render(scene, displayCamera());
   if(!demo)updateElectricalSwitch();
   fitSceneAnnotationLabels();
-  selectionTransform?.update(!!ui.sceneMove&&!panelBodyDragging&&active&&opt.furn&&!globalThis.FurnishMaterialUI?.active()&&!sceneMeasure?.active()&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim);
+  selectionTransform?.update(!wallView?.face&&!!ui.sceneMove&&!panelBodyDragging&&active&&opt.furn&&!globalThis.FurnishMaterialUI?.active()&&!sceneMeasure?.active()&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim);
   sceneMeasure?.update();
+  wallView?.update(displayCamera(),!active||anim||!!fly||furnitureBodyDragging||sceneMeasure?.active()||opt.mode!=='orbit'||materialLook||globalThis.FurnishCatalog?.active()||globalThis.FurnishTilePresetUI?.inspecting());
 }
 
 function syncCeilingModeButtons(){document.querySelectorAll('[data-ceiling-display]').forEach(b=>{const on=b.dataset.ceilingDisplay===ui.ceilingMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});}
@@ -3748,6 +3785,7 @@ function highQualitySignature(){
 const swingTarget=d=>(d.previewOpen??d.open)?d.a1:d.a0;
 function productionMotionPending(){return doors.some(d=>d.cur!==swingTarget(d))||[...slidingDoors,...furnG.children.map(g=>g.userData.slidingDoor).filter(Boolean)].some(d=>d.cur!==(d.open?1:0))||furnG.children.map(g=>g.userData.curtain).filter(Boolean).some(d=>d.cur!==(d.target??(d.open?1:0)));}
 function progressiveState(){
+ if(wallView?.face)return null;
  const signature=highQualitySignature();if(!signature||productionMotionPending())return null;
  const parts=JSON.parse(signature),cameraState={matrixWorld:camera.matrixWorld.elements.slice(),projectionMatrix:camera.projectionMatrix.elements.slice(),near:camera.near,far:camera.far,aspect:camera.aspect};
  return {sceneKey:JSON.stringify([...parts.slice(0,-2),ceilingDisplay.progressiveKey(archUp,camera,ui.ceilingMode)]),viewKey:FurnishProgressivePolicy.cameraKey(cameraState),camera:cameraState,editing:!!globalThis.FurnishMaterialUI?.active()||FurnishElectricalUI.active()||!!selHelper||!!sceneIssue||!!sceneMeasure?.active()||!!globalThis.FurnishTilePresetUI?.inspecting()};
@@ -3782,7 +3820,7 @@ async function automationReady(){
 async function automationCamera(options){
  if(!inited||!active)return null;
  if(options){
-  await automationReady();
+  wallView?.exit();await automationReady();
   const mode=options.mode||((options.preset||options.focusIds||options.roomId)?'orbit':opt.mode);
   if(options.preset&&mode!=='orbit')throw Error('预设取景需要 orbit 模式');
   const minimumOrbitMm=orbitMinDistance*1000;
@@ -3871,6 +3909,7 @@ function image(){
 function relang(){ syncWalkTexts(); if (inited&&!graphicsParked){updateProjection();buildLabels();buildHeaterClearances();} }
 // 户型切换后：重算中心、清空缓存签名，进入时强制重建
 function replan(){
+  wallView?.exit();wallView?.clear();
   closeShowcase?.();
   indoorDaylight?.reset();
   daylightMotion=false;
@@ -3898,7 +3937,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>

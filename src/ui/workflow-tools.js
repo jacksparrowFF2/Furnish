@@ -215,7 +215,7 @@ function initialize(){
  const toolMenu=document.createElement('details');toolMenu.className='rail-tool-menu';toolMenu.innerHTML=`<summary class="btn" aria-controls="canvas-tool-pop" aria-expanded="false">${ico('grid')}<span>${t('工具','Tools')}</span></summary><div id="canvas-tool-pop" class="rail-tool-pop" role="group" aria-label="${t('其他画布工具','Additional canvas tools')}" hidden></div>`;
  const toolPop=toolMenu.lastElementChild;
  [...$('#tools').children].slice(3).forEach(b=>{b.classList.add('only2d');toolPop.append(b);});
- const cameraButton=$('#vCamera'),measureButton=$('#vMeasure');cameraButton.classList.add('only3d');measureButton.classList.add('only3d');toolPop.append(extra,finishes,$('#vIso').parentElement);rail.append($('#modes3d'),measureButton,cameraButton,toolMenu);
+ const elevationButton=$('#vElevation'),cameraButton=$('#vCamera'),measureButton=$('#vMeasure');cameraButton.classList.add('only3d');measureButton.classList.add('only3d');toolPop.append(extra,finishes,$('#vIso').parentElement);rail.append($('#modes3d'),elevationButton,measureButton,cameraButton,toolMenu);
  document.body.append(toolPop);
  rail.insertBefore($('#vMaterials'),toolMenu);
  const lightingButton=$('#vLightingPreview');lightingButton.classList.add('only3d');rail.insertBefore(lightingButton,toolMenu);

@@ -207,6 +207,7 @@ function openFabEditor(kind){
   if(fabEditor?.kind===kind){closeFabEditor();return;}
   closeFabEditor(false);
   const items=selItems(),f=items.length===1&&items[0];if(!items.length)return;
+  if(kind==='distance'&&is3D()&&globalThis.View3D?.openWallDistances?.())return;
   if(kind==='size'){
     if(!f||furnitureLocked(f)||furnitureError(f)||f.paperArray)return;
     if(furnitureUsesDetailedDesign(f)){FurnishCabinetBuilderUI.open(f.id,{showOverallSize:true});return;}
