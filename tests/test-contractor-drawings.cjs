@@ -100,6 +100,28 @@ function core(){
   assert(es.some(e=>e.layer==='SWITCH_DIM'&&e.value==='600'));
   assert(DXF.contractor(book).includes('SHEET_SWITCH_DIM'));
  }
+ // The short end of the wall and the return at a corner are parallel
+ // to the witnesses. Neither witness nor span should trace a wall edge.
+ for(const rotation of [0,90,180,270]){
+  const book=D.electricalSet({base,
+   plan:{...plan,walls:[[3800,3900,5200,4000,'n'],[3800,4000,3900,4260,'n'],[3800,3500,3900,3900,'n']],wins:[],doors:[],slides:[]},
+   work:{...work,drawing:{rotation},furniture:[{...mounted,cy:4005}]}});
+  const es=book.sheets[0].entities;
+  assert(es.some(e=>e.layer==='SWITCH_DIM'&&e.value==='500'));
+  const dims=es.filter(e=>e.layer==='SWITCH_DIM'&&e.points&&e.points[0][1]<179);
+  assert.equal(dims.length,5);
+  for(const {points:[a,b]} of dims.slice(0,3)){
+   const i=Math.abs(a[0]-b[0])>.001?0:1,j=1-i;
+   for(const {points} of es.filter(e=>e.layer==='CONTEXT'&&e.closed)){
+    points.forEach((p,k)=>{
+     const q=points[(k+1)%points.length];
+     if(Math.abs(p[j]-q[j])>.001||Math.abs(p[j]-a[j])>1) return;
+     assert(Math.min(Math.max(a[i],b[i]),Math.max(p[i],q[i]))<=
+      Math.max(Math.min(a[i],b[i]),Math.min(p[i],q[i]))+1e-6,'dimension runs along wall');
+    });
+   }
+  }
+ }
  const floating=indexed(0,[{...mounted,cy:4300}]).sheets[0].entities;
  assert(floating.some(e=>e.value==='横距待核'));
  assert(!floating.some(e=>e.layer==='SWITCH_DIM'&&/^\d/.test(e.value)));

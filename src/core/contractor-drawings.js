@@ -759,11 +759,22 @@ function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
  };
  const crossings=(a,b)=>routes.some(([p,q])=>crosses(a,b,p,q))?12:0;
  const dimensionBoxes=[],spans=[];
- const nearWall=(a,b)=>walls.some(([p,q])=>{
-  const dx=b[0]-a[0],dy=b[1]-a[1];
-  return Math.abs(dx*(p[1]-q[1])-dy*(p[0]-q[0]))<1e-6&&segmentHits(p,q,[
-   Math.min(a[0],b[0])-.85,Math.min(a[1],b[1])-.85,Math.max(a[0],b[0])+.85,Math.max(a[1],b[1])+.85]);
- });
+ // Project parallel walls onto a dimension or witness. A witness may
+ // start beyond a return wall, but the measured span must stay intact.
+ function wallRun(a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+  if(len<1e-6)return 0;
+  const along=p=>((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len;
+  const across=p=>((p[1]-a[1])*dx-(p[0]-a[0])*dy)/len;
+  let end=0;
+  for(const [p,q] of walls){
+   const gap=across(p);
+   if(Math.abs(gap)>1||Math.abs(across(q)-gap)>1e-5)continue;
+   const u=along(p),v=along(q);
+   if(Math.min(u,v)<len+1e-5)end=Math.max(end,Math.max(u,v));
+  }
+  return end;
+ }
  for(const {at,datum,foot,distance} of rows.slice().sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity))){
   if(!datum||distance<.05)continue;
   const dx=foot[0]-datum[0],dy=foot[1]-datum[1],length=Math.hypot(dx,dy);
@@ -774,11 +785,24 @@ function switchAnnotations(rows,backdrop,controls,lamps,entities,text){
   for(const sign of [-1,1])for(const gap of [4.5,6.5,9,12,15,19,23]){
    const d=sign*gap,a=point(0,d),b=point(length,d);
    if([a,b].some(([x,y])=>x<58||x>213||y<21||y>177))continue;
-   const parts=[[datum,point(0,d+sign*.75)],[at,point(length,d+sign*.75)],[a,b]];
+   if(wallRun(a,b)>1e-5)continue;
+   let cut=0;
+   const witness=(origin,t)=>{
+    const tick=point(t,d),run=wallRun(origin,point(t,d+sign*.75));
+    const skip=run+.85;
+    if(skip+1>Math.hypot(tick[0]-origin[0],tick[1]-origin[1]))return null;
+    cut+=run;
+    return [add(origin,normal.map(v=>v*sign*skip)),point(t,d+sign*.75)];
+   };
+   const parts=[witness(datum,0),witness(at,length),[a,b]];
+   if(!parts[0]||!parts[1])continue;
    for(const t of [0,length])parts.push([point(t-.55,d+.55),point(t+.55,d-.55)]);
    const crowded=spans.some(([p,q])=>segmentHits(p,q,[
     Math.min(a[0],b[0])-3.5,Math.min(a[1],b[1])-3.5,Math.max(a[0],b[0])+3.5,Math.max(a[1],b[1])+3.5]));
-   const cost=gap+(nearWall(a,b)?20:0)+(walls.some(([p,q])=>crosses(at,b,p,q))?4:0)+(crowded?40:0)+parts.slice(0,3).reduce((n,[p,q])=>n+crossings(p,q)+
+   const throughWall=walls.some(([p,q])=>crosses(a,b,p,q));
+   const cost=gap+cut*.65+(throughWall?24:0)+(walls.some(([p,q])=>crosses(at,b,p,q))?4:0)+
+    (crowded?180:0)+parts.slice(0,3).reduce((n,[p,q])=>n+crossings(p,q)+
+    (lamps.some(l=>segmentHits(p,q,boxAt(l,1.6,1.6)))?35:0)+
     (dimensionBoxes.some(box=>segmentHits(p,q,box))?60:0)+
     (placed.some(([u,v])=>crosses(p,q,u,v))?5:0),0);
    for(const t of [length/2,-w-1,length+w+1])for(const side of [1,-1]){
