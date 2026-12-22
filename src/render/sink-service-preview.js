@@ -2,6 +2,9 @@
  * selection, shadow, BOM or export nodes are added to the production models. */
 (function(root){
 'use strict';
+function supportsFilter(f){
+ return f.type==='filter_xiaoyuer_dbp10'&&!f.obj&&!f.pose3D&&f.w===183&&f.d===183&&(f.h??345)===345;
+}
 function create(T){
  const group=new T.Object3D(),followers=[];
  group.name='Sink service preview';
@@ -55,10 +58,11 @@ function create(T){
    rod(layer,'Socket lip',end(dir,28),end(dir,30),35,white);
   }
  }
- function filter(model,f,pipes){
+ function filter(model,f,pipes,bypass){
   const layer=follow(model);
   // Asset socket axis. Trial dn25 layout, see WATER-AND-HINGES.md.
   const h=(f.mountHeight??0)+273,z=6.32,low=h-185,mid=(low+h)/2;
+  const rear=-57.5,top=h+106;
   for(const sign of [-1,1]){
    // Try a threaded elbow with a vertical union only where the full
    // branch hits a riser and the compact assembly fits laterally.
@@ -82,19 +86,48 @@ function create(T){
    elbow(layer,[x,low,z],[0,1,0],[0,0,-1]);
    rod(layer,'Wall connection',[x,low,z-18],[x,low,-91.5],25,white);
    rod(layer,'Escutcheon',[x,low,-87],[x,low,-91.5],52,white);
-   for(const side of [-1,1]){
-    const vertical=(name,a,b,d,color)=>rod(layer,name,[x,mid+side*a,z],[x,mid+side*b,z],d,color);
-    vertical('Riser',48,74,25,white);
-    vertical('Valve socket',31,49,36,white);
-    vertical(compact?'Vertical union':'Valve collar',21,33,47,steel);
+   rod(layer,'Riser',[x,mid+48,z],[x,mid+74,z],25,white);
+   rod(layer,'Riser',[x,mid-48,z],[x,mid-74,z],25,white);
+   valve(layer,[x,mid,z],c,!bypass,false,compact);
+
+   // Branch off the wall stub upstream of each isolation valve. The
+   // crossover goes behind the unions and above the hanger, never below
+   // the removable cup. Compact elbows already sit on the return axis.
+   const branch=sign*(compact?118:128);
+   rod(layer,'Bypass tee',[x,low,rear-29],[x,low,rear+29],35,white);
+   if(!compact){
+    rod(layer,'Tee branch',[x,low,rear],[x-sign*30,low,rear],35,white);
+    rod(layer,'Bypass offset',[x-sign*29,low,rear],[branch+sign*18,low,rear],25,white);
+    elbow(layer,[branch,low,rear],[sign,0,0],[0,1,0]);
+   }else{
+    rod(layer,'Tee branch',[x,low,rear],[x,low+30,rear],35,white);
    }
-   rod(layer,'Valve',[x,mid-22,z],[x,mid+22,z],42);
-   rod(layer,'Valve stem',[x,mid,z],[x,mid,z+50],18);
-   rod(layer,'Lever hub',[x,mid,z+44],[x,mid,z+58],24,c);
-   box(layer,'Valve handle',[18,44,12],[x,mid,z+51],c);
-   for(const dy of [-22,22])
-    rod(layer,'Lever tip',[x,mid+dy,z+45],[x,mid+dy,z+57],18,c);
+   rod(layer,'Bypass riser',[branch,low+18,rear],[branch,top-18,rear],25,white);
+   elbow(layer,[branch,top,rear],[0,-1,0],[-sign,0,0]);
+   rod(layer,'Bypass header',[branch-sign*18,top,rear],[sign*48,top,rear],25,white);
   }
+  valve(layer,[0,top,rear],0xe28922,bypass,true,false);
+ }
+ function valve(layer,at,color,open,horizontal,compact){
+  const mount=new T.Group();
+  layer.add(mount);
+  mount.position.copy(point(at));
+  if(horizontal)mount.rotation.z=-Math.PI/2;
+  const stem=(name,a,b,d,c)=>rod(mount,name,[0,0,a],[0,0,b],d,c);
+  for(const side of [-1,1]){
+   const end=(name,a,b,d,c)=>rod(mount,name,[0,side*a,0],[0,side*b,0],d,c);
+   end('Valve socket',31,49,36,white);
+   end(compact?'Vertical union':'Valve collar',21,33,47,steel);
+  }
+  rod(mount,horizontal?'Bypass valve':'Valve',[0,-22,0],[0,22,0],42);
+  stem('Valve stem',0,50,18);
+  stem('Lever hub',44,58,24,color);
+  const lever=new T.Group(),reach=horizontal?16:22;
+  mount.add(lever);
+  if(!open)lever.rotation.z=Math.PI/2;
+  box(lever,horizontal?'Bypass handle':'Valve handle',[18,reach*2,12],[0,0,51],color);
+  for(const dy of [-reach,reach])
+   rod(lever,'Lever tip',[0,dy,45],[0,dy,57],18,color);
  }
  function purifier(model){
   // Only show the connection allowance. No guessed tap or waste endpoints.
@@ -134,9 +167,9 @@ function create(T){
    links.push({arm,a,b});
   }
  }
- function collect(model,f,pipes){
+ function collect(model,f,pipes,bypass){
   if(f.obj||f.pose3D)return;
-  if(f.type==='filter_xiaoyuer_dbp10'&&f.w===183&&f.d===183&&(f.h??345)===345&&model.userData.furnishAsset)filter(model,f,pipes);
+  if(supportsFilter(f)&&model.userData.furnishAsset)filter(model,f,pipes,bypass);
   if(f.type==='water_purifier_mijia_1200g'&&f.w===163&&f.d===445&&(f.h??379)===379&&model.userData.waterPurifier)purifier(model);
  }
  function hinges(model,f){
@@ -167,20 +200,20 @@ function create(T){
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   group.clear();
  }
- function build(models,furniture,water=true,pipes=[]){
+ function build(models,furniture,water=true,pipes=[],bypass=false){
   clear();
   const items=new Map(furniture.map(f=>[f.id,f]));
   for(const model of models.children){
    const f=items.get(model.userData.fid);
    if(!f)continue;
    hinges(model,f);
-   if(water)collect(model,f,pipes);
+   if(water)collect(model,f,pipes,bypass);
   }
   update();
  }
  return {group,build,update,clear,cabinet};
 }
-const api={create};
+const api={create,supportsFilter};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.FurnishSinkServices=api;
 })(globalThis);

@@ -1,7 +1,7 @@
 /* Save water paths in the site book. Draft coordinates are absolute mm. */
 globalThis.FurnishWaterUI=(()=>{
  const B=FurnishSiteBook,kinds=B.waterKinds;
- let examples=true,opened=false,owner=null,draft=null,height=330,restoreHidden=false;
+ let bypass=false,examples=true,opened=false,owner=null,draft=null,height=330,restoreHidden=false;
  const active=()=>opened&&FurnishElectricalUI.active();
  const routes=()=>(state.siteBook?.routes||[]).filter(r=>kinds.includes(r.kind));
  function current(){
@@ -15,7 +15,7 @@ globalThis.FurnishWaterUI=(()=>{
   if(is3D())window.View3D.sync();
  }
  function leave(){
-  opened=false;owner=null;draft=null;
+  opened=false;bypass=false;owner=null;draft=null;
   $('#water-toggle')?.setAttribute('aria-pressed','false');
  }
  function open(hidden){
@@ -91,7 +91,12 @@ globalThis.FurnishWaterUI=(()=>{
    <p class="muted">平面点选布管，三维核对走向。标高为项目绝对高度，单位 mm。</p>
    ${saved.map((v,i)=>`<button class="btn water-row" data-water-edit="${i}" style="border-left:4px solid ${B.kinds[v.kind][1]}">${esc(v.name)} · ${B.kinds[v.kind][0]} Ø${v.diameter} · ${v.points.length} 点${v.built?' · 已施工':''}</button>`).join('')||'<p>还没有保存的水路</p>'}
    <label class="water-examples"><input type="checkbox" data-examples ${examples?'checked':''}> 显示厨下接管示意（3D）</label>
-   <p class="muted">三维中的大白瓶总管、阀门和米家机背短管为安装示意，未计入已保存管线。侧铰链请在柜体门组中设置。</p>
+   ${examples&&state.furniture.some(FurnishSinkServices.supportsFilter)?`
+    <h4>大白瓶 · 三阀预览</h4>
+    <div class="tabs"><button class="tab ${bypass?'':'on'}" data-bypass="off" aria-pressed="${!bypass}">过滤供水</button>
+    <button class="tab ${bypass?'on':''}" data-bypass="on" aria-pressed="${bypass}">旁路供水</button></div>
+    <p>${bypass?'橙色旁路阀开，两侧阀关。供水不经过滤瓶。':'两侧阀开，橙色旁路阀关。供水经过滤瓶。'}</p>`:''}
+   <p class="muted">厨下接管和阀位仅供预览，不计入已保存管线。未校验水压和流量。</p>
    <button class="btn" data-back>返回插座布置</button>`:
    `<div class="form"><label class="full">名称<input data-name maxlength="160" value="${esc(r.name)}"></label>
    <label>外径 mm<input type="number" min="0.1" max="2000" data-diameter value="${r.diameter}"></label>
@@ -105,7 +110,8 @@ globalThis.FurnishWaterUI=(()=>{
   const q=s=>node.querySelector(s);
   if(!r){
    q('[data-back]').onclick=close;
-   q('[data-examples]').onchange=e=>{examples=e.target.checked;refresh(false);};
+   q('[data-examples]').onchange=e=>{examples=e.target.checked;bypass=false;refresh();};
+   for(const b of node.querySelectorAll('[data-bypass]'))b.onclick=()=>{bypass=b.dataset.bypass==='on';refresh();};
    for(const b of node.querySelectorAll('[data-water-new]'))b.onclick=()=>{
     const kind=b.dataset.waterNew;
     begin({id:uid(),kind,name:B.kinds[kind][0]+' '+(saved.filter(v=>v.kind===kind).length+1),room:'',device:'',diameter:kind==='drain'?50:25,built:false,points:[]});
@@ -124,5 +130,5 @@ globalThis.FurnishWaterUI=(()=>{
   }
   return true;
  }
- return {active,examples:()=>active()&&examples,open,close,leave,panel,draw,pointer,hasDraft:()=>!!current(),sceneOverlay:()=>({water:true,markers:[],paths:paths()})};
+ return {active,bypass:()=>active()&&examples&&bypass,examples:()=>active()&&examples,open,close,leave,panel,draw,pointer,hasDraft:()=>!!current(),sceneOverlay:()=>({water:true,markers:[],paths:paths()})};
 })();

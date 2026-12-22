@@ -28,17 +28,37 @@ const cabinet=require('../src/render/cabinet-model.js'),preview=require('../src/
  p.build(models,items,false);
  assert.equal(all('35 mm cup').length,4);
  assert.equal(all('Main').length,0);
+ assert.equal(all('Bypass valve').length,0);
  p.build(models,items);
  assert.equal(shell.children.length,count);
  assert.equal(all('35 mm cup').length,4);
  assert.equal(all('Service tube stub').length,3);
  near(bounds(all('Wall connection')[0]).getCenter(new T.Vector3()).y,.306);
- assert.equal(all("PPR elbow").length,4);
+ assert.equal(all("PPR elbow").length,8);
  assert(all("PPR elbow").every(o=>o.geometry.type==="TubeGeometry"));
- assert.equal(all("Socket").length,8);
+ assert.equal(all("Socket").length,16);
  near(bounds(all("Escutcheon")[1]).max.x,.231);
  near(bounds(all("Valve")[0]).getCenter(new T.Vector3()).x,-.205);
  near(bounds(all('Main')[0]).getCenter(new T.Vector3()).y,.491);
+ // Every wall stub tees off below the isolation valve. The return
+ // crosses above the bracket, with the opposite handle state.
+ const horizontal=o=>{const size=bounds(o).getSize(new T.Vector3());return size.x>size.y;};
+ for(const bypass of [true,false]){
+  p.build(models,items,true,[],bypass);
+  assert.equal(all('Bypass tee').length,2);
+  assert.equal(all('Bypass riser').length,2);
+  assert.equal(all('Bypass header').length,2);
+  assert.equal(all('Valve handle').length,2);
+  assert.equal(horizontal(all('Bypass handle')[0]),bypass);
+  assert(all('Valve handle').every(o=>horizontal(o)===bypass));
+  for(const [i,tee] of all('Bypass tee').entries()){
+   assert(bounds(tee).intersectsBox(bounds(all('Wall connection')[i])));
+   assert(bounds(tee).max.y<bounds(all('Valve')[i]).min.y);
+   assert(bounds(tee).intersectsBox(bounds(all('Tee branch')[i])));
+   assert(bounds(all('Bypass header')[i]).min.y>(f.mountHeight+f.h)/1000);
+   near(bounds(all('Bypass riser')[i]).getCenter(new T.Vector3()).x,i ? .128 : -.128);
+  }
+ }
  const pivots=[];shell.traverse(o=>{if(o.userData.motion?.kind==='cabinetdoor')pivots.push(o);});
  assert.equal(pivots.length,2);
  const cup=all('35 mm cup')[0],shoe=all('Mounting plate')[0];
@@ -56,6 +76,9 @@ const cabinet=require('../src/render/cabinet-model.js'),preview=require('../src/
   p.build(models,[{...f,rot:270,cx:0,cy:0,flip}],true,[riser]);
   assert.equal(all('Threaded elbow').length,1);
   assert.equal(all('Vertical union').length,2);
+  const compact=flip?0:1;
+  assert(bounds(all('Tee branch')[compact]).intersectsBox(bounds(all('Bypass riser')[compact])));
+  near(bounds(all('Bypass valve')[0]).getCenter(new T.Vector3()).y,.657);
   near(all('Threaded nipple')[0].position.x,(flip?-1:1)*.09575);
  }
  p.build(models,items);

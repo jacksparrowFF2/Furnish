@@ -940,7 +940,7 @@ function releaseViewportIfIdle(){
 }
 let archFloor, archUp, furnG, clearanceG, labelG, wallLabelG, lampG, colliders = [], selKey = null, selHelper = null;
 let electricalG, electricalKey='';
-let sinkServices,waterShown=false;
+let sinkServices,waterShown=false,bypassShown=false;
 let elevationG,issueG,sceneIssue=null,issueTimer=0,selectionTransform=null,sceneMeasure=null;
 const observation=FurnishSceneObservation.create(THREE);
 const ceilingDisplay=FurnishCeilingModel.createDisplay(THREE);
@@ -2400,10 +2400,10 @@ function sync(force){
   if(geometryChanged){sceneMeasure?.clear();if(!demo)buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
   if (force || a !== sigArch){ sigArch = a; buildArch(); invalidate(true); }
   if (force || f !== sigFurn){ sigFurn = f; buildFurn(furnitureWork); invalidate(true); }
-  const water=FurnishWaterUI.examples();
-  if(geometryChanged||water!==waterShown){
-    waterShown=water;
-    sinkServices.build(furnG,furnitureWork.furniture,water,water?FurnishServices.pipes(PLAN):[]);
+  const water=FurnishWaterUI.examples(),bypass=FurnishWaterUI.bypass();
+  if(geometryChanged||water!==waterShown||bypass!==bypassShown){
+    waterShown=water;bypassShown=bypass;
+    sinkServices.build(furnG,furnitureWork.furniture,water,water?FurnishServices.pipes(PLAN):[],bypass);
   }
   if(geometryChanged){
     bloomRevision++;
