@@ -73,6 +73,41 @@ function core(){
  assert(low.some(e=>e.value==='H500')&&!low.some(e=>e.value==='H501'));
  assert(high.some(e=>e.value==='H501')&&!high.some(e=>e.value==='H500'));
  for(const value of ['示例','预留原厂控制器','需确认能否联动'])assert(high.some(e=>e.value===value));
+ assert(specialty.sheets.every(s=>s.paper==='A3'));
+ // A seam at 4500 is not a wall end. The reference is the plate axis, even
+ // when the width, viewing direction or orientation changes.
+ const located=(rotation,cx,extra={})=>D.electricalSet({base,
+  plan:{...plan,walls:[[3800,3900,4500,4000,'n'],[4500,3900,5200,4000,'n']],wins:[],doors:[],slides:[]},
+  work:{...work,drawing:{rotation},furniture:[{...socket,cx,cy:4005,...extra}]}
+ }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM').map(e=>e.value));
+ assert(located(0,4400).includes('左端 600'));
+ assert(located(90,4400,{w:120}).includes('上端 600'));
+ assert(located(180,4900).includes('左端 300'));
+ assert(located(270,4900).includes('上端 300'));
+ assert(located(0,4400,{cy:3895,rot:180}).includes('左端 600'));
+ assert(located(0,4400,{cy:4400}).includes('横距待核'));
+ assert(D.palette.PANEL_LEADER[2]>=30);
+ assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.8));
+ for(const rotation of [0,90,180,270]){
+  const pair=D.electricalSet({base,plan,work:{...work,drawing:{rotation},
+   furniture:[socket,{...socket,id:'second',cx:socket.cx+90},panel,lamp]}});
+  const low=pair.sheets.find(s=>s.number==='PL-10A');
+  const marks=low.entities.filter(e=>e.layer==='PANEL_FILL');
+  assert.equal(marks.length,2);
+  assert(pair.sheets[0].entities.some(e=>e.layer==='PANEL_FILL'&&e.filled));
+  const axis=rotation%180?1:0,unit=pair.ratio*420/297;
+  const extent=points=>[Math.min(...points),Math.max(...points)];
+  const spans=marks.map(mark=>{
+   assert(mark.filled&&mark.closed);
+   const [lo,hi]=extent(mark.points.map(p=>p[axis]*unit));
+   assert(Math.abs(hi-lo-86)<1e-6);
+   const [near,far]=extent(mark.points.map(p=>p[1-axis]*unit));
+   assert(Math.abs(far-near-43)<1e-6);
+   return [lo,hi];
+  }).sort((a,b)=>a[0]-b[0]);
+  assert(Math.abs(spans[1][0]-spans[0][1]-4)<1e-6);
+  assert(DXF.contractor(pair).includes('AcDbTrace'));
+ }
  const raw=DXF.contractor(specialty).split('\r\n');
  assert.equal(raw[raw.indexOf('$TILEMODE')+2],'1');
  assert(raw.includes('*Active'));

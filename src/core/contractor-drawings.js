@@ -1,4 +1,4 @@
-/* A4 contractor sheets derived from one plan snapshot. Model geometry stays in mm. */
+/* A4 contractor sheets and an A3 electrical set derived from one plan snapshot. Model geometry stays in mm. */
 (function(root){
 'use strict';
 const D=root.FurnishDrawing||require('./drawing-core.js'),
@@ -26,7 +26,9 @@ const detailLayouts={
 };
 // CAD index, print color and lineweight in hundredths of a millimetre.
 const palette={
- PANEL_LEADER:['#536a7b',152,13], SMART:['#009ca6',131,30], NORMAL:['#e36d17',30,30], STRIP:['#ce8c07',42,60],
+ PANEL_FILL:['#df191d',1,0], PANEL_EDGE:['#087835',100,13],
+ OUTLET_NOTE:['#162c3a',7,30], OUTLET_DIM:['#174970',7,30], OUTLET_ID:['#863a15',30,35],
+ PANEL_LEADER:['#365773',152,30], SMART:['#009ca6',131,30], NORMAL:['#e36d17',30,30], STRIP:['#ce8c07',42,60],
  NEUTRAL:['#28669b',154,18], RADIO:['#16734b',94,18], RULE:['#b1bfc6',253,9],
  FRAME:['#25435b',161,25], BORDER:['#858585',251,9], WALL:['#3f3f3f',252,20],
  CONTEXT:['#606060',252,13], OPEN:['#235c64',4,13], TEXT:['#262626',7,13], DIM:['#434343',252,13],
@@ -61,9 +63,15 @@ function dimensionGeometry(d){
  return [path('DIM',[d.a,d.b]),...d.refs.map((p,i)=>path('DIM',[p,[d.a,d.b][i]])),
   mark('DIM',d.a,'tick'),mark('DIM',d.b,'tick'),{...label('DIM',middle(d.a,d.b),mm(d.value),1.65,'above'),dimension:d}];
 }
-function dimensions(plan,settings){
+function dimensions(plan,settings,compact=false){
  const opposite={...settings,rotation:(settings.rotation+180)%360,openings:false};
- return [...D.dimensions(plan,settings),...D.dimensions(plan,opposite)].flatMap(dimensionGeometry);
+ return [...D.dimensions(plan,settings),...D.dimensions(plan,opposite)].flatMap(d=>{
+  if(compact){
+   d.a=d.a.map((x,i)=>d.refs[0][i]+(x-d.refs[0][i])*.36);
+   d.b=d.b.map((x,i)=>d.refs[1][i]+(x-d.refs[1][i])*.36);
+  }
+  return dimensionGeometry(d);
+ });
 }
 // The location drawings show pieces large enough to establish a layout.
 function layoutFurniture(f){
@@ -219,7 +227,7 @@ function data(base,plan,work){
  const furnitureById=new Map(work.furniture.map(f=>[f.id,f]));
  const fixtures=lights(plan,work),points=E.points(work,plan).map(row=>{
   const f=furnitureById.get(row.id);
-  return {...row,at:center(f),name:E.displayName(f)};
+  return {...row,at:center(f),angle:(f.rot||0)+settings.rotation,depth:f.d,name:E.displayName(f)};
  });
  // Append integrated heater lights after the existing lighting sequence.
  const identified=fixtures.sort((a,b)=>Number(!!a.factoryController)-Number(!!b.factoryController))
@@ -261,7 +269,7 @@ function data(base,plan,work){
   const {entries,peers}=switches.get(p.id);
   const summary=entries.flatMap(({label,actions})=>actions.filter(({light})=>light)
    .map(({command,light})=>`${label} ${command} ${light.code}`));
-  return {layer:'POWER',at:p.at,code:p.number,symbol:'switch',text:
+  return {layer:'POWER',at:p.at,angle:p.angle,depth:p.depth,code:p.number,symbol:'switch',text:
    [p.name,...summary,...peers,...(missing.has(p.id)?['另有失效目标']:[])].join('；')};
  });
  const switchSchedule=switchPoints.map(p=>{
@@ -314,9 +322,9 @@ function data(base,plan,work){
    schedule:switchSchedule},
   {...frame('插座点位图',[...context,...layoutOutline,...rooms,...clearDimensions],
    ['图内编号对应后附 PL-10 明细。H 为面板底边距完成地面。'],[],
-   legend('POWER',[['socket','插座'],['socket-nine','九孔插座'],['network','网络及信息接口']]),true),
+   legend('POWER',[['socket','插座及信息面板']]),true),
    schedule:points.filter(p=>!p.variant.gangs).map(p=>({layer:'POWER',at:p.at,code:p.number,
-    symbol:socketSymbol(p),pin:true,name:[p.name,p.variant.label].filter((v,i,a)=>a.indexOf(v)===i).join(' · '),
+    angle:p.angle,depth:p.depth,symbol:socketSymbol(p),pin:true,name:[p.name,p.variant.label].filter((v,i,a)=>a.indexOf(v)===i).join(' · '),
     area:scheduleArea(p.room),
     measure:'H '+mm(p.finishedBottom)}))}
 
@@ -392,6 +400,28 @@ function wrap(value,width){
  if(line)parts.push(line);
  return parts;
 }
+// PL-10 "五孔": red semicircle against the wall, two short splayed tips,
+// a tangent bar and a perpendicular stem. Local +Y faces into the room.
+function panelSign(at,angle,radius,back=0){
+ const p=(x,y)=>add(at,D.rotate([radius*x,radius*y-back],angle));
+ const arc=Array.from({length:21},(_,i)=>{
+  const t=i*Math.PI/20;
+  return p(-Math.cos(t),1-Math.sin(t));
+ });
+ return [
+  {...closed('PANEL_FILL',arc),filled:true},
+  closed('PANEL_EDGE',arc),
+  path('PANEL_EDGE',[p(-1,1.28),p(-.9,1)]),
+  path('PANEL_EDGE',[p(.9,1),p(1,1.28)]),
+  path('PANEL_EDGE',[p(-.88,0),p(.9,0)]),
+  path('PANEL_EDGE',[p(0,0),p(0,-.81)])
+ ];
+}
+function panelSigns(rows,scale){
+ // Keep the entire symbol within an 86 mm span, including the splayed tips.
+ // Its tangent at the wall is on the centreline used for the lateral dimension.
+ return rows.flatMap(({at,angle,depth})=>panelSign(at,angle,43/scale,depth/(2*scale)));
+}
 function symbol(kind,[x,y]){
  const p=(dx,dy)=>[x+dx,y+dy],r=1.05,at=[x,y],line=(a,b)=>({points:[p(...a),p(...b)]});
  const circle=(radius=r,dx=0,dy=0)=>closed('',Array.from({length:24},(_,i)=>p(dx+radius*Math.cos(i*Math.PI/12),dy+radius*Math.sin(i*Math.PI/12))));
@@ -408,10 +438,7 @@ function symbol(kind,[x,y]){
  case 'strip':return [line([-2,-.34],[2,-.34]),line([-2,.34],[2,.34])];
  case 'control':return [{...line([-2.2,0],[2.2,0]),dashed:true}];
  case 'wall-remove':return [square(2.4,.9),line([-2.4,-.9],[2.4,.9]),line([-2.4,.9],[2.4,-.9])];
- case 'switch':return [circle(.46),line([.34,-.30],[1.25,-1.2])];
- case 'network':return [square(.92,.85),line([-.7,.6],[.7,-.6])];
- case 'socket-nine':return [circle(),line([-.6,-.43],[.6,-.43]),line([-.6,.43],[.6,.43])];
- case 'socket':return [circle(),line([-.72,-.18],[.72,-.18]),line([0,-.18],[0,-1.55])];
+ case 'switch':case 'socket':return panelSign([x,y],0,1.05);
  case 'hot':return [circle(),circle(.38)];
  case 'cold':return [circle(),line([0,-.76],[0,.76])];
  case 'riser':return [circle(),square(.59,.59)];
@@ -457,7 +484,7 @@ function placeCallouts(calls,project,geometry,preferSides){
   const knee=preferSides?[at[0],y]:[attach+(attach<q[0]?-2:2),y];
   const angle=Math.atan2(knee[1]-at[1],knee[0]-at[0]);
   const tip=c.symbol==='none'?at:add(at,[Math.cos(angle),Math.sin(angle)]);
-  if(c.symbol!=='none')out.push(mark(c.layer,at,c.symbol||'cold'));
+  if(c.symbol!=='none'&&c.angle===undefined)out.push(mark(c.layer,at,c.symbol||'cold'));
   out.push(path('LEADER',[tip,knee,[attach,y]]));
   if(c.symbol==='none')out.push(path('LEADER',[add(tip,[1.4*Math.cos(angle-.38),1.4*Math.sin(angle-.38)]),tip,
    add(tip,[1.4*Math.cos(angle+.38),1.4*Math.sin(angle+.38)])]));
@@ -473,7 +500,7 @@ function placePins(rows,project,geometry){
  const out=[],placed=new Set();
  for(const {row,at} of locations){
   const furniture=row.symbol==='none',size=1.8,w=row.code.length*size*.35+.65,h=1.32;
-  if(!furniture)out.push(mark(row.layer,at,row.symbol));
+  if(!furniture&&row.angle===undefined)out.push(mark(row.layer,at,row.symbol));
   const candidates=[...(furniture?[at]:[]),...[4,6,8,10].flatMap(distance=>offsets.map(p=>add(at,p.map(v=>v*distance))))];
   const q=candidates.find(([x,y])=>{
    const box=[x-w,y-h,x+w,y+h];
@@ -600,6 +627,10 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
    for(const call of s.callouts)if(call.code)pins.placed.add(call.code);
    details.push(...scheduleSheets(number,rows,pins.placed,metadata,i,plan.rooms||[]));
   }
+  if(i===8||i===9){
+   const panels=(i===8?s.callouts:s.schedule).map(row=>({...row,at:projectPoint(row.at)}));
+   entities.push(...panelSigns(panels,ratio));
+  }
   entities.push(...drawLegend(s.legend));
   if(s.locate)entities.push(label('DIM',add(projectPoint(source.origin),[1.4,-1]),'O',1.65));
   const guide=wrap(s.guide.join(' '),84);
@@ -611,7 +642,7 @@ function drawingSet({base,plan,work,project=base.name,design='当前布置',date
   return {...s,number,entities};
  });
  return {title:project+' · 施工交底图册',ratio,sheets:[...sheets,...details].map(s=>{
-  const entities=s.entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e);
+  const entities=s.entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e);
   const contentKey=Presentation.fingerprint([ratio,s.number,s.name,entities.filter(e=>!e.issueDate)]);
   return {...s,entities,contentKey};
  })};
@@ -733,9 +764,177 @@ function electricalColumns(rows){
  }
  return pages.length?pages:[[]];
 }
+// Project onto the visible wall outline, never onto a construction joint.
+// The measurement is along the wall (not the normal gap behind the plate).
+function wallReferences(plan){
+ const outlines=polygonSilhouette((plan.walls||[]).map(rect));
+ const faces=[];
+ function collect(poly,window){
+  for(let i=0;i<poly.length;i++){
+   const a=poly[i],b=poly[(i+1)%poly.length];
+   if(Math.hypot(a[0]-b[0],a[1]-b[1])<1e-5)continue;
+   faces.push({a,b,window});
+  }
+ }
+ outlines.forEach(poly=>collect(poly,false));
+ for(const w of plan.wins||[])collect(rect(w.rect),true);
+ return faces;
+}
+function lateralReference(f,faces,rotation,plan,work){
+ const theta=(f.rot||0)*Math.PI/180,n=[-Math.sin(theta),Math.cos(theta)];
+ const direction=vector=>{
+  const [x,y]=D.rotate(vector,rotation);
+  return Math.abs(x)>Math.abs(y)?(x<0?'左':'右'):(y<0?'上':'下');
+ };
+ let best;
+ for(const {a,b,window} of faces){
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+  if(Math.abs(dx*n[0]+dy*n[1])>len*1e-5)continue;
+  const u=f.cx-a[0],v=f.cy-a[1],gap=u*n[0]+v*n[1]-f.d/2,t=(u*dx+v*dy)/len;
+  // Allow 2 mm mounting tolerance and up to 60 mm of lining or cabinet backing.
+  if(gap< -2.001||gap>60||t< -1e-5||t>len+1e-5)continue;
+  const score=Math.abs(gap)+(window ? .01 : 0);
+  if(best&&best.score<=score)continue;
+  const sign=t<=len/2?-1:1;
+  const side=direction([dx*sign,dy*sign]);
+  best={score,value:(window?'窗':'')+side+'端 '+mm(Math.max(0,Math.min(t,len-t)))};
+ }
+ // For a cabinet side perpendicular to the wall, measure to the wall it
+ // actually abuts, not the unrelated free end of the cabinet.
+ if(!best&&work.furniture.some(v=>v.cabinet||v.kitchen)){
+  const mount=E.nearest(f,E.surfaces(plan,work,f),2);
+  if(mount?.surface.kind==='cabinet'){
+   const {a,b,length}=mount.surface;
+   for(const end of [a,b])for(const wall of faces){
+    if(wall.window)continue;
+    const dx=wall.b[0]-wall.a[0],dy=wall.b[1]-wall.a[1],len=Math.hypot(dx,dy);
+    if(Math.abs(dx*n[1]-dy*n[0])>len*1e-5)continue;
+    const u=end[0]-wall.a[0],v=end[1]-wall.a[1],t=(u*dx+v*dy)/len;
+    if(t< -2||t>len+2||Math.abs(u*dy-v*dx)>2*len)continue;
+    const score=Math.abs((wall.a[0]-f.cx)*n[1]-(wall.a[1]-f.cy)*n[0]);
+    if(score<=length+2&&(!best||score<best.score))
+     best={score,value:direction([end[0]-f.cx,end[1]-f.cy])+'墙 '+mm(score)};
+   }
+  }
+ }
+ return best?.value||'横距待核';
+}
+function segmentHits(a,b,box){
+ let start=0,end=1;
+ for(let i=0;i<2;i++){
+  const d=b[i]-a[i];
+  if(Math.abs(d)<1e-8){if(a[i]<box[i]||a[i]>box[i+2])return false;continue;}
+  const t=(box[i]-a[i])/d,s=(box[i+2]-a[i])/d;
+  start=Math.max(start,Math.min(t,s));end=Math.min(end,Math.max(t,s));
+ }
+ return start<=end;
+}
+// Search free intervals on each side at increasing distances from the point.
+// Reserve the complete text block and its leader before placing another one.
+function outletLabels(rows,backdrop){
+ const obstacles=annotationBoxes(backdrop);
+ for(const e of backdrop)if(e.points){
+  for(let i=0;i<e.points.length-(e.closed?0:1);i++){
+   const a=e.points[i],b=e.points[(i+1)%e.points.length];
+   obstacles.push([Math.min(a[0],b[0])-.55,Math.min(a[1],b[1])-.55,Math.max(a[0],b[0])+.55,Math.max(a[1],b[1])+.55]);
+  }
+ }
+ const groups=[];
+ for(const row of rows.slice().sort((a,b)=>a.at[1]-b.at[1]||a.at[0]-b.at[0])){
+  const g=groups.find(g=>g.items.some(p=>Math.hypot(p.at[0]-row.at[0],p.at[1]-row.at[1])<2.55&&Math.abs(p.at[0]-row.at[0])<.25)&&g.height+row.height<65);
+  if(g){g.items.push(row);g.height+=row.height;}
+  else groups.push({items:[row],height:row.height,width:row.width,at:row.at});
+ }
+ const pages=[];
+ let pending=groups;
+ while(pending.length){
+  const fixed=obstacles.concat(pending.flatMap(g=>g.items.map(({at:[x,y]})=>[x-1,y-1,x+1,y+1])));
+  const place=ordered=>{
+   const placed=[],rest=[],boxes=fixed.slice();
+   let total=0;
+   for(const group of ordered){
+    const {items,width:w,height:h}=group;
+    const x=items.reduce((s,p)=>s+p.at[0],0)/items.length,y=items.reduce((s,p)=>s+p.at[1],0)/items.length;
+    let best;
+    for(let step=0;step<153;step++){
+     if(best&&step>best.cost+h/2)break;
+     for(const dy of step?[step,-step]:[0]){
+      const top=y+dy-h/2,bottom=top+h;
+      if(top<21||bottom>181)continue;
+      const blocks=boxes.filter(b=>b[1]<bottom&&b[3]>top);
+      if(items.length===1&&Math.abs(dy)>h/2+2){
+       for(const fraction of [.5,.1,.9,.3,.7]){
+        const left=x-w*fraction,box=[left,top,left+w,bottom],end=[x,dy>0?top:bottom];
+        const cost=Math.abs(dy)+4;
+        if(best&&best.cost<=cost)break;
+        if(left<18||left+w>255||blocks.some(b=>overlaps(b,box)))continue;
+        if(placed.some(p=>segmentHits(p.at,p.end,box)||segmentHits(items[0].at,end,p.box)||crosses(items[0].at,end,p.at,p.end)))continue;
+        best={stack:[{...items[0],box,end}],box,cost};
+       }
+      }
+      for(const side of [-1,1]){
+       let edge=x+side*Math.max(2.5,Math.min(9,h*.35));
+       while(edge>=18&&edge<=255){
+        const left=side<0?edge-w:edge;
+        if(left<18||left+w>255)break;
+        const hit=blocks.find(b=>b[0]<left+w&&b[2]>left);
+        if(hit){edge=(side<0?hit[0]-.1:hit[2]+.1);continue;}
+        const box=[left,top,left+w,bottom];
+        const cost=Math.hypot(edge-x,dy)+Math.max(0,Math.abs(dy)+h*.4-Math.abs(edge-x)*1.35)*.72;
+        if(best&&best.cost<=cost)break;
+        const cut=placed.find(p=>segmentHits(p.at,p.end,box));
+        if(cut){edge=(side<0?Math.min(cut.at[0],cut.end[0])-.4:Math.max(cut.at[0],cut.end[0])+.4);continue;}
+        let cursor=top;
+        const stack=items.slice().sort((a,b)=>a.at[1]-b.at[1]||-Math.sign(dy)*side*(a.at[0]-b.at[0])).map(row=>{
+         const box=[left,cursor,left+w,cursor+row.height],end=[edge,cursor+1.9];
+         cursor+=row.height;
+         return {...row,box,end};
+        });
+        if(stack.some(({at,end},i)=>placed.some(p=>segmentHits(at,end,p.box)||crosses(at,end,p.at,p.end))||
+         stack.slice(0,i).some(p=>crosses(at,end,p.at,p.end))))break;
+        best={stack,box,cost};break;
+       }
+      }
+     }
+    }
+    if(best){placed.push(...best.stack.map(p=>({...p,cost:best.cost})));boxes.push(best.box);total+=best.cost**2*items.length;}
+    else rest.push(group);
+   }
+   return {placed,rest,score:rest.reduce((n,g)=>n+g.items.length,0)*1e8+total};
+  };
+  const orders=[(a,b)=>a.at[1]-b.at[1],(a,b)=>a.at[0]-b.at[0],(a,b)=>a.height-b.height,
+   (a,b)=>b.height-a.height||a.at[0]-b.at[0],(a,b)=>b.height-a.height||b.at[1]-a.at[1]];
+  let best;
+  for(const cmp of orders){
+   const ordered=pending.slice().sort(cmp);
+   for(const items of [ordered,ordered.slice().reverse()]){
+    const result=place(items);
+    if(!best||result.score<best.score)best=result;
+   }
+  }
+  // Reprioritize constrained points that were crowded out of an earlier pass.
+  let trial=best;
+  for(let k=0;k<52&&pending.length<80;k++){
+   // Deterministic tie breaking keeps repeated exports identical.
+   const priority=new Set(trial.rest);
+   const sorted=pending.map((g,i)=>({g,rank:(priority.has(g)?100:0)+g.height*2+Math.sin(i*373+k*71+i*k)*18}));
+   trial=place(sorted.sort((a,b)=>b.rank-a.rank).map(v=>v.g));
+   if(trial.score<best.score)best=trial;
+   if(!best.rest.length&&best.placed.every(row=>row.cost<27))break;
+  }
+  if(!best.placed.length){
+   const split=pending[0];
+   if(split.items.length===1)throw Error('电位标注无可用位置，请检查 '+split.items[0].code);
+   pending.splice(0,1,...split.items.map(row=>({...row,items:[row]})));
+   continue;
+  }
+  pages.push(best.placed);pending=best.rest;
+ }
+ return pages.length?pages:[[]];
+}
 function electricalSet({base,plan,work,project=base.name,design='当前布置',date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())}){
  const settings=D.settings(work.drawing),rotate=p=>D.rotate(p,settings.rotation);
- const background=[...walls(plan,'CONTEXT'),...dimensions(plan,{...settings,dimensions:'overall',openings:false})];
+ const background=[...walls(plan,'CONTEXT'),...dimensions(plan,{...settings,dimensions:'overall',openings:false},true)];
  const furniture=new Map(work.furniture.map(f=>[f.id,f]));
  const panels=E.points(work,plan),map=E.lightingControls(work,plan.rooms);
  const curves=E.lightingCurves({...map,walls:plan.walls||[]});
@@ -750,9 +949,11 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   [...lights.values()].flatMap(t=>t.stripLines?.flat()||[center(t)]),curves.flatMap(c=>c.points.map(center)));
  const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
  for(const point of hull.length?hull:[[0,0]])rotate(point).forEach((v,i)=>{lo[i]=Math.min(lo[i],v);hi[i]=Math.max(hi[i],v);});
- const need=Math.max((hi[0]-lo[0])/147,(hi[1]-lo[1])/155);
- const ratio=[75,100,125,150,200,250,300,400,500].find(n=>n>=need)??Math.ceil(need/100)*100;
- const mid=middle(lo,hi),projectPoint=p=>rotate(p).map((x,i)=>(i?99:136)+(x-mid[i])/ratio);
+ // Lay out on the common frame, then print the electrical set on A3.
+ const paperScale=420/page.w;
+ const need=Math.max((hi[0]-lo[0])/158,(hi[1]-lo[1])/158)/paperScale;
+ const ratio=[50,75,100,125,150,200,250,300,400,500].find(n=>n>=need)??Math.ceil(need/100)*100;
+ const mid=middle(lo,hi),projectPoint=p=>rotate(p).map((x,i)=>(i?101:136)+(x-mid[i])/(ratio*paperScale));
  const backdrop=background.map(({dimension,...e})=>{
   if(e.points)return {...e,points:e.points.map(projectPoint)};
   if(dimension){
@@ -761,28 +962,30 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   }
   return {...e,at:projectPoint(e.at)};
  });
- const sheets=[],switches=[],low=[],high=[],unknown=[];
+ const sheets=[],switches=[],low=[],high=[],unknown=[],faces=wallReferences(plan);
  const {links,locations}=E.controlPairs(work,plan.rooms);
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
   const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
+  const offset=lateralReference(f,faces,settings.rotation,plan,work);
+  const mount={angle:(f.rot||0)+settings.rotation,depth:f.d};
   if(v.gangs||v.control==='smart'){
    const layer=v.control!=='smart'?'NORMAL':v.requiresWiring===false?'RADIO':'NEUTRAL';
    const supply=E.switchType(v)||'中控屏';
    const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,16));
-   switches.push({at,code,h,supply,layer,lines,height:8+lines.length*3.55});
+   switches.push({...mount,at,code,h,offset,supply,layer,lines,height:8+lines.length*3.55});
   }
   if(v.gangs)continue;
-  const layer=v.control==='sensor'?'RADIO':v.group==='信息类'||v.group==='电子类'||v.control==='smart'?'NEUTRAL':'POWER';
   const purpose=panelPurpose(p),placeholder=/仅留线头|不装插座/.test(purpose);
   const controller=purpose.match(/^(.+?)\s*原厂控制器预留$/);
-  const lines=controller?[...wrap(controller[1],11.5),'预留原厂控制器']:wrap(purpose,11.5);
+  const lines=controller?[...wrap(controller[1],11.5),'预留原厂控制器']:wrap(purpose,11);
   if(controller&&/联动兼容性待核/.test(p.name))lines.push('需确认能否联动');
   const bucket=!Number.isFinite(p.finishedBottom)?unknown:p.finishedBottom<=500?low:high;
-  bucket.push({at,code,h:placeholder?h.replace(/^H/,'占位'):h,layer,lines,height:2.65+lines.length*2.95});
+
+  bucket.push({...mount,at,code,h:placeholder?h.replace(/^H/,'占位'):h,offset,lines,width:26,height:4+lines.length*2.6});
  }
  function plate(number,name,rows,summary,notes){
-  const lighting=number==='PL-09',columns=electricalColumns(rows);
+  const lighting=number==='PL-09',columns=lighting?electricalColumns(rows):outletLabels(rows,backdrop);
   columns.forEach((column,pageIndex)=>{
    const id=pageIndex?number+'-'+String(pageIndex+1).padStart(2,'0'):number,entities=[];
    const text=(at,value,size,layer='TITLE',align='left')=>entities.push({...label(layer,at,value,size,align),halo:true,font:'hei'});
@@ -805,22 +1008,25 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
     }
    }
    for(const row of column){
-    const {at,end,y,code,h,layer,lines,height}=row,x=end[0]===61?19:211;
-    entities.push(path('PANEL_LEADER',[at,end]));ring(at,.42,'POWER');
-    const top=y-height/2+.65;
+    const {at,end,code,h,lines}=row;
+    entities.push(path('PANEL_LEADER',[at,end]));
     if(lighting){
+     const {y,layer,height}=row,x=end[0]===61?19:211,top=y-height/2+.65;
      entities.push(closed(layer,rect([x,top,x+42,y+height/2-.65])),path(layer,[[x,top+4.9],[x+42,top+4.9]]));
-     text([x+1.2,top+3.5],code,2.35,'POWER');text([x+13,top+3.5],row.supply,2.1,layer);
-     text([x+34,top+2.55],h,2,layer,'center');
+     text([x+1.2,top+3.5],code,2.35,'POWER');text([x+8.1,top+3.5],row.supply,2.1,layer);
+     text([x+22,top+2.55],h,2,layer,'center');
+     text([x+34.3,top+2.55],row.offset,2,layer,'center');
      lines.forEach((s,j)=>{
       const shared=s.startsWith('与 ');
       text([x+(shared?5.4:1.2),top+8.15+j*3.55],s,shared?1.94:2.12,shared?'PANEL_LEADER':'TITLE');
      });
     }else{
-     text([x+.3,y+.74],code,2.1,layer);
-     lines.forEach((s,j)=>text([x+7,y+.7+(j-(lines.length-1)/2)*2.95],s,1.98));
-     text([x+36.5,y],h,1.98,layer,'center');
-     entities.push(path('RULE',[[x,y+height/2-.25],[x+42,y+height/2-.25]]));
+     const [left,top,right,bottom]=row.box;
+     text([left+.45,top+2.55],code,2.3,'OUTLET_ID');
+     text([left+5.9,top+2.55],h,2.05,'OUTLET_DIM');
+     text([left+19.5,top+1.83],row.offset,2.05,'OUTLET_DIM','center');
+     lines.forEach((s,j)=>text([left+.45,top+5.45+j*2.6],s,2.05,'OUTLET_NOTE'));
+     entities.push(path('RULE',[[left+.5,bottom-.45],[right-.5,bottom-.45]]));
     }
    }
    if(lighting){
@@ -848,14 +1054,15 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
      entities.push(path(layer,[[x,180],[x+8,180]]));text([x+10,180.75],caption,2.1,layer);
     }
    }
-   text([19,186],'H 为面板底边距完成地面的高度，单位 mm。圆点表示面板位置，图示按方案快照生成。',2.05);
+   entities.push(...panelSigns(column,ratio*paperScale));
+   text([19,186],'H 为底边距完成地面高度。横距从面板或插座中心沿安装面量至最近墙端或转角，方向按图面，单位 mm。',2.05);
    notes.forEach((s,i)=>text([19,191+i*4.5],s,2.05));
-   const flat=entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:e.layer})):e);
-   sheets.push({number:id,name,entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
+   const flat=entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e);
+   sheets.push({number:id,name,paper:'A3',entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
   });
  }
- plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['灯名下方列出控制同一盏灯的其他按键。仅写“共控”时，方案未注明接法。曲线表示控制关系，不表示线管走向。']);
- const notes=['同一位置的不同底高分别列出。标为占位的点仅作定位，出线位置与设备条件须现场复核。'];
+ plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['柜侧标“下墙”时量至图中下方墙面。灯名下方列出共控按键。仅写“共控”时，方案未注明接法。曲线表示控制关系，不表示线管走向。']);
+ const notes=['以图示墙体轮廓为准。“窗上端”指图中窗洞上侧边界。占位仅作定位，安装前请现场复尺。'];
  plate('PL-10A','低位插座点位图',low,'H ≤ 500 mm',notes);
  plate('PL-10B','高位插座点位图',high,'H > 500 mm',notes);
  if(unknown.length)plate('PL-10U','底高待核电位图',unknown,'底高未知',notes);

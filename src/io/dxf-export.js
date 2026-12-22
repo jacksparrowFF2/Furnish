@@ -104,7 +104,18 @@ function writer(layers,dash){
   common('LWPOLYLINE','1F');put(100,'AcDbEntity',8,layer);
   if(dashed)put(6,'HANDOFF_DASH');
   put(100,'AcDbPolyline',90,points.length,70,closed?1:0);
+  if(layer==='SHEET_PANEL_LEADER'&&entityHandles)put(43,number(.25*dash));
   for(const p of points){const [x,y]=point(p);put(10,x,20,y);}
+ }
+ // Fill convex panel symbols with native R2000 SOLID strips. Vertex 3
+ // precedes vertex 4 in the DXF record but follows it around the perimeter.
+ function fill(points,layer){
+  for(let i=0,j=points.length-1;i+1<j;i++,j--){
+   common('SOLID','1F');put(100,'AcDbEntity',8,layer,100,'AcDbTrace');
+   [points[i],points[j],points[i+1],points[j-1]].forEach((p,k)=>{
+    const [x,y]=point(p);put(10+k,x,20+k,y,30+k,0);
+   });
+  }
  }
  function label(at,value,layer='LABELS',angle=0,size=120,center=false,font){
   const [x,y]=point(at);
@@ -128,17 +139,19 @@ function writer(layers,dash){
   put(0,'ENDSEC',0,'EOF');
   return pairs.join('\r\n')+'\r\n';
  }
- return {poly,label,finish};
+ return {poly,label,fill,finish};
 }
 function contractor({sheets,ratio,manifest}){
  const C=root.FurnishContractorDrawings||require('../core/contractor-drawings.js');
  const layers=Object.entries(C.palette).map(([key,[,color,weight]])=>['SHEET_'+key,color,weight]);
- const {poly,label,finish}=writer(layers,ratio);
+ if(sheets[0]?.paper==='A3')ratio*=420/C.page.w;
+ const {poly,label,fill,finish}=writer(layers,ratio);
  for(const [i,sheet] of sheets.entries()){
   const offset=i*C.page.pitch,model=([x,y])=>[(offset+x)*ratio,y*ratio];
   for(const e of sheet.entities){
    const layer='SHEET_'+e.layer;
-   if(e.points)poly(e.points.map(model),layer,!!e.closed,!!e.dashed);
+   if(e.points&&e.filled)fill(e.points.map(model),layer);
+   else if(e.points)poly(e.points.map(model),layer,!!e.closed,!!e.dashed);
    else{
     const dy=e.align==='center'?e.size*.35:e.align==='above'?-.6:0,angle=e.angle||0;
     const radians=angle*Math.PI/180,at=[e.at[0]-Math.sin(radians)*dy,e.at[1]+Math.cos(radians)*dy];

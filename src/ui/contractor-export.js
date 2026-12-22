@@ -9,16 +9,18 @@ function svg(sheet){
  const shapes=sheet.entities.map(e=>{
   const [color,,weight]=C.palette[e.layer];
   if(e.points){
+   if(e.filled)return `<polygon points="${e.points.map(p=>p.map(n).join(',')).join(' ')}" fill="${color}"/>`;
    const tag=e.closed?'polygon':'polyline',points=e.points.map(p=>p.map(n).join(',')).join(' ');
    return `<${tag} points="${points}" stroke="${color}" stroke-width="${weight/100}" fill="none"${e.dashed?' stroke-dasharray="2.1 1.1"':''}/>`;
   }
   const center=e.align!=='left',x=n(e.at[0]),y=n(e.at[1]+(e.align==='center'?e.size*.35:e.align==='above'?-.6:0));
   const font=e.font==='song'?'song':e.font==='hei'?'hei':'';
-  return `<text x="${x}" y="${y}" text-anchor="${center?'middle':'start'}" font-size="${e.size}" fill="${color}" class="${font}"${e.angle?` transform="rotate(${e.angle} ${x} ${n(e.at[1])})"`:''}${e.halo?' stroke="white" stroke-width=".48" paint-order="stroke" stroke-linejoin="round"':''}>${esc(e.value)}</text>`;
+  return `<text x="${x}" y="${y}" text-anchor="${center?'middle':'start'}" font-size="${e.size}" fill="${color}" class="${font}"${e.layer.startsWith('OUTLET_')?' font-weight="600"':''}${e.angle?` transform="rotate(${e.angle} ${x} ${n(e.at[1])})"`:''}${e.halo?' stroke="white" stroke-width=".48" paint-order="stroke" stroke-linejoin="round"':''}>${esc(e.value)}</text>`;
  }).join('');
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(sheet.number+' '+sheet.name)}">${shapes}</svg>`;
 }
 function html(set){
+ const large=set.sheets[0]?.paper==='A3',paper=large?'A3':'A4',w=large?420:297,h=large?297:210;
  const sheets=set.sheets.map(s=>`<section id="${s.number}" aria-label="${esc(s.number+' '+s.name)}">${svg(s)}</section>`).join('');
  const links=set.sheets.map(s=>`<a href="#${s.number}">${esc(s.number+' '+s.name)}</a>`).join('');
  const m=set.manifest;
@@ -31,11 +33,11 @@ function html(set){
  nav{display:flex;flex-wrap:wrap;gap:8px 16px}a{color:#174e7b}button{font:inherit;padding:6px 12px;cursor:pointer}
  section{max-width:1200px;margin:20px auto;background:white;padding:12px;box-shadow:0 2px 12px #17283a22;scroll-margin:12px}svg{display:block;width:100%;height:auto}
  .song{font-family:SimSun,NSimSun,"Songti SC","Noto Serif CJK SC",serif}.hei{font-family:SimHei,"Heiti SC","Noto Sans CJK SC",sans-serif}
- @page{size:A4 landscape;margin:0}
- @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:297mm;height:209.5mm;break-inside:avoid}section+section{break-before:page}svg{width:297mm;height:210mm;overflow:visible}}
+ @page{size:${paper} landscape;margin:0}
+ @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:${w}mm;height:${h-.5}mm;break-inside:avoid}section+section{break-before:page}svg{width:${w}mm;height:${h}mm;overflow:visible}}
  </style>
  <header><h1>${esc(set.title)}</h1><button type="button" onclick="window.print()">打印或另存为 PDF</button>
- ${source}<p>请选择 A4 横向、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main>${manifest}</html>`;
+ ${source}<p>请选择 ${paper} 横向、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main>${manifest}</html>`;
 }
 function current(plan=FurnishProject.effectivePlan(PLAN,state),electrical=false){
  const design=FurnishDesign.activeDesign(store,PLAN.id),caseName=design?.name||'当前布置';
@@ -105,7 +107,7 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
   find('#contractor-error').textContent='';
   try{
    if(!sameSource())throw Error('方案已变化，请刷新预览');
-   const sheets=(single?[sheet]:set.sheets).map(({entities})=>({entities}));
+   const sheets=(single?[sheet]:set.sheets).map(({entities,paper})=>({entities,paper}));
    const bytes=await window.FurnishDXFEditor.exportDwg({sheets,ratio:set.ratio});
    if(!button.isConnected)return;
    if(!sameSource())throw Error('方案已变化，请重新导出');
