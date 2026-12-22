@@ -18,7 +18,7 @@ const cup=asset.parts.find(part=>part.name==='trap-cup');
 close(P.sinkDrainModel.seat-Math.min(...cup.positions.filter((_,i)=>i%3===1))*1000,243.5);
 assert(asset.parts.some(part=>part.name==='auxiliary-cap'));
 assert(asset.parts.some(part=>part.name==='overflow-union'));
-assert(!asset.parts.some(part=>part.name==='overflow-bellows'),'the installed pose leaves routing to the actual overflow location');
+assert(asset.parts.some(part=>part.name==='return750-bellows'));
 const spec=require('../scripts/lib/arrow-ae59120-2-spec.json');
 assert.deepEqual(asset.parts.map(p=>p.name).sort(),spec.parts);
 const limits=(name,i)=>{
@@ -28,11 +28,18 @@ const limits=(name,i)=>{
 const diameter=(name,i)=>{const [lo,hi]=limits(name,i);return hi-lo;};
 close(diameter('top-flange',0),110);
 close(diameter('outlet-tail',2),50);
-close(limits('trap-cup',2).reduce((a,b)=>a+b)/2,-110);
+close(limits('trap-cup',2).reduce((a,b)=>a+b)/2,-175);
+close(limits('return750-gasket',1).reduce((a,b)=>a+b)/2-P.sinkDrainModel.seat,200);
+close(limits('return750-gasket',2).reduce((a,b)=>a+b)/2,75);
+close(limits('outlet-tail',2).reduce((a,b)=>a+b)/2,-175);
 for(const p of asset.parts)assert.equal(!!p.material.transparent,p.name==='trap-cup');
 const kitchen=through({type:'sink_arrow_750',w:750,h:240,cx:6390,cy:9147,rot:270,counterElevation:850.8});
 const purifier={id:'ro',type:'water_purifier_mijia_1200g',w:163,d:445,h:379,cx:6322.5,cy:9430.5,mountHeight:120,rot:270};
 const translated={...kitchen,cy:kitchen.cy-70};
+const hasReturn=f=>G.sinkDrainParts(f).some(p=>p.sinkDrainPart==='return750-head');
+assert(hasReturn(kitchen));
+assert(!hasReturn({...kitchen,w:740}));
+assert(!hasReturn(through({})));
 assert(G.volumeOverlap(kitchen,purifier));
 assert(!G.volumeOverlap(translated,purifier));
 close(G.bbox(G.bodyParts(purifier)[0].p)[1]-G.bbox(G.sinkDrainParts(translated).filter(p=>p.sinkDrainPart==='trap-cup').flatMap(p=>p.p))[3],39);

@@ -10,7 +10,7 @@ from mathutils import Vector
 OUTPUT = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 OUTPUT.mkdir(parents=True, exist_ok=True)
 KIT = '--kit' in sys.argv
-NAME = 'arrow-ae59120-2-v3' + ('-kit' if KIT else '')
+NAME = 'arrow-ae59120-2-v4' + ('-kit' if KIT else '')
 # Stable names preserve the identity of parts carried over from the first mesh.
 IDENTITY = 'arrow-ae59120-2-v1:'
 if (OUTPUT / (NAME + '.blend')).exists() or (OUTPUT / (NAME + '.glb')).exists():
@@ -19,7 +19,7 @@ if (OUTPUT / (NAME + '.blend')).exists() or (OUTPUT / (NAME + '.glb')).exists():
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
-# Furnish local coordinates are X, up, front. The rim seat is at height 340.
+# Furnish local coordinates are X, up, front. The authored seat is 340 before rebasing.
 SEAT = 340
 
 
@@ -70,7 +70,7 @@ def rings(name, frames, material, *, sides=48, closed=False, radial=(1, 0, 0)):
     for frame in frames:
         center, axis, radius = frame[:3]
         gain = frame[3] if len(frame) > 3 else 0
-        x = Vector(radial)
+        x = Vector(radial) if not vertices else x
         y = axis.cross(x).normalized()
         x = y.cross(axis).normalized()
         for i in range(sides):
@@ -127,8 +127,8 @@ def hose(name, control, radius, ribs, *, radial=(1, 0, 0)):
 
 vertical, rear, front = (0, 1, 0), (0, 0, -1), (0, 0, 1)
 # The product drawing gives vertical drop but no horizontal offset.
-# Projected centre separation 139 px / 308 px * 243.5 mm, rounded.
-trap_z = -110
+# The installed side view shows ~230 px between axes for a ~320 px drop.
+trap_z = -175
 profile('top-flange', (0, SEAT, 0), vertical,
         [(0, 49), (0, 54.3), (.35, 54.9), (1, 55), (2.4, 54.8), (3, 54.3), (3, 50), (2, 49), (1, 49)], steel, closed=True)
 profile('top-strainer', (0, SEAT, 0), vertical,
@@ -144,10 +144,10 @@ profile('basket-lock', (0, SEAT, 0), vertical,
 profile('basket-seat-ring', (0, SEAT, 0), vertical,
         [(-8, 48), (-8, 53.6), (-7, 53.6), (-7, 48)], rubber, closed=True)
 profile('side-branch', (0, 265, -32), rear,
-        [(0, 25), (15, 26), (22, 26), (23, 28), (35, 28), (35, 22), (0, 22)], gray, closed=True)
-union('basket-union', (0, 265, -54), rear, 28, 32, 16)
+        [(0, 25), (18, 26), (19, 27), (68, 27), (70, 29), (76, 29), (77, 27), (90, 27), (90, 22), (0, 22)], gray, closed=True)
+union('basket-union', (0, 265, -105), rear, 28, 32, 16)
 elbow = [(center, tangent, 28-3*t) for t, center, tangent in
-         cubic([(0, 265, -65), (0, 265, -93), (0, 246, trap_z), (0, 216, trap_z)], 28)]
+         cubic([(0, 265, -120), (0, 265, -164), (0, 246, trap_z), (0, 216, trap_z)], 28)]
 hollow('trap-inlet', elbow, 4, gray)
 union('trap-union', (0, 203, trap_z), vertical, 25, 32, 18)
 profile('trap-body', (0, 0, trap_z), vertical,
@@ -164,25 +164,25 @@ profile('trap-collar', (0, 0, trap_z), vertical,
         [(143, 36), (143, 37.5), (146, 38), (148, 38), (148, 36)], gray, closed=True)
 profile('trap-inner-seal', (0, 0, trap_z), vertical,
         [(139, 31), (140, 33), (142, 33), (143, 31)], rubber, closed=True)
-thread = [(126, 28), (126, 30)]
+thread = [(131, 28), (131, 30)]
 for i in range(4):
-    y = 127 + 3*i
+    y = 132 + 3*i
     thread.extend([(y, 30), (y+.8, 32), (y+1.6, 32), (y+2, 30)])
 profile('trap-thread', (0, 0, trap_z), vertical, thread+[(150, 30), (150, 28)], gray, closed=True)
 profile('trap-inner', (0, 0, trap_z), vertical,
-        [(111, 18), (114, 22), (151, 22), (171, 23), (171, 19), (111, 18.5)], gray, closed=True)
+        [(113, 16), (113, 18), (115, 18), (149, 19), (171, 23), (171, 19), (149, 16)], gray, closed=True)
 
 # The two upper branches are at different ports of the inlet elbow.
-overflow_origin = Vector((0, 252, trap_z-9))
-overflow_axis = Vector((0, .57, -.82)).normalized()
+overflow_origin = Vector((0, 252, trap_z-9) if KIT else (-16, 264, trap_z+39))
+overflow_axis = Vector((0, .57, -.82) if KIT else (-.75, .48, .46)).normalized()
 profile('overflow-union', overflow_origin, overflow_axis,
         [(0, 15), (16, 15.5), (23, 14), (39, 14), (39, 10), (0, 10)], gray, closed=True)
-aux_origin = (-20, 244, trap_z+7)
-profile('auxiliary-port', aux_origin, (-1, 0, 0),
+aux_origin = (20, 244, trap_z+7)
+profile('auxiliary-port', aux_origin, (1, 0, 0),
         [(0, 16), (10, 15.5), (26, 11.5), (32, 11.5), (32, 9.5), (0, 9.5)], gray, closed=True)
-profile('auxiliary-cap', aux_origin, (-1, 0, 0),
+profile('auxiliary-cap', aux_origin, (1, 0, 0),
         [(28, 12.5), (29, 13), (32, 13), (33, 12.5), (35, 11.2), (35.6, 9)], gray)
-profile('auxiliary-seal', aux_origin, (-1, 0, 0),
+profile('auxiliary-seal', aux_origin, (1, 0, 0),
         [(26, 11.5), (26, 12), (28, 12), (28, 11.5)], rubber, closed=True)
 
 # The lower swivel is depicted facing sideways in the cabinet. The separate
@@ -205,6 +205,17 @@ def tail(origin):
 def arc_length(curve):
     samples = [v for t, v, tangent in cubic(curve, 512)]
     return sum((a-b).length for a, b in zip(samples, samples[1:]))
+
+
+def rectangle(name, planes, finish, closed=False):
+    vertices = [point(x, y+height/2*dy, z+dx*width/2) for x, y, z, width, height in planes
+                for dx, dy in [(-1,-1), (1,-1), (1,1), (-1,1)]]
+    count = len(planes)
+    faces = [(4*j+i, 4*j+(i+1)%4, 4*((j+1)%count)+(i+1)%4, 4*((j+1)%count)+i)
+             for j in range(count if closed else count-1) for i in range(4)]
+    if not closed:
+        faces.extend([(3,2,1,0), tuple(range(4*(count-1), 4*count))])
+    return mesh(name, vertices, faces, finish)
 
 
 if KIT:
@@ -232,24 +243,56 @@ if KIT:
             [(head_y-75, 10), (head_y-16, 11), (head_y-16, 8), (head_y-75, 8)], gray, closed=True)
     print('Developed mm', 37+arc_length(curve)+head_y+18-429, 27+arc_length(bend)-62-tail_y)
 
-    def rectangle(name, planes, finish, closed=False):
-        vertices = [point(-238-z, y+height/2*dy, -238+x*width/2) for z, y, width, height in planes
-                    for x, dy in [(-1,-1), (1,-1), (1,1), (-1,1)]]
-        count = len(planes)
-        faces = [(4*j+i, 4*j+(i+1)%4, 4*((j+1)%count)+(i+1)%4, 4*((j+1)%count)+i)
-                 for j in range(count if closed else count-1) for i in range(4)]
-        if not closed:
-            faces.extend([(3,2,1,0), tuple(range(4*(count-1), 4*count))])
-        return mesh(name, vertices, faces, finish)
-    rectangle('overflow-head', [(-251, head_y-1, 49, 33), (-243, head_y, 49, 36), (-227, head_y, 48, 34)], gray)
+    rectangle('overflow-head', [(13, head_y-1, -238, 49, 33), (5, head_y, -238, 49, 36), (-11, head_y, -238, 48, 34)], gray)
     profile('overflow-fastener', (0, head_y, -238), (-1, 0, 0),
             [(10, 5), (15, 6), (17, 5), (18, 2)], steel)
-    rectangle('overflow-head-gasket', [(-226, head_y, 49, 35), (-222, head_y, 49, 35),
-                                      (-222, head_y, 38, 26), (-226, head_y, 38, 26)], overflow_seal, True)
+    rectangle('overflow-head-gasket', [(-12, head_y, -238, 49, 35), (-16, head_y, -238, 49, 35),
+                                      (-16, head_y, -238, 38, 26), (-12, head_y, -238, 38, 26)], overflow_seal, True)
 else:
-    hose('outlet-bellows', [(67, 174, trap_z), (159, 174, trap_z), (176, 101, trap_z), (176, 39, trap_z)],
-         21, 39, radial=outlet_radial)
-    tail((176, 0, trap_z))
+    # Short turn behind the cup, long straight drop and second flex section.
+    hose('outlet-bellows', [(67, 174, trap_z), (128, 174, trap_z), (144, 118, trap_z), (144, 12, trap_z)],
+         21, 49, radial=outlet_radial)
+    profile('outlet-smooth', (144, 0, trap_z), vertical,
+            [(-23, 20), (13, 20), (13, 17), (-23, 17)], gray, closed=True)
+    hose('outlet-lower-bellows', [(144, -22, trap_z), (144, -43, trap_z), (144, -65, trap_z),
+                                   (144, -86, trap_z)], 21, 15, radial=outlet_radial)
+    tail((144, -125, trap_z))
+
+    # AE5575459G23-YNC only. Slot centre (-347,-40,0) relative to the rim.
+    # Transport the radial direction continuously through both bends.
+    start = overflow_origin + 37*overflow_axis
+    sections = [
+        ([start, start+46*overflow_axis, (-150, 315, -2), (-166, 332, 31)], 51),
+        ([(-166, 332, 31), (-174, 340.5, 47.5), (-173, 352, 75), (-173, 379, 75)], 16),
+        ([(-173, 379, 75), (-173, 409, 75), (-173, 442, 75), (-173, 468, 75)], 23)]
+    frames = []
+    for control, ribs in sections:
+        for t, pos, axis in cubic(control, 6*ribs):
+            if frames and t == 0:
+                continue
+            frames.append((pos, axis, 11.8-.9*(1-math.cos(math.tau*t*ribs))))
+    run = sum(arc_length(c) for c, _ in sections) + 540-468
+    print('Overflow installed mm from union face', run)
+    assert run <= 450
+    hollow('return750-bellows', frames, 1.5, dark, sides=24, radial=(0, 1, .2))
+    profile('return750-stem', (-173, 0, 75), vertical,
+            [(466, 12), (469, 12), (470, 11), (512, 11), (522, 15), (527, 15), (527, 8), (466, 8)], gray, closed=True)
+    # The 750 shell tapers from -349 at depth 10 to -344 at depth 185.
+    # Keep the high flange within the counter opening, step the back below it.
+    rectangle('return750-head', [(-187, 527, 75, 42, 20), (-182, 526, 75, 48, 26),
+                                 (-163, 526, 75, 48, 26)], gray)
+    rectangle('return750-flange', [(-164, 536, 75, 51, 40), (-158, 536, 75, 51, 40),
+                                   (-158, 540, 75, 45, 14), (-164, 540, 75, 45, 14)], gray, True)
+    rectangle('return750-back', [(-166, 540, 75, 49, 29), (-164, 540, 75, 49, 29)], dark)
+    gasket = rectangle('return750-gasket', [(-158, 540, 75, 51, 32), (-153, 540, 75, 51, 32),
+                                            (-153, 540, 75, 45, 14), (-158, 540, 75, 45, 14)], overflow_seal, True)
+    for vertex in gasket.data.vertices:
+        if vertex.co.x > -.155:
+            vertex.co.x = (-154 + (570-1000*vertex.co.z)/35)/1000
+    # Rebase the installed mesh so its lowest point is at zero.
+    for obj in scene.objects:
+        for v in obj.data.vertices:
+            v.co.z += .125
 
 for obj in scene.objects:
     check = bmesh.new()
@@ -266,7 +309,7 @@ if '--render' in sys.argv:
         camera = bpy.context.object
         camera.rotation_euler = (Vector(point(*target)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
         camera.data.type = 'ORTHO'
-        camera.data.ortho_scale = 1.21 if KIT else .475
+        camera.data.ortho_scale = 1.21 if KIT else .80
         scene.camera = camera
         scene.render.filepath = str(OUTPUT / (name + '.png'))
         bpy.ops.render.render(write_still=True)
@@ -290,6 +333,6 @@ if '--render' in sys.argv:
     if KIT:
         photo('kit-side', (-1200, 225, -30), (0, 157, -48))
     else:
-        photo('product-side', (-600, 270, 10), (0, 173, -19))
-        photo('product-three-quarter', (-480, 410, 260), (0, 173, -19))
-        photo('product-under', (490, 158, 315), (55, 170, -65))
+        photo('product-side', (-840, 225, -38), (0, 340, -58))
+        photo('product-three-quarter', (-610, 180, 230), (0, 340, -58))
+        photo('product-under', (490, 165, 315), (0, 340, -58))

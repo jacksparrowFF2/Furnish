@@ -10,7 +10,7 @@ function buildDrain(T,f,customInset=false){
  const P=root.FurnishProducts||require('../core/product-rules.js'),placement=P.sinkDrainPlacement(f,customInset);
  if(!placement)return null;
  const asset=root.FurnishArrowAE59120BlenderAsset||require('../io/model-assets.js').local('arrow-ae59120-2-blender-asset.js'),S=root.FurnishStaticAssetModel||require('./static-asset-model.js');
- const visible=part=>placement.flange||!P.sinkDrainModel.faceParts.includes(part.name);
+ const visible=part=>P.sinkDrainPartVisible(placement,part.name);
  const [w,h,d]=asset.sizeMm,g=new T.Group();
  const drain=S.build(T,{...asset,parts:asset.parts.filter(visible)},{w,h,d},-P.sinkDrainModel.seat);
  drain.position.set(placement.x/1000,placement.seat/1000,placement.z/1000);
@@ -34,7 +34,7 @@ function floorHole(T,shape,outlet,reverseZ,radius=outlet.opening/2){
 }
 // Draw the 750 pressing in metres. Each ring shares its samples with the
 // adjacent wall; the recess and its outlet are open through the floor.
-function bowl750(T,f,a,outlet,steel,dark,add,round,lip){
+function bowl750(T,f,a,outlet,steel,dark,add,round,lip,hasReturn){
  const sx=f.w/750,sz=f.d/450,sy=-outlet.level/237,u=Math.min(sx,sz),x=a.x/1000,z=a.z/1000;
  const metal=new T.MeshStandardMaterial({color:'#bec2c5',roughness:.31,metalness:.68,side:T.DoubleSide});
  const part=(geo,mat,key)=>{
@@ -52,7 +52,7 @@ function bowl750(T,f,a,outlet,steel,dark,add,round,lip){
   const v=[],indices=[],count=levels[0].length;
   levels.forEach((points,i)=>points.forEach((p,j)=>{
    v.push(...p);
-   if(i){const b=i*count+j,c=i*count+(j+1)%count;indices.push(b-count,c-count,c,b-count,c,b);}
+   if(i&&!(key==='bowl-walls'&&i===4&&j===count-1)){const b=i*count+j,c=i*count+(j+1)%count;indices.push(b-count,c-count,c,b-count,c,b);}
   }));
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(indices);geo.computeVertexNormals();part(geo,mat,key);
  };
@@ -133,10 +133,26 @@ function bowl750(T,f,a,outlet,steel,dark,add,round,lip){
  const tab=round(.073*sx,.02*sz,.004*u);
  const handle=new T.ExtrudeGeometry(tab,{depth:.001*sy,bevelEnabled:false});handle.rotateX(Math.PI/2);
  part(handle,metal,'basket-grip').position.set(x,-.1975*sy,z+.069*sz);
- const overflow=round(.053*sz,.021*sy,.005*Math.min(sz,sy));overflow.holes.push(round(.045*sz,.013*sy,.003*Math.min(sz,sy)));
- const frame=new T.ExtrudeGeometry(overflow,{depth:.003*sx,bevelEnabled:false});frame.rotateY(Math.PI/2);
- part(frame,metal,'overflow-bezel').position.set(-.347*sx,-.04*sy,0);
- part(new T.BoxGeometry(.001*sx,.013*sy,.045*sz),dark,'overflow-slot').position.set(-.346*sx,-.04*sy,0);
+ // Replace the long left wall facet with the same tapered plane, pierced
+ // at the overflow. Local shape X runs along -Z, Y is measured from the port.
+ const portY=-.04*sy;
+ const wallX=y=>(-.349+(-y/sy-.010)/35)*sx;
+ function onWall(geometry,key,material){
+  const pos=geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+   const y=portY+pos.getY(i);
+   pos.setXYZ(i,wallX(y)+pos.getZ(i),y,-pos.getX(i));
+  }
+  geometry.computeVertexNormals();
+  return part(geometry,material,key);
+ }
+ const panel=path([[-.177*sz,-.145*sy],[.185*sz,-.145*sy],[.185*sz,.030*sy],[-.177*sz,.030*sy]]);
+ const aperture=()=>round(.045*sz,.013*sy,.003*Math.min(sz,sy));
+ panel.holes.push(aperture());
+ onWall(new T.ShapeGeometry(panel,12),'overflow-wall',steel);
+ const overflow=round(.053*sz,.021*sy,.005*Math.min(sz,sy));overflow.holes.push(aperture());
+ onWall(new T.ExtrudeGeometry(overflow,{depth:.003*sx,bevelEnabled:false}),'overflow-bezel',metal);
+ if(!hasReturn)onWall(new T.ShapeGeometry(aperture()),'overflow-slot',dark);
 }
 function build(T,f){
  const P=root.FurnishProducts||(typeof require==='function'?require('../core/product-rules.js'):null),K=root.FurnishKitchen||(typeof require==='function'?require('../core/kitchen-core.js'):null),g=new T.Group(),w=f.w/1000,d=f.d/1000,h=P.height(f)/1000,sy=h/.24,top=P.value(f,'counterElevation')/1000;
@@ -147,7 +163,7 @@ function build(T,f){
  const iw=w-.04,id=d*411/450,lip=P.definition(f).sink.rimThickness/1000,deckX=iw*.19,deckZ=-id*.28;
  const tube=(x,y,z,r,height,material,name)=>{const o=syncIdentity.produce("sink-model:site-9",()=>add(new T.CylinderGeometry(r,r,height,24),material,name));o.position.set(x,y+height/2,z);return o;};
  const outlet=P.sinkOutlet(f),floor=outlet.level/1000,dx=outlet.x/1000,dz=outlet.z/1000,layout=P.arrow750Layout(f);
- if(layout)bowl750(T,f,layout,outlet,steel,dark,add,round,lip);
+ if(layout)bowl750(T,f,layout,outlet,steel,dark,add,round,lip,P.sinkDrainPlacement(f)?.return750);
  else {
   // The right rear island is continuous with the rim. Its size is an appearance estimate.
   const corners=[[-iw/2,-id/2],[deckX,-id/2],[deckX,deckZ],[iw/2,deckZ],[iw/2,id/2],[-iw/2,id/2]],rounded=new T.Shape();

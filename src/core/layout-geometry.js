@@ -109,7 +109,7 @@ function sinkDrainParts(f,customInset=false){
   }
   const y=drain.reference+drain.seat-P.sinkDrainModel.seat;
   const part=(name,x0,y0,z0,x1,y1,z1)=>({p:[[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(([x,z])=>toWorld(x,z)),vertical:{bottom:y0,top:y1,source:'production-drain'},sinkDrainPart:name});
-  const out=drainMeshBounds.filter(p=>drain.flange||!P.sinkDrainModel.faceParts.includes(p.name)).map(({name,box:[x0,y0,z0,x1,y1,z1]})=>part(name,x0,y+y0,z0,x1,y+y1,z1));
+  const out=drainMeshBounds.filter(p=>P.sinkDrainPartVisible(drain,p.name)).map(({name,box:[x0,y0,z0,x1,y1,z1]})=>part(name,x0,y+y0,z0,x1,y+y1,z1));
   const r=drain.opening*.45;
   if(drain.stub&&r>0){
     const stub=part('alignment-stub',-r,drain.reference+drain.seat,-r,r,drain.reference+drain.level,r);

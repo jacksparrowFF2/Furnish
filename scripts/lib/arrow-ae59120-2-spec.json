@@ -1,21 +1,21 @@
 {
   "size": [
-    256.6,
-    347,
-    214.01405
+    357,
+    681,
+    315.5
   ],
   "boundsMm": [
     [
-      -55.6,
-      201
+      -188,
+      169
     ],
     [
       0,
-      347
+      681
     ],
     [
-      -159.01405,
-      55
+      -215,
+      100.5
     ]
   ],
   "parts": [
@@ -28,11 +28,19 @@
     "basket-union",
     "basket-union-washer",
     "outlet-bellows",
+    "outlet-lower-bellows",
     "outlet-neck",
+    "outlet-smooth",
     "outlet-tail",
     "outlet-union",
     "outlet-union-washer",
     "overflow-union",
+    "return750-back",
+    "return750-bellows",
+    "return750-flange",
+    "return750-gasket",
+    "return750-head",
+    "return750-stem",
     "seat-gasket",
     "side-branch",
     "top-flange",
@@ -49,5 +57,5 @@
     "trap-union-washer"
   ],
   "global": "FurnishArrowAE59120BlenderAsset",
-  "assetVersion": 3
+  "assetVersion": 4
 }
