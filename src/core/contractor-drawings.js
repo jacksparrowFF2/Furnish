@@ -184,7 +184,7 @@ function control(plan,work,fixtures,points){
  for(const p of points)for(const [id,kinds] of peers.get(p.id)||[]){
   const peer=panels.get(id);
   if(order.get(id)>order.get(p.id))add(p.id,id,peer.at);
-  const method=[...kinds].map(k=>methods[k]).filter(Boolean).join('／')||'双控方式待核对';
+  const method=[...kinds].map(k=>methods[k]).filter(Boolean).join('／')||'关联面板';
   switches.get(p.id).peers.push(method+' '+peer.number);
  }
  return {links:[...links.values()],switches,missing};
@@ -637,9 +637,23 @@ function groupedLights(names){
  }
  return result.join('、');
 }
-function switchLines(f,targets){
+function switchLines(f,targets,peers,locations,furniture){
  const lines=[],keys=products.panelKeys(f);
  const gestures={press:'',double:'双击',hold:'长按'},verbs={toggle:'',on:'开启',off:'关闭'};
+ // Pair individual buttons by stable light ID. Supply type does not determine wiring.
+ const shared=new Map(),methods={wired:'有线双控',mijia:'智能双控'};
+ for(const [id,kinds] of peers||[]){
+  const peer=furniture.get(id),number=locations.get(id)?.number;
+  if(!peer||!number)continue;
+  const mode=[...kinds].map(k=>methods[k]).filter(Boolean).join('／')||'共控';
+  const buttons=products.panelKeys(peer);
+  for(const a of peer.panelActions||[]){
+   const button=buttons.find(b=>b.key===a.key&&b.gestures.includes(a.gesture));
+   if(!button||!targets.has(a.targetId))continue;
+   if(!shared.has(a.targetId))shared.set(a.targetId,new Set());
+   shared.get(a.targetId).add('与 '+number+' '+button.label+(gestures[a.gesture]||'')+' '+mode);
+  }
+ }
  for(const key of keys){
   const commands=new Map();
   for(const a of f.panelActions||[]){
@@ -647,10 +661,11 @@ function switchLines(f,targets){
    const target=targets.get(a.targetId);
    if(!target)continue;
    const command=key.label+' '+(gestures[a.gesture]??a.gesture)+(verbs[a.action]??a.action);
-   if(!commands.has(command))commands.set(command,[]);
-   commands.get(command).push(target);
+   const related=[...(shared.get(a.targetId)||[])],group=JSON.stringify([command,related]);
+   if(!commands.has(group))commands.set(group,{command,related,lights:[]});
+   commands.get(group).lights.push(target);
   }
-  for(const [command,lights] of commands)lines.push(command+groupedLights(lights));
+  for(const {command,lights,related} of commands.values())lines.push(command+groupedLights(lights),...related);
  }
  if(!lines.length)lines.push(keys.length?'未记录灯控关联':products.panelSpec(f).group);
  return lines;
@@ -748,27 +763,21 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
  });
  const sheets=[],switches=[],low=[],high=[],unknown=[];
  const {links,locations}=E.controlPairs(work.furniture,plan.rooms);
- const methods={wired:'有线',mijia:'智能'};
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
   const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
   if(v.gangs||v.control==='smart'){
-   const supply=v.control!=='smart'?'常规':v.requiresWiring===false?'无线':'零火';
-   const layer=supply==='无线'?'RADIO':supply==='零火'?'NEUTRAL':'NORMAL';
-   const lines=switchLines(f,names).flatMap(s=>wrap(s,16));
-   for(const [peer,kinds] of links.get(p.id)||[]){
-    const number=locations.get(peer)?.number;
-    if(number&&number>code){
-     const mode=[...kinds].map(k=>methods[k]).filter(Boolean).join('／')||'方式待核';
-     lines.push('双控 '+number+' · '+mode);
-    }
-   }
+   const layer=v.control!=='smart'?'NORMAL':v.requiresWiring===false?'RADIO':'NEUTRAL';
+   const supply=!v.gangs?'中控屏':layer==='NORMAL'?'常规':layer==='RADIO'?'无线智能':'零火智能';
+   const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,16));
    switches.push({at,code,h,supply,layer,lines,height:8+lines.length*3.55});
   }
   if(v.gangs)continue;
   const layer=v.control==='sensor'?'RADIO':v.group==='信息类'||v.group==='电子类'||v.control==='smart'?'NEUTRAL':'POWER';
   const purpose=panelPurpose(p),placeholder=/仅留线头|不装插座/.test(purpose);
-  const lines=wrap(purpose,11.5);
+  const controller=purpose.match(/^(.+?)\s*原厂控制器预留$/);
+  const lines=controller?[...wrap(controller[1],11.5),'预留原厂控制器']:wrap(purpose,11.5);
+  if(controller&&/联动兼容性待核/.test(p.name))lines.push('需确认能否联动');
   const bucket=!Number.isFinite(p.finishedBottom)?unknown:p.finishedBottom<=500?low:high;
   bucket.push({at,code,h:placeholder?h.replace(/^H/,'占位'):h,layer,lines,height:2.65+lines.length*2.95});
  }
@@ -803,7 +812,10 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
      entities.push(closed(layer,rect([x,top,x+42,y+height/2-.65])),path(layer,[[x,top+4.9],[x+42,top+4.9]]));
      text([x+1.2,top+3.5],code,2.35,'POWER');text([x+13,top+3.5],row.supply,2.1,layer);
      text([x+34,top+2.55],h,2,layer,'center');
-     lines.forEach((s,j)=>text([x+1.2,top+8.15+j*3.55],s,2.12));
+     lines.forEach((s,j)=>{
+      const shared=s.startsWith('与 ');
+      text([x+(shared?5.4:1.2),top+8.15+j*3.55],s,shared?1.94:2.12,shared?'PANEL_LEADER':'TITLE');
+     });
     }else{
      text([x+.3,y+.74],code,2.1,layer);
      lines.forEach((s,j)=>text([x+7,y+.7+(j-(lines.length-1)/2)*2.95],s,1.98));
@@ -842,7 +854,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
    sheets.push({number:id,name,entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
   });
  }
- plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['仅列灯控按键。曲线表示控制关系，实际线管路径、设备兼容性及双控接法须现场复核。']);
+ plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['灯名下方列出控制同一盏灯的其他按键。仅写“共控”时，方案未注明接法。曲线表示控制关系，不表示线管走向。']);
  const notes=['同一位置的不同底高分别列出。标为占位的点仅作定位，出线位置与设备条件须现场复核。'];
  plate('PL-10A','低位插座点位图',low,'H ≤ 500 mm',notes);
  plate('PL-10B','高位插座点位图',high,'H > 500 mm',notes);

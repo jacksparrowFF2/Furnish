@@ -63,7 +63,7 @@ function core(){
  assert.equal(JSON.stringify([base,plan,work]),before);
  const controlled=[1,2,3,5].map(n=>({...lamp,id:'down'+n,name:'电视侧筒灯 '+n,cx:4600+n*200}));
  const circuit={...panel,panelActions:controlled.map(light=>({...panel.panelActions[0],targetId:light.id}))};
- const electricalWork={...work,furniture:[...controlled,circuit,lamp,socket,{...socket,id:'high',name:'门边电源',mountHeight:501}]};
+ const electricalWork={...work,furniture:[...controlled,circuit,lamp,socket,{...socket,id:'high',name:'门边 · 示例原厂控制器预留（照明），联动兼容性待核',mountHeight:501}]};
  const specialty=D.electricalSet({base,plan,work:electricalWork});
  assert.deepEqual(specialty.sheets.map(s=>s.number),['PL-09','PL-10A','PL-10B']);
  const [lighting,low,high]=specialty.sheets.map(s=>s.entities);
@@ -72,6 +72,7 @@ function core(){
  assert(lighting.some(e=>e.layer==='NORMAL'&&e.points?.length>5));
  assert(low.some(e=>e.value==='H500')&&!low.some(e=>e.value==='H501'));
  assert(high.some(e=>e.value==='H501')&&!high.some(e=>e.value==='H500'));
+ for(const value of ['示例','预留原厂控制器','需确认能否联动'])assert(high.some(e=>e.value===value));
  const raw=DXF.contractor(specialty).split('\r\n');
  assert.equal(raw[raw.indexOf('$TILEMODE')+2],'1');
  assert(raw.includes('*Active'));
@@ -194,6 +195,16 @@ function core(){
  const panelB={...panel,id:'panel-b',name:'阳台开关',cx:5000,panelActions:undefined};
  const panelC={...panel,id:'panel-c',name:'未归属开关',cx:7000,panelActions:undefined};
  const otherLamp={...lamp,id:'lamp-2',name:'第二盏灯'};
+ const linked=methods=>D.electricalSet({base,plan:groupedPlan,work:{...work,furniture:[lamp,otherLamp,
+  {...panelA,panelLinks:[{targetId:panelB.id,methods}]},
+  {...panelB,panelVariant:'xiaomi-wireless-2-white',panelActions:[{...panel.panelActions[0],key:1}]}]}}).sheets[0].entities.map(e=>e.value);
+ const shared=linked([]);
+ assert(shared.includes('无线智能')&&shared.includes('零火智能'));
+ const pair=shared.findIndex(v=>v?.endsWith('右键 共控'));
+ assert(pair>0&&shared[pair-1].includes(lamp.name));
+ assert(!shared.some(v=>/方式待核|智能双控|有线双控/.test(v)));
+ for(const [kind,mode] of [['wired','有线双控'],['mijia','智能双控']])
+  assert(linked([kind]).some(v=>v?.endsWith('右键 '+mode)));
  const controls=switchSet([panelA,panelB,panelC,lamp,otherLamp,socket]);
  const switchValues=switchPageValues(switchDetails(controls)[0]);
  const switchRows=controls.sheets[8].schedule;
@@ -201,7 +212,7 @@ function core(){
  const [a,b,c]=switchRows.map(row=>row.code);
  for(const value of ['区域 · 厨房分区','区域 · 阳台分区','区域 · 未归属区域',a+' ○',b+' ○',c+' ○',
   '左键 单击 切换 L1 · 走廊吸顶灯','左键 双击 关灯 L2 · 第二盏灯','中键 长按 开灯 · 目标缺失','右键 · 未记录灯具',
-  '有线双控／智能双控 '+b,'有线双控／智能双控 '+a,'双控方式待核对 '+c,'双控方式待核对 '+a])
+  '有线双控／智能双控 '+b,'有线双控／智能双控 '+a,'关联面板 '+c,'关联面板 '+a])
   assert(switchValues.includes(value),value);
  assert(DXF.contractor(controls).includes('开关控制明细'));
  const switchesAt=(count,cx,name)=>furnitureAt(count,cx,name).map(({id,name,cx,cy})=>({...panel,id,name,cx,cy,panelActions:undefined}));
