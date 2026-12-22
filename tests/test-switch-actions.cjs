@@ -20,6 +20,22 @@ assert.equal(Electrical.actionTargetLabel({type:'curtain_mijia_3_pro_sheer',bran
 assert.equal(Electrical.actionTargetLabel({...lamp,name:'镜前补光 · 规划占位'}),'镜前补光');
 assert.equal(Electrical.actionTargetLabel({type:'panel_light_300x600',name:'厨房平板灯 · 300×600 · 24W'},['厨房']),'主灯');
 assert.equal(Electrical.actionTargetLabel({type:'panel_light_300x600',name:'厨房备餐平板灯 · 300×600 · 24W'},['厨房']),'备餐平板灯');
+{
+ const source={...panel,panelActions:[{key:0,gesture:'press',action:'toggle',targetId:lamp.id}]};
+ const other={...source,id:'other',panelVariant:'xiaomi-wireless-2-white',rot:90,cx:800};
+ const third={...source,id:'third',panelVariant:'switch1-single',rot:270,cx:900};
+ assert.deepEqual([source,other,third].map(f=>Electrical.switchType(Products.panelSpec(f))),['零火智能','无线智能','常规']);
+ const items=[source,other,third,lamp],before=JSON.stringify(items);
+ const pairs=Electrical.controlPairs({furniture:items});
+ assert.deepEqual(pairs.shared.get(source.id).get(other.id),new Set([lamp.id]));
+ assert.deepEqual([...pairs.links.get(source.id).keys()],[other.id,third.id]);
+ assert.equal(pairs.links.get(source.id).get(other.id).size,0);
+ assert.equal(JSON.stringify(items),before);
+ assert.equal(Electrical.controlPairs(items.slice(0,-1)).links.size,0);
+ assert.equal(Electrical.controlPairs([source,{...other,panelActions:[]},lamp]).links.size,0);
+ const covering=f=>({...f,panelActions:[{key:0,gesture:'press',targetId:curtain.id,action:'open'}]});
+ assert.equal(Electrical.controlPairs([covering(source),covering(other),curtain]).links.size,0);
+}
 const bindings=[
  {key:0,gesture:'press',targetId:lamp.id,action:'toggle'},
  {key:0,gesture:'press',targetId:curtain.id,action:'open'},

@@ -491,7 +491,13 @@ function migratePointNames(furniture){
  }
  return furniture;
 }
-function controlPairs(furniture,rooms){
+function switchType(spec){
+ if(!spec?.gangs)return '';
+ return spec.control!=='smart'?'常规':spec.requiresWiring===false?'无线智能':'零火智能';
+}
+function switchGroup(spec){return spec.gangs?switchType(spec)+'开关':spec.group;}
+function controlPairs(work,rooms){
+ const furniture=Array.isArray(work)?work:work.furniture;
  const panels=furniture.filter(panel),locations=pointLocations(panels,rooms),links=new Map(),references=new Map();
  const switches=new Set(panels.filter(f=>P().panelSpec(f)?.gangs).map(f=>f.id));
  function link(source,target,methods){
@@ -508,7 +514,28 @@ function controlPairs(furniture,rooms){
   references.set(id,new Map(matches.map(({code,targetId})=>[code,targetId])));
   for(const {targetId,methods} of matches)link(id,targetId,methods);
  }
- return {locations,links,references};
+ // Co-control follows valid lighting assignments. Never infer a wiring method
+ // from the product type or persist these derived pairs as panel links.
+ const shared=new Map(),byTarget=new Map();
+ const lights=new Map(panelActionTargets(work).filter(t=>t.kind==='light').map(t=>[t.id,t]));
+ for(const f of panels){
+  if(!switches.has(f.id)||!f.panelActions?.length)continue;
+  const keys=P().panelKeys(f);
+  for(const a of f.panelActions){
+   if(!lights.get(a.targetId)?.actions.includes(a.action)||!keys[a.key]?.gestures.includes(a.gesture))continue;
+   if(!byTarget.has(a.targetId))byTarget.set(a.targetId,new Set());
+   byTarget.get(a.targetId).add(f.id);
+  }
+ }
+ for(const [target,ids] of byTarget)for(const id of ids)for(const peer of ids){
+  if(id===peer)continue;
+  if(!shared.has(id))shared.set(id,new Map());
+  const matches=shared.get(id);
+  if(!matches.has(peer))matches.set(peer,new Set());
+  matches.get(peer).add(target);
+  if(!links.get(id)?.has(peer))link(id,peer,[]);
+ }
+ return {locations,links,references,shared};
 }
 function points(work,plan){
  const panels=new Map(work.furniture.filter(panel).map(f=>[f.id,f]));
@@ -852,6 +879,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,lightingCurves,controlPairs,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

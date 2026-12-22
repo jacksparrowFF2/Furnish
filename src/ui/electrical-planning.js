@@ -66,14 +66,14 @@ globalThis.FurnishElectricalUI=(()=>{
   poseHost=null;return {...sel,id,ids};
  }
  function geometry(){return E.surfaces(canvasEffectivePlan(),state,selItems()[0]);}
- function refreshRelations(){relations=E.controlPairs(state.furniture,ROOMS);}
+ function refreshRelations(){relations=E.controlPairs(state,ROOMS);}
  function relatedIds(){return [...(relations.links.get(ui.sel?.kind==='furn'?ui.sel.id:null)?.keys()||[])];}
  function pairedOverlay(){
   if(!active()&&!ui.layers.furn)return '';
   const markers=relatedIds().map(getF).filter(f=>f&&(!active()||visibleAt(f.cx,f.cy))&&FurnishLayers.visible(state,FurnishLayers.furnitureKey(f)));
   return markers.map(f=>`<g transform="rotate(${drawingRotation()})" pointer-events="none"><circle data-electrical-peer="${esc(f.id)}" cx="${f.cx}" cy="${f.cy}" r="${17/view.s}" fill="none" stroke="#00877e" stroke-width="3" vector-effect="non-scaling-stroke"/></g>`).join('');
  }
- let lightFocus=null;
+ let lightFocus=null,lightFilter='';
  const lightStyles={
   smart:{color:'#009ca6',label:'智能开关'},
   conventional:{color:'#e36d17',label:'常规开关'}
@@ -183,7 +183,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const vertical=Math.abs(back[0])>.7;
    const offset=back.map(v=>v*(vertical?24:halfHeight+10));
    // Keep the numbers of adjacent panels on the wall side, in physical order.
-   const axis=vertical?1:0,spacing=vertical?40:34;
+   const axis=vertical?1:0,spacing=vertical?40:48;
    const peers=anchors.filter(([u,v,p])=>switches.has(p)&&p!==f&&
     Math.abs(vertical?u-x:v-y)<5&&Math.abs(vertical?v-y:u-x)<spacing);
    for(const peer of peers){
@@ -201,9 +201,9 @@ globalThis.FurnishElectricalUI=(()=>{
     }
    }
    for(let ring=0;ring<=switches.size;ring++){
-    const options=ring?[[0,-40*ring],[-32*ring,0],[32*ring,0],[0,40*ring]]:shifted||separated||peers.length?[offset]:[[0,0]];
-    const free=options.find(([a,b])=>!occupied.some(([u,v,h])=>Math.abs(x+a-u)<32&&Math.abs(y+b-v)<halfHeight+h+4)
-     &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<21&&Math.abs(y+b-v)<halfHeight+7));
+    const options=ring?[[0,-40*ring],[-48*ring,0],[48*ring,0],[0,40*ring]]:shifted||separated||peers.length?[offset]:[[0,0]];
+    const free=options.find(([a,b])=>!occupied.some(([u,v,h])=>Math.abs(x+a-u)<46&&Math.abs(y+b-v)<halfHeight+h+4)
+     &&!anchors.some(([u,v,p])=>p!==f&&Math.abs(x+a-u)<28&&Math.abs(y+b-v)<halfHeight+7));
     if(free){[dx,dy]=free;break;}
    }
    occupied.push([x+dx,y+dy,halfHeight]);
@@ -212,8 +212,8 @@ globalThis.FurnishElectricalUI=(()=>{
    const number=relations.locations.get(f.id).number;
    const badge=smart?`<g data-${wireless?'wireless':'neutral'}-for="${esc(f.id)}" transform="translate(0 18)">
     <title>${number} · ${wireless?'无线开关，免布线':'零火供电，预留零线'}</title>
-    <rect x="-15" y="-8" width="30" height="16" rx="6" fill="${wireless?'#16734b':'#28669b'}" stroke="${palette.paper}" stroke-width="1"/>
-    <text text-anchor="middle" dominant-baseline="central" fill="white" font-weight="700" font-size="10">${wireless?'无线':'零火'}</text>
+    <rect x="-22" y="-8" width="44" height="16" rx="6" fill="${wireless?'#16734b':'#28669b'}" stroke="${palette.paper}" stroke-width="1"/>
+    <text text-anchor="middle" dominant-baseline="central" fill="white" font-weight="700" font-size="10">${E.switchType(spec)||'中控屏'}</text>
    </g>`:'';
 
    return marker(f,f.id,!on,`<title>${esc(nm(f.name))}</title>${leader}<g transform="translate(${dx} ${dy-(smart?9:0)})"><rect data-light-switch="${esc(f.id)}" x="-14" y="-9" width="28" height="18" rx="5" fill="#fffaf4" stroke="#a64d31" stroke-width="1.6"/><text fill="#783a28" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="650">${number}</text>${badge}</g>`);
@@ -264,6 +264,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const keys=panels.get(id);
    if(!keys)continue;
    const {source,control}=keys.values().next().value;
+   const type=E.switchType(FurnishProducts.panelSpec(source));
    const style=lightStyles[control],buttons=FurnishProducts.panelKeys(source);
    const active=focused&&[...keys.values()].some(highlight);
    const rows=buttons.map(key=>{
@@ -273,9 +274,9 @@ globalThis.FurnishElectricalUI=(()=>{
     const title=route.stops.map(t=>nm(t.name)).join(' · ');
     return `<button type="button" class="light-key-row" title="${esc(title)}" data-light-row="${esc(routeId(route))}" aria-pressed="${!!focused&&highlight(route)}">${body}</button>`;
    }).join('');
-   cards.push(`<div class="light-card" role="group" aria-label="${number} ${esc(roomName(room))}" data-light-card="${number}" ${active?'data-related':''}>
+   cards.push(`<div class="light-card" role="group" aria-label="${number} ${esc(roomName(room))}" data-light-card="${number}" data-switch-type="${type}" ${active?'data-related':''}>
     <button type="button" class="light-heading" data-light-panel="${esc(id)}" aria-pressed="${lightFocus===id}" title="${esc(nm(source.name))}">
-     <i style="background:${style.color}"></i><b>${number}</b><span>${esc(roomName(room))}</span><small>${style.label} · ${buttons.length} 键</small>
+     <i style="background:${style.color}"></i><b>${number}</b><span>${esc(roomName(room))}</span><small>${type} · ${buttons.length} 键</small>
     </button>${rows}</div>`);
   }
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
@@ -283,7 +284,21 @@ globalThis.FurnishElectricalUI=(()=>{
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
    <p class="muted">${routes.length?'悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
+   <label class="electrical-trigger">开关类型<select data-light-filter><option value="">全部开关</option>${['常规','零火智能','无线智能'].map(type=>`<option ${type===lightFilter?'selected':''}>${type}</option>`).join('')}</select></label>
+   <p data-light-empty class="muted" hidden>当前列表没有这类开关</p>
    <div class="light-routes">${cards.join('')}</div></section>`;
+  const filter=p.querySelector('[data-light-filter]');
+  filter.onchange=()=>{
+   lightFilter=filter.value;
+   let shown=0;
+   for(const card of p.querySelectorAll('[data-light-card]')){
+    const visible=!lightFilter||card.dataset.switchType===lightFilter;
+    card.style.display=visible?'':'none';
+    if(visible)shown++;
+   }
+   p.querySelector('[data-light-empty]').hidden=!lightFilter||!!shown;
+  };
+  filter.onchange();
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
   for(const b of p.querySelectorAll('[data-light-row],[data-light-panel]')){
    const id=b.dataset.lightRow??b.dataset.lightPanel;
@@ -391,7 +406,7 @@ globalThis.FurnishElectricalUI=(()=>{
     :r.variant.series==='screen'?tr('智能中控屏','Smart control screen')
     :r.variant.requiresWiring===false?tr('无线开关','Wireless switch')
     :r.variant.control==='smart'?tr('墙壁开关','Wall switch'):detail;
-   const control=r.variant.control||product.trackSocket?.control,category=controlLabels[control];
+   const control=r.variant.control||product.trackSocket?.control,category=r.variant.gangs?[E.switchType(r.variant),controlLabels[control]?.[1]||'Switch']:controlLabels[control];
    const gangs=r.variant.mechanism?null:gangLabels[r.variant.gangs],amps=r.variant.ratedAmps;
    const tags=[
     category?`<span class="electrical-control" data-control="${control}">${tr(...category)}</span>`:'',
@@ -520,7 +535,7 @@ globalThis.FurnishElectricalUI=(()=>{
   const samePanel=actionsDraft?.work===state&&actionsDraft.id===f.id;
   if(!samePanel||actionsDraft.source!==f.panelActions||actionsDraft.variant!==f.panelVariant){
    actionsDraft={work:state,id:f.id,source:f.panelActions,variant:f.panelVariant,
-    key:samePanel?actionsDraft.key:0,triggers:samePanel?actionsDraft.triggers:new Map(),
+    methods:new Map(),key:samePanel?actionsDraft.key:0,triggers:samePanel?actionsDraft.triggers:new Map(),
     showOtherTargets:samePanel&&actionsDraft.showOtherTargets,entries:structuredClone(f.panelActions||[])};
   }
   return actionsDraft;
@@ -685,7 +700,7 @@ globalThis.FurnishElectricalUI=(()=>{
   if(purpose?.dataset.switchPurpose!==f.id)return;
   const {entries}=draftFor(f),keys=FurnishProducts.panelKeys(f);
   const rows=purposeRows(keys,entries,targets).map(row=>`<div><dt>${esc(row.label)} · ${triggerNames[row.gesture]}</dt><dd>${esc(describeActions(row))}</dd></div>`).join('');
-  const pending=JSON.stringify(entries)!==JSON.stringify(f.panelActions||[]);
+  const pending=!!actionsDraft.methods.size||JSON.stringify(entries)!==JSON.stringify(f.panelActions||[]);
   const summary=(rows?`<dl>${rows}</dl>`:'<p class="muted">尚未配置按键用途</p>')+
    (pending?'<small class="muted">按键配置待应用</small>':'');
   if(purpose.innerHTML!==summary)purpose.innerHTML=summary;
@@ -705,6 +720,23 @@ globalThis.FurnishElectricalUI=(()=>{
       `<option value="${esc(id)}" title="${esc(fullName)}" ${id===selected?'selected':''}>${esc(label)}</option>`).join('')}</optgroup>`:'';
     }).join('');
   };
+  // Method overrides apply to a pair of panels. The actual common lights
+  // follow the draft, including a newly selected target before Apply.
+  const peerControls=()=>{
+   if(!entries.some(a=>targets.get(a.targetId)?.kind==='light'))return '';
+   const furniture=state.furniture.map(item=>item.id===f.id?{...item,panelActions:entries}:item);
+   const {links,locations,shared}=E.controlPairs({furniture,ceilings:state.ceilings},ROOMS);
+   const rows=[];
+   for(const [id,lights] of shared.get(f.id)||[]){
+    const peer=getF(id),number=locations.get(id).number;
+    const common=[...lights].map(target=>targets.get(target)?.label).filter(Boolean);
+    const kinds=links.get(f.id).get(id);
+    const selected=draft.methods.get(id)??(kinds.size===2?'both':[...kinds][0]||'');
+    const options=[['','共控（不指定接法）'],['mijia','智能双控'],['wired','有线双控'],['both','有线和智能双控']];
+    rows.push(`<label class="electrical-trigger"><span>${esc(number)} · ${esc(common.join('、'))}</span><select data-control-peer="${esc(peer.id)}" ${locked||physicalLocked(peer)?'disabled':''}>${options.map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('')}</select></label>`);
+   }
+   return rows.length?'<strong>共控方式（可选）</strong><p class="muted">同一盏灯自动关联。接法按两块面板记录。</p>'+rows.join(''):'';
+  };
   const report=message=>{host.querySelector('[data-action-result]').textContent=message;resized();};
   const render=()=>{
    updateSwitchPurpose(f,targets);
@@ -712,7 +744,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const savedTrigger=draft.triggers.get(key);
    const gesture=gestures.includes(savedTrigger)?savedTrigger:gestures[0];
    const slot=entries.map((entry,i)=>({entry,i})).filter(({entry})=>entry.key===key&&entry.gesture===gesture);
-   host.innerHTML=`<div class="electrical-switch-face" role="group" aria-label="开关正面" style="--switch-face:${finish};--switch-keys:${keys.length}">
+   host.innerHTML=`<strong data-action-type>${E.switchType(FurnishProducts.panelSpec(f))}开关</strong><div class="electrical-switch-face" role="group" aria-label="开关正面" style="--switch-face:${finish};--switch-keys:${keys.length}">
     ${keys.map(item=>`<button type="button" data-action-key="${item.key}" aria-pressed="${item.key===key}"><span>${item.label}</span></button>`).join('')}
    </div><label class="electrical-trigger">触发方式<select data-action-gesture>${gestures.map(option=>`<option value="${option}" ${option===gesture?'selected':''}>${triggerNames[option]}</option>`).join('')}</select></label>
    <div class="actions"><button class="btn" type="button" data-action-add="${key}:${gesture}" ${locked||!groups.length?'disabled':''}>添加动作</button><button class="btn" type="button" data-action-test="${key}:${gesture}" ${slot.length?'':'disabled'}>试按</button></div>
@@ -723,11 +755,16 @@ globalThis.FurnishElectricalUI=(()=>{
       <label>动作<select data-action-verb ${disabled}>${actionOptions(targets.get(entry.targetId),entry.action)}</select></label>
       <button class="btn danger" type="button" data-action-remove aria-label="移除此动作" ${disabled}>移除</button>
      </div>`;
-    }).join('')}<p class="muted" data-action-result role="status"></p><div class="actions"><button class="btn primary" type="button" data-actions-save ${disabled}>应用按键配置</button><button class="btn" type="button" data-actions-reset>重置试按</button></div>`;
+    }).join('')}<div data-control-peers>${peerControls()}</div><p class="muted" data-action-result role="status"></p><div class="actions"><button class="btn primary" type="button" data-actions-save ${disabled}>应用按键配置</button><button class="btn" type="button" data-actions-reset>重置试按</button></div>`;
    resized();
   };
   render();
   host.onchange=e=>{
+   if(e.target.matches('[data-control-peer]')){
+    draft.methods.set(e.target.dataset.controlPeer,e.target.value);
+    updateSwitchPurpose(f,targets);
+    return;
+   }
    if(e.target.matches('[data-action-other-rooms]')){
     draft.showOtherTargets=e.target.checked;
     render();host.querySelector('[data-action-other-rooms]').focus({preventScroll:true});
@@ -743,6 +780,7 @@ globalThis.FurnishElectricalUI=(()=>{
    const entry=entries[Number(row.dataset.actionIndex)];
    if(e.target.matches('[data-action-target]')){
     entry.targetId=e.target.value;
+    host.querySelector('[data-control-peers]').innerHTML=peerControls();
     e.target.innerHTML=targetOptions(entry.targetId);
     const target=targets.get(entry.targetId);
     if(!target?.actions.includes(entry.action))entry.action='toggle';
@@ -778,7 +816,24 @@ globalThis.FurnishElectricalUI=(()=>{
      render();
     }else if(btn.hasAttribute('data-actions-save')){
      const current=getF(f.id),next=entries.length?FurnishProducts.validateField(current,'panelActions',entries):undefined;
-     mutate(()=>{if(next)current.panelActions=next;else delete current.panelActions;},{appearanceEdit:true});
+     const changes=new Map();
+     function assign(source,targetId,methods){
+      const links=(changes.get(source)??source.panelLinks??[]).filter(l=>l.targetId!==targetId);
+      if(methods.length)links.push({targetId,methods});
+      changes.set(source,links.length?FurnishProducts.validateField(source,'panelLinks',links):[]);
+     }
+     for(const select of host.querySelectorAll('[data-control-peer]')){
+      const id=select.dataset.controlPeer;
+      if(!draft.methods.has(id))continue;
+      const peer=getF(id);
+      if(!peer||physicalLocked(peer))throw Error('关联开关不可编辑');
+      const methods=select.value==='both'?['wired','mijia']:select.value?[select.value]:[];
+      assign(current,id,methods);assign(peer,f.id,methods);
+     }
+     mutate(()=>{
+      if(next)current.panelActions=next;else delete current.panelActions;
+      for(const [item,links] of changes)if(links.length)item.panelLinks=links;else delete item.panelLinks;
+     },{appearanceEdit:true});
      toast('已应用按键配置');
     }
    }catch(error){report(error.message);}
@@ -839,7 +894,7 @@ globalThis.FurnishElectricalUI=(()=>{
   };
   if(wall)for(const [variant,style] of Object.entries(products.panelOptions)){
    if(f.type===wall[0]&&products.value(f,'panelVariant')===variant)continue;
-   add(variant,style.group,products.panelProductLabel(style),wall,variant);
+   add(variant,E.switchGroup(style),products.panelProductLabel(style),wall,variant);
   }
   for(const item of items){
    if(f.type===item[0]||!products.definition(item[0])?.trackSocket)continue;
@@ -880,7 +935,7 @@ globalThis.FurnishElectricalUI=(()=>{
   return `<form id="electrical-form">
     ${propertyObjectHeader('',`${r.number} · ${r.variant.label}`,{meta:locked?'<p class="property-lock">已锁定</p>':''})}
     ${furniturePriceField(f,locked)}
-    <div class="form"><div class="full electrical-type-row"><div><small class="muted">名称（款式）</small><div data-electrical-style>${esc(r.variant.label)}</div></div><button type="button" class="btn outline" data-electrical-replace ${dis}>原位替换</button></div>${panelColorSelect(f,'name="panelColor"',dis)}${networkPortControl(f,dis)}</div>${usage}
+    <div class="form"><div class="full electrical-type-row"><div><small class="muted">${E.switchType(r.variant)||'名称（款式）'}</small><div data-electrical-style>${esc(r.variant.label)}</div></div><button type="button" class="btn outline" data-electrical-replace ${dis}>原位替换</button></div>${panelColorSelect(f,'name="panelColor"',dis)}${networkPortControl(f,dis)}</div>${usage}
     <h3>安装高度</h3>${propertyMetrics([['完成面底高',height(r.finishedBottom),r.finishedBottom===null?'':'mm'],['完成面中心高',height(r.finishedCenter),r.finishedCenter===null?'':'mm']])}
     <div class="form"><label class="full">底部离地 · 方案基准 (mm)<input name="bottom" type="number" min="0" max="20000" step="any" value="${r.bottom}" ${dis}></label></div><h3>位置与朝向</h3><div class="form"><label>中心 X (mm)<input name="cx" type="number" step="any" value="${f.cx}" ${dis}></label><label>中心 Y (mm)<input name="cy" type="number" step="any" value="${f.cy}" ${dis}></label><label>朝向 (°)<input name="rot" type="number" step="any" value="${f.rot}" ${dis}></label></div><div class="actions"><button class="btn primary" type="submit" ${dis}>应用面板属性</button></div></form>${actionEditor(f)}<details class="property-fold" data-property-fold="electrical-surface"><summary>贴墙／柜体侧面定位</summary><p class="muted">先应用高度，再选择该高度实际存在的板面。起点距离按面板中心计；放置后可继续独立调整。</p><label>安装面<select id="electrical-surface" ${dis}><option value="">请选择安装面</option>${surfaces.map((s,i)=>`<option value="${esc(s.key)}">${esc(s.label)} · 面${i+1} · ${Number(s.length.toFixed(1))} mm</option>`).join('')}</select></label><label>沿面中心距起点 mm<input id="electrical-offset" type="number" step="any" ${dis}></label><p id="electrical-surface-info" class="muted"></p><button class="btn" id="electrical-place" ${dis}>贴此面放置</button></details><div class="actions"><button class="btn" data-act="dup" ${dis}>复制面板</button><button class="btn danger" data-act="del" ${dis}>删除面板</button></div>`;
  }

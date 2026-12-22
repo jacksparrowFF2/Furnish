@@ -179,7 +179,7 @@ function control(plan,work,fixtures,points){
    }
   }
  }
- const peers=E.controlPairs(work.furniture,plan.rooms).links,order=new Map(points.map((p,i)=>[p.id,i])),
+ const peers=E.controlPairs(work,plan.rooms).links,order=new Map(points.map((p,i)=>[p.id,i])),
   methods={mijia:'智能双控',wired:'有线双控'};
  for(const p of points)for(const [id,kinds] of peers.get(p.id)||[]){
   const peer=panels.get(id);
@@ -762,13 +762,13 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   return {...e,at:projectPoint(e.at)};
  });
  const sheets=[],switches=[],low=[],high=[],unknown=[];
- const {links,locations}=E.controlPairs(work.furniture,plan.rooms);
+ const {links,locations}=E.controlPairs(work,plan.rooms);
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
   const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
   if(v.gangs||v.control==='smart'){
    const layer=v.control!=='smart'?'NORMAL':v.requiresWiring===false?'RADIO':'NEUTRAL';
-   const supply=!v.gangs?'中控屏':layer==='NORMAL'?'常规':layer==='RADIO'?'无线智能':'零火智能';
+   const supply=E.switchType(v)||'中控屏';
    const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,16));
    switches.push({at,code,h,supply,layer,lines,height:8+lines.length*3.55});
   }

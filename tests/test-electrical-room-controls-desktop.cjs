@@ -555,6 +555,39 @@ async function main(){
   const smartRow=dock.locator(`[data-electrical-id="${labelFixture.smart}"]`);
   assert.equal(await smartRow.getAttribute('aria-current'),'true');
   assert.match(await smartRow.locator('..').locator(`[data-electrical-jump="${labelFixture.source}"]`).textContent(),/^双控（智能） · .+ ↗$/);
+  // Two assignments alone should expose the optional method without a manual link.
+  const pair=await page.evaluate(({switchId,lamp})=>{
+   const original=getF(switchId);
+   const copy=panelVariant=>({...original,id:uid(),panelVariant,panelLinks:undefined,
+    panelActions:[{key:0,gesture:'press',targetId:lamp,action:'toggle'}]});
+   const a=copy('xiaomi-2pro-2-white'),b=copy('xiaomi-wireless-2-white');
+   mutate(()=>state.furniture.push(a,b));
+   return [a.id,b.id];
+  },data);
+  await scope.selectOption('all');
+  const newRow=dock.locator(`[data-electrical-id="${pair[0]}"]`);
+  await newRow.evaluate(el=>el.click());
+  assert.equal(await controls.locator('[data-action-type]').textContent(),'零火智能开关');
+  const method=controls.locator(`[data-control-peer="${pair[1]}"]`);
+  assert.equal(await method.inputValue(),'');
+  await method.selectOption('mijia');
+  await controls.locator('[data-actions-save]').click();
+  const readPair=()=>page.evaluate(ids=>ids.map(id=>getF(id).panelLinks?.[0]?.methods||[]),pair);
+  assert.deepEqual(await readPair(),[['mijia'],['mijia']]);
+  await page.evaluate(()=>undo());
+  assert.deepEqual(await readPair(),[[],[]]);
+  await page.evaluate(()=>redo());
+  assert.deepEqual(await readPair(),[['mijia'],['mijia']]);
+  await page.evaluate(()=>FurnishRepository.flush());
+  await page.reload();
+  await page.locator('#repository-loading').waitFor({state:'hidden'});
+  assert.deepEqual(await readPair(),[['mijia'],['mijia']]);
+  await page.evaluate(()=>FurnishElectricalUI.setMode('lighting'));
+  await page.locator('[data-light-filter]').selectOption('无线智能');
+  const cards=page.locator('[data-light-card]:visible');
+  assert((await cards.count())>0);
+  assert(await cards.evaluateAll(items=>items.every(item=>item.dataset.switchType==='无线智能')));
+  await page.screenshot({path:path.join(job.dir,'switch-types.png')});
   assert.deepEqual(errors,[]);
   passed=true;
   console.log(JSON.stringify({passed,run:job.dir,checks:['room filtering in 2D, 3D and walk','independent collapse','whole-plan export','concise device labels and cross-room bindings','switch preview, undo/redo and reload','aligned properties and shared purposes','50 mm threshold and 4 mm saved panel spacing','in-place replacement, obstruction, undo/redo and saved style',...(entranceGroup?['entrance 3D grouped switching, reset and kitchen main light labels']:[]),...(data.livingStrip?['existing ceiling strip shared by two switches','full 3D switch editor and preview']:[]),...(checkCycle?['two-curtain open/stop/close cycle']:[]),...(reserved?['north window reservation, motorized lift, retained binding, v114 save and reload']:[])]}));

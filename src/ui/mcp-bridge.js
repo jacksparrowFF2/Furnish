@@ -91,7 +91,7 @@
  async function assertRevision(args){const source=revisionSource();if(args.planId!==PLAN.id||args.revision!==await revision(source)||source!==revisionSource())throw Error('当前方案已变化，请重新读取 revision');}
  function saving(){return {mode:repositoryClient?.status.mode||'cache',message:repositoryClient?.status.message||'',pending:!!repositoryClient?.pending};}
  function electricalRead(plan){
-  const E=FurnishElectrical,relations=E.controlPairs(state.furniture,plan.rooms);
+  const E=FurnishElectrical,relations=E.controlPairs(state,plan.rooms);
   return E.points(state,plan).map(row=>({
    id:row.id,number:row.number,name:E.displayName(getF(row.id)),
    roomId:row.room?.id??null,roomName:row.room?state.rooms?.[row.room.id]?.name||row.room.name:null,
