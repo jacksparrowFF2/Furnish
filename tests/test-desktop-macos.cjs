@@ -21,7 +21,8 @@ try{
  const installedProject=models.registered(path.resolve(__dirname,'..')).some(p=>p.name==='1601');
  build({out,portable:true,adhoc:true,...(installedProject?{runtimeOnly:true,withProject:'1601'}:{}),platform:'darwin',arch:'arm64',electronExecutable:executable,run:(file,args)=>commands.push({file,args})});
  const full=job.discard('full-portable');
- build({out:full,portable:true,adhoc:true,platform:'darwin',arch:'arm64',electronExecutable:executable,run:()=>{}});
+ build({out:full,revision:'a'.repeat(40),portable:true,adhoc:true,platform:'darwin',arch:'arm64',electronExecutable:executable,run:()=>{}});
+ assert.equal(fs.readFileSync(path.join(full,'Furnish.app/Contents/Resources/build-revision.txt'),'utf8').trim(),'a'.repeat(40));
  assert(!fs.existsSync(path.join(full,'projects/1601')));
  if(installedProject)assert(fs.existsSync(path.join(out,'projects/1601/project.json')));
  const app=path.join(out,'Furnish.app'),binary=path.join(app,'Contents/MacOS/Electron');

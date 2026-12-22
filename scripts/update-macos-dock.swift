@@ -7,7 +7,8 @@ struct DockUpdateError: LocalizedError {
 
 func updateFurnishTile() throws {
     let arguments = CommandLine.arguments
-    guard arguments.count == 2 else {
+    let verify = arguments.count == 3 && arguments[2] == "--verify"
+    guard arguments.count == 2 || verify else {
         throw DockUpdateError(message: "用法：swift scripts/update-macos-dock.swift <Furnish.app 路径>")
     }
 
@@ -38,6 +39,7 @@ func updateFurnishTile() throws {
         }
     }
 
+    if verify { throw DockUpdateError(message: "Dock 路径或书签未指向正式安装包") }
     tile["file-data"] = ["_CFURLString": target, "_CFURLStringType": 15]
     tile["book"] = try app.bookmarkData(options: [.suitableForBookmarkFile])
     tile.removeValue(forKey: "file-mod-date")

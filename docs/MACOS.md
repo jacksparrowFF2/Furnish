@@ -44,20 +44,23 @@ node scripts/doctor-macos.cjs --json > output/mac-preflight/environment.json
 - 便携工作区位于 `.app` **旁边**。本机包连接源码目录。`--portable` 包使用包外层目录的 `projects/workspace.furnish.json`，可加 `--with-project 1601` 随包复制已登记的私有模型。移动时一起保留包旁的程序资源和工作区。
 - 桌面缓存：`~/Library/Application Support/Furnish/desktop/<工作目录哈希>`；不同工作目录隔离，区分大小写的 Mac 文件系统不会混用仅大小写不同的路径。
 - Cmd+S 保存；Cmd+Z / Cmd+Shift+Z 撤销／重做。Mac“编辑”菜单在普通文本输入中调用原生编辑，在画布和编辑器中沿现有键盘／撤销链处理。关闭最后一个窗口后保留应用及其后台，点击 Dock 或再次启动可重开；Cmd+Q 才退出并关闭自己拥有的后台，借用后台保留。
+
+## 一键更新
+
+在 Apple Silicon Mac 主仓库的 `main` 上完成提交，暂停正式方案写入后运行 `npm run desktop:update`，也可双击根目录的 `update-furnish.command`。首次使用先按下节配置登录钥匙串与 `.local/macos-signing.json`，保持已固定的 Dock 入口和桌面 MCP 可用。命令本身不执行 Git 提交、拉取或推送。纯文档改动无需更新应用。
+
+1. 核对主目录、提交、工作区和证书。除本地附件目录外，未提交改动会中止更新。在全新 .noindex 目录构建本机包，签名前写入提交号，运行隔离启动与签名连续性验证。
+2. 独立打包便携 DMG，挂载并启动可写副本，通过后发布到 `release/dmg/`。本机签名包及旧版备份留作重试和回退，便携打包临时目录在完成后释放。
+3. 通过正式窗口 MCP 核对保存状态和项目。必要时先启动已安装的版本。仅对已保存且无待写入的正式实例请求正常退出。检查旧版签名要求后安装，刷新并回读 Dock 路径及书签。启动固定入口，比对正式文件路径、项目、活动方案与家具 ID。首次安装没有旧窗口基线。
+4. 验收目录位于 `verification.noindex/macos-updates/`。只读查询本次启动的文稿权限日志，无法匹配时标记未验证，仍需观察实际提示。命令不会替用户授予权限。清理仅限提交历史上有验收记录且 SHA-256 匹配的项目 DMG，按提交顺序保留最近两个。无记录或被改动的文件保留，另行核实。
+
+**中断处理。** 脚本在 `.local/macos-updates/` 按完整提交号记录已通过的构建阶段，解决提示或失败原因后重跑同一命令。重复运行会复核签名与镜像摘要，已安装相同提交时跳过替换和退出，仍检查 Dock 和正式窗口。若 Dock 或项目恢复失败，先看安装器打印的备份路径和当前实体包，勿假设已回退。硬中断留下 `running.lock` 时核对其中的 PID、子进程和并行会话，确认没有活动任务后方可移走该锁。同名 DMG 没有匹配记录时先保留并核实来源，禁止直接覆盖。
+
 ## 日常版固定签名与安装
 
-在 Xcode 设置的 Apple Accounts 中选自己的账号和团队，在 Manage Certificates 中创建或选用 Apple Development 代码签名身份（已有 Developer ID Application 也可）。私钥留在登录钥匙串。运行 `security find-identity -v -p codesigning`，核对团队并把所选证书的 40 位指纹填入下行，也可在仓库内被忽略的 `.local/macos-signing.json` 写入 `{"fingerprint":"证书的40位指纹"}`，仅存公开指纹。环境变量优先。不要提交私钥或设置全局信任。没有有效身份时停止日常打包。
+在 Xcode 设置的 Apple Accounts 中选自己的账号和团队，在 Manage Certificates 中创建或选用 Apple Development 代码签名身份。私钥留在登录钥匙串。运行 `security find-identity -v -p codesigning`，核对团队并在主目录被忽略的 `.local/macos-signing.json` 写入 `{"fingerprint":"证书的40位指纹"}`，仅存公开指纹。若设置环境变量 `FURNISH_MAC_SIGN_IDENTITY`，须与文件一致。不要提交私钥或设置全局信任。没有有效身份时停止日常打包。
 
-```bash
-export FURNISH_MAC_SIGN_IDENTITY='替换为固定的40位指纹'
-out="release/Furnish-darwin-$(uname -m)-$(git rev-parse --short HEAD).noindex"
-node scripts/package-desktop.cjs --out "$out" &&
-  FURNISH_DESKTOP_EXE="$PWD/$out/Furnish.app/Contents/MacOS/Electron" node scripts/verify-desktop-startup.cjs &&
-  node scripts/macos-signing.cjs "$out/Furnish.app" &&
-  open "$HOME/Applications/Furnish.app"
-```
-
-执行前保存并用 Cmd+Q 正常退出旧版。若仅安装被运行检查阻止，退出后从安装命令继续。固定实体路径为 `~/Applications/Furnish.app`，原仓库的工作目录与缓存键沿用。首次迁移保留旧链接和目标，后续旧包留在安装器打印的隐藏 .noindex 备份目录。只在新版验收后清理。已固定的 Dock 项由脚本同步，未固定时可从 Applications 手动拖入。若 Dock 步骤失败，先核实安装结果，再单独运行 `swift scripts/update-macos-dock.swift ~/Applications/Furnish.app`。检查 `.local/desktop-executable.json` 和 `FURNISH_DESKTOP_EXE` 是否另行覆盖启动路径。
+固定实体路径为 `~/Applications/Furnish.app`，原仓库的工作目录与缓存键沿用。首次迁移保留旧链接和目标，后续旧包留在安装器打印的隐藏 .noindex 备份目录。只在新版验收后清理。已固定的 Dock 项由脚本同步，未固定时可从 Applications 手动拖入。若 Dock 步骤失败，先核实安装结果，再单独运行 `swift scripts/update-macos-dock.swift ~/Applications/Furnish.app`。检查 `.local/desktop-executable.json` 和 `FURNISH_DESKTOP_EXE` 是否另行覆盖启动路径。
 
 本机包核对证书、标识 `local.furnish.desktop` 和系统生成的指定要求，拒绝按 cdhash 绑定。启动测试在隔离副本中用同一身份签署两种不同内容并比较要求。两处都未设置指纹时该测试只做临时签名启动检查。更新时旧实体包也须通过相同证书与要求检查，证书轮换前需另行核对新旧要求并安排迁移。原理见 [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。
 
@@ -73,13 +76,13 @@ node scripts/package-desktop.cjs --portable --adhoc --out "$HOME/Documents/Furni
 
 ## DMG 打包与本机更新
 
-从最新本地 `main` 在 Apple Silicon Mac 上执行。每次选择全新的打包工作目录。
+日常更新由一键入口完成。以下分步命令仅供排查独立便携包，使用新的临时目录和镜像路径，避免占用一键入口的正式输出。
 
 ```bash
 revision="$(git rev-parse --short HEAD)"
 version="$(node -p 'require("./package.json").version')"
 staging="release/build-${revision}.noindex"
-image="release/dmg/Furnish-${version}-${revision}.dmg"
+image="$staging/Furnish-${version}-${revision}.dmg"
 node scripts/package-desktop.cjs --portable --adhoc --out "$staging/Furnish-macos-arm64" &&
   bash scripts/package-macos-dmg.sh "$staging/Furnish-macos-arm64" "$image" &&
   node tests/test-desktop-portable.cjs "$image"

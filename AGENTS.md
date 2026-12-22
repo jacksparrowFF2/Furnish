@@ -62,12 +62,12 @@
 
 ## macOS 正式更新与文稿授权
 
-所有会话在本机更新 Furnish 时，应用改动汇总到主目录 `main` 后，默认按以下顺序执行[日常版固定签名与安装](docs/MACOS.md#日常版固定签名与安装)。沿用现有配置，无需用户逐次提醒或重新配置证书。
+所有会话在本机更新 Furnish 时，应用改动汇总到主目录 `main` 并通过适用检查后，直接执行 **`npm run desktop:update`**。从主目录运行并等待完成，默认不拆分或跳过步骤。Finder 双击 `update-furnish.command` 调用同一入口。详见[一键更新](docs/MACOS.md#一键更新)。
 
-1. **复用签名身份。** 保持 Bundle ID `local.furnish.desktop`，复用登录钥匙串中的同一 Apple Development 身份。主目录 `.local/macos-signing.json` 只存公开指纹，不提交到 Git。环境变量 `FURNISH_MAC_SIGN_IDENTITY` 优先，若已设置须核对与本机配置一致。用 `security find-identity -v -p codesigning` 核实有效性。缺失、过期、指纹冲突或证书轮换时暂停正式更新，保留旧版，说明原因并单独处理身份迁移。禁止自动改选证书、重建私钥或降级为临时签名。
-2. **构建并隔离验收。** 在主目录选用全新的 `out="release/Furnish-darwin-$(uname -m)-$(git rev-parse --short HEAD).noindex"`，已存在则另加唯一后缀。执行 `node scripts/package-desktop.cjs --out "$out"`，再执行 `FURNISH_DESKTOP_EXE="$PWD/$out/Furnish.app/Contents/MacOS/Electron" node scripts/verify-desktop-startup.cjs`。确认使用正式身份验证签名连续性，临时签名启动测试不能代替。正式包禁用 `--portable` 和 `--adhoc`，便携 DMG 单独构建。
-3. **固定路径安装。** 先核对原工作目录、活动项目、方案与保存状态，协调并行写入。确认无待保存修改后用 Cmd+Q 正常退出，禁止强关。仅在构建和验收通过后运行 `node scripts/macos-signing.cjs "$out/Furnish.app"`，由安装器校验新旧证书、指定要求（designated requirement）及工作目录，备份旧版并同步 Dock。指定要求须一致且不得绑定 cdhash，构建的 CDHash 可以变化。不得绕过校验手工覆盖或把 `~/Applications/Furnish.app` 改回指向版本目录的符号链接。若 Dock 更新失败，先检查实际安装结果，再按文档单独修复 Dock。
-4. **正式重启复验。** 从 `open "$HOME/Applications/Furnish.app"` 启动，核对实体路径、Dock、实际进程和日常启动配置均指向固定安装包。只读确认原项目和方案从原正式文件恢复，无待保存修改，并检查相同的「文稿」访问是否再次要求授权。报告签名、安装、项目恢复和弹窗实测结果，未观察到的步骤标明未验证。若重复提示，核对请求进程、访问资源、实际路径和新旧签名要求，区分钥匙串签名请求与文稿访问请求。不得重置或修改 TCC、授予全盘访问权限或降低系统安全设置。
+- 运行前协调并行会话，确保没有正在进行的正式方案写入、打包或切换。脚本不提交代码，遇到未提交改动、签名冲突、待保存状态或运行锁时，先处理原因再重跑同一命令。不得清理他人改动或强关应用。
+- 沿用登录钥匙串中的 Apple Development 身份和 `.local/macos-signing.json` 的公开指纹，不提交本机配置。若设置 `FURNISH_MAC_SIGN_IDENTITY` 须一致。缺失、过期或轮换时保留原版并单独处理迁移。禁止自动更换证书、重建私钥或退回临时签名。仅独立便携 DMG 使用 `--portable --adhoc`。
+- 保持 `local.furnish.desktop`、签名指定要求和实体路径 `~/Applications/Furnish.app`。CDHash 可随版本变化。禁止绕过安装器手工覆盖、链接到版本目录或让日常入口指向测试包。
+- 交付核对脚本返回值和报告，区分签名、DMG、Dock、正式项目恢复及「文稿」弹窗证据。日志不足时报告未验证。若再次弹窗，核实请求进程、资源、实际路径及新旧签名要求，区分签名私钥请求与文稿授权。不得重置或修改 TCC、授予全盘访问权限或降低系统安全设置。
 
 ## 验证与交付
 
