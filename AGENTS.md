@@ -60,6 +60,15 @@
 - 外观重做若改变门径、轴心、实体或完整行程，即使未新增字段，也须更新适用型号的缓存／空间确认语义，复验实际生产实体与完整扫掠；无关型号及价格、配色等非空间编辑不应失效。保留原类型与旧实例数据，不批量套用新默认值。
 - 在新目录或副本中精修，保留上一有效资产，发布校验失败不得覆盖。以同源生产预览与参考图做正面／斜视／开合目视对照；视觉还原与尺寸／空间验证分别报告。TG10K60W的近照精修见 `docs/WASHER-LITTLESWAN-TG10K60W.md`，其中门径、开角、Alpha与部件数均是案例参数，不作为通用默认值。
 
+## macOS 正式更新与文稿授权
+
+所有会话在本机更新 Furnish 时，应用改动汇总到主目录 `main` 后，默认按以下顺序执行[日常版固定签名与安装](docs/MACOS.md#日常版固定签名与安装)。沿用现有配置，无需用户逐次提醒或重新配置证书。
+
+1. **复用签名身份。** 保持 Bundle ID `local.furnish.desktop`，复用登录钥匙串中的同一 Apple Development 身份。主目录 `.local/macos-signing.json` 只存公开指纹，不提交到 Git。环境变量 `FURNISH_MAC_SIGN_IDENTITY` 优先，若已设置须核对与本机配置一致。用 `security find-identity -v -p codesigning` 核实有效性。缺失、过期、指纹冲突或证书轮换时暂停正式更新，保留旧版，说明原因并单独处理身份迁移。禁止自动改选证书、重建私钥或降级为临时签名。
+2. **构建并隔离验收。** 在主目录选用全新的 `out="release/Furnish-darwin-$(uname -m)-$(git rev-parse --short HEAD).noindex"`，已存在则另加唯一后缀。执行 `node scripts/package-desktop.cjs --out "$out"`，再执行 `FURNISH_DESKTOP_EXE="$PWD/$out/Furnish.app/Contents/MacOS/Electron" node scripts/verify-desktop-startup.cjs`。确认使用正式身份验证签名连续性，临时签名启动测试不能代替。正式包禁用 `--portable` 和 `--adhoc`，便携 DMG 单独构建。
+3. **固定路径安装。** 先核对原工作目录、活动项目、方案与保存状态，协调并行写入。确认无待保存修改后用 Cmd+Q 正常退出，禁止强关。仅在构建和验收通过后运行 `node scripts/macos-signing.cjs "$out/Furnish.app"`，由安装器校验新旧证书、指定要求（designated requirement）及工作目录，备份旧版并同步 Dock。指定要求须一致且不得绑定 cdhash，构建的 CDHash 可以变化。不得绕过校验手工覆盖或把 `~/Applications/Furnish.app` 改回指向版本目录的符号链接。若 Dock 更新失败，先检查实际安装结果，再按文档单独修复 Dock。
+4. **正式重启复验。** 从 `open "$HOME/Applications/Furnish.app"` 启动，核对实体路径、Dock、实际进程和日常启动配置均指向固定安装包。只读确认原项目和方案从原正式文件恢复，无待保存修改，并检查相同的「文稿」访问是否再次要求授权。报告签名、安装、项目恢复和弹窗实测结果，未观察到的步骤标明未验证。若重复提示，核对请求进程、访问资源、实际路径和新旧签名要求，区分钥匙串签名请求与文稿访问请求。不得重置或修改 TCC、授予全盘访问权限或降低系统安全设置。
+
 ## 验证与交付
 
 - `release/` 存放 Furnish 桌面包。`output/` 存放按需生成的预览和分享包。按项目留存的模型预览放在项目的 `assets/previews/`。自动和手动验证的隔离副本、测试截图、日志、报告及归档统一写入仓库根目录的 `verification.noindex/`；新验证入口复用 `scripts/lib/test-artifacts.cjs`。精选长期验收证据归档到 `docs/validation/`。见 [生成物与资料约定](docs/OUTPUT-ARTIFACTS.md)。
@@ -67,7 +76,6 @@
 - 用户要求读取或调整当前装修方案时，优先使用 Furnish 专用 MCP（见 `docs/MCP.md`）：先读取当前窗口的 planId／revision，修改携带唯一 requestId；方案、家具编辑及空间核对沿已有接口，不直接改正式 JSON。探索性设计先复制方案，用户明确要求修改当前方案时按其范围执行；自动化测试仍在隔离副本进行。保存回执为 applied:true／persisted:false 时须报告未保存，不换请求 ID 盲目重试。
 - 默认优先使用桌面快捷方式启动的 Furnish 复现界面问题和做最终目视验收，核对其工作目录、当前方案和正式保存位置；浏览器作为补充验证。正式窗口以只读检查为主，修改布置、保存、导入、恢复等测试先复制当前正式文件，在同一打包 EXE 的独立工作目录、缓存和端口下执行，不直接改用户方案。桌面与浏览器缓存独立，不以其中一端缓存覆盖另一端未保存编辑。操作方式见 `docs/DESKTOP.md`。
 - macOS 测试应用、临时打包及应用备份放在 `.noindex` 后缀目录中，避免进入聚焦搜索；复用 test-artifacts 新建隔离运行目录。清理前核对 `~/Applications/Furnish.app` 的真实目标和运行进程，不将正式应用的符号链接目标误当作闲置副本。显式打包 `--out` 也遵守此约定。
-- 本机 macOS 正式桌面包升级并通过验收后，同步更新 `~/Applications/Furnish.app` 和 Dock 中已固定的 Furnish；核对两个入口都指向新版并连接原工作目录。临时验证包沿用隔离入口。见 [macOS 日常入口](docs/MACOS.md#日常入口与文件位置)。
 - 每次应用更新汇总到 `main` 后，在 macOS 重新打包并验收最新正式桌面版，同时生成该提交对应的便携 DMG。验收并切换正式入口后，`release/dmg/` 只保留最近两个已验证构建的 `Furnish-<应用版本>-<提交短哈希>.dmg`，未满两个时全部保留。删除前确认是此目录内由项目生成的旧 DMG。失败或未验证的构建不计入保留版本。发布包、项目文件、缓存和已安装应用沿各自约定管理。见 [DMG 打包与本机更新](docs/MACOS.md#dmg-打包与本机更新)。
 - 验证结束并关闭测试进程后，默认通过 `scripts/lib/test-artifacts.cjs` 的归属接口清理本次登记的可再生成源码／资产副本与缓存，正常结束的失败验证也清理副本；保留用户方案、浏览器持久存储、截图、日志及报告。不要将含方案或证据的父目录登记为 disposable。临时调试保留使用 `.keep` 或 `FURNISH_KEEP_TEST_WORKSPACES=1`，不在普通验证入口无条件强制保留。交互式多轮对照、签名包等特殊生命周期须明确保留原因及后续清理范围；运行中／中断锁、未知旧目录不自动扫除。契约见 `docs/TEST-ARTIFACTS.md`。
 - 默认采用增量检查：根据实际改动，只检查改动模块及相关依赖、调用方和受影响的数据链路，运行对应语法检查、回归测试及适用的浏览器／视觉验收；不默认运行 `node scripts/check.cjs` 全量检查，也不遍历无关的历史生成预览。
