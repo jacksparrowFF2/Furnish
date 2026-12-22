@@ -714,55 +714,115 @@ function crosses(a,b,c,d){
  const side=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
  return side(a,b,c)*side(a,b,d)<-1e-7&&side(c,d,a)*side(c,d,b)<-1e-7;
 }
-// Fit variable-height callouts to the two gutters. Preserve terminal order
-// for close runs; uncrossing two segments strictly shortens total length.
-function electricalColumns(rows){
- const pages=[],ordered=rows.slice().sort((a,b)=>a.at[0]-b.at[0]);
- let cut=0,cost=Infinity,leftHeight=0,rightHeight=rows.reduce((n,r)=>n+r.height,0);
- // Move the dividing line only as far as necessary to avoid a continuation.
- for(let i=0;i<=ordered.length;i++){
-  const l=ordered[i-1]?.at[0]??0,r=ordered[i]?.at[0]??Infinity;
-  const score=1000*Math.max(0,leftHeight-152,rightHeight-152)+Math.max(0,l-136,136-r);
-  if(l!==r&&score<cost){cost=score;cut=i;}
-  if(i<ordered.length){leftHeight+=ordered[i].height;rightHeight-=ordered[i].height;}
- }
- for(const [side,group] of [ordered.slice(0,cut),ordered.slice(cut)].entries()){
-  const queue=group
-   .sort((a,b)=>a.at[1]-b.at[1]||a.at[0]-b.at[0]);
-  let pageIndex=0;
-  for(let first=0;first<queue.length;){
-   let used=0,last=first;
-   while(last<queue.length&&used+queue[last].height<=152)used+=queue[last++].height;
-   if(last===first)throw Error('电气标注过长，请精简 '+queue[first].code+' 的说明');
-   const column=queue.slice(first,last),edge=side?211:61;
-   first=last;
-   const arrange=()=>{
-    let y=23;
-    for(const row of column){
-     row.y=Math.max(y+row.height/2,row.at[1]);y=row.y+row.height/2;
+// Cut the backdrop in model geometry too so CAD and print have the same gaps.
+function switchBackdrop(backdrop,column){
+ return backdrop.flatMap(e=>{
+  if(!e.points)return [e];
+  const points=e.closed?[...e.points,e.points[0]]:e.points;
+  let parts=points.slice(1).map((b,i)=>[points[i],b]),changed=false;
+  for(const {box} of column)parts=parts.flatMap(([a,b])=>{
+   const interval=[];
+   if(!segmentHits(a,b,box,interval))return [[a,b]];
+   changed=true;
+   const [start,end]=interval,at=t=>a.map((v,i)=>v+t*(b[i]-v));
+   const outside=[];
+   if(start>1e-6)outside.push([a,at(start)]);
+   if(end<1-1e-6)outside.push([at(end),b]);
+   return outside;
+  });
+  return changed?parts.map(pair=>path(e.layer,pair)):[e];
+ });
+}
+// Place switch cards in unused parts of the lighting plan. Keep labels off
+// control curves, and prefer a clear elbow to running across a circuit.
+function switchLabels(rows,backdrop,controls,lamps){
+ if(!rows.length)return [[]];
+ const lines=controls.flatMap(e=>e.points.slice(1).map((b,i)=>[e.points[i],b]));
+ const fixed=annotationBoxes(backdrop);
+ const reserve=([x,y],r)=>fixed.push([x-r,y-r,x+r,y+r]);
+ backdrop.filter(e=>e.shape).forEach(e=>reserve(e.at,1.2));
+ rows.forEach(p=>reserve(p.at,1.2));
+ lamps.forEach(p=>reserve(p,1.85));
+ const walls=backdrop.flatMap(e=>e.points?e.points.slice(e.closed?0:1).map((b,i)=>[e.points[e.closed?(i+e.points.length-1)%e.points.length:i],b]):[]);
+ const segments=points=>points.slice(1).map((b,i)=>[points[i],b]);
+ const outline=backdrop.filter(e=>e.layer==='CONTEXT'&&e.closed).flatMap(e=>e.points);
+ const limits=[0,1].map(i=>outline.map(p=>p[i]));
+ const bounds=[...limits.map(v=>Math.min(...v)),...limits.map(v=>Math.max(...v))];
+ const conflicts=(a,b)=>overlaps(a.box,b.box)||a.parts.some(([p,q])=>segmentHits(p,q,b.box)||
+  b.parts.some(([r,s])=>crosses(p,q,r,s)))||b.parts.some(([p,q])=>segmentHits(p,q,a.box));
+ const candidates=rows.map(row=>{
+  const {at,width:w,height:h}=row,[x,y]=at,options=[];
+  for(const radius of [36,220]){
+   const nearby=radius>36?lines:lines.filter(([p,q])=>segmentHits(p,q,[x-40,y-40,x+40,y+40]));
+   const clamp=(u,a,b)=>Math.min(b,Math.max(a,u));
+   for(let top=Math.max(21,y-h-radius);top+h<177&&top<y+radius;top+=1){
+    for(let left=Math.max(18,x-w-radius);left+w<255&&left<x+radius;left+=1){
+     const right=left+w,bottom=top+h,box=[left,top,right,bottom];
+     const end=[clamp(x,left,right),clamp(y,top,bottom)];
+     const dist=Math.hypot(x-end[0],y-end[1]);
+     if(dist<2||dist>radius||fixed.some(b=>overlaps(b,box)))continue;
+     if(lines.some(([a,b])=>segmentHits(a,b,box)))continue;
+     const wallCost=walls.some(([a,b])=>segmentHits(a,b,box))?10:overlaps(bounds,box)?2:0;
+     const horizontal=x<left||x>right;
+     if(horizontal)end[1]=clamp(y,top+1.9,bottom-1.9);
+     else end[0]=clamp(x,left+2,right-2);
+     const [u,v]=end;
+     const paths=[[at,end]];
+     if(Math.abs(x-u)>1&&Math.abs(y-v)>1){
+      paths.push([at,[x,v],end],[at,[u,y],end]);
+      const knee=horizontal?[u+Math.sign(x-u)*2.5,v]:[u,v+Math.sign(y-v)*2.5];
+      paths.push([at,knee,end]);
+      for(const d of [-3,3])paths.push([at,[x+d,y],end],[at,[x,y+d],end]);
+     }
+     let best;
+     for(const points of paths){
+      const parts=segments(points);
+      if(radius===36&&parts.some(([a,b])=>rows.some(r=>r!==row&&segmentHits(a,b,[r.at[0]-.4,r.at[1]-.4,r.at[0]+.4,r.at[1]+.4]))))continue;
+      if(radius===36&&parts.some(([a,b])=>lamps.some(([cx,cy])=>segmentHits(a,b,[cx-1.3,cy-1.3,cx+1.3,cy+1.3]))))continue;
+      const distance=parts.reduce((n,[a,b])=>n+Math.hypot(a[0]-b[0],a[1]-b[1]),0);
+      const count=parts.reduce((n,[a,b])=>n+nearby.filter(([p,q])=>crosses(a,b,p,q)).length,0);
+      const cost=wallCost+distance+count*24+Math.max(0,distance-22)*5+(parts.length-1)*2;
+      if(!best||cost<best.cost)best={...row,box,end,knee:points.length===3?points[1]:null,parts,cost};
+     }
+     if(best)options.push(best);
     }
-    y=175;
-    for(let i=column.length-1;i>=0;i--){
-     const row=column[i];
-     row.y=Math.min(y-row.height/2,row.y);y=row.y-row.height/2;
-     row.end=[edge,row.y];
-    }
-   };
-   arrange();
-   // Keep slots fixed for equal-height rows; reflow when heights differ.
-   for(let pass=0;pass<column.length;pass++){
-    let changed=false;
-    for(let i=0;i<column.length;i++)for(let j=i+1;j<column.length;j++){
-     const a=column[i],b=column[j];
-     if(!crosses(a.at,a.end,b.at,b.end))continue;
-     column[i]=b;column[j]=a;arrange();changed=true;
-    }
-    if(!changed)break;
    }
-   (pages[pageIndex++]??=[]).push(...column);
+   if(options.length)break;
   }
+  return options.sort((a,b)=>a.cost-b.cost);
+ });
+ const pages=[];
+ let pending=rows.map((_,i)=>i);
+ while(pending.length){
+  let best;
+  const tryOrder=order=>{
+   const placed=[],rest=[];
+   let score=0;
+   for(const i of order){
+    const candidate=candidates[i].find(p=>placed.every(b=>!conflicts(p,b)));
+    if(candidate){placed.push(candidate);score+=candidate.cost**2;}
+    else rest.push(i);
+   }
+   score+=rest.length*1e7;
+   if(!best||score<best.score)best={placed,rest,score};
+  };
+  tryOrder(pending.slice().sort((a,b)=>candidates[a].length-candidates[b].length));
+  for(const first of pending.slice(0,40))tryOrder([first,...pending.filter(i=>i!==first)]);
+  for(let k=0;k<35&&pending.length<60;k++){
+   const rank=i=>Math.sin(i*373+k*71+i*k);
+   tryOrder(pending.slice().sort((a,b)=>rank(a)-rank(b)));
+  }
+  if(!best.placed.length)throw Error('开关标注无可用位置，请检查 '+rows[pending[0]].code);
+  // Move perimeter cards outwards when a clear short run is still available.
+  best.placed.forEach((card,i)=>{
+   if(!overlaps(bounds,card.box))return;
+   const outer=candidates[rows.findIndex(r=>r.at===card.at)].find(p=>
+    p.cost<=Math.min(22,card.cost+4)&&!overlaps(bounds,p.box)&&best.placed.every(b=>b===card||!conflicts(p,b)));
+   if(outer)best.placed[i]=outer;
+  });
+  pages.push(best.placed);pending=best.rest;
  }
- return pages.length?pages:[[]];
+ return pages;
 }
 // Project onto the visible wall outline, never onto a construction joint.
 // The measurement is along the wall (not the normal gap behind the plate).
@@ -860,7 +920,7 @@ function lateralReferences(items,rotation,plan,work){
  }
  return labels;
 }
-function segmentHits(a,b,box){
+function segmentHits(a,b,box,interval){
  let start=0,end=1;
  for(let i=0;i<2;i++){
   const d=b[i]-a[i];
@@ -868,6 +928,7 @@ function segmentHits(a,b,box){
   const t=(box[i]-a[i])/d,s=(box[i+2]-a[i])/d;
   start=Math.max(start,Math.min(t,s));end=Math.min(end,Math.max(t,s));
  }
+ if(interval)interval.push(start,end);
  return start<=end;
 }
 // Search free intervals on each side at increasing distances from the point.
@@ -1027,8 +1088,8 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   if(v.gangs||v.control==='smart'){
    const layer=v.control!=='smart'?'NORMAL':v.requiresWiring===false?'RADIO':'NEUTRAL';
    const supply=E.switchType(v)||'中控屏';
-   const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,16));
-   switches.push({...mount,at,code,h,offset,supply,layer,lines,height:8+lines.length*3.55});
+   const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,13));
+   switches.push({...mount,at,code,h,offset,supply,layer,lines,width:24,height:4.6+lines.length*2.4});
   }
   if(v.gangs)continue;
   const purpose=panelPurpose(p);
@@ -1040,14 +1101,28 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   bucket.push({...mount,at,code,h,offset,lines,width:21,height:3.45+lines.length*2.35});
  }
  function plate(number,name,rows,summary,notes){
-  const lighting=number==='PL-09',columns=lighting?electricalColumns(rows):outletLabels(rows,backdrop);
+  const lighting=number==='PL-09',controls=[],lamps=[];
+  if(lighting){
+   curves.forEach((curve,i)=>{
+    const {source,control}=map.routes[i];
+    const points=curve.points.map(p=>projectPoint(center(p)));
+    // The sheet has one leader per plate, even for multi-key controls.
+    points[0]=projectPoint(center(source));
+    controls.push(path(control==='smart'?'SMART':'NORMAL',points));
+   });
+   for(const t of lights.values()){
+    if(t.stripLines?.length)for(const strip of t.stripLines)controls.push(path('STRIP',strip.map(projectPoint)));
+    else lamps.push(projectPoint(center(t)));
+   }
+  }
+  const columns=lighting?switchLabels(rows,backdrop,controls,lamps):outletLabels(rows,backdrop);
   columns.forEach((column,pageIndex)=>{
    const id=pageIndex?number+'-'+String(pageIndex+1).padStart(2,'0'):number,entities=[];
    const text=(at,value,size,layer='TITLE',align='left')=>entities.push({...label(layer,at,value,size,align),halo:true,font:'hei'});
    makeStamp(entities,{name,number:id,project,design,date,scale:'1:'+ratio,index:lighting?8:9});
    text([19,15],id,2.8,'POWER');text([41,15],name,3.05);
    text([83,15],summary+'    /    '+rows.length+' 处'+(columns.length>1?'    第 '+(pageIndex+1)+' / '+columns.length+' 页':''),2.3);
-   entities.push(path('TITLE',[[19,19],[254,19]]),...backdrop);
+   entities.push(path('TITLE',[[19,19],[254,19]]),...(lighting?switchBackdrop(backdrop,column):backdrop));
    if(settings.northAngle!==null){
     const tail=[239,13],dir=D.rotate([0,-4],settings.northAngle+settings.rotation),tip=add(tail,dir);
     const wing=a=>add(tip,D.rotate([0,1.6],settings.northAngle+settings.rotation+a));
@@ -1055,10 +1130,9 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
    }
    const ring=(p,r,layer)=>entities.push(closed(layer,Array.from({length:24},(_,j)=>add(p,[r*Math.cos(j*Math.PI/12),r*Math.sin(j*Math.PI/12)]))));
    if(lighting){
-    curves.forEach((curve,i)=>entities.push(path(map.routes[i].control==='smart'?'SMART':'NORMAL',curve.points.map(p=>projectPoint(center(p))))));
-    for(const t of lights.values()){
-     if(t.stripLines?.length){for(const strip of t.stripLines)entities.push(path('STRIP',strip.map(projectPoint)));continue;}
-     const p=projectPoint(center(t));ring(p,1.25,'LIGHT');
+    entities.push(...controls);
+    for(const p of lamps){
+     ring(p,1.25,'LIGHT');
      for(const sign of [-1,1])entities.push(path('LIGHT',[add(p,[-.73,sign*.73]),add(p,[.73,-sign*.73])]));
     }
    }
@@ -1066,14 +1140,14 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
     const {at,end,code,h,lines}=row;
     entities.push(path('PANEL_LEADER',row.knee?[at,row.knee,end]:[at,end]));
     if(lighting){
-     const {y,layer,height}=row,x=end[0]===61?19:211,top=y-height/2+.65;
-     entities.push(closed(layer,rect([x,top,x+42,y+height/2-.65])),path(layer,[[x,top+4.9],[x+42,top+4.9]]));
-     text([x+1.2,top+3.5],code,2.35,'POWER');text([x+8.1,top+3.5],row.supply,2.1,layer);
-     text([x+22,top+2.55],h,2,layer,'center');
-     text([x+34.3,top+2.55],row.offset,2,layer,'center');
+     const {layer,box:[x,top,right,bottom]}=row;
+     entities.push(closed(layer,rect([x,top+.3,right,bottom-.3])),path(layer,[[x,top+3.7],[right,top+3.7]]));
+     text([x+.5,top+2.65],code,1.86,'POWER');text([x+4.6,top+2.65],row.supply,1.53,layer);
+     text([x+13.5,top+2.03],h,1.53,layer,'center');
+     text([x+20,top+2.03],row.offset,1.53,layer,'center');
      lines.forEach((s,j)=>{
       const shared=s.startsWith('与 ');
-      text([x+(shared?5.4:1.2),top+8.15+j*3.55],s,shared?1.94:2.12,shared?'PANEL_LEADER':'TITLE');
+      text([x+(shared?2.9:.65),top+5.72+j*2.4],s,shared?1.52:1.68,shared?'PANEL_LEADER':'TITLE');
      });
     }else{
      const [left,top,right,bottom]=row.box;
@@ -1085,7 +1159,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
     }
    }
    if(lighting){
-    const occupied=annotationBoxes(entities);
+    const occupied=annotationBoxes(entities).concat(column.map(row=>row.box));
     for(const lamp of lights.values()){
      const [x,y]=projectPoint(center(lamp));
      occupied.push([x-1.4,y-1.4,x+1.4,y+1.4]);
@@ -1093,8 +1167,9 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
     const segments=entities.flatMap(e=>e.points?e.points.slice(1).map((b,i)=>[e.points[i],b]):[]);
     for(const t of lights.values()){
      const at=projectPoint(center(t)),n=names.get(t.id),value=n.match(/筒灯\s*(\d+)$/)?.[1]||n;
-     const w=2*value.length/2+.6;
+     const w=value.length===1?.8:value.length+.6;
      const offsets=[3,4.5,6,8].flatMap(d=>[[0,-d],[0,d],[w+d-2,0],[2-w-d,0],[w,-d],[-w,d],[-w,-d],[w,d]]);
+     for(const d of [3,4,5,6,7,8])for(const dx of [-w/2,w/2,-w-1,w+1])offsets.push([dx,d],[dx,-d]);
      const spot=offsets.map(d=>add(at,d)).find(([x,y])=>{
       const box=[x-w,y-1.45,x+w,y+1.45];
       if(x-w<62||x+w>210||y<23||y>175||occupied.some(b=>overlaps(box,b)))return false;

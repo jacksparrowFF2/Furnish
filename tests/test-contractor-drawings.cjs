@@ -70,6 +70,13 @@ function core(){
  assert(!specialty.sheets.some(s=>s.entities.some(e=>e.layer==='FURN'||e.value==='走廊吸顶灯')));
  assert(lighting.some(e=>e.value?.includes('电视侧筒灯 1～3、5')));
  assert(lighting.some(e=>e.layer==='NORMAL'&&e.points?.length>5));
+ const leader=lighting.find(e=>e.layer==='PANEL_LEADER'&&e.points);
+ const route=lighting.find(e=>e.layer==='NORMAL'&&e.points?.length>5);
+ assert.deepEqual(leader.points[0],route.points[0]);
+ const length=leader.points.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-leader.points[i][0],y-leader.points[i][1]),0);
+ assert(length<22);
+ assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).size<1.8);
+ assert.deepEqual(D.electricalSet({base,plan,work:electricalWork}).sheets[0].entities,lighting);
  assert(low.some(e=>e.value==='H500')&&!low.some(e=>e.value==='H501'));
  assert(high.some(e=>e.value==='H501')&&!high.some(e=>e.value==='H500'));
  for(const value of ['示例','预留原厂控制器','需确认能否联动'])assert(high.some(e=>e.value===value));
