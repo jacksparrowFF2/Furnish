@@ -49,13 +49,14 @@ const plan={rooms:[],walls:[],doors:[],beams:[]},issue={kind:'test'};assert.notE
  const signature=K.deviceSignature(host,[host,sink]);assert.notDeepEqual(signature,K.deviceSignature(host,[host,{...sink,cx:20}]));assert.notDeepEqual(signature,K.deviceSignature(host,[host,{...sink,sinkInstall:'under'}]));assert.deepEqual(signature,K.deviceSignature(host,[host,{...sink,price:7,color:'#fff'}]));
  const legacyHost={...host,kitchen:undefined};const slab=ctx.FurnishKitchenModel.countertop(T,legacyHost,new T.MeshStandardMaterial(),[legacyHost,sink]);assert.equal(ray(slab,0,0).length,0);
  // Exercise the actual scene cache as well as its input signature.
- Object.assign(ctx,{mat:(color,options={})=>new T.MeshStandardMaterial({color,...options}),THREE:T,FurnishSinkModel:S,FurnishDesign:D,FurnishProject:{effectivePlan:()=>({})},PLAN:{},M:v=>v/1000,wx:v=>v/1000,wz:v=>v/1000,rng:()=>()=>.5});
+ Object.assign(ctx,{continuousCove:false,demo:false,materialLook:false,materialLighting:null,interiorDaylight:null,FurnishDrawerContents:require('../src/core/drawer-contents.js'),mat:(color,options={})=>new T.MeshStandardMaterial({color,...options}),THREE:T,FurnishSinkModel:S,FurnishDesign:D,FurnishProject:{effectivePlan:()=>({})},PLAN:{},M:v=>v/1000,wx:v=>v/1000,wz:v=>v/1000,rng:()=>()=>.5});
  Object.assign(ctx,{RoundedBoxGeometry:ctx.RoundedBoxGeometry,mat:ctx.mat,FurnishSlidingOpeningModel:require('../src/render/sliding-opening-model.js'),FurnishManifoldModel:require('../src/render/manifold-model.js'),FurnishBasicFurnitureModel:require('../src/render/basic-furniture-model.js'),FurnishModelPrimitives:require('../src/render/model-primitives.js'),FurnishApplianceModel:require('../src/render/appliance-model.js')});
  vm.runInContext(html.slice(html.indexOf('const primitives ='),html.indexOf('/* ======================= 建筑')),ctx);
  Object.assign(ctx,{state:{furniture:K.normalize([structuredClone(host),structuredClone(sink)])},furnG:new T.Group(),clearGroup:g=>g.clear(),opt:{furn:true},applyGrow:()=>{},furnitureError:R.modelError,furnitureRenderErrors:new Map(),syncModelErrors:()=>{}});
+ vm.runInContext(html.slice(html.indexOf('const renderedObjPositions='),html.indexOf('function buildFurn(')),ctx);
  require('./helpers/production-source.cjs').loadSceneFurniture(html,ctx);
  const refresh=()=>vm.runInContext('buildFurn()',ctx),mesh=id=>ctx.furnG.children.find(o=>o.userData.fid===id);
- refresh();const firstHost=mesh(host.id),firstSink=mesh(sink.id);refresh();assert.equal(mesh(host.id),firstHost);assert.equal(mesh(sink.id),firstSink);near(firstSink.position.y,.8608);
+ refresh();assert.deepEqual([...ctx.furnitureRenderErrors],[]);const firstHost=mesh(host.id),firstSink=mesh(sink.id);refresh();assert.equal(mesh(host.id),firstHost);assert.equal(mesh(sink.id),firstSink);near(firstSink.position.y,.8608);
  ctx.state.furniture[1].sinkInstall='under';K.normalize(ctx.state.furniture);refresh();assert.notEqual(mesh(host.id),firstHost);assert.notEqual(mesh(sink.id),firstSink);near(mesh(sink.id).position.y,.82);
  const afterMode=mesh(host.id);ctx.state.furniture[1].color='#aaaaaa';ctx.state.furniture[1].price=99;refresh();assert.equal(mesh(host.id),afterMode);
  ctx.state.furniture[1].cx=4000;refresh();assert.notEqual(mesh(host.id),afterMode);assert(ray(mesh(host.id),0,0).some(v=>v.object.userData.kitchenSlab));

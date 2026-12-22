@@ -1,0 +1,40 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),
+ K=require('../src/core/kitchen-core.js'),S=require('../src/render/sink-model.js'),V=require('../src/render/furniture-svg.js');
+const f={id:'basin',type:'sink_arrow_750',name:'750',w:750,d:450,h:240,cx:6390,cy:9147,rot:270,
+ counterElevation:850.8,sinkInstall:'top',color:'#85898a'};
+const close=(a,b)=>assert(Math.abs(a-b)<.001,a+' vs '+b);
+const a=P.arrow750Layout(f),out=P.sinkOutlet(f);
+close(out.x+375,180);close(out.z+225,150);close(out.opening,110);
+close(a.trayW,226.5);close(a.trayD,161.5);close(375-a.tapX,217);close(375-a.capX,52);close(a.tapZ+225,52);
+assert.equal(P.arrow750Layout({...f,type:'sink_arrow_680'}),null);
+assert.match(V.render(f.type,f.w,f.d,f.color,{ink:'#333'},{...f,sinkDrain:P.sinkDrainModel.id}),/translate\(-195 -75\)/);
+(async()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const T=await import(JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
+ const body=S.build(T,f);
+ const meshes={};
+ body.traverse(m=>{if(m.isMesh)meshes[m.userData.sinkPart]=m;});
+ const pos=meshes['sump-floor'].geometry.attributes.position;
+ const radii=Array.from({length:pos.count},(_,i)=>Math.hypot(pos.getX(i)*1000-out.x,pos.getZ(i)*1000-out.z));
+ close(Math.min(...radii),55);assert(radii.filter(r=>Math.abs(r-55)<.001).length>=24);
+ const basket=new T.Box3().setFromObject(meshes['drain-tray']).getCenter(new T.Vector3());
+ close(basket.x*1000,out.x);close(basket.z*1000,out.z);
+ const inlet=meshes['drain-outlet'];close(inlet.position.x*1000,out.x);close(inlet.position.z*1000,out.z);
+ // The published drain is optional in a public workspace.
+ const asset=require('../src/io/model-assets.js');
+ if(!asset.local('arrow-ae59120-2-blender-asset.js'))return console.log('SKIP private drain asset');
+ const sink={...f,sinkDrain:P.sinkDrainModel.id};
+ for(const rot of [0,90,270,37])for(const flip of [false,true]){
+  const item={...sink,rot,flip};
+  const band=G.bodyParts(item).find(p=>p.sinkDrainPart==='top-flange');
+  const [l,t,r,b]=G.bbox(band.p),[x,y]=K.world(item,out.x,out.z);
+  close((l+r)/2,x);close((t+b)/2,y);
+ }
+ const ro={id:'ro',type:'water_purifier_mijia_1200g',w:163,d:445,h:379,cx:6322.5,cy:9430.5,mountHeight:120,rot:270};
+ assert(!G.volumeOverlap(f,ro));
+ assert(G.volumeOverlap(sink,ro));
+ assert(!G.volumeOverlap({...sink,cy:sink.cy-60},ro));
+ console.log('PASS arrow 750 drawn aperture, tray, drain alignment and original purifier position');
+})().catch(e=>{console.error(e);process.exitCode=1;});

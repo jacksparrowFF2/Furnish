@@ -346,7 +346,15 @@ if(t==='pocketdoor_double'||t==='pocketdoor_triple'){
       pts.forEach(([px,py]) => s += `<circle cx="${px}" cy="${py}" r="${r}" fill="none" stroke="#bbb" stroke-width="1" vector-effect="non-scaling-stroke"/><circle cx="${px}" cy="${py}" r="${r*.45}" fill="#666"/>`);
       return s;
     }
-    case 'sink_arrow_680': case 'sink_arrow_750': return rc(x,y,w,d,c,'rx="12"')+rc(x+20,y+20,w-40,d-39,'#454d50','rx="20"')+rc(w*.17,y+20,w*.3,d*.22,c,'rx="12"')+rc(x+w*.12,y+d*.42,w*.28,d*.30,'#a3a8a9','rx="12"')+`<circle cx="${w*.32}" cy="${y+d*.10}" r="15" fill="#aeb4b6"/>`+ln(w*.32,y+d*.10,w*.32,y+d*.48);
+    case 'sink_arrow_750': {
+      const a=products.arrow750Layout({type:t,w,d});
+      return rc(x,y,w,d,c,'rx="10"')+rc(x+w*20/750,y+d*20/450,w*710/750,d*411/450,'#454d50','rx="20"')+
+       rc(a.deckX,y,w/2-a.deckX,d/2+a.deckZ,c,'rx="20"')+
+       rc(a.x-a.trayW/2,a.z-a.trayD/2,a.trayW,a.trayD,'#b1babc','rx="22"')+
+       rc(a.x-a.trayW*.16,a.z+a.trayD*.39,a.trayW*.32,a.trayD*.11,'#dfe3e4','rx="4"')+
+       [a.tapX,a.capX].map(u=>`<circle cx="${u}" cy="${a.tapZ}" r="15" fill="#aeb4b6"/>`).join('')+ln(a.tapX,a.tapZ,a.tapX,d*.06);
+    }
+    case 'sink_arrow_680': return rc(x,y,w,d,c,'rx="12"')+rc(x+20,y+20,w-40,d-39,'#454d50','rx="20"')+rc(w*.17,y+20,w*.3,d*.22,c,'rx="12"')+rc(x+w*.12,y+d*.42,w*.28,d*.30,'#a3a8a9','rx="12"')+`<circle cx="${w*.32}" cy="${y+d*.10}" r="15" fill="#aeb4b6"/>`+ln(w*.32,y+d*.10,w*.32,y+d*.48);
     case 'ksink': if(f?.sinkStyle==='vessel')return rc(x,y,w,d,c,'rx="20"')+rc(x+15,y+15,w-30,d-30,'#fff','rx="12"')+`<circle cx="0" cy="0" r="20" fill="#aaa"/>`;if(f?.sinkNotch){const K=typeof module==='object'&&module.exports?require('../core/kitchen-core.js'):root.FurnishKitchen;return pa('M'+K.notchedRing(w,d,f.sinkNotch).map(p=>p.join(',')).join('L')+'Z',c)+pa('M'+K.notchedRing(w-40,d-40,f.sinkNotch).map(p=>p.join(',')).join('L')+'Z','#fff');}return rc(x,y,w,d,c,'rx="20"') + rc(x+w*.06,y+d*.18,w*.42,d*.66,'#fff','rx="50"') + rc(x+w*.52,y+d*.18,w*.42,d*.66,'#fff','rx="50"') + `<circle cx="0" cy="${y+d*.09}" r="22" fill="#999"/>`;
     case 'fridge_french_drawer': {
       const F=typeof module==='object'&&module.exports?require('../core/fridge-core.js'):root.FurnishFridge;if(!F)return rc(x,y,w,d,c)+ln(0,y+d*.92,0,y+d);

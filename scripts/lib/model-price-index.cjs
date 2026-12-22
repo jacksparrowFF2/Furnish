@@ -5,6 +5,7 @@ const Products=require('../../src/core/product-rules.js');
 // Each entry selects a verified sales specification within its model dossier.
 // Amounts and source URLs always come from the capture history.
 const fixedOffers=[
+  ['sink-arrow-750','AE5575459G23-YNC · 750×450'],
   ['filter-xiaoyuer-dbp10','10寸轻松大白瓶单联基础(配PP除杂质)'],
   ["acwall-midea-mxc3p","大 1.5 匹 · KFR-35GW/MXC3P"],
   ["aquarium-mijia-2pro","黑色 · 31 L · 标准版单缸"],

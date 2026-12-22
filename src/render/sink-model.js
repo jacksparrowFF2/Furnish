@@ -32,6 +32,115 @@ function floorHole(T,shape,outlet,reverseZ,radius=outlet.opening/2){
  hole.absarc(outlet.x/1000,(reverseZ?-1:1)*outlet.z/1000,radius/1000,0,Math.PI*2,true);
  shape.holes.push(hole);
 }
+// Draw the 750 pressing in metres. Each ring shares its samples with the
+// adjacent wall; the recess and its outlet are open through the floor.
+function bowl750(T,f,a,outlet,steel,dark,add,round,lip){
+ const sx=f.w/750,sz=f.d/450,sy=-outlet.level/237,u=Math.min(sx,sz),x=a.x/1000,z=a.z/1000;
+ const metal=new T.MeshStandardMaterial({color:'#bec2c5',roughness:.31,metalness:.68,side:T.DoubleSide});
+ const part=(geo,mat,key)=>{
+  const mesh=add(geo,mat,key);
+  mesh.userData.furnishStablePart='arrow750-v2:'+key;
+  return mesh;
+ };
+ const path=points=>{const p=new T.Shape();points.forEach(([i,j],k)=>k?p.lineTo(i,j):p.moveTo(i,j));p.closePath();return p;};
+ const ring=(w,d,r)=>round(w,d,r).getPoints(10).map(p=>[p.x+x,p.y+z]);
+ const flat=(shape,y,mat,key)=>{
+  const geo=new T.ShapeGeometry(shape,12);geo.rotateX(Math.PI/2);
+  const obj=part(geo,mat,key);obj.position.y=y;return obj;
+ };
+ const strip=(levels,mat,key)=>{
+  const v=[],indices=[],count=levels[0].length;
+  levels.forEach((points,i)=>points.forEach((p,j)=>{
+   v.push(...p);
+   if(i){const b=i*count+j,c=i*count+(j+1)%count;indices.push(b-count,c-count,c,b-count,c,b);}
+  }));
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(indices);geo.computeVertexNormals();part(geo,mat,key);
+ };
+ const lift=(points,y)=>points.map(([i,j])=>[i,typeof y==='function'?y(i):y,j]);
+ const corners=[[-355,-205,20],[115,-205,25],[115,-133,25],[355,-133,20],[355,197,20],[-355,197,20]];
+ const lipRing=(inset)=>corners.flatMap(([i,j,r],k)=>{
+  const concave=k===2,sign=concave?-1:1;
+  const from=[Math.PI,1.5*Math.PI,Math.PI,1.5*Math.PI,0,.5*Math.PI][k];
+  const cx=i-Math.cos(from)*r-Math.cos(from+sign*Math.PI/2)*r,cz=j-Math.sin(from)*r-Math.sin(from+sign*Math.PI/2)*r;
+  return Array.from({length:13},(_,n)=>{const t=from+n*sign*Math.PI/24;
+   return [(cx+(r-sign*inset)*Math.cos(t))*sx/1000,(cz+(r-sign*inset)*Math.sin(t))*sz/1000];});
+ });
+ const outer=round(f.w/1000,f.d/1000,.01*u),mouth=lipRing(0);
+ outer.holes.push(path(mouth));
+ for(const [cx,r] of [[a.tapX,17.5],[a.capX,13]])floorHole(T,outer,{x:cx,z:a.tapZ},false,r*u);
+ const rim=new T.ExtrudeGeometry(outer,{depth:lip,bevelEnabled:false,curveSegments:12});rim.rotateX(Math.PI/2);part(rim,steel,'rim');
+ const slope=i=>sy*(-.2+.027*Math.max(0,i/sx+.075)/.41);
+ const base=lipRing(17);
+ strip([lift(mouth,-lip),lift(lipRing(.7),-.005*sy),lift(lipRing(5),-.006*sy),lift(lipRing(6),-.01*sy),
+  lift(lipRing(11),i=>slope(i)+.015*sy),lift(lipRing(12),i=>slope(i)+.007*sy),lift(lipRing(14),i=>slope(i)+.002*sy),lift(base,slope)],steel,'bowl-walls');
+ const tray=(t)=>ring((.2265-t)*sx,(.1615-t)*sz,(.027-t/2)*u);
+ // Keep the two gradients on separate faces so triangulation cannot
+ // stretch a crease across the drain opening.
+ const split=-.075*sx;
+ for(const side of [-1,1]){
+  const face=[];
+  base.forEach((pt,k)=>{
+   const [i,j]=pt,[x1,z1]=base[(k+1)%base.length];
+   if((i-split)*side>=0)face.push(pt);
+   if((i-split)*(x1-split)<0)face.push([split,j+(z1-j)*(split-i)/(x1-i)]);
+  });
+  const bottom=path(face);
+  if(side<0)bottom.holes.push(path(tray(0)));
+  const floor=flat(bottom,0,steel,side<0?'bowl-floor':'bowl-slope').geometry;
+  const pos=floor.attributes.position;
+  for(let i=0;i<pos.count;i++)pos.setY(i,slope(pos.getX(i)));
+  floor.computeVertexNormals();
+ }
+ const seat=outlet.level/1000;
+ strip([lift(tray(0),-.2*sy),lift(tray(.005),-.203*sy),lift(tray(.012),seat+.005*sy),lift(tray(.022),seat)],steel,'sump-wall');
+ const sump=path(tray(.022)),radius=.055*Math.min(1,u);
+ floorHole(T,sump,outlet,false,radius*1000);
+ flat(sump,seat,steel,'sump-floor');
+ if(!f.sinkDrain){
+  const collar=new T.RingGeometry(radius*.78,radius,64);collar.rotateX(-Math.PI/2);
+  part(collar,metal,'drain-flange').position.set(x,seat,z);
+  part(new T.CylinderGeometry(radius*.78,radius*.78,.003*sy,64),dark,'drain-outlet').position.set(x,seat-.0015*sy,z);
+ }
+ // The round secondary strainer sits above the drain face.
+ const disc=new T.Shape();
+ disc.absarc(0,0,.045*u,0,Math.PI*2,false);
+ for(const [r,n] of [[.016,10],[.027,16],[.038,22]])for(let i=0;i<n;i++){
+  const angle=2*Math.PI*i/n,hole=new T.Path();
+  hole.absarc(r*u*Math.cos(angle),r*u*Math.sin(angle),.0025*u,0,Math.PI*2,true);
+  disc.holes.push(hole);
+ }
+ const strainer=flat(disc,seat+.005*sy,metal,'round-strainer');
+ strainer.position.set(x,seat+.005*sy,z);
+ part(new T.CylinderGeometry(.007*u,.004*u,.006*sy,32),metal,'strainer-button').position.set(x,seat+.008*sy,z);
+ const band=new T.TorusGeometry(.045*u,.001*u,8,64);
+ band.rotateX(Math.PI/2);
+ part(band,metal,'strainer-band').position.set(x,seat+.005*sy,z);
+ const line=path(tray(.002));line.holes.push(path(tray(.012)));
+ flat(line,-.198*sy,metal,'basket-lip');
+ strip([lift(tray(.012),-.198*sy),lift(tray(.017),-.2*sy),lift(tray(.023),-.22*sy)],metal,'basket-wall');
+ // Punch circular holes in regular cells, leaving a rounded perimeter.
+ const border=path(tray(.023)),halfX=.087*sx,halfZ=.057*sz;
+ border.holes.push(path([[x-halfX,z-halfZ],[x+halfX,z-halfZ],[x+halfX,z+halfZ],[x-halfX,z+halfZ]]));
+ flat(border,-.22*sy,metal,'basket-frame');
+ const vertices=[],idx=[];
+ for(let i=-14;i<=14;i++)for(let j=-9;j<=9;j++){
+  const start=vertices.length/3;
+  for(let k=0;k<12;k++){
+   const t=(k+.5)*Math.PI/6,c=Math.cos(t),s=Math.sin(t),r=.003/Math.max(Math.abs(c),Math.abs(s));
+   for(const d of [r,.0016])vertices.push(x+sx*(.006*i+c*d),-.22*sy,z+sz*(.006*j+s*d));
+   const b=start+2*k,e=start+2*((k+1)%12);idx.push(b,b+1,e,e,b+1,e+1);
+  }
+ }
+ const screen=new T.BufferGeometry();screen.setAttribute('position',new T.Float32BufferAttribute(vertices,3));screen.setIndex(idx);screen.computeVertexNormals();
+ part(screen,metal,'drain-tray');
+ const tab=round(.073*sx,.02*sz,.004*u);
+ const handle=new T.ExtrudeGeometry(tab,{depth:.001*sy,bevelEnabled:false});handle.rotateX(Math.PI/2);
+ part(handle,metal,'basket-grip').position.set(x,-.1975*sy,z+.069*sz);
+ const overflow=round(.053*sz,.021*sy,.005*Math.min(sz,sy));overflow.holes.push(round(.045*sz,.013*sy,.003*Math.min(sz,sy)));
+ const frame=new T.ExtrudeGeometry(overflow,{depth:.003*sx,bevelEnabled:false});frame.rotateY(Math.PI/2);
+ part(frame,metal,'overflow-bezel').position.set(-.347*sx,-.04*sy,0);
+ part(new T.BoxGeometry(.001*sx,.013*sy,.045*sz),dark,'overflow-slot').position.set(-.346*sx,-.04*sy,0);
+}
 function build(T,f){
  const P=root.FurnishProducts||(typeof require==='function'?require('../core/product-rules.js'):null),K=root.FurnishKitchen||(typeof require==='function'?require('../core/kitchen-core.js'):null),g=new T.Group(),w=f.w/1000,d=f.d/1000,h=P.height(f)/1000,sy=h/.24,top=P.value(f,'counterElevation')/1000;
  const steel=new T.MeshStandardMaterial({color:f.color||'#797d7e',metalness:.58,roughness:.34,side:T.DoubleSide}),dark=new T.MeshStandardMaterial({color:'#31373a',roughness:.8}),chrome=new T.MeshStandardMaterial({color:'#aeb4b6',metalness:.8,roughness:.25});
@@ -39,27 +148,31 @@ function build(T,f){
  const plate=(pw,pd,y,x,z,material,name)=>{const o=syncIdentity.produce("sink-model:site-2",()=>add(new T.BoxGeometry(pw,.0008*sy,pd),material,name));o.position.set(x,y-.0004*sy,z);return o;};
  const round=(pw,pd,r)=>{const p=new T.Shape();p.moveTo(-pw/2+r,-pd/2);p.lineTo(pw/2-r,-pd/2);p.quadraticCurveTo(pw/2,-pd/2,pw/2,-pd/2+r);p.lineTo(pw/2,pd/2-r);p.quadraticCurveTo(pw/2,pd/2,pw/2-r,pd/2);p.lineTo(-pw/2+r,pd/2);p.quadraticCurveTo(-pw/2,pd/2,-pw/2,pd/2-r);p.lineTo(-pw/2,-pd/2+r);p.quadraticCurveTo(-pw/2,-pd/2,-pw/2+r,-pd/2);return p;};
  const iw=w-.04,id=d*411/450,lip=P.definition(f).sink.rimThickness/1000,deckX=iw*.19,deckZ=-id*.28;
- // The right rear island is continuous with the rim. Its size is an appearance estimate.
- const corners=[[-iw/2,-id/2],[deckX,-id/2],[deckX,deckZ],[iw/2,deckZ],[iw/2,id/2],[-iw/2,id/2]],rounded=new T.Shape();
- for(let i=0;i<corners.length;i++){const a=corners[(i+corners.length-1)%corners.length],b=corners[i],c=corners[(i+1)%corners.length],ab=Math.hypot(a[0]-b[0],a[1]-b[1]),bc=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(.015,ab*.15,bc*.15),start=[b[0]+(a[0]-b[0])*r/ab,b[1]+(a[1]-b[1])*r/ab],end=[b[0]+(c[0]-b[0])*r/bc,b[1]+(c[1]-b[1])*r/bc];if(i)rounded.lineTo(...start);else rounded.moveTo(...start);rounded.quadraticCurveTo(...b,...end);}rounded.closePath();const pts=rounded.getPoints(6).map(p=>[p.x,p.y]);pts.pop();
- const rim=round(w,d,Math.min(.012,w*.025,d*.025)),aperture=new T.Path();pts.forEach(([x,z],i)=>i?aperture.lineTo(x,z):aperture.moveTo(x,z));aperture.closePath();rim.holes.push(aperture);
- const rimGeo=new T.ExtrudeGeometry(rim,{depth:lip,bevelEnabled:false,curveSegments:8});rimGeo.rotateX(Math.PI/2);syncIdentity.produce("sink-model:site-3",()=>add(rimGeo,steel,'rim'));
- const outlet=P.sinkOutlet(f),floor=outlet.level/1000,verts=[];
- for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],aa=[a[0]*.95,a[1]*.91],bb=[b[0]*.95,b[1]*.91];verts.push(a[0],-lip,a[1],b[0],-lip,b[1],bb[0],floor,bb[1],a[0],-lip,a[1],bb[0],floor,bb[1],aa[0],floor,aa[1]);}
- const wall=new T.BufferGeometry();wall.setAttribute('position',new T.Float32BufferAttribute(verts,3));wall.computeVertexNormals();syncIdentity.produce("sink-model:site-4",()=>add(wall,steel,'bowl-walls'));
- const bottom=new T.Shape();pts.forEach(([x,z],i)=>i?bottom.lineTo(x*.95,-z*.91):bottom.moveTo(x*.95,-z*.91));bottom.closePath();if(f.sinkDrain&&f.w>=400&&f.d>=300)floorHole(T,bottom,outlet,true,53);const floorGeo=new T.ShapeGeometry(bottom);floorGeo.rotateX(-Math.PI/2);const base=syncIdentity.produce("sink-model:site-5",()=>add(floorGeo,steel,'bowl-floor'));base.position.y=floor;
- // Shallower right-hand area: 173 mm versus 200 mm on the left (reference drawing).
- syncIdentity.produce("sink-model:site-6",()=>plate(iw*.30,id*.58,-.173*sy,iw*.32,id*.16,steel,'right-step'));
- const step=syncIdentity.produce("sink-model:site-7",()=>add(new T.BoxGeometry(.0008*sy,.027*sy,id*.58),steel,'step-wall'));step.position.set(iw*.17,-.1865*sy,id*.16);
- const dx=outlet.x/1000,dz=outlet.z/1000,drain=round(iw*.29,id*.34,.014);const drainGeo=new T.ShapeGeometry(drain);drainGeo.rotateX(-Math.PI/2);const dr=syncIdentity.produce("sink-model:site-8",()=>add(drainGeo,dark,'drain-tray'));dr.position.set(dx,floor+.002,dz);
  const tube=(x,y,z,r,height,material,name)=>{const o=syncIdentity.produce("sink-model:site-9",()=>add(new T.CylinderGeometry(r,r,height,24),material,name));o.position.set(x,y+height/2,z);return o;};
- for(let i of syncIdentity.range("sink-model.js:generator-1",0,15,1,false))for(let j of syncIdentity.range("sink-model.js:generator-2",0,8,1,false))syncIdentity.produce("sink-model:site-10",()=>tube(dx+iw*.25*(i/14-.5),floor+.0025,dz+id*.28*(j/7-.5),Math.min(w,d)*.002,.001,chrome,'drain-perforation'));
+ const outlet=P.sinkOutlet(f),floor=outlet.level/1000,dx=outlet.x/1000,dz=outlet.z/1000,layout=P.arrow750Layout(f);
+ if(layout)bowl750(T,f,layout,outlet,steel,dark,add,round,lip);
+ else {
+  // The right rear island is continuous with the rim. Its size is an appearance estimate.
+  const corners=[[-iw/2,-id/2],[deckX,-id/2],[deckX,deckZ],[iw/2,deckZ],[iw/2,id/2],[-iw/2,id/2]],rounded=new T.Shape();
+  for(let i=0;i<corners.length;i++){const a=corners[(i+corners.length-1)%corners.length],b=corners[i],c=corners[(i+1)%corners.length],ab=Math.hypot(a[0]-b[0],a[1]-b[1]),bc=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(.015,ab*.15,bc*.15),start=[b[0]+(a[0]-b[0])*r/ab,b[1]+(a[1]-b[1])*r/ab],end=[b[0]+(c[0]-b[0])*r/bc,b[1]+(c[1]-b[1])*r/bc];if(i)rounded.lineTo(...start);else rounded.moveTo(...start);rounded.quadraticCurveTo(...b,...end);}rounded.closePath();const pts=rounded.getPoints(6).map(p=>[p.x,p.y]);pts.pop();
+  const rim=round(w,d,Math.min(.012,w*.025,d*.025)),aperture=new T.Path();pts.forEach(([x,z],i)=>i?aperture.lineTo(x,z):aperture.moveTo(x,z));aperture.closePath();rim.holes.push(aperture);
+  const rimGeo=new T.ExtrudeGeometry(rim,{depth:lip,bevelEnabled:false,curveSegments:8});rimGeo.rotateX(Math.PI/2);syncIdentity.produce("sink-model:site-3",()=>add(rimGeo,steel,'rim'));
+  const verts=[];
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],aa=[a[0]*.95,a[1]*.91],bb=[b[0]*.95,b[1]*.91];verts.push(a[0],-lip,a[1],b[0],-lip,b[1],bb[0],floor,bb[1],a[0],-lip,a[1],bb[0],floor,bb[1],aa[0],floor,aa[1]);}
+  const wall=new T.BufferGeometry();wall.setAttribute('position',new T.Float32BufferAttribute(verts,3));wall.computeVertexNormals();syncIdentity.produce("sink-model:site-4",()=>add(wall,steel,'bowl-walls'));
+  const bottom=new T.Shape();pts.forEach(([x,z],i)=>i?bottom.lineTo(x*.95,-z*.91):bottom.moveTo(x*.95,-z*.91));bottom.closePath();if(f.sinkDrain&&f.w>=400&&f.d>=300)floorHole(T,bottom,outlet,true,53);const floorGeo=new T.ShapeGeometry(bottom);floorGeo.rotateX(-Math.PI/2);const base=syncIdentity.produce("sink-model:site-5",()=>add(floorGeo,steel,'bowl-floor'));base.position.y=floor;
+  // Shallower right-hand area: 173 mm versus 200 mm on the left (reference drawing).
+  syncIdentity.produce("sink-model:site-6",()=>plate(iw*.30,id*.58,-.173*sy,iw*.32,id*.16,steel,'right-step'));
+  const step=syncIdentity.produce("sink-model:site-7",()=>add(new T.BoxGeometry(.0008*sy,.027*sy,id*.58),steel,'step-wall'));step.position.set(iw*.17,-.1865*sy,id*.16);
+  const drain=round(iw*.29,id*.34,.014);const drainGeo=new T.ShapeGeometry(drain);drainGeo.rotateX(-Math.PI/2);const dr=syncIdentity.produce("sink-model:site-8",()=>add(drainGeo,dark,'drain-tray'));dr.position.set(dx,floor+.002,dz);
+  for(let i of syncIdentity.range("sink-model.js:generator-1",0,15,1,false))for(let j of syncIdentity.range("sink-model.js:generator-2",0,8,1,false))syncIdentity.produce("sink-model:site-10",()=>tube(dx+iw*.25*(i/14-.5),floor+.0025,dz+id*.28*(j/7-.5),Math.min(w,d)*.002,.001,chrome,'drain-perforation'));
+ }
  const drainAssembly=syncIdentity.produce('sink-model:arrow-drain',()=>buildDrain(T,f));
  if(drainAssembly)g.add(drainAssembly);
- else syncIdentity.produce("sink-model:site-11",()=>tube(dx,-h,dz,Math.min(.025,w*.04),h+floor,chrome,'drain-outlet'));
+ else if(!layout)syncIdentity.produce("sink-model:site-11",()=>tube(dx,-h,dz,Math.min(.025,w*.04),h+floor,chrome,'drain-outlet'));
  // Photo-based faucet: upright riser, smooth semicircular neck, flared pull-out
  // sprayer and a connected side cartridge with a flat paddle (no wire lever).
- const fx=iw*.33,fz=-id*.39,s=Math.min(d/.45,iw/.64),faucet=new T.Group();faucet.position.set(fx,0,fz);faucet.scale.setScalar(s);faucet.userData.sinkPart='faucet';g.add(faucet);
+ const fx=layout?layout.tapX/1000:iw*.33,fz=layout?layout.tapZ/1000:-id*.39,s=Math.min(d/.45,iw/.64),faucet=new T.Group();faucet.position.set(fx,0,fz);faucet.scale.setScalar(s);faucet.userData.sinkPart='faucet';g.add(faucet);
  const faucetMetal=new T.MeshStandardMaterial({color:'#858887',metalness:.65,roughness:.28}),seam=new T.MeshStandardMaterial({color:'#222829',metalness:.25,roughness:.5});
  const fa=(geo,material,name)=>{const o=syncIdentity.produce("sink-model:site-12",()=>add(geo,material,name));faucet.add(o);return o;};
  const turn=(profile,material,name)=>syncIdentity.produce("sink-model.js:generator-call-1",()=>fa(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),64),material,name));
@@ -90,10 +203,10 @@ function build(T,f){
  paddleShape.absarc(0,0,capRadius,start,end,false);paddleShape.lineTo(-.011,.087);paddleShape.quadraticCurveTo(-.014,.099,-.022,.097);paddleShape.quadraticCurveTo(-.030,.096,-.026,.083);paddleShape.lineTo(capRadius*Math.cos(start),capRadius*Math.sin(start));paddleShape.closePath();
  const paddle=syncIdentity.produce("sink-model.js:generator-call-16",()=>la(new T.ExtrudeGeometry(paddleShape,{depth:.003,bevelEnabled:true,bevelSize:.0006,bevelThickness:.0006,bevelSegments:3,curveSegments:32,steps:1}),faucetMetal,'faucet-lever'));paddle.rotation.y=-Math.PI/2;paddle.position.x=.049;
  for(const [z,color]of syncIdentity.items("sink-model.js:generator-3",[["item-a",[-.007,'#477fa2']],["item-b",[.007,'#a75044']]])){const dot=syncIdentity.produce("sink-model.js:generator-call-17",()=>la(new T.SphereGeometry(.0012,10,8),new T.MeshStandardMaterial({color,roughness:.5}),'faucet-temperature-mark'));dot.position.set(.050,-.002,z);}
- syncIdentity.produce("sink-model:site-13",()=>tube(iw*.43,.001,-id*.39,.014*s,.002,chrome,'accessory-cap'));
+ syncIdentity.produce("sink-model:site-13",()=>tube(layout?layout.capX/1000:iw*.43,layout?0:.001,fz,.014*s,.002,layout?steel:chrome,'accessory-cap'));
  // Thin sound pads on the outside; no implied material performance.
  const padFront=id*.44,padBack=drainAssembly?Math.max(-id*.04,dz+.055):-id*.04;
- if(padFront>padBack){
+ if(!layout&&padFront>padBack){
   const pad=syncIdentity.produce("sink-model:site-14",()=>plate(iw*.65,padFront-padBack,floor-.001,0,(padFront+padBack)/2,dark,'sound-pad'));
   pad.position.y=floor-.001;
  }
