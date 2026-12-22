@@ -2,7 +2,7 @@
   "size": [
     256.6,
     347,
-    230.01405
+    214.01405
   ],
   "boundsMm": [
     [
@@ -14,31 +14,40 @@
       347
     ],
     [
-      -175.01405,
+      -159.01405,
       55
     ]
   ],
   "parts": [
     "auxiliary-cap",
     "auxiliary-port",
+    "auxiliary-seal",
     "basket-housing",
+    "basket-lock",
+    "basket-seat-ring",
     "basket-union",
+    "basket-union-washer",
     "outlet-bellows",
     "outlet-neck",
     "outlet-tail",
     "outlet-union",
+    "outlet-union-washer",
     "overflow-union",
     "seat-gasket",
     "side-branch",
     "top-flange",
     "top-strainer",
     "trap-body",
+    "trap-collar",
     "trap-cup",
     "trap-inlet",
     "trap-inner",
+    "trap-inner-seal",
     "trap-seal",
-    "trap-union"
+    "trap-thread",
+    "trap-union",
+    "trap-union-washer"
   ],
   "global": "FurnishArrowAE59120BlenderAsset",
-  "assetVersion": 2
+  "assetVersion": 3
 }

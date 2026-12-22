@@ -1027,7 +1027,7 @@ function supportsAction(f,action){return !f?.obj&&!!definition(f)?.actions?.incl
 // Exact historical defaults only: personal plan names are never inferred or overwritten.
 function upgradeIdentity(f){return f.type==='washer_littleswan_tg10k60w'&&f.name==='小天鹅 TG10K60W · 10kg'?{...f,name:'小天鹅洗衣机 TG10K60W · 10kg'}:f;}
 // Drain seats are relative to the sink reference plane, in local millimetres.
-const sinkDrainModel=Object.freeze({id:'arrow-ae59120-2',version:2,inlet:110,outlet:50,seat:340,faceParts:Object.freeze(['top-flange','top-strainer'])});
+const sinkDrainModel=Object.freeze({id:'arrow-ae59120-2',version:3,inlet:110,outlet:50,seat:340,faceParts:Object.freeze(['top-flange','top-strainer'])});
 // AE5575459G23-YNC. The hole centre is scaled from the 750 x 450 plan,
  // not the 185.5 dimension of the small front mounting hole.
 function arrow750Layout(f){

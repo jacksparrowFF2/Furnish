@@ -1,19 +1,41 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm');
 const P=require('../src/core/product-rules.js'),K=require('../src/core/kitchen-core.js'),G=require('../src/core/layout-geometry.js');
 const D=require('../src/core/design-core.js'),Project=require('../src/core/project-core.js'),Assembly=require('../src/core/cabinet-assembly-core.js');
-const asset=require('../projects/1601/assets/runtime/arrow-ae59120-2-blender-asset.js'),manifest=require('../projects/1601/assets/models/arrow-ae59120-2/asset.json');
+const projects=require('../scripts/project-models.cjs'),root=require('node:path').resolve(__dirname,'..');
+const asset=projects.readLocal(root,'arrow-ae59120-2-blender-asset.js');
+const manifestPath=projects.projectPath(root,'projects/1601/assets/models/arrow-ae59120-2/asset.json');
+if(!asset&&!fs.existsSync(manifestPath)){console.log('SKIP optional AE59120-2 project asset is not installed');process.exit(0);}
+assert(asset,'missing installed drain asset');
+const manifest=require(manifestPath);
 const id=P.sinkDrainModel.id,base={id:'sink',type:'ksink',name:'水槽',w:680,d:450,cx:2000,cy:2000,rot:0,color:'#eee',counterElevation:862};
 const plan={walls:[],rooms:[],doors:[]},bed={id:'obstacle',type:'table',name:'障碍物',w:100,d:100,h:100,cx:0,cy:0,rot:0};
 const close=(a,b)=>assert(Math.abs(a-b)<.02,`${a} versus ${b}`);
 const through=opts=>({...base,...opts,sinkDrain:id});
 
-assert.equal(crypto.createHash('sha256').update(fs.readFileSync(manifest.publishedAccessory.glb)).digest('hex'),asset.sourceSha256);
+assert.equal(crypto.createHash('sha256').update(fs.readFileSync(projects.projectPath(root,manifest.publishedAccessory.glb))).digest('hex'),asset.sourceSha256);
 assert.equal(asset.version,P.sinkDrainModel.version);
 const cup=asset.parts.find(part=>part.name==='trap-cup');
 close(P.sinkDrainModel.seat-Math.min(...cup.positions.filter((_,i)=>i%3===1))*1000,243.5);
 assert(asset.parts.some(part=>part.name==='auxiliary-cap'));
 assert(asset.parts.some(part=>part.name==='overflow-union'));
-assert(!asset.parts.some(part=>part.name==='overflow-bellows'),'the supported Furnish basins have no overflow attachment point');
+assert(!asset.parts.some(part=>part.name==='overflow-bellows'),'the installed pose leaves routing to the actual overflow location');
+const spec=require('../scripts/lib/arrow-ae59120-2-spec.json');
+assert.deepEqual(asset.parts.map(p=>p.name).sort(),spec.parts);
+const limits=(name,i)=>{
+ const a=asset.parts.find(p=>p.name===name).positions.filter((_,k)=>k%3===i).map(v=>1000*v);
+ return [Math.min(...a),Math.max(...a)];
+};
+const diameter=(name,i)=>{const [lo,hi]=limits(name,i);return hi-lo;};
+close(diameter('top-flange',0),110);
+close(diameter('outlet-tail',2),50);
+close(limits('trap-cup',2).reduce((a,b)=>a+b)/2,-110);
+for(const p of asset.parts)assert.equal(!!p.material.transparent,p.name==='trap-cup');
+const kitchen=through({type:'sink_arrow_750',w:750,h:240,cx:6390,cy:9147,rot:270,counterElevation:850.8});
+const purifier={id:'ro',type:'water_purifier_mijia_1200g',w:163,d:445,h:379,cx:6322.5,cy:9430.5,mountHeight:120,rot:270};
+const translated={...kitchen,cy:kitchen.cy-70};
+assert(G.volumeOverlap(kitchen,purifier));
+assert(!G.volumeOverlap(translated,purifier));
+close(G.bbox(G.bodyParts(purifier)[0].p)[1]-G.bbox(G.sinkDrainParts(translated).filter(p=>p.sinkDrainPart==='trap-cup').flatMap(p=>p.p))[3],39);
 assert.equal(P.sinkDrainPlacement(base),null);
 assert.throws(()=>P.validate({...base,sinkDrain:'unknown'}),/下水器/);
 assert.throws(()=>P.validate({...bed,sinkDrain:id}),/下水器/);

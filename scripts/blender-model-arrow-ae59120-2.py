@@ -10,7 +10,7 @@ from mathutils import Vector
 OUTPUT = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 OUTPUT.mkdir(parents=True, exist_ok=True)
 KIT = '--kit' in sys.argv
-NAME = 'arrow-ae59120-2-v2' + ('-kit' if KIT else '')
+NAME = 'arrow-ae59120-2-v3' + ('-kit' if KIT else '')
 # Stable names preserve the identity of parts carried over from the first mesh.
 IDENTITY = 'arrow-ae59120-2-v1:'
 if (OUTPUT / (NAME + '.blend')).exists() or (OUTPUT / (NAME + '.glb')).exists():
@@ -40,10 +40,10 @@ def finish(name, rgb, roughness, metalness=0, alpha=1):
 
 
 steel = finish('stainless steel', (.58, .60, .62), .25, .82)
-gray = finish('charcoal PVC', (.13, .145, .16), .31)
-dark = finish('dark corrugated PVC', (.065, .072, .08), .36)
+gray = finish('charcoal PVC', (.205, .22, .245), .29)
+dark = finish('dark corrugated PVC', (.105, .115, .13), .39)
 rubber = finish('gasket rubber', (.027, .030, .033), .76)
-cup = finish('smoke-tinted trap cup', (.16, .17, .18), .16, .17, .35)
+cup = finish('smoke-tinted trap cup', (.32, .34, .37), .18, .1, .35)
 overflow_seal = finish('blue overflow gasket', (.025, .28, .35), .45)
 
 
@@ -65,7 +65,7 @@ def mesh(name, vertices, faces, material):
     return obj
 
 
-def rings(name, frames, material, *, sides=32, closed=False, radial=(1, 0, 0)):
+def rings(name, frames, material, *, sides=48, closed=False, radial=(1, 0, 0)):
     vertices = []
     for frame in frames:
         center, axis, radius = frame[:3]
@@ -75,7 +75,7 @@ def rings(name, frames, material, *, sides=32, closed=False, radial=(1, 0, 0)):
         x = y.cross(axis).normalized()
         for i in range(sides):
             angle = math.tau * i / sides
-            rib = max(0, (math.cos(12 * angle) - .02) / .98)
+            rib = min(1, max(0, (math.cos(10 * angle) - .38) * 3))
             offset = math.cos(angle) * x + math.sin(angle) * y
             vertices.append(point(*(center + (radius + rib * gain) * offset)))
     count = len(frames)
@@ -86,7 +86,7 @@ def rings(name, frames, material, *, sides=32, closed=False, radial=(1, 0, 0)):
     return mesh(name, vertices, faces, material)
 
 
-def profile(name, origin, axis, points, material, *, closed=False, sides=32):
+def profile(name, origin, axis, points, material, *, closed=False, sides=48):
     direction = Vector(axis).normalized()
     radial = (0, 0, 1) if abs(direction.x) > .9 else (1, 0, 0)
     frames = [(Vector(origin) + direction * length, direction, radius, *gain) for length, radius, *gain in points]
@@ -94,14 +94,17 @@ def profile(name, origin, axis, points, material, *, closed=False, sides=32):
 
 
 def union(name, origin, axis, bore, crest, length):
-    # The nut is open through its bore. Twelve external grips share its mesh.
+    # Open bore, separate compression washer and ten rounded grip lands.
+    profile(name+'-washer', origin, axis,
+            [(-1, bore-1), (-1, crest-4), (.6, crest-4), (.6, bore-1)], rubber, closed=True)
     return profile(name, origin, axis, [
-        (0, bore), (0, crest-2), (2, crest, 2.2), (length-2, crest, 2.2),
-        (length, crest-2), (length, bore)
-    ], gray, sides=48, closed=True)
+        (0, bore), (0, crest-1.5), (.7, crest), (1.7, crest), (2, crest-1),
+        (2.6, crest-1, 2.2), (length-2.6, crest-1, 2.2), (length-2, crest-1),
+        (length-1.6, crest), (length-.6, crest), (length, crest-1), (length, bore)
+    ], gray, sides=100, closed=True)
 
 
-def hollow(name, frames, wall, material, *, sides=32, radial=(1, 0, 0)):
+def hollow(name, frames, wall, material, *, sides=48, radial=(1, 0, 0)):
     inner = [(pos, axis, r-wall) for pos, axis, r in reversed(frames)]
     return rings(name, frames+inner, material, sides=sides, closed=True, radial=radial)
 
@@ -116,51 +119,71 @@ def cubic(control, stations):
 
 def hose(name, control, radius, ribs, *, radial=(1, 0, 0)):
     frames = []
-    for t, center, tangent in cubic(control, ribs*4):
-        depth = 1.35 * (1-math.cos(math.tau*t*ribs))/2
+    for t, center, tangent in cubic(control, ribs*6):
+        depth = 1.85 * (1-math.cos(math.tau*t*ribs))/2
         frames.append((center, tangent, radius-depth))
-    return hollow(name, frames, 2.5, dark, sides=16, radial=radial)
+    return hollow(name, frames, 2.5, dark, sides=24, radial=radial)
 
 
 vertical, rear, front = (0, 1, 0), (0, 0, -1), (0, 0, 1)
-trap_z = -126
+# The product drawing gives vertical drop but no horizontal offset.
+# Projected centre separation 139 px / 308 px * 243.5 mm, rounded.
+trap_z = -110
 profile('top-flange', (0, SEAT, 0), vertical,
-        [(0, 51), (0, 54.3), (1, 55), (3, 54.3), (3, 49), (1, 49)], steel, closed=True)
+        [(0, 49), (0, 54.3), (.35, 54.9), (1, 55), (2.4, 54.8), (3, 54.3), (3, 50), (2, 49), (1, 49)], steel, closed=True)
 profile('top-strainer', (0, SEAT, 0), vertical,
-        [(-4, 46), (-2, 48.5), (1, 48.5), (2, 46), (2.5, 12), (6, 9), (7, 7)], steel)
+        [(-4, 46), (-2, 48.5), (1, 48.5), (2, 46), (2.3, 40), (2.7, 28), (3, 16), (4, 13), (6, 10), (7, 7)], steel)
 profile('seat-gasket', (0, SEAT, 0), vertical,
         [(-7, 53), (-6, 54), (-1, 54), (0, 53), (0, 48), (-7, 48)], rubber, closed=True)
 profile('basket-housing', (0, SEAT, 0), vertical,
-        [(-99, 28), (-96, 40), (-90, 47), (-82, 49), (-12, 50), (-10, 53), (-7, 53),
-         (-7, 49), (-83, 45), (-92, 38), (-95, 28)], gray)
+        [(-99, 21), (-98, 31), (-96, 39), (-94, 42), (-90, 44), (-85, 44.5),
+         (-13, 46), (-12, 49), (-11, 52), (-10, 53), (-7, 53),
+         (-7, 43), (-85, 41.5), (-90, 40), (-94, 34), (-96, 21)], gray, sides=80)
+profile('basket-lock', (0, SEAT, 0), vertical,
+        [(-13, 46), (-12, 52), (-11, 53), (-9, 53), (-8, 52), (-8, 46)], steel, closed=True)
+profile('basket-seat-ring', (0, SEAT, 0), vertical,
+        [(-8, 48), (-8, 53.6), (-7, 53.6), (-7, 48)], rubber, closed=True)
 profile('side-branch', (0, 265, -32), rear,
-        [(0, 27), (15, 28.5), (39, 27), (50, 29), (50, 24), (0, 24)], gray, closed=True)
-union('basket-union', (0, 265, -70), rear, 28, 35, 15)
-elbow = [(center, tangent, 30-3*t) for t, center, tangent in
-         cubic([(0, 265, -78), (0, 265, -111), (0, 248, trap_z), (0, 216, trap_z)], 18)]
+        [(0, 25), (15, 26), (22, 26), (23, 28), (35, 28), (35, 22), (0, 22)], gray, closed=True)
+union('basket-union', (0, 265, -54), rear, 28, 32, 16)
+elbow = [(center, tangent, 28-3*t) for t, center, tangent in
+         cubic([(0, 265, -65), (0, 265, -93), (0, 246, trap_z), (0, 216, trap_z)], 28)]
 hollow('trap-inlet', elbow, 4, gray)
-union('trap-union', (0, 204, trap_z), vertical, 25, 31, 16)
+union('trap-union', (0, 203, trap_z), vertical, 25, 32, 18)
 profile('trap-body', (0, 0, trap_z), vertical,
-        [(150, 36), (153, 39), (179, 39), (187, 37), (193, 30), (215, 25.5),
-         (215, 21), (193, 23), (183, 33), (152, 33), (150, 34)], gray, closed=True)
+        [(150, 36), (152, 38), (154, 38), (155, 36), (183, 36), (186, 35),
+         (189, 32), (192, 25), (194, 23), (204, 23), (205, 25), (214, 25),
+         (214, 20), (193, 20), (184, 32), (154, 32), (150, 33)], gray, closed=True)
 profile('trap-seal', (0, 0, trap_z), vertical,
         [(148, 37), (149, 40), (152, 40), (153, 37), (151, 34), (148, 34)], rubber, closed=True)
 profile('trap-cup', (0, 0, trap_z), vertical,
-        [(96.5, 14), (98, 25), (105, 32), (115, 36), (132, 38), (151, 38),
-         (151, 35), (132, 35), (115, 33), (108, 29), (101, 22), (100, 14)], cup)
+        [(96.5, 15), (97, 22), (99, 27), (102, 30), (107, 33), (114, 35), (137, 36),
+         (138, 36.8), (146, 36.8), (148, 38), (150, 38), (150, 33), (137, 33),
+         (114, 32), (108, 30), (103, 26), (100, 20), (99.5, 15)], cup, sides=80)
+profile('trap-collar', (0, 0, trap_z), vertical,
+        [(143, 36), (143, 37.5), (146, 38), (148, 38), (148, 36)], gray, closed=True)
+profile('trap-inner-seal', (0, 0, trap_z), vertical,
+        [(139, 31), (140, 33), (142, 33), (143, 31)], rubber, closed=True)
+thread = [(126, 28), (126, 30)]
+for i in range(4):
+    y = 127 + 3*i
+    thread.extend([(y, 30), (y+.8, 32), (y+1.6, 32), (y+2, 30)])
+profile('trap-thread', (0, 0, trap_z), vertical, thread+[(150, 30), (150, 28)], gray, closed=True)
 profile('trap-inner', (0, 0, trap_z), vertical,
         [(111, 18), (114, 22), (151, 22), (171, 23), (171, 19), (111, 18.5)], gray, closed=True)
 
 # The two upper branches are at different ports of the inlet elbow.
-overflow_origin = Vector((0, 252, -135))
+overflow_origin = Vector((0, 252, trap_z-9))
 overflow_axis = Vector((0, .57, -.82)).normalized()
 profile('overflow-union', overflow_origin, overflow_axis,
         [(0, 15), (16, 15.5), (23, 14), (39, 14), (39, 10), (0, 10)], gray, closed=True)
-aux_origin = (-20, 244, -119)
+aux_origin = (-20, 244, trap_z+7)
 profile('auxiliary-port', aux_origin, (-1, 0, 0),
         [(0, 16), (10, 15.5), (26, 11.5), (32, 11.5), (32, 9.5), (0, 9.5)], gray, closed=True)
 profile('auxiliary-cap', aux_origin, (-1, 0, 0),
-        [(28, 12.5), (33, 12.5), (35, 11.2), (35.6, 2)], gray)
+        [(28, 12.5), (29, 13), (32, 13), (33, 12.5), (35, 11.2), (35.6, 9)], gray)
+profile('auxiliary-seal', aux_origin, (-1, 0, 0),
+        [(26, 11.5), (26, 12), (28, 12), (28, 11.5)], rubber, closed=True)
 
 # The lower swivel is depicted facing sideways in the cabinet. The separate
 # kit view gives the hoses the merchandising pose in the reference drawing.
@@ -168,31 +191,46 @@ outlet_axis = front if KIT else (1, 0, 0)
 outlet_origin = (0, 174, trap_z)
 outlet_radial = (1, 0, 0) if KIT else (0, 0, 1)
 profile('outlet-neck', outlet_origin, outlet_axis,
-        [(22, 26), (39, 27), (44, 28), (69, 25), (69, 20), (22, 21)], gray, closed=True)
-union('outlet-union', Vector(outlet_origin)+Vector(outlet_axis)*40, outlet_axis, 26, 34, 16)
+        [(22, 22), (39, 24), (44, 26), (55, 25), (60, 21), (69, 21), (69, 17), (22, 18)], gray, closed=True)
+union('outlet-union', Vector(outlet_origin)+Vector(outlet_axis)*40, outlet_axis, 25, 30, 17)
 
 
 def tail(origin):
     # Two nominal pipe interfaces on one stepped end, kept hollow.
     return profile('outlet-tail', origin, vertical,
-                   [(0, 15.8), (3, 17), (8, 20), (17, 20), (17, 24.6), (20, 25),
+                   [(0, 15.8), (3, 17), (8, 17), (8, 20), (17, 20), (17, 24.6), (20, 25),
                     (36, 25), (36, 21), (40, 21), (40, 15), (0, 13)], gray, closed=True)
 
 
+def arc_length(curve):
+    samples = [v for t, v, tangent in cubic(curve, 512)]
+    return sum((a-b).length for a, b in zip(samples, samples[1:]))
+
+
 if KIT:
-    hose('outlet-bellows', [(0, 174, -59), (0, 174, 110), (0, 35, 136), (0, -62, 136)], 22, 40)
+    # Developed centreline from the union face to the end of the tail.
+    # Solve the straight sections after measuring the bent sections.
+    bend = [(0, 174, trap_z+67), (0, 174, 102), (0, 60, 136), (0, -62, 136)]
+    tail_y = -62 - (630 - (67-40) - arc_length(bend))
+    hose('outlet-bellows', bend, 21, 65)
     profile('outlet-smooth', (0, 0, 136), vertical,
             [(-106, 20), (-60, 20), (-60, 16), (-106, 16)], gray, closed=True)
-    hose('outlet-lower-bellows', [(0, -104, 136), (0, -125, 136), (0, -152, 136), (0, -172, 136)], 21, 15)
+    hose('outlet-lower-bellows', [(0, -104, 136), (0, -142, 136), (0, tail_y+130, 136),
+                                   (0, tail_y+85, 136)], 21, 33)
     profile('outlet-adapter-neck', (0, 0, 136), vertical,
-            [(-202, 21), (-171, 20), (-171, 16), (-202, 16)], gray, closed=True)
-    tail((0, -239, 136))
+            [(tail_y+37, 21), (tail_y+87, 20), (tail_y+87, 16), (tail_y+37, 16)], gray, closed=True)
+    tail((0, tail_y, 136))
     inlet = overflow_origin + 37*overflow_axis
-    hose('overflow-bellows', [inlet, (0, 314, -223), (0, 380, -238), (0, 429, -238)], 11.8, 32)
+    curve = [inlet, inlet+76*overflow_axis, (0, 364, -238), (0, 429, -238)]
+    head_y = 429 + (450 - 37 - arc_length(curve)) - 18
+    hose('overflow-bellows', curve, 11.8, 46)
     profile('overflow-smooth', (0, 0, -238), vertical,
             [(426, 11), (452, 11), (452, 8), (426, 8)], gray, closed=True)
-    hose('overflow-upper-bellows', [(0, 450, -238), (0, 499, -238), (0, 540, -238), (0, 569, -238)], 11.8, 22)
-    profile('overflow-stem', (0, 0, -238), vertical, [(567, 10), (620, 11), (620, 8), (567, 8)], gray, closed=True)
+    hose('overflow-upper-bellows', [(0, 450, -238), (0, 483, -238), (0, head_y-100, -238),
+                                     (0, head_y-72, -238)], 11.8, 27)
+    profile('overflow-stem', (0, 0, -238), vertical,
+            [(head_y-75, 10), (head_y-16, 11), (head_y-16, 8), (head_y-75, 8)], gray, closed=True)
+    print('Developed mm', 37+arc_length(curve)+head_y+18-429, 27+arc_length(bend)-62-tail_y)
 
     def rectangle(name, planes, finish, closed=False):
         vertices = [point(-238-z, y+height/2*dy, -238+x*width/2) for z, y, width, height in planes
@@ -203,14 +241,22 @@ if KIT:
         if not closed:
             faces.extend([(3,2,1,0), tuple(range(4*(count-1), 4*count))])
         return mesh(name, vertices, faces, finish)
-    rectangle('overflow-head', [(-251, 634, 49, 33), (-243, 635, 49, 36), (-227, 635, 48, 34)], gray)
-    rectangle('overflow-head-gasket', [(-226, 636, 49, 35), (-222, 636, 49, 35),
-                                      (-222, 636, 38, 26), (-226, 636, 38, 26)], overflow_seal, True)
+    rectangle('overflow-head', [(-251, head_y-1, 49, 33), (-243, head_y, 49, 36), (-227, head_y, 48, 34)], gray)
+    profile('overflow-fastener', (0, head_y, -238), (-1, 0, 0),
+            [(10, 5), (15, 6), (17, 5), (18, 2)], steel)
+    rectangle('overflow-head-gasket', [(-226, head_y, 49, 35), (-222, head_y, 49, 35),
+                                      (-222, head_y, 38, 26), (-226, head_y, 38, 26)], overflow_seal, True)
 else:
     hose('outlet-bellows', [(67, 174, trap_z), (159, 174, trap_z), (176, 101, trap_z), (176, 39, trap_z)],
-         22, 29, radial=outlet_radial)
+         21, 39, radial=outlet_radial)
     tail((176, 0, trap_z))
 
+for obj in scene.objects:
+    check = bmesh.new()
+    check.from_mesh(obj.data)
+    if any(not e.is_manifold for e in check.edges) or any(f.calc_area() < 1e-13 for f in check.faces):
+        raise ValueError('Non-manifold or degenerate mesh: '+obj.name)
+    check.free()
 bpy.ops.wm.save_as_mainfile(filepath=str(OUTPUT / (NAME + '.blend')))
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT / (NAME + '.glb')), export_extras=True)
 
@@ -220,7 +266,7 @@ if '--render' in sys.argv:
         camera = bpy.context.object
         camera.rotation_euler = (Vector(point(*target)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
         camera.data.type = 'ORTHO'
-        camera.data.ortho_scale = 1.05 if KIT else .475
+        camera.data.ortho_scale = 1.21 if KIT else .475
         scene.camera = camera
         scene.render.filepath = str(OUTPUT / (name + '.png'))
         bpy.ops.render.render(write_still=True)
@@ -242,7 +288,7 @@ if '--render' in sys.argv:
         light.data.shape = 'DISK'
         light.data.size = size
     if KIT:
-        photo('kit-side', (-1200, 320, -30), (0, 208, -48))
+        photo('kit-side', (-1200, 225, -30), (0, 157, -48))
     else:
         photo('product-side', (-600, 270, 10), (0, 173, -19))
         photo('product-three-quarter', (-480, 410, 260), (0, 173, -19))
