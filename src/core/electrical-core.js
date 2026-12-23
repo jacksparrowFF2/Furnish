@@ -206,7 +206,7 @@ function lightingSelection({supplies,routes},focus){
   if(!downstream.has(from))downstream.set(from,[]);
   downstream.get(from).push(link);
   incoming.set(to,link);
-  if(focus===to)selected.add(link); // Show the immediate input without visiting its siblings.
+  if(focus===to)upstream.add(to);
   if(focus===lightingKey(link)){selected.add(link);panels.add(to);upstream.add(from);}
  }
  // Set iteration visits newly discovered panels once, including nested branches.

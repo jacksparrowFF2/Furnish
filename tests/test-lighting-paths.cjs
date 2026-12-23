@@ -144,6 +144,7 @@ for(const path of bathPaths){
  check('a',ab,bc,ad,main,shower,other);
  check(lightingKey(ab),ab,bc,main,shower);
  check('b',ab,bc,main,shower);
+ check('c',ab,bc,shower);
  check(lightingKey(main),main,ab);
  check(lightingKey(bc),bc,shower,ab);
  check(lightingKey(shower),shower,bc,ab);
@@ -156,6 +157,7 @@ for(const path of bathPaths){
  map.supplies.pop();
  check(null);
  map.supplies=[ab,ad];
+ check('c',shower);
  check('shower',shower);
  check(lightingKey(shower),shower);
  check('a',ab,ad,main,other);

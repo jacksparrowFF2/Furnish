@@ -126,12 +126,24 @@ module.exports=async(p,V)=>{
  await p.evaluate(()=>{
   const source=getF('outside');
   const next={...getF('inside'),id:'branch',cx:4200,panelActions:undefined};
-  state.furniture.push(next);
+  const root={...source,id:'root',cx:3200,panelActions:[{...source.panelActions[0],targetId:source.id}]};
+  state.furniture.push(next,root);
   source.panelActions.push({...source.panelActions[0],targetId:next.id});
   renderAll();
  });
- assert.equal(await p.locator('[data-supply-route]').count(),2);
- await p.locator('[data-light-panel="inside"]').click();
+ assert.equal(await p.locator('[data-supply-route]').count(),3);
+ const insidePanel=p.locator('[data-light-panel="inside"]');
+ await p.locator('[data-light-panel="outside"]').click();
+ await insidePanel.hover();
+ await p.locator('[data-supply-route="root"].light-preview').waitFor({state:'attached',timeout:3000});
+ assert.equal(await p.locator('[data-supply-route].light-preview').count(),2);
+ await insidePanel.click();
+ assert.equal(await p.locator('[data-supply-route="root"]').getAttribute('opacity'),'1');
+ assert.equal(await p.locator('.light-card[data-related]').count(),3);
+ assert.equal(await p.locator('[data-light-row][aria-pressed="true"]').count(),4);
+ assert.equal(await p.locator('[data-light-id][data-lit]').count(),2);
+ assert.deepEqual(await route.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('opacity'))),['1','1']);
+ await V.screenshot('panel-upstream');
  assert.equal(await arrow.getAttribute('opacity'),'1');
  assert.equal(await p.locator('[data-supply-target="branch"]').getAttribute('opacity'),'0.12');
  assert.equal(await p.locator('[data-light-panel="outside"]').locator('..').locator('[data-light-row]').getAttribute('aria-pressed'),'true');
