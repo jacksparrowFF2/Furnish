@@ -378,12 +378,34 @@ globalThis.FurnishElectricalUI=(()=>{
    };
   }
  }
+ // Search expanding rings for a free column of numbers. Keep selection out of
+ // placement so clicking a number never moves it or its neighbours.
+ function overviewColumn(group,occupied,groups,pitch){
+  const {x,y,radius,items}=group,half=pitch*items.length/2,margin=radius+2;
+  const start=items.length>1?margin+5:0;
+  let best;
+  for(let ring=0;!best||ring*pitch<best.score;ring++){
+   for(let i=start?0:-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++){
+    if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
+    for(const side of start?[1,-1]:[1]){
+     const cx=x+side*(i*pitch+start),cy=y+j*pitch;
+     const left=cx-margin,right=cx+margin,top=cy-half,bottom=cy+half;
+     let score=Math.hypot(cx-x,cy-y);
+     if(best&&score>=best.score)continue;
+     if(occupied.some(b=>left<b.right&&right>b.left&&top<b.bottom&&bottom>b.top))continue;
+     for(const a of groups)if(a!==group&&a.x>left&&a.x<right&&a.y>top&&a.y<bottom)score+=5;
+     if(!best||score<best.score)best={cx,top,bottom,left,right,score};
+    }
+   }
+  }
+  return best;
+ }
  // Lay out annotations in drawing pixels. Only the label moves, never the mounting point.
- function pointSymbols(rows,k,exporting){
+ function pointSymbols(rows,k,exporting,overview){
   const groups=[],occupied=[],leaders=[],symbols=[],rotation=-drawingRotation(),selected=new Set(selIds());
   for(const r of rows){
    const f=getF(r.id),[x,y]=drawingPoint([f.cx,f.cy]).map(v=>v/k);
-   const radius=11+Math.max(0,r.number.length-3)*3;
+   const radius=(overview?10:11)+Math.max(0,r.number.length-3)*3;
    const note=`底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm`;
    const width=radius+9+Math.max(FurnishDrawing.textWidth(r.variant.label,11),FurnishDrawing.textWidth(note,10));
    // Flush faces of different products can put their centres a few mm apart.
@@ -395,10 +417,11 @@ globalThis.FurnishElectricalUI=(()=>{
   }
   // Reserve the whole stack together. Keep other installation points clear of its text.
   for(const group of groups.sort((a,b)=>b.items.length-a.items.length||b.width-a.width)){
-   const {items,x,y,width,radius}=group,stacked=items.length>1,half=18*items.length;
+   const {items,x,y,width,radius}=group,stacked=items.length>1,pitch=overview?2*radius+5:36,half=pitch*items.length/2;
    items.sort((a,b)=>b.r.bottom-a.r.bottom);
    let best;
-   for(const dy of [0,-36,36,-72,72]){
+   if(overview)best=overviewColumn(group,occupied,groups,pitch);
+   else for(const dy of [0,-36,36,-72,72]){
     for(const gap of [0,36,72,108])for(const side of [1,-1]){
      const offset=stacked||dy||gap?radius+12+gap:0;
      const cx=x+side*offset,cy=y+dy;
@@ -415,21 +438,27 @@ globalThis.FurnishElectricalUI=(()=>{
    }
    occupied.push(best);
    items.forEach(({r,f,radius,note,x,y},i)=>{
-    const dx=best.cx-x,dy=best.top+18+36*i-y,on=selected.has(f.id);
+    const dx=best.cx-x,dy=best.top+pitch*(i+.5)-y,on=selected.has(f.id);
+    const side=best.side||1;
     const transform=`translate(${f.cx} ${f.cy}) rotate(${rotation}) scale(${k})`;
     if(Math.hypot(dx,dy)>radius)leaders.push(`<path transform="${transform}" d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.2" pointer-events="none"/>`);
     symbols.push(`<g data-electrical-symbol="${esc(f.id)}" ${exporting?'':`data-fid="${esc(f.id)}"`} transform="${transform} translate(${dx} ${dy})" style="cursor:move">
      <title>${esc([r.number,E.pointName(r.name),r.variant.label].filter(Boolean).join(' · '))} · 底部 ${height(r.finishedBottom)} mm（完成地面）</title>
      <circle r="${radius}" fill="${on?'#a64d31':'#fffaf4'}" stroke="#a64d31" stroke-width="2"/>
      <text text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="bold" fill="${on?'white':'#783a28'}" pointer-events="none">${r.number}</text>
-     <g transform="translate(${best.side*(radius+5)} 0)" text-anchor="${best.side===1?'start':'end'}" fill="#783a28" stroke="#fffaf4" stroke-width="3" paint-order="stroke" pointer-events="none">
+     ${!overview?`<g data-panel-detail transform="translate(${side*(radius+5)} 0)" text-anchor="${side===1?'start':'end'}" fill="#783a28" stroke="#fffaf4" stroke-width="3" paint-order="stroke" pointer-events="none">
       <text y="-5" font-size="11">${esc(r.variant.label)}</text><text y="10" font-size="10">${note}</text>
-     </g></g>`);
+     </g>`:''}</g>`);
    });
   }
   return leaders.join('')+symbols.join('');
  }
  function draw(root=svg,{exporting=false,visibleLayers=true,palette=PAL}={}){
+  const status=!exporting&&root===svg&&$('#placement-status');
+  if(status){
+   const message=active()&&adding&&!is3D()?tr('点击画布放置面板，按 Esc 取消','Click the plan to place the socket. Press Esc to cancel.'):'';
+   if(status.textContent!==message)status.textContent=message;
+  }
   let g=root.querySelector('#gElectrical');
   if(!active()){g?.remove();globalThis.FurnishWiringUI?.draw(root);return;}
   if(!g){g=document.createElementNS(NS,'g');g.id='gElectrical';root.querySelector('#gSel')?.before(g);if(!g.parentNode)root.append(g);}
@@ -451,8 +480,13 @@ globalThis.FurnishElectricalUI=(()=>{
    return;
   }
   const scale=exporting ? .075 : view.s,k=1/scale,rows=E.points(state,canvasEffectivePlan()).filter(r=>(exporting||rowVisible(r.room))&&(!visibleLayers||FurnishLayers.visible(state,'furniture:'+r.id)));
-  g.innerHTML=pointSymbols(rows,k,exporting);
+  const overview=!exporting&&k/PX_MM>=25;
+  g.innerHTML=pointSymbols(rows,k,exporting,overview);
   const chosen=selItems().length===1&&selItems()[0];
+  if(status&&overview&&chosen&&!adding){
+   const r=rows.find(r=>r.id===chosen.id);
+   if(r)status.textContent=`${r.number} · ${r.variant.label}　底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm`;
+  }
   if(chosen&&E.panel(chosen)&&(exporting||visibleAt(chosen.cx,chosen.cy))){const hit=E.nearest(chosen,E.surfaces(canvasEffectivePlan(),state,chosen),1);if(hit){const s=hit.surface,n=s.normal,a=s.a,b=[s.a[0]+(s.b[0]-s.a[0])*hit.offset/s.length,s.a[1]+(s.b[1]-s.a[1])*hit.offset/s.length],d=35*k,u=[a[0]+n[0]*d,a[1]+n[1]*d],v=[b[0]+n[0]*d,b[1]+n[1]*d],mid=[(u[0]+v[0])/2,(u[1]+v[1])/2];g.insertAdjacentHTML('afterbegin',`<g pointer-events="none" data-electrical-dimension><path d="M${a}L${u}L${v}L${b}" fill="none" stroke="#a64d31" stroke-width="1" vector-effect="non-scaling-stroke"/><text transform="translate(${mid}) rotate(${-drawingRotation()})" text-anchor="middle" font-size="${11*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke">中心距面起点 ${Number(hit.offset.toFixed(1))} mm</text></g>`);}}
   globalThis.FurnishWiringUI?.draw(root,{exporting,visibleLayers});
   for(const node of root.querySelectorAll('#gFurn > [data-fid]')){
@@ -468,8 +502,6 @@ globalThis.FurnishElectricalUI=(()=>{
   document.body.classList.toggle('electrical-mode',active());
   document.body.classList.toggle('lighting-mode',lighting());
   if(sceneSwitchView)sceneSwitchView.dirty=true;
-  const status=$('#placement-status'),message=active()&&adding&&!is3D()?tr('点击画布放置面板，按 Esc 取消','Click the plan to place the socket. Press Esc to cancel.'):'';
-  if(status.textContent!==message)status.textContent=message;
   draw();
   if(!active())for(const n of document.querySelectorAll('#gFurn > [data-fid]')){n.removeAttribute('pointer-events');n.removeAttribute('data-electrical-outside');}
   refreshList();
@@ -998,7 +1030,7 @@ globalThis.FurnishElectricalUI=(()=>{
   if(globalThis.FurnishWiringUI?.panel(p))return true;
   const f=selItems().length===1&&selItems()[0],rows=E.points(state,canvasEffectivePlan()),locked=f&&physicalLocked(f);
   const listOpen=p.querySelector('#electrical-panel-list')?.open??!f;
-  p.innerHTML=`<section class="electrical-panel"><h3>插座布置 <span class="muted">${rows.length} 个点位</span></h3><p class="muted">家具、墙体和柜体结构只读。开合柜门可查看柜内点位；面板可贴墙或贴柜体板面。</p><div class="actions"><button class="btn primary" id="electrical-add">${adding?'取消放置':'＋ 添加面板'}</button><button class="btn" id="electrical-wiring">布线</button><button class="btn" id="electrical-exit">返回家具布局</button></div>${f?editor(f,rows.find(r=>r.id===f.id),locked):is3D()?'<p>从面板清单选择点位并定位。</p>':'<p>点选图中编号编辑面板，或从下方列表选择。</p>'}<details ${poseHost?'open':''}><summary>柜门／抽屉开合</summary><label>选择柜体<select id="electrical-host"><option value="">请选择</option>${state.furniture.filter(f=>(f.cabinet||f.kitchen)&&FurnishLayers.visible(state,'furniture:'+f.id)).map(f=>`<option value="${esc(f.id)}" ${poseHost===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><div class="actions"><button class="btn" id="electrical-open">全部打开</button><button class="btn" id="electrical-close">全部关闭</button><button class="btn" id="electrical-3d">三维逐扇开合</button></div><small>仅改变开启状态；柜体尺寸、位置和结构保持。原来锁定的柜体仍受保护。</small></details><details id="electrical-panel-list" ${listOpen?'open':''}><summary>面板清单</summary><div id="electrical-inline-rows">${listContent(rows)}</div></details><p id="electrical-error" class="project-error" role="alert"></p></section>`;
+  p.innerHTML=`<section class="electrical-panel"><h3>插座布置 <span class="muted">${rows.length} 个点位</span></h3><p class="muted">家具、墙体和柜体结构只读。开合柜门可查看柜内点位；面板可贴墙或贴柜体板面。</p><div class="actions"><button class="btn primary" id="electrical-add">${adding?'取消放置':'＋ 添加面板'}</button><button class="btn" id="electrical-wiring">布线</button><button class="btn" id="electrical-exit">返回家具布局</button></div>${f?editor(f,rows.find(r=>r.id===f.id),locked):is3D()?'<p>从面板清单选择点位并定位。</p>':'<p>点选编号编辑面板，放大图纸查看类型和标高。</p>'}<details ${poseHost?'open':''}><summary>柜门／抽屉开合</summary><label>选择柜体<select id="electrical-host"><option value="">请选择</option>${state.furniture.filter(f=>(f.cabinet||f.kitchen)&&FurnishLayers.visible(state,'furniture:'+f.id)).map(f=>`<option value="${esc(f.id)}" ${poseHost===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><div class="actions"><button class="btn" id="electrical-open">全部打开</button><button class="btn" id="electrical-close">全部关闭</button><button class="btn" id="electrical-3d">三维逐扇开合</button></div><small>仅改变开启状态；柜体尺寸、位置和结构保持。原来锁定的柜体仍受保护。</small></details><details id="electrical-panel-list" ${listOpen?'open':''}><summary>面板清单</summary><div id="electrical-inline-rows">${listContent(rows)}</div></details><p id="electrical-error" class="project-error" role="alert"></p></section>`;
   p.querySelector('#electrical-add').onclick=async()=>{
    const fromScene=is3D();
    if(fromScene){await setView('2d');if(is3D()||!active())return;}

@@ -107,19 +107,21 @@ async function main(){
    const boxes=await page.evaluate(({ids,rotation})=>{
     state.drawing={...state.drawing,rotation};
     const {cx,cy}=getF(ids[0]),[x,y]=drawingPoint([cx,cy]);
-    view.s=rotation%180?.1:.35;
+    view.s=1/(PX_MM*(rotation%180?25:24));
     view.x0=x-svg.clientWidth/2/view.s;view.y0=y-svg.clientHeight/2/view.s;
     applyView();
     const read=root=>ids.map(id=>{
      const node=root.querySelector('[data-electrical-symbol="'+id+'"]');
      const {top,bottom}=node.getBoundingClientRect();
-     return {top,bottom};
+     return {top,bottom,detail:!!node.querySelector('[data-panel-detail]')};
     });
     const copy=preparePlanSVG().svg;
     copy.style.cssText='position:fixed;top:0;left:0;visibility:hidden';
     document.body.append(copy);
     try{return [read(svg),read(copy)];}finally{copy.remove();}
    },{ids,rotation});
+   assert(boxes[0].every(b=>b.detail===(rotation%180===0)));
+   assert(boxes[1].every(b=>b.detail),'export retains all descriptions');
    for(const group of boxes){
     assert(group.every(b=>b.bottom>b.top));
     assert(group[0].bottom<group[1].top&&group[1].bottom<group[2].top,'high to low, no overlap');
@@ -127,6 +129,9 @@ async function main(){
    for(const id of ids){
     await page.locator('[data-electrical-symbol="'+id+'"] circle').click();
     assert.deepEqual(await page.evaluate(()=>selIds()),[id]);
+    const status=await page.locator('#placement-status').textContent();
+    if(rotation%180)assert(status.includes(await page.locator('[data-electrical-symbol="'+id+'"] text').first().textContent())&&status.includes('mm'));
+    else assert.equal(status,'');
    }
    assert.deepEqual(await pose(),saved);
   }
