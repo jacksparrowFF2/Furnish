@@ -378,28 +378,6 @@ globalThis.FurnishElectricalUI=(()=>{
    };
   }
  }
- // Search expanding rings for a free column of numbers. Keep selection out of
- // placement so clicking a number never moves it or its neighbours.
- function overviewColumn(group,occupied,groups,pitch){
-  const {x,y,radius,items}=group,half=pitch*items.length/2,margin=radius+2;
-  const start=items.length>1?margin+5:0;
-  let best;
-  for(let ring=0;!best||ring*pitch<best.score;ring++){
-   for(let i=start?0:-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++){
-    if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
-    for(const side of start?[1,-1]:[1]){
-     const cx=x+side*(i*pitch+start),cy=y+j*pitch;
-     const left=cx-margin,right=cx+margin,top=cy-half,bottom=cy+half;
-     let score=Math.hypot(cx-x,cy-y);
-     if(best&&score>=best.score)continue;
-     if(occupied.some(b=>left<b.right&&right>b.left&&top<b.bottom&&bottom>b.top))continue;
-     for(const a of groups)if(a!==group&&a.x>left&&a.x<right&&a.y>top&&a.y<bottom)score+=5;
-     if(!best||score<best.score)best={cx,top,bottom,left,right,score};
-    }
-   }
-  }
-  return best;
- }
  // Lay out annotations in drawing pixels. Only the label moves, never the mounting point.
  function pointSymbols(rows,k,exporting,overview){
   const groups=[],occupied=[],leaders=[],symbols=[],rotation=-drawingRotation(),selected=new Set(selIds());
@@ -410,18 +388,18 @@ globalThis.FurnishElectricalUI=(()=>{
    const width=radius+9+Math.max(FurnishDrawing.textWidth(r.variant.label,11),FurnishDrawing.textWidth(note,10));
    // Flush faces of different products can put their centres a few mm apart.
    let group=groups.find(g=>Math.hypot(g.x-x,g.y-y)*k<=10);
-   if(!group){group={x,y,items:[],width:0,radius:0};groups.push(group);}
+   if(!group){group={x,y,angle:((f.rot||0)-rotation+360)%360,items:[],width:0,radius:0};groups.push(group);}
    group.items.push({r,f,radius,note,x,y});
    group.width=Math.max(group.width,width);
    group.radius=Math.max(group.radius,radius);
   }
+  for(const group of groups)group.items.sort((a,b)=>b.r.bottom-a.r.bottom);
+  const positions=overview&&E.overviewLabels(groups,1/k);
   // Reserve the whole stack together. Keep other installation points clear of its text.
   for(const group of groups.sort((a,b)=>b.items.length-a.items.length||b.width-a.width)){
-   const {items,x,y,width,radius}=group,stacked=items.length>1,pitch=overview?2*radius+5:36,half=pitch*items.length/2;
-   items.sort((a,b)=>b.r.bottom-a.r.bottom);
+   const {items,x,y,width,radius}=group,stacked=items.length>1,pitch=36,half=pitch*items.length/2;
    let best;
-   if(overview)best=overviewColumn(group,occupied,groups,pitch);
-   else for(const dy of [0,-36,36,-72,72]){
+   if(!overview)for(const dy of [0,-36,36,-72,72]){
     for(const gap of [0,36,72,108])for(const side of [1,-1]){
      const offset=stacked||dy||gap?radius+12+gap:0;
      const cx=x+side*offset,cy=y+dy;
@@ -436,12 +414,17 @@ globalThis.FurnishElectricalUI=(()=>{
     }
     if(best.score<36)break;
    }
-   occupied.push(best);
-   items.forEach(({r,f,radius,note,x,y},i)=>{
-    const dx=best.cx-x,dy=best.top+pitch*(i+.5)-y,on=selected.has(f.id);
-    const side=best.side||1;
+   if(best)occupied.push(best);
+   items.forEach((item,i)=>{
+    const {r,f,radius,note,x,y}=item;
+    const center=overview?positions.get(item):{x:best.cx,y:best.top+pitch*(i+.5)};
+    const dx=center.x-x,dy=center.y-y,on=selected.has(f.id);
+    const side=best?.side||1;
     const transform=`translate(${f.cx} ${f.cy}) rotate(${rotation}) scale(${k})`;
-    if(Math.hypot(dx,dy)>radius)leaders.push(`<path transform="${transform}" d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.2" pointer-events="none"/>`);
+    if(Math.hypot(dx,dy)>radius){
+     const deferred=center.onDemand&&!on;
+     leaders.push(`<path data-panel-leader="${esc(f.id)}" ${deferred?'visibility="hidden"':''} transform="${transform}" d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="${overview&&on?2:1.2}" pointer-events="none"/>`);
+    }
     symbols.push(`<g data-electrical-symbol="${esc(f.id)}" ${exporting?'':`data-fid="${esc(f.id)}"`} transform="${transform} translate(${dx} ${dy})" style="cursor:move">
      <title>${esc([r.number,E.pointName(r.name),r.variant.label].filter(Boolean).join(' · '))} · 底部 ${height(r.finishedBottom)} mm（完成地面）</title>
      <circle r="${radius}" fill="${on?'#a64d31':'#fffaf4'}" stroke="#a64d31" stroke-width="2"/>
@@ -482,6 +465,15 @@ globalThis.FurnishElectricalUI=(()=>{
   const scale=exporting ? .075 : view.s,k=1/scale,rows=E.points(state,canvasEffectivePlan()).filter(r=>(exporting||rowVisible(r.room))&&(!visibleLayers||FurnishLayers.visible(state,'furniture:'+r.id)));
   const overview=!exporting&&k/PX_MM>=25;
   g.innerHTML=pointSymbols(rows,k,exporting,overview);
+  if(overview){
+   const deferred=new Map([...g.querySelectorAll('[data-panel-leader][visibility]')].map(n=>[n.dataset.panelLeader,n]));
+   if(deferred.size)for(const badge of g.querySelectorAll('[data-electrical-symbol]')){
+    const line=deferred.get(badge.dataset.electricalSymbol);
+    if(!line)continue;
+    badge.onpointerenter=()=>line.setAttribute('visibility','visible');
+    badge.onpointerleave=()=>line.setAttribute('visibility','hidden');
+   }
+  }
   const chosen=selItems().length===1&&selItems()[0];
   if(status&&overview&&chosen&&!adding){
    const r=rows.find(r=>r.id===chosen.id);

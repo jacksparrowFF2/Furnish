@@ -617,6 +617,143 @@ function controlPairs(work,rooms){
  }
  return {locations,links,references,shared};
 }
+// Work in drawing pixels. A stack stays upright even when the plan rotates.
+function overviewLabels(groups,scale){
+ const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const crosses=(a,b,c,d)=>orient(a,b,c)*orient(a,b,d)<-1e-6&&orient(c,d,a)*orient(c,d,b)<-1e-6;
+ function hits(a,b,c){
+  const x=b.x-a.x,y=b.y-a.y;
+  const t=Math.max(0,Math.min(1,((c.x-a.x)*x+(c.y-a.y)*y)/(x*x+y*y||1)));
+  return (a.x+t*x-c.x)**2+(a.y+t*y-c.y)**2<(c.radius+1.6)**2;
+ }
+ // Project neighbours onto the panel face. Bias the ends of tight rows
+ // outwards before placing their middle, independent of numbering or text.
+ const order=groups.flatMap(g=>g.items.map((a,index)=>({a,g,index,x:a.x,y:a.y,radius:a.radius})));
+ for(const p of order){
+  const t=p.g.angle*Math.PI/180,u=Math.cos(t),v=Math.sin(t);
+  p.signs=new Map();
+  let balance=0;
+  for(const q of order){
+   if(q===p)continue;
+   const dx=q.x-p.x,dy=q.y-p.y,along=dx*u+dy*v;
+   const stack=q.g===p.g;
+   const aligned=q.g.angle===p.g.angle&&Math.abs(dx*v-dy*u)<=22*scale&&Math.abs(along)>10*scale;
+   const sign=aligned&&!stack?Math.sign(along):0;
+   if(sign)balance+=sign*Math.max(0,14-Math.abs(along)*.35);
+   if(stack)balance+=Math.sign(q.index-p.index)*v*15;
+   if(sign)p.signs.set(q,sign);
+  }
+  p.u=u;p.v=v;p.bias=Math.max(-38,Math.min(38,-balance*.72));
+ }
+ // Prefer short distances within a feasible layout. Breaking stack order,
+ // covering a number, crossing a leader and reversing a row cost progressively less.
+ function penalty(p,b,q,c){
+  let cost=0;
+  if(p.g===q.g){
+   if(Math.sign(q.index-p.index)*(c.y-b.y)<p.radius+q.radius+2)cost+=10000;
+  }else{
+   const sign=p.signs.get(q);
+   if(sign&&sign*((c.x-b.x)*p.u+(c.y-b.y)*p.v)<1)cost+=500;
+  }
+  if(hits(p.a,b,c)||hits(q.a,c,b))cost+=2000;
+  if(crosses(p.a,b,q.a,c))cost+=1000;
+  return cost;
+ }
+ function place(p){
+  const {x,y,u,v,g,index,radius,bias}=p;
+  const nearby=order.filter(q=>q!==p&&Math.max(Math.abs(x-q.x),Math.abs(y-q.y))<=
+   96+radius+q.radius+(q.label?Math.hypot(q.x-q.label.x,q.y-q.label.y):0));
+  let best,limit=Infinity;
+  function candidate(dx,dy){
+   let cost=Math.hypot(dx,dy)+1.25*Math.abs(dx*u+dy*v-bias);
+   if(g.items.length>1)cost+=Math.abs(dy-(index-(g.items.length-1)/2)*24);
+   if(cost>=limit)return;
+   const b={x:x+dx,y:y+dy,radius};
+   for(const q of Math.max(Math.abs(dx),Math.abs(dy))<=64?nearby:order){
+    if(q===p)continue;
+    const c=q.label;
+    if(g!==q.g&&(q.x-b.x)**2+(q.y-b.y)**2<(radius+2)**2)cost+=35;
+    if(!c)continue;
+    if(Math.abs(b.x-c.x)<radius+c.radius+4&&Math.abs(b.y-c.y)<radius+c.radius+4)return;
+    cost+=penalty(p,b,q,c);
+    if(cost>=limit)return;
+   }
+   if(cost<limit){best=b;limit=cost;}
+  }
+  // Refine unresolved conflicts at 1 px after the coarse 6 px search.
+  if(p.label)candidate(p.label.x-x,p.label.y-y);
+  for(let ring=0;!best||ring*6<Math.min(limit,66);ring++){
+   for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++){
+    if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
+    candidate(i*6,j*6);
+   }
+  }
+  if(limit>400){
+   const dx=best.x-x,dy=best.y-y;
+   for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++)candidate(dx+i,dy+j);
+  }
+  p.label=best;
+ }
+ order.sort((a,b)=>Math.abs(b.bias)-Math.abs(a.bias)||a.y-b.y||a.x-b.x);
+ order.forEach(place);
+ order.reverse().forEach(place);
+ // A crowded row may have no free slot between neighbours. Reassigning
+ // two existing slots can untangle it without changing the occupied area.
+ const length=(p,b)=>Math.hypot(p.x-b.x,p.y-b.y);
+ for(let pass=0;pass<4;pass++){
+  let changed=false;
+  for(let i=0;i<order.length;i++)for(let j=i+1;j<order.length;j++){
+   const p=order[i],q=order[j],b=p.label,c=q.label;
+   if(b.radius!==c.radius)continue;
+   const delta=length(p,c)+length(q,b)-length(p,b)-length(q,c);
+   if(Math.max(length(p,c),length(q,b))>Math.max(66,length(p,b),length(q,c)))continue;
+   if(delta>=0&&!penalty(p,b,q,c))continue;
+   let gain=penalty(p,b,q,c)-penalty(p,c,q,b)-delta;
+   for(const r of order)if(r!==p&&r!==q){
+    gain+=penalty(p,b,r,r.label)+penalty(q,c,r,r.label)-penalty(p,c,r,r.label)-penalty(q,b,r,r.label);
+   }
+   if(gain>.01){p.label=c;q.label=b;changed=true;}
+  }
+  if(!changed)break;
+ }
+ // Tighten placements against nearby box edges, including fractional zoom offsets.
+ for(const p of order){
+  const base=p.label;
+  let best=base,limit=Infinity;
+  const neighbours=order.filter(q=>q!==p&&length(p,q.label)<length(p,base)+70);
+  function adjust(b){
+   let cost=length(p,b);
+   if(cost>Math.max(66,length(p,base)))return;
+   for(const q of order){
+    if(q===p)continue;
+    const c=q.label;
+    if(Math.abs(b.x-c.x)<b.radius+c.radius+4&&Math.abs(b.y-c.y)<b.radius+c.radius+4)return;
+    cost+=penalty(p,b,q,c);
+    if(cost>=limit)return;
+   }
+   if(cost<limit){best=b;limit=cost;}
+  }
+  adjust(base);
+  for(const q of neighbours){
+   const c=q.label,gap=c.radius+base.radius+4.01;
+   for(const side of [-1,1]){
+    for(const x of [base.x,p.x,c.x])adjust({x,y:c.y+side*gap,radius:p.radius});
+    for(const y of [base.y,p.y,c.y])adjust({x:c.x+side*gap,y,radius:p.radius});
+   }
+  }
+  p.label=best;
+ }
+ // At extreme zoom the wall itself can be shorter than one badge.
+ // Keep the shorter clear leaders visible and reveal conflicts on demand.
+ const visible=[];
+ for(const p of order.sort((a,b)=>length(a,a.label)-length(b,b.label))){
+  if(length(p,p.label)<=p.radius)continue;
+  p.label.onDemand=order.some(q=>p!==q&&hits(p.a,p.label,q.label))||
+   visible.some(q=>crosses(p.a,p.label,q.a,q.label));
+  if(!p.label.onDemand)visible.push(p);
+ }
+ return new Map(order.map(p=>[p.a,p.label]));
+}
 function points(work,plan){
  const panels=new Map(work.furniture.filter(panel).map(f=>[f.id,f]));
  return [...pointLocations(panels.values(),plan?.rooms)].map(([id,location])=>{
@@ -959,6 +1096,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingKey,lightingSelection,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,supplyParents,powered,supplyLights,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,panelRow,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={overviewLabels,panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingKey,lightingSelection,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,supplyParents,powered,supplyLights,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,panelRow,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
