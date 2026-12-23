@@ -175,7 +175,7 @@ function lightingControls(work,rooms,visible=()=>true){
    const targets=new Set();
    for(const entry of source.panelActions){
     if(entry.action==='supply'&&entry.key===key&&gestures.includes(entry.gesture)&&switches.has(source.id)&&switches.has(entry.targetId)){
-     supplies.push({source,key,label,control,stops:[switches.get(entry.targetId)]});
+     supplies.push({source,key,label,control,port:lightKeyAnchor(source,key,spec),stops:[switches.get(entry.targetId)]});
      continue;
     }
     const target=byId.get(entry.targetId);

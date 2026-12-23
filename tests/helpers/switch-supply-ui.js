@@ -54,6 +54,9 @@ module.exports=async(p,V)=>{
  assert.equal(await cards.count(),2);
  assert.match(await p.locator('.light-legend').innerText(),/串级供电/);
  assert.match(await cards.filter({has:p.locator('[data-light-panel="inside"]')}).innerText(),/由 .* 供电/);
+ const downstream=await p.locator('[data-light-panel="inside"] b').innerText();
+ const purpose=await cards.filter({has:p.locator('[data-light-panel="outside"]')}).innerText();
+ assert(purpose.includes('为 '+downstream+' 供电')&&!purpose.includes('双开'),purpose);
  await p.mouse.move(10,10);
  await V.screenshot('supply');
  await p.locator('[data-light-panel="outside"]').hover();
@@ -74,15 +77,26 @@ module.exports=async(p,V)=>{
  assert.equal(await p.evaluate(()=>JSON.stringify(state)),prior);
  assert(await p.evaluate(()=>preparePlanSVG().svg.querySelector('[data-supply-route="outside"] [stroke-dasharray]')!==null));
  for(const rotation of [0,90,180,270]){
-  const gap=await p.evaluate(rotation=>{
+  const errors=await p.evaluate(rotation=>{
    state.drawing={...state.drawing,rotation};
    renderAll();
-   const rect=document.querySelector('[data-light-switch="inside"]').getBoundingClientRect();
-   const tip=document.querySelector('[data-supply-route] path:last-child');
-   const point=new DOMPoint(0,0).matrixTransform(tip.getScreenCTM());
-   return Math.max(rect.left-point.x,point.x-rect.right,rect.top-point.y,point.y-rect.bottom);
+   const actual=(node,x,y)=>new DOMPoint(x,y).matrixTransform(node.getScreenCTM());
+   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+   const supply=document.querySelector('[data-supply-route] [stroke-dasharray]');
+   const terminal=(line,end=false)=>{
+    const point=line.getPointAtLength(end?line.getTotalLength():0);
+    return actual(line,point.x,point.y);
+   };
+   const expected=(x,y)=>actual(document.querySelector('#gElectrical'),x,y);
+   return [
+    distance(terminal(supply),expected(1800,1795)),
+    distance(terminal(supply,true),expected(1800,1975)),
+    ...['inside','outside'].map(id=>distance(actual(document.querySelector('[data-panel-pin="'+id+'"]'),0,0),expected(1800,getF(id).cy))),
+    ...[...document.querySelectorAll('[data-light-route]')].map(line=>
+     distance(terminal(line),expected(1800+(Number(line.dataset.key)-.5)*43,1980)))
+   ];
   },rotation);
-  assert(gap>0&&gap<4,'arrow tip next to target '+rotation+' '+gap);
+  assert(errors.every(n=>n<.1),'physical panel anchors '+rotation+' '+errors);
  }
  await p.evaluate(()=>{
   const source=getF('outside');
