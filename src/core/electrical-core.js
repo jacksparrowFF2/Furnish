@@ -374,10 +374,49 @@ function lightingCurves({routes,lights,walls=[]}){
 function lightingPaths(options){
  return lightingCurves(options).map(curve=>curve.d);
 }
+// A supply edge addresses a panel, independently of shared lighting targets.
+function supplyParents(items){
+ const parents=new Map(),products=P();
+ if(!items.some(f=>f.panelActions?.some(a=>a.action==='supply')))return parents;
+ const byId=new Map(items.map(f=>[f.id,f]));
+ for(const source of items)for(const a of source.panelActions||[]){
+  if(a.action!=='supply')continue;
+  if(!products.wiredSwitch(source)||!products.wiredSwitch(byId.get(a.targetId)))
+   throw Error('串级供电需要有线开关，请先解除上级开关的供电动作');
+  if(parents.has(a.targetId))throw Error('每块开关只能有一个上级供电按键');
+  parents.set(a.targetId,source.id);
+ }
+ const checked=new Set();
+ for(const id of parents.keys()){
+  const path=new Set();
+  for(let at=id;parents.has(at)&&!checked.has(at);at=parents.get(at)){
+   if(path.has(at))throw Error('开关供电不能形成循环');
+   path.add(at);
+  }
+  for(const at of path)checked.add(at);
+ }
+ return parents;
+}
+function powered(id,parents,preview){
+ for(let at=id;parents.has(at);at=parents.get(at))if(preview.get(at)===false)return false;
+ return true;
+}
+// Keep requested lamp states separate from the temporary loss of upstream power.
+function supplyLights(work,parents,preview,lamps){
+ const lights=new Map(),ids=new Set(panelActionTargets(work).filter(t=>t.kind==='light').map(t=>t.id));
+ for(const f of work.furniture)if(parents.has(f.id)){
+  const on=powered(f.id,parents,preview);
+  for(const a of f.panelActions||[])if(ids.has(a.targetId))
+   lights.set(a.targetId,(lights.get(a.targetId)??true)&&on&&(preview.get(a.targetId)??lamps));
+ }
+ return lights;
+}
 function testPanelActions(f,key,gesture,work,preview,lamps=false,entries=f.panelActions,now=Date.now()){
  const products=P(),furniture=Array.isArray(work)?work:work.furniture;
  const byId=new Map(panelActionTargets(work).map(target=>[target.id,target]));
  const actions=entries?products.validateField(f,'panelActions',entries):[];
+ const parents=supplyParents(furniture.map(item=>item.id===f.id?{...item,panelActions:actions}:item));
+ if(!powered(f.id,parents,preview))return [{status:'unpowered',targetId:f.id}];
  const slot=actions.filter(entry=>entry.key===key&&entry.gesture===gesture).map(entry=>{
   const resolved=byId.get(entry.targetId),kind=resolved?.kind;
   const target=resolved?.source??furniture.find(item=>item.id===entry.targetId);
@@ -395,6 +434,11 @@ function testPanelActions(f,key,gesture,work,preview,lamps=false,entries=f.panel
  const cycleCommand=cycle.some(({covering})=>covering.moving)?'stop':
   cycle.every(fullyOpen)||pausedOpening?'close':'open';
  return slot.map(({entry,target,kind,covering,available})=>{
+  if(entry.action==='supply'&&parents.get(entry.targetId)===f.id){
+   const value=preview.get(entry.targetId)===false;
+   preview.set(entry.targetId,value);
+   return {...entry,target,status:'supply',value};
+  }
   if(!available)return {...entry,target,status:'unavailable'};
   if(entry.action==='cycle'){
    const {levels,direction}=covering;
@@ -879,6 +923,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,panelRow,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,supplyParents,powered,supplyLights,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,panelRow,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

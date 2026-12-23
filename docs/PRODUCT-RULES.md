@@ -1,4 +1,7 @@
 
+2026-12-23（串级供电）。panelActions 新增 supply，最低 v128，仅允许带实体键的有线开关。下级用 targetId 指向，单一上级按键、无环，按键手势仍由款式决定。单独复制上级去掉外部供电动作，成组复制重映射。换成无线或无键款式时移除自身供电动作。更换为不兼容的下级或删除下级前先解除上级绑定。旧方案无隐式关联，不改变几何及空间核对。复验见 tests/test-switch-actions.cjs 和 tests/test-switch-supply-ui.cjs。
+
+
 2026-12-21（出线孔关联）。出线孔的 networkPort 仅对非导入模型的 cable 面板有效，缺失为关闭，显式布尔值使用 v125。换成其他款式清除标记，原网口照常支持网线。此属性不改变实体、材质或空间确认。
 
 2026-12-20（组合吊柜安装标高）。有组合包络的厨房吊柜在 nativeVertical 中将局部上下界加上 baseElevation，保留原有 mountHeight 默认值与顶部模块偏移。独立模块偏移由组合包络处理，地柜仍只走原偏移路径。wallAssemblyElevationRule 仅用于这类吊柜的派生空间指纹，旧方案无需重写。验证见 tests/test-kitchen-plan-edges.cjs。

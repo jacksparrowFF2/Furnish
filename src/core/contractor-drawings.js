@@ -176,6 +176,14 @@ function control(plan,work,fixtures,points){
   for(const action of panel.panelActions||[]){
    const key=entries[action.key];
    if(!key)continue;
+   if(action.action==='supply'){
+    const downstream=panels.get(action.targetId);
+    if(downstream){
+     add(panel.id,downstream.id,downstream.at);
+     key.actions.push({command:gestures[action.gesture]+' 控制 '+downstream.number+' 供电',supply:true});
+    }
+    continue;
+   }
    const light=byId.get(action.targetId);
    const command=gestures[action.gesture]+' '+actions[action.action];
    if(light){
@@ -267,14 +275,14 @@ function data(base,plan,work){
  const switchPoints=points.filter(p=>p.variant.gangs);
  const switchCalls=switchPoints.map(p=>{
   const {entries,peers}=switches.get(p.id);
-  const summary=entries.flatMap(({label,actions})=>actions.filter(({light})=>light)
-   .map(({command,light})=>`${label} ${command} ${light.code}`));
+  const summary=entries.flatMap(({label,actions})=>actions.filter(({light,supply})=>light||supply)
+   .map(({command,light,supply})=>supply?label+' '+command:`${label} ${command} ${light.code}`));
   return {layer:'POWER',at:p.at,angle:p.angle,depth:p.depth,code:p.number,symbol:'switch',text:
    [p.name,...summary,...peers,...(missing.has(p.id)?['另有失效目标']:[])].join('；')};
  });
  const switchSchedule=switchPoints.map(p=>{
   const {entries,peers}=switches.get(p.id);
-  const commands=entries.flatMap(({label,actions})=>actions.length?actions.map(({command,light})=>light?
+  const commands=entries.flatMap(({label,actions})=>actions.length?actions.map(({command,light,supply})=>supply?label+' '+command:light?
    `${label} ${command} ${light.code} · ${light.name}${light.factoryController?'（联动待核对）':''}`:
    `${label} ${command} · 目标缺失`):[label+' · 未记录灯具']);
   return {at:p.at,code:p.number,area:scheduleArea(p.room),cells:[p.name,commands,peers.length?peers:'—']};
@@ -689,6 +697,10 @@ function switchLines(f,targets,peers,locations,furniture){
   const commands=new Map();
   for(const a of f.panelActions||[]){
    if(a.key!==key.key||!key.gestures.includes(a.gesture))continue;
+   if(a.action==='supply'){
+    lines.push(key.label+(gestures[a.gesture]||'')+' 控制 '+(locations.get(a.targetId)?.number||'待核对')+' 供电');
+    continue;
+   }
    const target=targets.get(a.targetId);
    if(!target)continue;
    const command=key.label+' '+(gestures[a.gesture]??a.gesture)+(verbs[a.action]??a.action);

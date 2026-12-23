@@ -46,7 +46,7 @@ const workRules = FurnishWork.create({
   makeId:uid, colorFor:typeColor, materials:MATS,
 });
 const {fresh:freshWork,restore:fixWork,restoreFurniture:sanitizeFurn}=workRules;
-let STORE = 'huxing-design-v127';
+let STORE = 'huxing-design-v128';
 let store = FurnishWorkspaceCache.load({read:key=>localStorage.getItem(key), firstPlan:PLANS[0], restore:fixWork, key:STORE});
 // Preserve the actual cache before startup normalization adds defaults.
 STORE='huxing-design-v'+(store.v>=3?store.v:2);
@@ -229,6 +229,7 @@ function commit(before,checkLayers=false,{sceneFirst=false,furnitureId,furniture
       const adjusted=!preservePanelPosition&&FurnishElectrical.normalizePanelGaps(previous,state,()=>FurnishProject.effectivePlan(PLAN,state),{locked:FurnishElectricalUI.physicalLocked});
       if(adjusted)furnitureId=undefined;
     }else if(!appearanceEdit&&normalizeFurnitureEdit(state,previous,{furnitureEdit}))furnitureId=undefined;
+    FurnishElectrical.supplyParents(state.furniture);
     globalThis.FurnishElectricalUI?.assertEditable(previous,state);
     if(checkLayers)FurnishLayers.assertEditable(previous,state);
   }catch(e){

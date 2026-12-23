@@ -362,6 +362,10 @@ function core(){
  const linked=methods=>D.electricalSet({base,plan:groupedPlan,work:{...work,furniture:[lamp,otherLamp,
   {...panelA,panelLinks:[{targetId:panelB.id,methods}]},
   {...panelB,panelVariant:'xiaomi-wireless-2-white',panelActions:[{...panel.panelActions[0],key:1}]}]}}).sheets[0].entities.map(e=>e.value);
+ const supplyLayout={...work,furniture:[{...panelB,panelActions:[{key:0,gesture:'press',action:'supply',targetId:panelC.id}]},panelC]};
+ const supplySchedule=switchSet(supplyLayout.furniture).sheets[8].schedule;
+ assert(supplySchedule[0].cells[1].includes('单键 单击 控制 '+supplySchedule[1].code+' 供电'));
+ assert(D.electricalSet({base,plan:groupedPlan,work:supplyLayout}).sheets[0].entities.some(e=>e.value?.includes('控制 '+supplySchedule[1].code+' 供电')));
  const shared=linked([]);
  assert(shared.includes('无线智能')&&shared.includes('零火智能'));
  const pair=shared.findIndex(v=>v?.endsWith('右键 共控'));

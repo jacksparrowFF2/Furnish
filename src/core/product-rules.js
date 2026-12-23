@@ -117,16 +117,19 @@ const g12Colors=Object.freeze([
 ].map(Object.freeze));
 function panelSpec(f){const key=value(f,'panelVariant');return panelOptions[key];}
 function panelProductLabel(spec){return spec.mechanism?spec.label+'（'+spec.mechanism+'）':spec.label;}
-const panelActions=Object.freeze({formatVersion:112,cycleFormatVersion:113,maxActions:48,gestures:Object.freeze(['press','double','hold']),actions:Object.freeze(['toggle','on','off','open','close','cycle']),lightActions:Object.freeze(['toggle','on','off'])});
+const panelActions=Object.freeze({formatVersion:112,cycleFormatVersion:113,supplyFormatVersion:128,maxActions:48,gestures:Object.freeze(['press','double','hold']),actions:Object.freeze(['toggle','on','off','open','close','cycle','supply']),lightActions:Object.freeze(['toggle','on','off'])});
 function panelKeys(f){
  const spec=f&&!f.obj&&panelSpec(f);
  if(!spec?.gangs)return [];
  const labels=[[],['单键'],['左键','右键'],['左键','中键','右键'],['键 1','键 2','键 3','键 4']][spec.gangs];
  return labels.map((label,key)=>({key,label,gestures:spec.control==='smart'?panelActions.gestures:['press']}));
 }
+function wiredSwitch(f){
+ return !!f&&family(f,'wall-panel')&&panelKeys(f).length>0&&panelSpec(f).requiresWiring!==false;
+}
 function retainedPanelActions(f,entries){
  const keys=panelKeys(f);
- return entries.filter(entry=>keys[entry.key]?.gestures.includes(entry.gesture));
+ return entries.filter(entry=>keys[entry.key]?.gestures.includes(entry.gesture)&&(entry.action!=='supply'||wiredSwitch(f)));
 }
 function panelActionTarget(f){
  if(!f||f.obj)return null;
@@ -899,6 +902,7 @@ function validateField(f,key,v){
    if(!entry||Object.keys(entry).length!==4||!Number.isInteger(entry.key)||!keys[entry.key]?.gestures.includes(entry.gesture)||
       !panelActions.actions.includes(entry.action)||typeof entry.targetId!=='string'||!entry.targetId.trim()||entry.targetId.length>200||
       entry.targetId===f.id)throw Error(rule.message);
+   if(entry.action==='supply'&&!wiredSwitch(f))throw Error('无线开关不能向其他开关供电');
    const slot=JSON.stringify([entry.key,entry.gesture,entry.targetId]);
    if(seen.has(slot))throw Error('同一按键动作只能配置该设备一次');
    seen.add(slot);
@@ -1467,6 +1471,6 @@ function coveLightLayout(f){
  const w=f.w,d=f.d,h=height(f),t=P.wall;if(![w,d,h].every(Number.isFinite)||w<100||d<25||h<P.minHeight)throw Error('反射灯槽至少100×25×20mm');
  return {w,d,h,t,base:value(f,'mountHeight'),innerWidth:w-2*t,stripWidth:P.stripWidth,emitterHeight:P.emitterHeight,emitterZ:0,level:value(f,'lightPreviewLevel')/100,color:P.colors[value(f,'lightKelvin')],candela:w/1000*P.previewCandelaPerM*value(f,'lightPreviewLevel')/100};
 }
-const api={validClearanceBox,curtainMotors,curtainMotorLocalSide,curtainMotorSide,editCurtainMotorSide,curtainFabricEstimate,curtainPurchaseKeys,curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,mijiaCurtain3Motor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,arrow750Layout,sinkOutlet,sinkDrainModel,sinkDrainPartVisible,sinkDrainPlacement,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
+const api={validClearanceBox,curtainMotors,curtainMotorLocalSide,curtainMotorSide,editCurtainMotorSide,curtainFabricEstimate,curtainPurchaseKeys,curtainPriceLabels,curtainPriceKey,editCurtainPrice,legacyCurtain,curtainDrive,curtainMotor,mijiaCurtainMotor,mijiaCurtain3Motor,editCurtainDrive,solidModel,clearanceReview,curtainOpening,editCurtainOpening,coveringRetrofit,softCoveringOnly,dryingRackLayout,editDryingRackDrop,styleAppearance,styleRole,cabinetAppearance,coveLightLayout,panelVariants,panelOptions,xiaomiPanelVariants,panelSpec,panelProductLabel,panelColorPresets,panelSpatialKey,panelActions,wiredSwitch,panelKeys,panelActionTarget,panelTargetActions,editPanelVariant,applyPanelEdit,cabinetService,cabinetBuilder,inventoryArrayDefaults,inventoryArrayConfig,inventoryArraySpacing,arrayQuantityEdit,clearPaperArray,paperArrayConfig,paperArrayLayout,editPaperArray,cabinetDetail,cabinetTiers,cabinetDrawerBox,cabinetBackPanel,cabinetEntry,bottomMode,bottomHeight,editBottomHeight,elevationOriginal,elevationSource,elevationDelta,elevatedRange,elevatedParts,elevatedZones,circulatorLayout,catalogMinimum,artGlass,artGlassPatterns,gardenLayout,windowLining,stoolStack,cabinetDoorLimits,kind,kinds,matchesSearch,supportsAction,upgradeIdentity,wardrobeHanging,coveringLayout,coverSpecs,pocketLayout,cabinetSideClosure,cabinetTopClosure,cabinetConstruction,slidingGlass,slidingResizeFrame,resizeSliding,slidingLayout,slidingTracks,slidingCorner,downlightSpec,editDownlight,manifoldLayout,editManifold,resizeManifold,footprintMinimum,dimensions,assemblyBounds,pegboardAssembly,planBodyOutline,planOutline,floorStanding,teaBarDoors,teaBarOpeningZones,sinkBodyDepth,vesselSink,arrow750Layout,sinkOutlet,sinkDrainModel,sinkDrainPartVisible,sinkDrainPlacement,ceiling,types,fields,definition,supports,family,value,height,tvHeight,cabinetSpec,cabinetBase,validateField,validate,modelError,planFurnitureInput,initial,migrate,pipeBoxSignature,pipeBoxSides,pipeBoxPanels,hobCutout,editHobCutout,foldingTableGeometry,foldingTableOutline,editFoldingTablePose,dishwasherInstallation,sinkInstallation,showerInstallation,hoodInstallation,editHoodGeometry,resizeHoodGeometry,furnitureDatum,floorHost,floorBase,validateDatum,vertical,replacementResizeSource,replacement,serviceCut};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishProducts=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
