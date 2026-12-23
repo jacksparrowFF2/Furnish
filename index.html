@@ -3224,7 +3224,8 @@ function placeElectricalPanelLabel(marker,corners,height){
 }
 function annotationLine(group,points,color){const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.85}));line.renderOrder=30;group.add(line);}
 function fitSceneAnnotationLabels(){
- const bounds=stage.getBoundingClientRect(),occupied=[];for(const group of [clearanceG,elevationG,issueG])group.traverse(o=>{if(!o.isCSS2DObject||!o.visible)return;const el=o.element;el.style.marginLeft=el.style.marginTop='0px';const rect=el.getBoundingClientRect(),shift=Math.max(bounds.left+8-rect.left,Math.min(0,bounds.right-8-rect.right));let dy=0;
+ const bounds=stage.getBoundingClientRect(),occupied=Array.from(stage.querySelectorAll('.wall-view-gaps button'),b=>b.getBoundingClientRect());
+ for(const group of [clearanceG,elevationG,issueG])group.traverse(o=>{if(!o.isCSS2DObject||!o.visible)return;const el=o.element;el.style.marginLeft=el.style.marginTop='0px';const rect=el.getBoundingClientRect(),shift=Math.max(bounds.left+8-rect.left,Math.min(0,bounds.right-8-rect.right));let dy=0;
   const step=Math.max(34,rect.height+8),offsets=[0,...Array.from({length:8},(_,i)=>(i%2?-1:1)*Math.ceil((i+1)/2)*step)];
   for(const offset of offsets){const box={left:rect.left+shift,right:rect.right+shift,top:rect.top+offset,bottom:rect.bottom+offset};if(box.top<bounds.top+8||box.bottom>bounds.bottom-8||occupied.some(b=>box.left<b.right+5&&box.right>b.left-5&&box.top<b.bottom+5&&box.bottom>b.top-5))continue;dy=offset;occupied.push(box);break;}
   el.style.marginLeft=shift+'px';el.style.marginTop=dy+'px';});
@@ -3743,10 +3744,10 @@ function loop(){
   if(wallView?.face)elevationG.visible=false;
   labelRenderer.render(scene, displayCamera());
   if(!demo)updateElectricalSwitch();
-  fitSceneAnnotationLabels();
   selectionTransform?.update(!wallView?.face&&!!ui.sceneMove&&!panelBodyDragging&&active&&opt.furn&&!globalThis.FurnishMaterialUI?.active()&&!sceneMeasure?.active()&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim);
   sceneMeasure?.update();
   wallView?.update(displayCamera(),!active||anim||!!fly||furnitureBodyDragging||sceneMeasure?.active()||opt.mode!=='orbit'||materialLook||globalThis.FurnishCatalog?.active()||globalThis.FurnishTilePresetUI?.inspecting());
+  fitSceneAnnotationLabels();
 }
 
 function syncCeilingModeButtons(){document.querySelectorAll('[data-ceiling-display]').forEach(b=>{const on=b.dataset.ceilingDisplay===ui.ceilingMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});}

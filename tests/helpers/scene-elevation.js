@@ -1,6 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=async(p,V)=>{
+ const asset=require('../../src/io/model-assets.js').local('panel-bull-g12-blender-asset.js');
+ const install=data=>{window.FurnishPanelBullG12Asset=data;};
+ await p.addInitScript(install,asset);await p.evaluate(install,asset);
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.message.slice(0,200));});
  const face=await p.evaluate(()=>{
   const wall=FurnishWallFinish.faces(FurnishProject.effectivePlan(PLAN,state)).find(f=>!f.cross&&f.axis===0&&f.side===1&&f.hi-f.lo>3000);
@@ -65,9 +68,40 @@ module.exports=async(p,V)=>{
  await p.keyboard.press('Escape');
  await p.mouse.dblclick(r.x+r.width/2-700*px,r.y+r.height/2);
  await p.locator('.wall-view-bar').waitFor({timeout:5000});
+ await p.locator('#vElevation').click();
+ const base=await p.evaluate(async()=>{
+  const wall=FurnishWallFinish.faces(FurnishProject.effectivePlan(PLAN,state)).find(f=>!f.cross&&f.axis===0&&f.side===1&&f.hi-f.lo>3000);
+  const panel={id:'test-socket',type:'panel_bull_g12',panelVariant:'socket5-diagonal',name:'墙面插座',cx:wall.lo+243,cy:wall.position+5,w:86,d:10,h:86,mountHeight:1100,rot:0,color:'#ffffff'};
+  mutate(()=>state.furniture.push(panel,{...panel,cx:panel.cx+90,id:'neighbor'}));
+  select({kind:'furn',id:panel.id});closeDrawers();
+  await View3D.automationCamera({mode:'orbit',position:{x:panel.cx+160,y:panel.cy+700,z:1250},target:{x:panel.cx,y:panel.cy,z:1143},horizontalFov:60});
+  return panel.cx;
+ });
+ const checkPanel=async(left,bottom)=>{
+  await p.waitForFunction(([left,bottom])=>{
+   const text=k=>document.querySelector('.wall-view-gaps [data-gap="'+k+'"]')?.textContent;
+   return text('l')==='左 '+left+' mm'&&text('b')==='下 '+bottom+' mm'&&text('t')?.startsWith('上 ')&&text('r')?.startsWith('右 ');
+  },[left,bottom],{timeout:5000});
+  assert.doesNotMatch(await gap('r').innerText(),/右 4 mm/);
+ };
+ await checkPanel(200,1100);await V.screenshot('panel-perspective');
+ await p.locator('#fab [data-fab-edit="distance"]').click();
+ assert.match(await p.locator('[data-wall-direction="l"]').innerText(),/200 mm/);
+ await p.keyboard.press('Escape');
+ await p.evaluate(()=>{FurnishElectricalUI.setMode('electrical');select({kind:'furn',id:'test-socket'});});
+ await checkPanel(200,1100);
+ await edit('l',180);await checkPanel(180,1100);
+ assert.equal(await p.evaluate(()=>getF('test-socket').cx),base-20);
+ await p.evaluate(()=>{FurnishElectricalUI.setMode('furniture');select({kind:'furn',id:'test-socket'});});
+ await p.locator('#vElevation').click();await checkPanel(180,1100);
+ await edit('b',1200);await checkPanel(180,1200);
+ await V.screenshot('panel-elevation');
+ await p.evaluate(()=>undo());await checkPanel(180,1100);
+ await p.evaluate(()=>redo());await checkPanel(180,1200);
  await p.getByRole('button',{name:'2D 平面',exact:true}).click();await p.waitForFunction(()=>!is3D()&&!switching);
  await p.evaluate(async()=>{if(repositoryClient&&repositoryClient.status.mode!=='error')await repositoryClient.flush();});
  await p.reload();await p.locator('#repository-loading').waitFor({state:'hidden'});
- assert.equal(await p.evaluate(()=>getF('wall-box')?.mountHeight),650);assert.deepEqual(errors,[]);
+ assert.equal(await p.evaluate(()=>getF('wall-box')?.mountHeight),650);assert.deepEqual(await p.evaluate(()=>[getF('test-socket')?.cx,getF('test-socket')?.mountHeight]),[base-20,1200]);
+ assert.deepEqual(errors,[]);
  return {face};
 };
