@@ -195,6 +195,28 @@ function lightingControls(work,rooms,visible=()=>true){
  }
  return {lights,routes,smartPanels,supplies};
 }
+const lightingKey=r=>JSON.stringify([r.source.id,r.key]);
+// Only supply links propagate. A shared lamp must not pull in another switch.
+function lightingSelection({supplies,routes},focus){
+ const selected=new Set();
+ if(!focus)return selected;
+ const downstream=new Map(),panels=new Set([focus]);
+ for(const link of supplies){
+  const from=link.source.id,to=link.stops[0].id;
+  if(!downstream.has(from))downstream.set(from,[]);
+  downstream.get(from).push(link);
+  if(focus===to)selected.add(link); // Show the immediate input without visiting its siblings.
+  if(focus===lightingKey(link)){selected.add(link);panels.add(to);}
+ }
+ // Set iteration visits newly discovered panels once, including nested branches.
+ for(const id of panels)for(const link of downstream.get(id)||[]){
+  selected.add(link);
+  panels.add(link.stops[0].id);
+ }
+ for(const route of routes)if(panels.has(route.source.id)||focus===lightingKey(route)||route.stops.some(t=>t.id===focus))
+  selected.add(route);
+ return selected;
+}
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
 // uses a common tangent through intermediate lamps and wall detours.
 function lightCurve(nodes,bend,endBend,startReach){
@@ -928,6 +950,6 @@ function routeGeometry(route,plan,furniture,byId=new Map(furniture.map(f=>[f.id,
  const length=unresolved||reversals.length?null:path.reduce((sum,p,i)=>i?sum+distance(path[i-1],p):0,0);
  return {points,path,length,unresolved,reversals};
 }
-const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,supplyParents,powered,supplyLights,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,panelRow,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
+const api={panel,assertEditable,pointName,displayName,renamePoint,purpose,actionTargetLabel,panelActionTargets,lightingControls,lightingKey,lightingSelection,lightingPaths,lightingCurves,controlPairs,switchType,switchGroup,roomFor,pointLocations,points,migratePointNames,supplyParents,powered,supplyLights,testPanelActions,surfaces,place,nearest,snapMount,replacePanel,nearbyPanelCopy,panelRow,normalizePanelGaps,wireKinds,routeLimits,validateRoutes,updateRoutePoints,boxKind,endpointKind,endpoint,switchJack,routeGeometry,conduitDiameters,conduitDefault,conduitProfile};
 root.FurnishElectrical=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

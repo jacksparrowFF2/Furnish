@@ -10,9 +10,9 @@ module.exports=async(p,V)=>{
  await p.evaluate(async()=>{
   await setView('2d');
   const base={type:'panel_bull_g12',name:'门外开关',cx:1800,cy:1800,w:86,h:86,d:10,color:'#ffffff',mountHeight:1100,id:'outside',rot:180,panelVariant:'switch1-single'};
-  const inside={...base,id:'inside',rot:0,name:'门内开关',cy:1975,panelVariant:'switch2-single',panelActions:[{key:0,gesture:'press',targetId:'lamp',action:'toggle'}]};
+  const inside={...base,id:'inside',rot:0,name:'门内开关',cy:1975,panelVariant:'switch2-single',panelActions:[{key:0,gesture:'press',targetId:'lamp',action:'toggle'},{key:1,gesture:'press',targetId:'shower',action:'toggle'}]};
   const lamp={id:'lamp',type:'surface_light',name:'顶灯',w:400,d:400,h:50,cx:2500,cy:3600,rot:0,mountHeight:2500,color:'#fff'};
-  mutate(()=>state.furniture.push(base,inside,lamp));
+  mutate(()=>state.furniture.push(base,inside,lamp,{...lamp,id:'shower',cx:1400,name:'淋浴灯'}));
   FurnishElectricalUI.setMode('electrical');
  });
  const select=id=>p.evaluate(id=>{ui.sel={kind:'furn',id};renderPanel();drawer('panel',true);},id);
@@ -50,7 +50,7 @@ module.exports=async(p,V)=>{
  const arrow=p.locator('[data-supply-route="outside"][data-supply-target="inside"]');
  assert.equal(await arrow.count(),1);
  assert.equal(await arrow.locator('[stroke-dasharray]').count(),1);
- assert.equal(await p.locator('[data-light-route]').count(),1);
+ assert.equal(await route.count(),2);
  assert.equal(await cards.count(),2);
  assert.match(await p.locator('.light-legend').innerText(),/串级供电/);
  assert.match(await cards.filter({has:p.locator('[data-light-panel="inside"]')}).innerText(),/由 .* 供电/);
@@ -58,10 +58,19 @@ module.exports=async(p,V)=>{
  await V.screenshot('supply');
  await p.locator('[data-light-panel="outside"]').hover();
  assert(await arrow.evaluate(e=>e.classList.contains('light-preview')));
+ assert.equal(await p.locator('[data-light-route].light-preview').count(),2);
+ assert.equal(await p.locator('g.light-preview [data-light-id]').count(),2);
  await p.locator('[data-light-panel="outside"]').click();
  assert.equal(await p.locator('.light-card[data-related]').count(),2);
  assert.equal(await arrow.getAttribute('opacity'),'1');
- assert.equal(await route.getAttribute('opacity'),'0.12');
+ assert.deepEqual(await route.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('opacity'))),['1','1']);
+ assert.equal(await p.locator('[data-light-id][data-lit]').count(),2);
+ assert.equal(await p.locator('[data-light-row][aria-pressed="true"]').count(),3);
+ await V.screenshot('chain');
+ await p.locator('[data-light-switch="outside"] + text').click();
+ assert.equal(await p.locator('[data-light-id][data-lit]').count(),0);
+ await p.locator('[data-light-switch="outside"] + text').click();
+ assert.equal(await p.locator('[data-light-id][data-lit]').count(),2);
  assert.equal(await p.evaluate(()=>JSON.stringify(state)),prior);
  assert(await p.evaluate(()=>preparePlanSVG().svg.querySelector('[data-supply-route="outside"] [stroke-dasharray]')!==null));
  for(const rotation of [0,90,180,270]){

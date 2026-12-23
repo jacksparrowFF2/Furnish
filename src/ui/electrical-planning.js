@@ -79,14 +79,12 @@ globalThis.FurnishElectricalUI=(()=>{
   conventional:{color:'#e36d17',label:'常规开关'}
  };
  const supplyColor='#7938b8';
- const routeId=r=>JSON.stringify([r.source.id,r.key]);
+ const routeId=E.lightingKey,previewMaps=new WeakMap();
  function lightMap(visibleLayers=true){
   const map=E.lightingControls(state,ROOMS,(source,id)=>!visibleLayers||
    FurnishLayers.visible(state,(source.id===id?'furniture:':'ceiling:')+source.id));
-  const focus=lightFocus;
-  const matches=r=>focus===routeId(r)||focus===r.source.id||r.stops.some(t=>t.id===focus);
-  const focused=focus&&(map.routes.some(matches)||map.supplies.some(matches));
-  return {...map,focused,highlight:r=>!focused||matches(r)};
+  const selected=E.lightingSelection(map,lightFocus);
+  return {...map,focused:selected.size>0,highlight:r=>!selected.size||selected.has(r)};
  }
  function focusLight(id,fromList=false){
   lightFocus=id&&id!==lightFocus?id:null;
@@ -110,21 +108,19 @@ globalThis.FurnishElectricalUI=(()=>{
  function previewLighting(id){
   if(lightFocus||!lighting())return;
   const group=svg.querySelector('#gElectrical');
-  if(!group)return;
-  const related=new Set();
-  for(const path of group.querySelectorAll('[data-light-route],[data-supply-route]')){
-   const lamps=JSON.parse(path.dataset.lamps);
-   const source=path.dataset.lightRoute??path.dataset.supplyRoute;
-   const active=id===source||id===path.dataset.lightFocus||lamps.includes(id);
-   if(active){
-    related.add(source);
-    related.add(path.dataset.lightFocus);
-    for(const lamp of lamps)related.add(lamp);
-   }
+  const map=previewMaps.get(group);
+  if(!map)return;
+  const selected=E.lightingSelection(map,id),related=new Set(),supplied=new Set();
+  for(const r of selected){
+   related.add(r.source.id);
+   if(r.anchor)related.add(routeId(r));
+   else supplied.add(r.stops[0].id);
+   for(const stop of r.stops)related.add(stop.id);
   }
   for(const node of group.querySelectorAll('[data-light-focus]')){
-   node.classList.toggle('light-preview',related.has(node.dataset.lightFocus));
-   node.classList.toggle('light-muted',related.size>0&&!related.has(node.dataset.lightFocus));
+   const active=node.hasAttribute('data-supply-target')?supplied.has(node.dataset.supplyTarget):related.has(node.dataset.lightFocus);
+   node.classList.toggle('light-preview',active);
+   node.classList.toggle('light-muted',selected.size>0&&!active);
   }
  }
  function bindPreview(node,id){
@@ -161,10 +157,9 @@ globalThis.FurnishElectricalUI=(()=>{
    const title=routeLabel(r)+' · '+lightStyles[r.control].label+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
    const width=(exporting?1.65:focused&&on?2.4:1.35)*k;
    const opacity=exporting?1:focused?on?1:.12:.63;
-   const targets=exporting?'':`data-lamps="${esc(JSON.stringify(r.stops.map(t=>t.id)))}"`;
    const hit=exporting?'':`<path ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="transparent" stroke-width="${9*k}"/>`;
    const halo=on?`<path d="${curvesByKey[index]}" fill="none" stroke="${palette.paper}" stroke-width="${width+2.4*k}" pointer-events="none"/>`:'';
-   return `${hit}${halo}<path ${targets} data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${opacity}"><title>${esc(title)}</title></path>`;
+   return `${hit}${halo}<path data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${opacity}"><title>${esc(title)}</title></path>`;
   });
   const badges=new Map();
   for(const r of supplies)for(const f of [r.source,...r.stops])
@@ -251,8 +246,7 @@ globalThis.FurnishElectricalUI=(()=>{
   const arrows=supplies.map(r=>{
    const target=r.stops[0],from=relations.locations.get(r.source.id).number,to=relations.locations.get(target.id).number;
    const {d,arrow}=supplyCurve(badges.get(r.source),badges.get(target));
-   const details=exporting?'':`data-lamps="${esc(JSON.stringify([target.id]))}"`;
-   return `<g transform="rotate(${rotation}) scale(${k})" ${focusAttr(routeId(r))} data-supply-route="${esc(r.source.id)}" data-supply-target="${esc(target.id)}" ${details}
+   return `<g transform="rotate(${rotation}) scale(${k})" ${focusAttr(routeId(r))} data-supply-route="${esc(r.source.id)}" data-supply-target="${esc(target.id)}"
     opacity="${exporting||highlight(r)?1:.12}" fill="none" stroke-linecap="round">
     <title>${esc(from+' → '+to+' · 串级供电 · '+r.label)}</title>
     ${exporting?'':`<path d="${d}" stroke="transparent" stroke-width="11"/>`}
@@ -263,6 +257,7 @@ globalThis.FurnishElectricalUI=(()=>{
   });
   g.innerHTML=[...plates,...curves,...lamps,...ports,...arrows,...panels].join('');
   if(!exporting&&!focused){
+   previewMaps.set(g,{routes,supplies});
    for(const node of g.querySelectorAll('g[data-light-focus]'))bindPreview(node,node.dataset.lightFocus);
   }
  }
@@ -325,7 +320,7 @@ globalThis.FurnishElectricalUI=(()=>{
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
    <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯${supplies.length?' · '+supplies.length+' 条串级供电':''}</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}${supplies.length?`<span><svg width="26" height="12" aria-hidden="true"><path d="M0 6H20" stroke="${supplyColor}" stroke-width="2" stroke-dasharray="5 3"/><path d="M26 6L17 1V11Z" fill="${supplyColor}"/></svg>串级供电</span>`:''}</div>
-   <p class="muted">${routes.length||supplies.length?'悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <p class="muted">${routes.length||supplies.length?`悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。${supplies.length?'选中上级开关可沿供电方向查看全部下级灯控。':''}灰色灯具未关联可见开关。`:'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
    <label class="electrical-trigger">开关类型<select data-light-filter><option value="">全部开关</option>${['常规','零火智能','无线智能'].map(type=>`<option ${type===lightFilter?'selected':''}>${type}</option>`).join('')}</select></label>
    <p data-light-empty class="muted" hidden>当前列表没有这类开关</p>

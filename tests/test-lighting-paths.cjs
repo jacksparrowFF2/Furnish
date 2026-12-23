@@ -132,3 +132,21 @@ for(const path of bathPaths){
  assert.equal(read('lamp').routes.length,0);
  assert.equal(read('lamp').supplies.length,3);
 }
+
+// Traverse visible power edges only. Selecting a shared lamp keeps its direct controls.
+{
+ const {lightingSelection,lightingKey}=require('../src/core/electrical-core.js');
+ const link=(id,key,target)=>({source:{id},key,stops:[{id:target}]});
+ const ab=link('a',0,'b'),bc=link('b',0,'c'),ad=link('a',1,'d');
+ const main=link('b',1,'heater'),shower=link('c',0,'shower'),other=link('d',0,'other'),peer=link('peer',0,'heater');
+ const map={supplies:[bc,ab,ad],routes:[main,shower,other,peer]};
+ const check=(focus,...expected)=>assert.deepEqual(lightingSelection(map,focus),new Set(expected));
+ check('a',ab,bc,ad,main,shower,other);
+ check(lightingKey(ab),ab,bc,main,shower);
+ check('b',ab,bc,main,shower);
+ check(lightingKey(main),main);
+ check('heater',main,peer);
+ check(null);
+ map.supplies=[ab,ad];
+ check('a',ab,ad,main,other);
+}
