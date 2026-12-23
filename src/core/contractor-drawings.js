@@ -1061,19 +1061,26 @@ function outletLeader(row,dimensions){
 }
 // Search free intervals on each side at increasing distances from the point.
 // Reserve the complete text block and its leader before placing another one.
-function outletLabels(rows,backdrop){
+function outletLabels(rows,backdrop,compact=false){
  let best,score=Infinity;
  for(const space of [1,5,5.5,6,4,8,10]){
-  const result=outletPages(rows,backdrop,space);
+  const result=outletPages(rows,backdrop,space,compact);
   if(!result||best&&result.length>best.length)continue;
   let cost=result.length*1e8;
   for(const page of result)cost+=panelAnnotations(page,backdrop).score;
   if(cost<score){best=result;score=cost;}
   if(!rows.some(r=>r.datum)||score<1e8+80)break;
  }
+ // In crowded areas adjacent plates may need labels on opposite sides.
+ // Keep the shared measurement group and the same leader length limit.
+ if(!compact&&best?.length>1){
+  const smaller=rows.map(r=>({...r,width:17,height:3.3+r.lines.length*2.2+Math.max(0,r.lines.length-2)*.15}));
+  const alternate=outletLabels(smaller,backdrop,true);
+  if(alternate.length<best.length)return alternate;
+ }
  return best;
 }
-function outletPages(rows,backdrop,space=1){
+function outletPages(rows,backdrop,space,compact){
  // Units are normalized to the common frame. Keep a leader within 31 mm
  // on A3; crowding should cause a continuation, not a remote callout.
  const limit=22;
@@ -1090,7 +1097,7 @@ function outletPages(rows,backdrop,space=1){
  }
  const groups=[];
  for(const row of rows.slice().sort((a,b)=>a.at[1]-b.at[1]||a.at[0]-b.at[0])){
-  const g=groups.find(g=>g.items.some(p=>Math.hypot(p.at[0]-row.at[0],p.at[1]-row.at[1])<2.55&&Math.abs(p.at[0]-row.at[0])<.25)&&g.height+row.height<65);
+  const g=!compact&&groups.find(g=>g.items.some(p=>Math.hypot(p.at[0]-row.at[0],p.at[1]-row.at[1])<2.55&&Math.abs(p.at[0]-row.at[0])<.25)&&g.height+row.height<65);
   if(g){g.items.push(row);g.height+=row.height;}
   else groups.push({items:[row],height:row.height,width:row.width,at:row.at});
  }
@@ -1273,8 +1280,9 @@ function electricalSet({base,plan,work,original=base.customDraft||(base.scale?ba
    const lines=switchLines(f,names,links.get(p.id),locations,furniture).flatMap(s=>wrap(s,16));
    switches.push({...mount,at,code,h,offset,supply,layer,lines,height:6.5+lines.length*2.85});
   }
-  if(v.gangs)continue;
-  const purpose=panelPurpose(p);
+  // PL-09 describes controls. Every physical panel also needs a location.
+  const keys=['','单','双','三','四'][v.gangs]||v.gangs;
+  const purpose=v.gangs?E.switchType(v)+keys+'开面板':panelPurpose(p);
   const controller=purpose.match(/^(.+?)\s*原厂控制器预留$/);
   const lines=controller?[...outletNotes(controller[1]),'预留原厂控制器']:outletNotes(purpose);
   if(controller&&/联动兼容性待核/.test(p.name))lines.push('需确认能否联动');
@@ -1382,8 +1390,8 @@ function electricalSet({base,plan,work,original=base.customDraft||(base.scale?ba
  }
  plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['柜侧标“下墙”时量至图中下方墙面。灯名下方列出共控按键。仅写“共控”时，方案未注明接法。曲线表示控制关系，不表示线管走向。']);
  const notes=['紫色尺寸线量至面板中心。连排标首块横距＋间隔数×中心距，同轴共用刻线。窗上端指窗洞上侧边界。占位仅作定位，安装前请现场复尺。'];
- plate('PL-10A','低位插座点位图',low,'高 ≤ 500 mm',notes);
- plate('PL-10B','高位插座点位图',high,'高 > 500 mm',notes);
+ plate('PL-10A','低位开关插座点位图',low,'高 ≤ 500 mm',notes);
+ plate('PL-10B','高位开关插座点位图',high,'高 > 500 mm',notes);
  if(unknown.length)plate('PL-10U','底高待核电位图',unknown,'底高未知',notes);
  return {title:project+' · 灯控与电位',ratio,sheets};
 }

@@ -159,7 +159,7 @@ function core(){
   assert(low.some(e=>e.value?.endsWith('左端 500')));
   assert(low.some(e=>e.layer==='OUTLET_MEASURE'&&e.value==='500'));
   assert(high.some(e=>e.value?.endsWith('横距待核')));
-  assert(!high.some(e=>e.layer==='OUTLET_MEASURE'&&e.value));
+  assert.deepEqual(high.filter(e=>e.layer==='OUTLET_MEASURE'&&e.value).map(e=>e.value),['600']);
  }
  // A seam at 4500 is not a wall end. The reference is the plate axis, even
  // when the width, viewing direction or orientation changes.
@@ -414,6 +414,16 @@ function core(){
  assert.deepEqual(manyPages.map(headings),[['区域 · 厨房分区'],['区域 · 厨房分区（续）']]);
  assert.equal(manyPages.flatMap(switchPageValues).filter(value=>value.startsWith('单键 单击 切换 L')).length,48);
  const E=require('../src/core/electrical-core.js');
+ // PL-09 membership must never remove a switch from the installation drawings.
+ const allPanels={...work,furniture:[socket,lamp,panel,{...panel,id:'low-switch',cx:socket.cx,cy:socket.cy,mountHeight:500,panelActions:[]}]};
+ const locationsBook=D.electricalSet({base,plan,work:allPanels});
+ const points=E.points(allPanels,plan);
+ for(const [number,select] of [['PL-10A',p=>Number.isFinite(p.finishedBottom)&&p.finishedBottom<=500],['PL-10B',p=>p.finishedBottom>500]]){
+  const entries=locationsBook.sheets.filter(s=>s.number.startsWith(number)).flatMap(s=>s.entities);
+  assert.deepEqual(entries.filter(e=>e.layer==='OUTLET_ID').map(e=>e.value).sort(),points.filter(select).map(p=>p.number).sort());
+  assert(entries.some(e=>e.layer==='OUTLET_NOTE'&&e.value==='常规单开面板'));
+  assert.equal(entries.filter(e=>e.layer==='PANEL_FILL').length,points.filter(select).length);
+ }
  const heater={...lamp,id:'bath-heater',name:'风暖浴霸',type:'bath_heater_aopu_se2',w:300,d:600,h:112};
  const placeholder={...heater,id:'bath-placeholder',type:'bath_heater_300x600'};
  const bathSwitch={...panel,id:'bath-switch',panelVariant:'switch2-single',panelActions:[
@@ -659,7 +669,7 @@ async function browser(){
       assert(Math.abs(p[0]-vp.VIEWCTR[0])<vp.VIEWSIZE*vp.aspect_ratio/2);
       assert(Math.abs(p[1]-vp.VIEWCTR[1])<vp.VIEWSIZE/2);
      }
-     assert(drawing.OBJECTS.some(o=>o.text_value==='低位插座点位图'));
+     assert(drawing.OBJECTS.some(o=>o.text_value==='低位开关插座点位图'));
     }else if(!desktop){
      const pending=page.waitForEvent('download');
      await page.locator('#contractor-download-cad').click();
