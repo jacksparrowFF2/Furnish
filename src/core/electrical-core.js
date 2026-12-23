@@ -200,32 +200,30 @@ const lightingKey=r=>JSON.stringify([r.source.id,r.key]);
 function lightingSelection({supplies,routes},focus){
  const selected=new Set();
  if(!focus)return selected;
- // A lamp can have several direct controllers. Follow only their incoming
- // supply edges; expanding their other keys would include unrelated loads.
- for(const route of routes)if(route.stops.some(t=>t.id===focus))selected.add(route);
- if(selected.size){
-  const incoming=new Map(supplies.map(link=>[link.stops[0].id,link]));
-  for(const route of selected){
-   const parent=incoming.get(route.source.id);
-   if(parent)selected.add(parent);
-  }
-  return selected;
- }
- const downstream=new Map(),panels=new Set([focus]);
+ const downstream=new Map(),incoming=new Map(),panels=new Set([focus]),upstream=new Set();
  for(const link of supplies){
   const from=link.source.id,to=link.stops[0].id;
   if(!downstream.has(from))downstream.set(from,[]);
   downstream.get(from).push(link);
+  incoming.set(to,link);
   if(focus===to)selected.add(link); // Show the immediate input without visiting its siblings.
-  if(focus===lightingKey(link)){selected.add(link);panels.add(to);}
+  if(focus===lightingKey(link)){selected.add(link);panels.add(to);upstream.add(from);}
  }
  // Set iteration visits newly discovered panels once, including nested branches.
  for(const id of panels)for(const link of downstream.get(id)||[]){
   selected.add(link);
   panels.add(link.stops[0].id);
  }
- for(const route of routes)if(panels.has(route.source.id)||focus===lightingKey(route))
-  selected.add(route);
+ for(const route of routes){
+  const direct=focus===lightingKey(route)||route.stops.some(t=>t.id===focus);
+  if(direct)upstream.add(route.source.id);
+  if(direct||panels.has(route.source.id))selected.add(route);
+ }
+ // Trace inputs separately so ancestors never expand their other keys or loads.
+ for(const id of upstream){
+  const parent=incoming.get(id);
+  if(parent){selected.add(parent);upstream.add(parent.source.id);}
+ }
  return selected;
 }
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
