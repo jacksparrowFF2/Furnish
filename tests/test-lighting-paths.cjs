@@ -145,8 +145,15 @@ for(const path of bathPaths){
  check(lightingKey(ab),ab,bc,main,shower);
  check('b',ab,bc,main,shower);
  check(lightingKey(main),main);
- check('heater',main,peer);
+ check('shower',shower,bc,ab);
+ check('heater',main,peer,ab);
+ const peerFeed=link('d',1,'peer');
+ map.supplies.push(peerFeed);
+ check('heater',main,peer,peerFeed,ad,ab);
+ check('shower',shower,bc,ab);
+ map.supplies.pop();
  check(null);
  map.supplies=[ab,ad];
+ check('shower',shower);
  check('a',ab,ad,main,other);
 }

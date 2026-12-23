@@ -110,12 +110,13 @@ globalThis.FurnishElectricalUI=(()=>{
   const group=svg.querySelector('#gElectrical');
   const map=previewMaps.get(group);
   if(!map)return;
+  const lampFocus=map.lights.some(t=>t.id===id);
   const selected=E.lightingSelection(map,id),related=new Set(),supplied=new Set();
   for(const r of selected){
    related.add(r.source.id);
    if(r.anchor)related.add(routeId(r));
    else supplied.add(r.stops[0].id);
-   for(const stop of r.stops)related.add(stop.id);
+   for(const stop of r.stops)if(!lampFocus||!r.anchor||stop.id===id)related.add(stop.id);
   }
   for(const node of group.querySelectorAll('[data-light-focus]')){
    const active=node.hasAttribute('data-supply-target')?supplied.has(node.dataset.supplyTarget):related.has(node.dataset.lightFocus);
@@ -146,10 +147,11 @@ globalThis.FurnishElectricalUI=(()=>{
   const geometry=lightPaths(lights,routes),curvesByKey=geometry.map(c=>c.d);
   const switches=new Map(smartPanels.map(f=>[f,!focused||exporting])),connected=new Set(),lit=new Set();
   const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
+  const lampFocus=focused&&lights.some(t=>t.id===lightFocus);
   const curves=routes.map((r,index)=>{
    const on=exporting||highlight(r),color=lightStyles[r.control].color;
    switches.set(r.source,(switches.get(r.source)||false)||on);
-   for(const t of r.stops){connected.add(t);if(on)lit.add(t);}
+   for(const t of r.stops){connected.add(t);if(on&&(!lampFocus||t.id===lightFocus))lit.add(t);}
    const title=routeLabel(r)+' · '+lightStyles[r.control].label+' · '+r.stops.map(t=>nm(t.label||t.name)).join('、');
    const width=(exporting?1.65:focused&&on?2.4:1.35)*k;
    const opacity=exporting?1:focused?on?1:.12:.63;
@@ -285,7 +287,7 @@ globalThis.FurnishElectricalUI=(()=>{
   });
   g.innerHTML=[...plates,...curves,...lamps,...arrows,...pins,...ports,...panels].join('');
   if(!exporting&&!focused){
-   previewMaps.set(g,{routes,supplies});
+   previewMaps.set(g,{lights,routes,supplies});
    for(const node of g.querySelectorAll('g[data-light-focus]'))bindPreview(node,node.dataset.lightFocus);
   }
  }
@@ -348,7 +350,7 @@ globalThis.FurnishElectricalUI=(()=>{
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
    <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯${supplies.length?' · '+supplies.length+' 条串级供电':''}</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}${supplies.length?`<span><svg width="26" height="12" aria-hidden="true"><path d="M0 6H20" stroke="${supplyColor}" stroke-width="2" stroke-dasharray="5 3"/><path d="M26 6L17 1V11Z" fill="${supplyColor}"/></svg>串级供电</span>`:''}</div>
-   <p class="muted">${routes.length||supplies.length?`悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。${supplies.length?'选中上级开关可沿供电方向查看全部下级灯控。':''}灰色灯具未关联可见开关。`:'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <p class="muted">${routes.length||supplies.length?`悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。${supplies.length?'选开关查看下级灯控，选灯具追溯上级供电。':''}灰色灯具未关联可见开关。`:'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
    <label class="electrical-trigger">开关类型<select data-light-filter><option value="">全部开关</option>${['常规','零火智能','无线智能'].map(type=>`<option ${type===lightFilter?'selected':''}>${type}</option>`).join('')}</select></label>
    <p data-light-empty class="muted" hidden>当前列表没有这类开关</p>

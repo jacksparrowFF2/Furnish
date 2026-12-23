@@ -200,6 +200,17 @@ const lightingKey=r=>JSON.stringify([r.source.id,r.key]);
 function lightingSelection({supplies,routes},focus){
  const selected=new Set();
  if(!focus)return selected;
+ // A lamp can have several direct controllers. Follow only their incoming
+ // supply edges; expanding their other keys would include unrelated loads.
+ for(const route of routes)if(route.stops.some(t=>t.id===focus))selected.add(route);
+ if(selected.size){
+  const incoming=new Map(supplies.map(link=>[link.stops[0].id,link]));
+  for(const route of selected){
+   const parent=incoming.get(route.source.id);
+   if(parent)selected.add(parent);
+  }
+  return selected;
+ }
  const downstream=new Map(),panels=new Set([focus]);
  for(const link of supplies){
   const from=link.source.id,to=link.stops[0].id;
@@ -213,7 +224,7 @@ function lightingSelection({supplies,routes},focus){
   selected.add(link);
   panels.add(link.stops[0].id);
  }
- for(const route of routes)if(panels.has(route.source.id)||focus===lightingKey(route)||route.stops.some(t=>t.id===focus))
+ for(const route of routes)if(panels.has(route.source.id)||focus===lightingKey(route))
   selected.add(route);
  return selected;
 }
