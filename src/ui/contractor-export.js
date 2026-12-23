@@ -21,6 +21,11 @@ function svg(sheet){
 }
 function html(set){
  const large=set.sheets[0]?.paper==='A3',paper=large?'A3':'A4',w=large?420:297,h=large?297:210;
+ // Electrical exports keep the nominal scale of every A3 panel on
+ // one continuous sheet. Single-page downloads and the A4 book stay paged.
+ const joined=large&&set.sheets.length>1;
+ const layout=joined?(w*set.sheets.length)+'mm '+h+'mm':paper+' landscape';
+ const printSize=joined?(w*set.sheets.length)+' × '+h+' mm':paper+' 横向';
  const sheets=set.sheets.map(s=>`<section id="${s.number}" aria-label="${esc(s.number+' '+s.name)}">${svg(s)}</section>`).join('');
  const links=set.sheets.map(s=>`<a href="#${s.number}">${esc(s.number+' '+s.name)}</a>`).join('');
  const m=set.manifest;
@@ -32,12 +37,12 @@ function html(set){
  header{max-width:1240px;margin:auto;padding:24px 24px 2px}h1{font-size:25px;margin:0 0 12px}p{margin:8px 0 12px}
  nav{display:flex;flex-wrap:wrap;gap:8px 16px}a{color:#174e7b}button{font:inherit;padding:6px 12px;cursor:pointer}
  section{max-width:1200px;margin:20px auto;background:white;padding:12px;box-shadow:0 2px 12px #17283a22;scroll-margin:12px}svg{display:block;width:100%;height:auto}
- .song{font-family:SimSun,NSimSun,"Songti SC","Noto Serif CJK SC",serif}.hei{font-family:SimHei,"Heiti SC","Noto Sans CJK SC",sans-serif}
- @page{size:${paper} landscape;margin:0}
- @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:${w}mm;height:${h-.5}mm;break-inside:avoid}section+section{break-before:page}svg{width:${w}mm;height:${h}mm;overflow:visible}}
+ .song{font-family:SimSun,NSimSun,"Songti SC","Noto Serif CJK SC",serif}.hei{white-space:pre;font-family:SimHei,"Heiti SC","Noto Sans CJK SC",sans-serif}
+ @page{size:${layout};margin:0}
+ @media print{body{background:white}header{display:none}section{box-shadow:none;padding:0;margin:0;max-width:none;width:${w}mm;height:${h-.5}mm;break-inside:avoid}${joined?'main{display:flex}section{flex:none}':'section+section{break-before:page}'}svg{width:${w}mm;height:${h}mm;overflow:visible}}
  </style>
  <header><h1>${esc(set.title)}</h1><button type="button" onclick="window.print()">打印或另存为 PDF</button>
- ${source}<p>请选择 ${paper} 横向、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main>${manifest}</html>`;
+ ${source}<p>请选择 ${printSize}、100% 比例并关闭页眉页脚。参照图签比例，现场以标注尺寸和复尺为准。</p><nav aria-label="图纸目录">${links}</nav></header><main>${sheets}</main>${manifest}</html>`;
 }
 function current(plan=FurnishProject.effectivePlan(PLAN,state),electrical=false){
  const design=FurnishDesign.activeDesign(store,PLAN.id),caseName=design?.name||'当前布置';

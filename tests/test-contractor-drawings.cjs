@@ -75,10 +75,10 @@ function core(){
  assert.deepEqual(leader.points[0],route.points[0]);
  const length=leader.points.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-leader.points[i][0],y-leader.points[i][1]),0);
  assert(length<22);
- assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).size===2.1);
+ assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).size===1.55);
  assert.deepEqual(D.electricalSet({base,plan,work:electricalWork}).sheets[0].entities,lighting);
- assert(low.some(e=>e.value==='H500')&&!low.some(e=>e.value==='H501'));
- assert(high.some(e=>e.value==='H501')&&!high.some(e=>e.value==='H500'));
+ assert(low.some(e=>e.value?.startsWith('高500  '))&&!low.some(e=>e.value?.startsWith('高501  ')));
+ assert(high.some(e=>e.value?.startsWith('高501  '))&&!high.some(e=>e.value?.startsWith('高500  ')));
  for(const value of ['示例','预留原厂控制器','需确认能否联动'])assert(high.some(e=>e.value===value));
  assert(specialty.sheets.every(s=>s.paper==='A3'));
  // A lined wall moves the plate off the face, but the printed distance
@@ -89,7 +89,7 @@ function core(){
  const mounted={...panel,cx:4400,cy:4040,panelActions:undefined};
  for(const [rotation,side] of [[0,'左'],[90,'上'],[180,'右'],[270,'下']]){
   const book=indexed(rotation,[mounted]),es=book.sheets[0].entities;
-  assert(es.some(e=>e.value===side+'端 600'));
+  assert(es.some(e=>e.value?.endsWith('  '+side+'端 600')));
   const dim=es.filter(e=>e.layer==='SWITCH_DIM'&&e.points&&e.points[0][1]<179);
   assert.equal(dim.length,5);
   const [a,b]=dim[2].points,axis=rotation%180?1:0;
@@ -122,21 +122,31 @@ function core(){
    }
   }
  }
+ const example=indexed(0,[{...socket,cy:4005,cx:5026,mountHeight:1400,name:'洗衣 · 米家双区洗烘机 XHQB10MJ103 电源'},
+  {...socket,id:'cat',cy:4005,cx:4200,mountHeight:700,name:'备用 · 随手充电，避让猫爬架'}]);
+ const outlet=example.sheets.find(s=>s.number==='PL-10B').entities;
+ const locations=outlet.filter(e=>e.layer==='OUTLET_DIM');
+ assert.equal(locations.length,2);
+ assert(locations.some(e=>e.value==='高1400  右端 174'&&e.align==='left'));
+ assert(DXF.contractor(example).includes('高1400  右端 174'));
+ for(const value of ['XHQB10MJ103 电源','随手充电，避让猫爬架']){
+  assert(outlet.some(e=>e.layer==='OUTLET_NOTE'&&e.value===value&&locations.every(l=>l.size>e.size)));
+ }
  const floating=indexed(0,[{...mounted,cy:4300}]).sheets[0].entities;
- assert(floating.some(e=>e.value==='横距待核'));
+ assert(floating.some(e=>e.value?.endsWith('  横距待核')));
  assert(!floating.some(e=>e.layer==='SWITCH_DIM'&&/^\d/.test(e.value)));
  const many=indexed(0,Array.from({length:15},(_,i)=>({...mounted,id:'p'+i,cx:3820+90*i})));
  const pages=many.sheets.filter(s=>s.number.startsWith('PL-09'));
  assert.equal(pages.length,2);
  assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='PANEL_FILL')).length,15);
- assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='TITLE'&&e.size===2.55)).length,15);
+ assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='TITLE'&&e.size===2.2)).length,15);
  assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).at[0]<58);
  // A seam at 4500 is not a wall end. The reference is the plate axis, even
  // when the width, viewing direction or orientation changes.
  const located=(rotation,cx,extra={})=>D.electricalSet({base,
   plan:{...plan,walls:[[3800,3900,4500,4000,'n'],[4500,3900,5200,4000,'n']],wins:[],doors:[],slides:[]},
   work:{...work,drawing:{rotation},furniture:[{...socket,cx,cy:4005,...extra}]}
- }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM').map(e=>e.value));
+ }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM').map(e=>e.value.split('  ')[1]));
  assert(located(0,4400).includes('左端 600'));
  assert(located(90,4400,{w:120}).includes('上端 600'));
  assert(located(180,4900).includes('左端 300'));
@@ -147,7 +157,7 @@ function core(){
  const runOffsets=(xs,rotation=0,height=500)=>D.electricalSet({base,
   plan:{...plan,walls:[[3800,3900,4500,4000,'n'],[4500,3900,5200,4000,'n']],wins:[],doors:[],slides:[]},
   work:{...work,drawing:{rotation},furniture:xs.map((cx,i)=>({...socket,id:'run'+i,cx,cy:4005,mountHeight:Array.isArray(height)?height[i]:height}))}
- }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM'&&e.value.includes('端')).map(e=>e.value)).sort();
+ }).sheets.flatMap(s=>s.entities.filter(e=>e.layer==='OUTLET_DIM'&&e.value.includes('端')).map(e=>e.value.split('  ')[1])).sort();
  for(const [angle,side] of [[0,'左'],[90,'上'],[180,'右'],[270,'下']]){
   assert.deepEqual(runOffsets([4620,4440,4530,4350],angle),[550,640,730,820].map(v=>side+'端 '+v));
  }
@@ -200,7 +210,7 @@ function core(){
  }
  assert(!indexed(0,[{...socket,cy:4500}]).sheets[1].entities.some(e=>e.layer==='OUTLET_MEASURE'));
  assert(D.palette.PANEL_LEADER[2]>=30);
- assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>2.4&&e.size*420/297<2.5));
+ assert(low.some(e=>e.layer==='OUTLET_NOTE'&&e.size*420/297>1.5&&e.size*420/297<1.65));
  for(const rotation of [0,90,180,270]){
   const pair=D.electricalSet({base,plan,work:{...work,drawing:{rotation},
    furniture:[socket,{...socket,id:'second',cx:socket.cx+90},panel,lamp]}});
@@ -253,8 +263,8 @@ function core(){
   }
  }
  assert(outletPages.length>1);
- assert.equal(outletPages.flatMap(s=>s.entities.filter(e=>e.value==='H500')).length,groupedWork.furniture.length-1);
- assert(outletSet.sheets.find(s=>s.number==='PL-10U')?.entities.some(e=>e.value==='H待核'));
+ assert.equal(outletPages.flatMap(s=>s.entities.filter(e=>e.value?.startsWith('高500  '))).length,groupedWork.furniture.length-1);
+ assert(outletSet.sheets.find(s=>s.number==='PL-10U')?.entities.some(e=>e.value?.startsWith('高待核  ')));
  const grouped=D.drawingSet({base,plan:groupedPlan,work:groupedWork});
  const groupedDetails=grouped.sheets.filter(s=>s.number.startsWith('PL-10-'));
  const headingText=groupedDetails.flatMap(s=>s.entities.filter(e=>e.value?.startsWith('区域 · ')).map(e=>e.value));
@@ -591,6 +601,22 @@ async function browser(){
      assert.deepEqual(result,['application/dxf','text/html']);
     }
     await page.locator('#contractor-scope').selectOption('electrical');
+    if(!desktop){
+     const electrical=await page.evaluate(()=>{
+      const api=FurnishContractorExport,book=api.current(undefined,true);
+      return {html:api.html(book),count:book.sheets.length};
+     });
+     const joined=await context.newPage();
+     await joined.setContent(electrical.html);
+     const pdf=path.join(run,mode+'-electrical.pdf');
+     await joined.pdf({path:pdf,preferCSSPageSize:true,printBackground:true});
+     assert(electrical.html.includes('@page{size:'+420*electrical.count+'mm 297mm'));
+     if(process.env.FURNISH_VERIFY_PDFINFO){
+      const info=execFileSync(process.env.FURNISH_VERIFY_PDFINFO,[pdf],{encoding:'utf8'});
+      assert.match(info,/Pages:\s+1\b/);
+     }
+     await joined.close();
+    }
     await page.locator('[data-drawing-sheet="PL-10A"]').click();
     await page.locator('#contractor-single').check();
     await page.screenshot({path:path.join(run,mode+'-electrical.png')});

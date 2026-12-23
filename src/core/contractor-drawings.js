@@ -321,12 +321,12 @@ function data(base,plan,work){
    switchCalls,legend('POWER',[['switch','开关面板'],['control','灯控关系']])),
    schedule:switchSchedule},
   {...frame('插座点位图',[...context,...layoutOutline,...rooms,...clearDimensions],
-   ['图内编号对应后附 PL-10 明细。H 为面板底边距完成地面。'],[],
+   ['图内编号对应后附 PL-10 明细。“高”表示面板底边距完成地面的高度。'],[],
    legend('POWER',[['socket','插座及信息面板']]),true),
    schedule:points.filter(p=>!p.variant.gangs).map(p=>({layer:'POWER',at:p.at,code:p.number,
     angle:p.angle,depth:p.depth,symbol:socketSymbol(p),pin:true,name:[p.name,p.variant.label].filter((v,i,a)=>a.indexOf(v)===i).join(' · '),
     area:scheduleArea(p.room),
-    measure:'H '+mm(p.finishedBottom)}))}
+    measure:panelHeight(p.finishedBottom)}))}
 
  ]};
 }
@@ -859,7 +859,7 @@ function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,ligh
   spans.push(best.parts[2]);
   if(entities){
    for(const pair of best.parts)entities.push(path(layer,pair));
-   text(best.pos,value,lighting?1.95:1.75,layer,'center');
+   text(best.pos,value,lighting?1.68:1.5,layer,'center');
   }
   boxes.push(best.box);dimensionBoxes.push(best.box);placed.push(...best.parts);
  }
@@ -881,7 +881,7 @@ function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,ligh
   if(!best)throw Error('开关编号无可用位置 '+code);
   row.box=best.box;boxes.push(best.box);placed.push([at,best.end]);
   entities.push(path('PANEL_LEADER',[at,best.end]));
-  text(best.pos,code,2.55,'TITLE','center');
+  text(best.pos,code,2.2,'TITLE','center');
  }
  return {dimensionBoxes};
 }
@@ -1164,6 +1164,32 @@ function outletPages(rows,backdrop,space=1){
  }
  return pages.length?pages:[[]];
 }
+function outletNotes(value){
+ // Keep a product code together when it fits on a fresh line.
+ const lines=[];
+ let line='';
+ for(const token of value.match(/[A-Za-z0-9_-]+|./gu)||[]){
+  if(line&&panelTextSize(line+token,1.14,17.15)<1.14){
+   lines.push(line.trimEnd());line='';
+  }
+  if(panelTextSize(token,1.14,17.15)<1.14){
+   const parts=wrap(token,10);
+   line=parts.pop();lines.push(...parts);
+  }else line+=line?token:token.trimStart();
+ }
+ if(line)lines.push(line);
+ return lines;
+}
+function panelHeight(value){
+ return Number.isFinite(value)?'高'+mm(value):'高待核';
+}
+// Budget for CAD font substitution. CAD TEXT height measures the capitals,
+// so full-width glyphs can be wider than the nominal height.
+function panelTextSize(value,size,width){
+ let units=0;
+ for(const ch of value)units+=ch===' ' ? .4 : ch.charCodeAt(0)<128 ? .78 : 1.4;
+ return Math.min(size,Math.floor(width/units*100)/100);
+}
 function electricalSet({base,plan,work,project=base.name,design='当前布置',date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())}){
  const settings=D.settings(work.drawing),rotate=p=>D.rotate(p,settings.rotation);
  const background=[...walls(plan,'CONTEXT'),...dimensions(plan,{...settings,dimensions:'overall',openings:false},true)];
@@ -1199,7 +1225,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
  const {links,locations}=E.controlPairs(work,plan.rooms);
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
-  const h=Number.isFinite(p.finishedBottom)?'H'+mm(p.finishedBottom):'H待核';
+  const h=panelHeight(p.finishedBottom);
   const {offset='横距待核',datum,foot,distance,group}=offsets.get(f.id)||{};
   const mount={angle:(f.rot||0)+settings.rotation,depth:f.d,
    datum:datum&&projectPoint(datum),foot:foot&&projectPoint(foot),distance,group};
@@ -1212,11 +1238,14 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   if(v.gangs)continue;
   const purpose=panelPurpose(p);
   const controller=purpose.match(/^(.+?)\s*原厂控制器预留$/);
-  const lines=controller?[...wrap(controller[1],9),'预留原厂控制器']:wrap(purpose,9);
+  const lines=controller?[...outletNotes(controller[1]),'预留原厂控制器']:outletNotes(purpose);
   if(controller&&/联动兼容性待核/.test(p.name))lines.push('需确认能否联动');
   const bucket=!Number.isFinite(p.finishedBottom)?unknown:p.finishedBottom<=500?low:high;
 
-  bucket.push({...mount,at,code,h,offset,lines,width:18,height:3.45+lines.length*2.35});
+  // Retain the existing clearance for leaders and dimension ticks even
+  // when the smaller purpose text uses fewer lines.
+  const clearance=controller?lines.length:wrap(purpose,9).length;
+  bucket.push({...mount,at,code,h,offset,lines,width:18,height:3.45+Math.max(clearance,lines.length)*2.35});
  }
  function plate(number,name,rows,summary,notes){
   const lighting=number==='PL-09',controls=[],lamps=[];
@@ -1257,24 +1286,25 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
    const {dimensionBoxes,placed}=panelAnnotations(column,backdrop,{controls,lamps,entities,text,lighting});
    for(const row of column){
     const {code,h,lines}=row;
+    // One left-aligned text run keeps height and wall reference apart
+    // even when the CAD reader substitutes a different font.
+    const location=h+'  '+row.offset;
     if(lighting){
      const {x,top}=row;
      entities.push(path('RULE',[[x,top-2],[x+38,top-2]]));
-     text([x,top+2],code,2.7,'TITLE');
-     text([x+7,top+2],row.supply,2,row.layer);
-     text([x+17,top+2],h,1.95,'TITLE');
-     text([x+26,top+2],row.offset,1.95,'TITLE');
+     text([x,top+2],code,2.3,'TITLE');
+     text([x+7,top+2],row.supply,1.6,row.layer);
+     text([x+17,top+2],location,panelTextSize(location,1.65,20.5),'TITLE');
      lines.forEach((v,i)=>{
       const shared=v.startsWith('与 ');
-      text([x+(shared?3:0),top+5.9+2.85*i],v,shared?1.9:2.1,shared?'PANEL_LEADER':'TITLE');
+      text([x+(shared?3:0),top+5.9+2.85*i],v,panelTextSize(v,shared?1.42:1.55,shared?34:37),shared?'PANEL_LEADER':'TITLE');
      });
     }else{
      for(const points of outletLeader(row,placed))entities.push(path('PANEL_LEADER',points));
      const [left,top,right,bottom]=row.box;
-     text([left+.4,top+2.17],code,1.91,'OUTLET_ID');
-     text([left+5.35,top+2.17],h,1.66,'OUTLET_DIM');
-     text([left+14.3,top+1.58],row.offset,1.66,'OUTLET_DIM','center');
-     lines.forEach((s,j)=>text([left+.4,top+4.7+j*2.35],s,1.72,'OUTLET_NOTE'));
+     text([left+.35,top+2.17],code,panelTextSize(code,1.54,3.9),'OUTLET_ID');
+     text([left+4.55,top+2.17],location,panelTextSize(location,1.28,right-left-5.05),'OUTLET_DIM');
+     lines.forEach((s,j)=>text([left+.35,top+4.51+j*2.35],s,panelTextSize(s,1.14,right-left-.85),'OUTLET_NOTE'));
      entities.push(path('RULE',[[left+.5,bottom-.45],[right-.5,bottom-.45]]));
     }
    }
@@ -1298,14 +1328,14 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
        corners.some((p,i)=>crosses(a,b,p,corners[(i+1)%4]))))return false;
       occupied.push(box);return true;
      });
-     if(spot)text(spot,value,1.95,'LIGHT','center');
+     if(spot)text(spot,value,1.65,'LIGHT','center');
     }
     for(const [x,layer,caption] of [[19,'SMART','智能开关控制'],[55,'NORMAL','常规开关控制'],[91,'STRIP','灯带'],[117,'PANEL_LEADER','开关编号引线'],[151,'SWITCH_DIM','参照端至面板中心（mm）']]){
      entities.push(path(layer,[[x,180],[x+8,180]]));text([x+10,180.75],caption,2.1,layer);
     }
    }
    entities.push(...panelSigns(column,ratio*paperScale));
-   text([19,186],'H 为底边距完成地面高度。横距从面板中心沿安装面量至墙端或转角。连排按组中点选近端，整组从同一端量。方向按图面，单位 mm。',2.05);
+   text([19,186],'“高”表示面板底边距完成地面的高度。横距从面板中心沿安装面量至墙端或转角。连排按组中点选近端，整组从同一端量。方向按图面，单位 mm。',2.05);
    notes.forEach((s,i)=>text([19,191+i*4.5],s,2.05));
    const flat=entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e);
    sheets.push({number:id,name,paper:'A3',entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
@@ -1313,8 +1343,8 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
  }
  plate('PL-09','天花灯具连线图',switches,lights.size+' 处受控照明    /    开关及中控',['柜侧标“下墙”时量至图中下方墙面。灯名下方列出共控按键。仅写“共控”时，方案未注明接法。曲线表示控制关系，不表示线管走向。']);
  const notes=['紫色尺寸线量至面板中心。连排标首块横距＋间隔数×中心距，同轴共用刻线。窗上端指窗洞上侧边界。占位仅作定位，安装前请现场复尺。'];
- plate('PL-10A','低位插座点位图',low,'H ≤ 500 mm',notes);
- plate('PL-10B','高位插座点位图',high,'H > 500 mm',notes);
+ plate('PL-10A','低位插座点位图',low,'高 ≤ 500 mm',notes);
+ plate('PL-10B','高位插座点位图',high,'高 > 500 mm',notes);
  if(unknown.length)plate('PL-10U','底高待核电位图',unknown,'底高未知',notes);
  return {title:project+' · 灯控与电位',ratio,sheets};
 }
