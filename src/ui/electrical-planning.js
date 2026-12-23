@@ -78,13 +78,14 @@ globalThis.FurnishElectricalUI=(()=>{
   smart:{color:'#009ca6',label:'智能开关'},
   conventional:{color:'#e36d17',label:'常规开关'}
  };
+ const supplyColor='#7938b8';
  const routeId=r=>JSON.stringify([r.source.id,r.key]);
  function lightMap(visibleLayers=true){
   const map=E.lightingControls(state,ROOMS,(source,id)=>!visibleLayers||
    FurnishLayers.visible(state,(source.id===id?'furniture:':'ceiling:')+source.id));
   const focus=lightFocus;
   const matches=r=>focus===routeId(r)||focus===r.source.id||r.stops.some(t=>t.id===focus);
-  const focused=focus&&map.routes.some(matches);
+  const focused=focus&&(map.routes.some(matches)||map.supplies.some(matches));
   return {...map,focused,highlight:r=>!focused||matches(r)};
  }
  function focusLight(id,fromList=false){
@@ -111,11 +112,12 @@ globalThis.FurnishElectricalUI=(()=>{
   const group=svg.querySelector('#gElectrical');
   if(!group)return;
   const related=new Set();
-  for(const path of group.querySelectorAll('[data-light-route]')){
+  for(const path of group.querySelectorAll('[data-light-route],[data-supply-route]')){
    const lamps=JSON.parse(path.dataset.lamps);
-   const active=id===path.dataset.lightRoute||id===path.dataset.lightFocus||lamps.includes(id);
+   const source=path.dataset.lightRoute??path.dataset.supplyRoute;
+   const active=id===source||id===path.dataset.lightFocus||lamps.includes(id);
    if(active){
-    related.add(path.dataset.lightRoute);
+    related.add(source);
     related.add(path.dataset.lightFocus);
     for(const lamp of lamps)related.add(lamp);
    }
@@ -129,8 +131,26 @@ globalThis.FurnishElectricalUI=(()=>{
   node.onpointerenter=e=>{if(e.pointerType!=='touch')previewLighting(id);};
   node.onpointerleave=()=>previewLighting(null);
  }
+ // Connect the laid-out badges in drawing pixels. A short cross-wall link
+ // bows around the pair so its arrowhead never hides under the numbers.
+ function supplyCurve(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const horizontal=Math.abs(dx)>Math.abs(dy);
+  const gap=horizontal?Math.abs(dx)-32:Math.abs(dy)-a.h-b.h-4;
+  const side=gap<32?!horizontal:horizontal;
+  // Prefer the side away from the target leader, then the source leader.
+  const outward=side?(b.dx||a.dx):(b.dy||a.dy);
+  const sign=gap<32?Math.sign(outward||1):Math.sign(side?dx:dy);
+  const end=gap<32?sign:-sign;
+  const startX=a.x+(side?16*sign:0),startY=a.y+(side?0:(a.h+2)*sign);
+  const x=b.x+(side?16*end:0),y=b.y+(side?0:(b.h+2)*end);
+  const reach=gap<32?26:Math.min(85,gap*.45);
+  const u=side?reach:0,v=side?0:reach;
+  return {d:`M${startX} ${startY}C${startX+u*sign} ${startY+v*sign} ${x+u*end} ${y+v*end} ${x} ${y}`,
+   arrow:`translate(${x} ${y}) rotate(${(side?0:90)+(end>0?180:0)})`};
+ }
  function drawLighting(g,exporting,visibleLayers,palette){
-  const {lights,routes,smartPanels,focused,highlight}=lightMap(visibleLayers);
+  const {lights,routes,smartPanels,supplies,focused,highlight}=lightMap(visibleLayers);
   const k=1/(exporting ? .075:view.s),rotation=-drawingRotation();
   const curvesByKey=lightPaths(lights,routes),switches=new Map(smartPanels.map(f=>[f,!focused||exporting])),connected=new Set(),lit=new Set();
   const focusAttr=id=>exporting?'':`data-light-focus="${esc(id)}" style="cursor:pointer"`;
@@ -146,6 +166,9 @@ globalThis.FurnishElectricalUI=(()=>{
    const halo=on?`<path d="${curvesByKey[index]}" fill="none" stroke="${palette.paper}" stroke-width="${width+2.4*k}" pointer-events="none"/>`:'';
    return `${hit}${halo}<path ${targets} data-light-route="${esc(r.source.id)}" data-key="${r.key}" ${focusAttr(routeId(r))} d="${curvesByKey[index]}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${opacity}"><title>${esc(title)}</title></path>`;
   });
+  const badges=new Map();
+  for(const r of supplies)for(const f of [r.source,...r.stops])
+   switches.set(f,switches.get(f)||exporting||highlight(r));
   const marker=(p,id,dim,content)=>`<g transform="translate(${p.cx} ${p.cy}) rotate(${rotation}) scale(${k})" opacity="${dim ? .26:1}" ${focusAttr(id)}>${content}</g>`;
   const lamps=lights.map(t=>{
    const linked=connected.has(t),color=linked?'#ad7100':'#958d80';
@@ -207,6 +230,7 @@ globalThis.FurnishElectricalUI=(()=>{
     if(free){[dx,dy]=free;break;}
    }
    occupied.push([x+dx,y+dy,halfHeight]);
+   badges.set(f,{x:x+dx,y:y+dy,dx,dy,h:halfHeight});
    const leader=dx||dy?`<path d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.25"/>`:'';
 
    const number=relations.locations.get(f.id).number;
@@ -224,7 +248,20 @@ globalThis.FurnishElectricalUI=(()=>{
    const color=lightStyles[r.control].color;
    return marker(anchor,routeId(r),!exporting&&!highlight(r),`<title>${esc(routeLabel(r))}</title><circle data-light-port="${esc(source.id)}" data-key="${r.key}" r="${radius}" fill="${color}" stroke="${palette.paper}" stroke-width="${Math.min(1,step*.12)}"/>`);
   });
-  g.innerHTML=[...plates,...curves,...lamps,...ports,...panels].join('');
+  const arrows=supplies.map(r=>{
+   const target=r.stops[0],from=relations.locations.get(r.source.id).number,to=relations.locations.get(target.id).number;
+   const {d,arrow}=supplyCurve(badges.get(r.source),badges.get(target));
+   const details=exporting?'':`data-lamps="${esc(JSON.stringify([target.id]))}"`;
+   return `<g transform="rotate(${rotation}) scale(${k})" ${focusAttr(routeId(r))} data-supply-route="${esc(r.source.id)}" data-supply-target="${esc(target.id)}" ${details}
+    opacity="${exporting||highlight(r)?1:.12}" fill="none" stroke-linecap="round">
+    <title>${esc(from+' → '+to+' · 串级供电 · '+r.label)}</title>
+    ${exporting?'':`<path d="${d}" stroke="transparent" stroke-width="11"/>`}
+    <path d="${d}" stroke="${palette.paper}" stroke-width="5"/>
+    <path d="${d}" stroke="${supplyColor}" stroke-width="2.2" stroke-dasharray="5 4"/>
+    <path transform="${arrow}" d="M0 0L-10 -5L-8 0L-10 5Z" fill="${supplyColor}" stroke="${palette.paper}" stroke-width="1.5" paint-order="stroke"/>
+   </g>`;
+  });
+  g.innerHTML=[...plates,...curves,...lamps,...ports,...arrows,...panels].join('');
   if(!exporting&&!focused){
    for(const node of g.querySelectorAll('g[data-light-focus]'))bindPreview(node,node.dataset.lightFocus);
   }
@@ -236,7 +273,7 @@ globalThis.FurnishElectricalUI=(()=>{
   }
   return names.join('、');
  }
- function lightKeyContent(key,source,targets,route){
+ function lightKeyContent(key,source,targets,hasLightRoute){
   const rows=purposeRows([key],source.panelActions||[],targets,true);
   if(!rows.length)return '<span class="light-unassigned">未配置</span>';
   return rows.map(({gesture,actions})=>{
@@ -245,44 +282,50 @@ globalThis.FurnishElectricalUI=(()=>{
     const light=kind==='light';
     const icon=kind==='supply'?'<path d="M13 2L4 14h7l-1 8 10-12h-8z"/>':light?'<use href="#i-sun"/>':kind==='covering'
      ?'<path d="M2 4h20M4 4v16h5l-2-7q4-3 4-9m9 0v16h-5l2-7q-4-3-4-9M4 13h3m10 0h3"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>';
-    const hint=[trigger,action!==actionNames.toggle?action:'',light&&!route?'图层隐藏':''].filter(Boolean).join(' · ');
+    const hint=[trigger,action!==actionNames.toggle?action:'',light&&!hasLightRoute?'图层隐藏':''].filter(Boolean).join(' · ');
     const count=light&&names.length>1?`<small>${names.length} 盏</small>`:'';
-    return `<span class="light-purpose"><svg class="i" aria-hidden="true" viewBox="0 0 24 24">${icon}</svg>
+    return `<span class="light-purpose" ${kind==='supply'?`style="color:${supplyColor}"`:''}><svg class="i" aria-hidden="true" viewBox="0 0 24 24">${icon}</svg>
      <span>${esc(compactTargetNames(names))}${hint?`<small>${esc(hint)}</small>`:''}</span>${count}</span>`;
    }).join('');
   }).join('');
  }
  function lightingPanel(p){
-  const {lights,routes,focused,highlight}=lightMap();
+  const {lights,routes,supplies,focused,highlight}=lightMap();
   const {targets}=actionCatalog(),panels=new Map();
-  for(const route of routes){
+  for(const route of [...supplies,...routes]){
    if(!panels.has(route.source.id))panels.set(route.source.id,new Map());
-   panels.get(route.source.id).set(route.key,route);
+   const keys=panels.get(route.source.id);
+   if(!keys.has(route.key))keys.set(route.key,[]);
+   keys.get(route.key).push(route);
   }
+  const upstream=new Map(supplies.map(r=>[r.stops[0].id,r]));
+  for(const id of upstream.keys())if(!panels.has(id))panels.set(id,new Map());
   const cards=[];
   for(const [id,{number,room}] of relations.locations){
    const keys=panels.get(id);
    if(!keys)continue;
-   const {source,control}=keys.values().next().value;
+   const source=getF(id),incoming=upstream.get(id),control=FurnishProducts.panelSpec(source).control==='smart'?'smart':'conventional';
+   const note=incoming?`<div style="color:${supplyColor};padding:4px 10px;font-size:12px">由 ${esc(relations.locations.get(incoming.source.id).number)} 供电</div>`:'';
    const type=E.switchType(FurnishProducts.panelSpec(source));
    const style=lightStyles[control],buttons=FurnishProducts.panelKeys(source);
-   const active=focused&&[...keys.values()].some(highlight);
+   const active=focused&&([...keys.values()].some(group=>group.some(highlight))||incoming&&highlight(incoming));
    const rows=buttons.map(key=>{
-    const route=keys.get(key.key);
-    const body=`<span class="light-key">${esc(key.label)}</span><span class="light-uses">${lightKeyContent(key,source,targets,route)}</span>`;
+    const group=keys.get(key.key)||[];
+    const route=group[0];
+    const body=`<span class="light-key">${esc(key.label)}</span><span class="light-uses">${lightKeyContent(key,source,targets,group.some(r=>r.anchor))}</span>`;
     if(!route)return `<div class="light-key-row">${body}</div>`;
-    const title=route.stops.map(t=>nm(t.name)).join(' · ');
-    return `<button type="button" class="light-key-row" title="${esc(title)}" data-light-row="${esc(routeId(route))}" aria-pressed="${!!focused&&highlight(route)}">${body}</button>`;
+    const title=group.flatMap(r=>r.stops.map(t=>nm(t.name))).join(' · ');
+    return `<button type="button" class="light-key-row" title="${esc(title)}" data-light-row="${esc(routeId(route))}" aria-pressed="${!!focused&&group.some(highlight)}">${body}</button>`;
    }).join('');
    cards.push(`<div class="light-card" role="group" aria-label="${number} ${esc(roomName(room))}" data-light-card="${number}" data-switch-type="${type}" ${active?'data-related':''}>
     <button type="button" class="light-heading" data-light-panel="${esc(id)}" aria-pressed="${lightFocus===id}" title="${esc(nm(source.name))}">
      <i style="background:${style.color}"></i><b>${number}</b><span>${esc(roomName(room))}</span><small>${type} · ${buttons.length} 键</small>
-    </button>${rows}</div>`);
+    </button>${note}${rows}</div>`);
   }
   p.innerHTML=`<section class="electrical-panel"><h3>灯光控制</h3>
-   <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯</p>
-   <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div>
-   <p class="muted">${routes.length?'悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
+   <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯${supplies.length?' · '+supplies.length+' 条串级供电':''}</p>
+   <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}${supplies.length?`<span><svg width="26" height="12" aria-hidden="true"><path d="M0 6H20" stroke="${supplyColor}" stroke-width="2" stroke-dasharray="5 3"/><path d="M26 6L17 1V11Z" fill="${supplyColor}"/></svg>串级供电</span>`:''}</div>
+   <p class="muted">${routes.length||supplies.length?'悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。灰色灯具未关联可见开关。':'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
    <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
    <label class="electrical-trigger">开关类型<select data-light-filter><option value="">全部开关</option>${['常规','零火智能','无线智能'].map(type=>`<option ${type===lightFilter?'selected':''}>${type}</option>`).join('')}</select></label>
    <p data-light-empty class="muted" hidden>当前列表没有这类开关</p>

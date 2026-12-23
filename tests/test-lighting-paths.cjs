@@ -114,3 +114,21 @@ for(const path of bathPaths){
  const samples=sampleRoute(path);
  assert(samples.every(([,y],i)=>!i||y>=samples[i-1][1]),'no reversal around the door');
 }
+
+// Supply edges never enter the lamp path planner, including shared keys.
+{
+ const base={type:'panel_bull_g12',panelVariant:'switch1-single',w:86,d:10,rot:180};
+ const action=(targetId,action='supply')=>({key:0,gesture:'press',action,targetId});
+ const a={...base,...left,id:'a',panelActions:[action('b'),action('c'),action('lamp','toggle')]};
+ const b={...base,...right,id:'b',panelActions:[action('d')]};
+ const c={...base,...point(20,30),id:'c'},d={...base,...point(0,175),id:'d'};
+ const lamp={...point(0,1000),type:'surface_light',id:'lamp'};
+ const read=hidden=>lightingControls({furniture:[a,b,c,d,lamp]},[],(_,id)=>id!==hidden);
+ const edges=m=>m.supplies.map(r=>[r.source.id,r.key,r.stops[0].id]);
+ assert.deepEqual(edges(read()),[['a',0,'b'],['a',0,'c'],['b',0,'d']]);
+ assert.deepEqual(edges(read('b')),[['a',0,'c']]);
+ assert.deepEqual(edges(read('a')),[['b',0,'d']]);
+ assert.deepEqual(read().routes.map(r=>r.stops.map(s=>s.id)),[['lamp']]);
+ assert.equal(read('lamp').routes.length,0);
+ assert.equal(read('lamp').supplies.length,3);
+}

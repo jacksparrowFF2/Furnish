@@ -162,7 +162,8 @@ function lightTerminal(from,target){
 function lightingControls(work,rooms,visible=()=>true){
  const lights=panelActionTargets(work,rooms).filter(t=>t.kind==='light'&&visible(t.source,t.id));
  for(const t of lights)if(t.source.section?.light)t.stripLines=stripLines(t.source);
- const byId=new Map(lights.map(t=>[t.id,t])),routes=[],smartPanels=[];
+ const byId=new Map(lights.map(t=>[t.id,t])),routes=[],smartPanels=[],supplies=[];
+ const switches=new Map(work.furniture.filter(f=>P().wiredSwitch(f)&&visible(f,f.id)).map(f=>[f.id,f]));
  for(const source of work.furniture){
   if(!panel(source)||!visible(source,source.id))continue;
   const spec=P().panelSpec(source),control=spec?.control==='smart'?'smart':'conventional';
@@ -173,6 +174,10 @@ function lightingControls(work,rooms,visible=()=>true){
   for(const {key,label,gestures} of P().panelKeys(source)){
    const targets=new Set();
    for(const entry of source.panelActions){
+    if(entry.action==='supply'&&entry.key===key&&gestures.includes(entry.gesture)&&switches.has(source.id)&&switches.has(entry.targetId)){
+     supplies.push({source,key,label,control,stops:[switches.get(entry.targetId)]});
+     continue;
+    }
     const target=byId.get(entry.targetId);
     if(entry.key===key&&gestures.includes(entry.gesture)&&target?.actions.includes(entry.action))targets.add(target);
    }
@@ -188,7 +193,7 @@ function lightingControls(work,rooms,visible=()=>true){
    routes.push({source,key,label,stops,control,reserveNeutral,anchor:lightKeyAnchor(source,key,spec)});
   }
  }
- return {lights,routes,smartPanels};
+ return {lights,routes,smartPanels,supplies};
 }
 // Plan in mm so zoom, rotation and export keep the same curves. Each candidate
 // uses a common tangent through intermediate lamps and wall detours.
