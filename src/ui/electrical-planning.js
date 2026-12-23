@@ -422,7 +422,7 @@ globalThis.FurnishElectricalUI=(()=>{
     const side=best?.side||1;
     const transform=`translate(${f.cx} ${f.cy}) rotate(${rotation}) scale(${k})`;
     if(Math.hypot(dx,dy)>radius){
-     const deferred=center.onDemand&&!on;
+     const deferred=center.onDemand;
      leaders.push(`<path data-panel-leader="${esc(f.id)}" ${deferred?'visibility="hidden"':''} transform="${transform}" d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="${overview&&on?2:1.2}" pointer-events="none"/>`);
     }
     symbols.push(`<g data-electrical-symbol="${esc(f.id)}" ${exporting?'':`data-fid="${esc(f.id)}"`} transform="${transform} translate(${dx} ${dy})" style="cursor:move">
@@ -435,6 +435,59 @@ globalThis.FurnishElectricalUI=(()=>{
    });
   }
   return leaders.join('')+symbols.join('');
+ }
+ // Reuse the rendered footprint, including mirrored track sockets. Paint a
+ // non-interactive copy above the badges so coincident panels cannot bury it.
+ function bindOverviewFocus(g,rows,status){
+  const badges=new Map([...g.querySelectorAll('[data-electrical-symbol]')].map(n=>[n.dataset.electricalSymbol,n]));
+  const lines=new Map([...g.querySelectorAll('[data-panel-leader]')].map(n=>[n.dataset.panelLeader,n]));
+  const bodies=new Map([...svg.querySelectorAll('#gFurn > [data-fid]')].map(n=>[n.dataset.fid,n]));
+  const selected=selIds().filter(id=>badges.has(id));
+  const layer=document.createElementNS(NS,'g');
+  layer.setAttribute('pointer-events','none');
+  layer.setAttribute('data-edit-overlay','panel-focus');
+  g.append(layer);
+  function show(ids){
+   layer.replaceChildren();
+   for(const [id,badge] of badges){
+    const on=ids.includes(id),dim=ids.length&&!on;
+    badge.toggleAttribute('data-panel-focus',on);
+    badge.setAttribute('opacity',dim?'.22':'1');
+    const line=lines.get(id);
+    if(line){
+     line.setAttribute('opacity',dim?'.14':'1');
+     if(line.hasAttribute('visibility'))line.setAttribute('visibility',on?'visible':'hidden');
+     line.setAttribute('stroke-width',on?'2.4':'1.2');
+     line.setAttribute('stroke',on?'#dc480b':'#a64d31');
+    }
+    if(!on)continue;
+    const body=bodies.get(id),shape=body?.querySelector('[data-wall-panel],[data-track-socket]');
+    if(!shape)continue;
+    const mark=document.createElementNS(NS,'g');
+    mark.setAttribute('data-panel-footprint',id);
+    mark.setAttribute('transform',body.getAttribute('transform'));
+    const copy=shape.cloneNode(true);
+    if(getF(id).flip)copy.setAttribute('transform','scale(-1 1)');
+    const halo=document.createElementNS(NS,'circle');
+    halo.setAttribute('r',5/view.s);
+    halo.setAttribute('fill','#ffda79');
+    halo.setAttribute('stroke','#fffaf4');
+    halo.setAttribute('stroke-width',1/view.s);
+    mark.append(halo,copy);
+    layer.append(mark);
+   }
+   if(status&&!adding){
+    const r=ids.length===1&&rows.find(r=>r.id===ids[0]);
+    const message=r?`${r.number} · ${r.variant.label}　底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm`:'';
+    if(status.textContent!==message)status.textContent=message;
+   }
+   g.querySelector('[data-electrical-dimension]')?.setAttribute('opacity',ids===selected?'1':'.12');
+  }
+  for(const [id,badge] of badges){
+   badge.onpointerenter=e=>{if(!e.buttons&&e.pointerType!=='touch'&&!adding)show([id]);};
+   badge.onpointerleave=()=>show(selected);
+  }
+  show(selected);
  }
  function draw(root=svg,{exporting=false,visibleLayers=true,palette=PAL}={}){
   const status=!exporting&&root===svg&&$('#placement-status');
@@ -465,21 +518,9 @@ globalThis.FurnishElectricalUI=(()=>{
   const scale=exporting ? .075 : view.s,k=1/scale,rows=E.points(state,canvasEffectivePlan()).filter(r=>(exporting||rowVisible(r.room))&&(!visibleLayers||FurnishLayers.visible(state,'furniture:'+r.id)));
   const overview=!exporting&&k/PX_MM>=25;
   g.innerHTML=pointSymbols(rows,k,exporting,overview);
-  if(overview){
-   const deferred=new Map([...g.querySelectorAll('[data-panel-leader][visibility]')].map(n=>[n.dataset.panelLeader,n]));
-   if(deferred.size)for(const badge of g.querySelectorAll('[data-electrical-symbol]')){
-    const line=deferred.get(badge.dataset.electricalSymbol);
-    if(!line)continue;
-    badge.onpointerenter=()=>line.setAttribute('visibility','visible');
-    badge.onpointerleave=()=>line.setAttribute('visibility','hidden');
-   }
-  }
   const chosen=selItems().length===1&&selItems()[0];
-  if(status&&overview&&chosen&&!adding){
-   const r=rows.find(r=>r.id===chosen.id);
-   if(r)status.textContent=`${r.number} · ${r.variant.label}　底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm`;
-  }
   if(chosen&&E.panel(chosen)&&(exporting||visibleAt(chosen.cx,chosen.cy))){const hit=E.nearest(chosen,E.surfaces(canvasEffectivePlan(),state,chosen),1);if(hit){const s=hit.surface,n=s.normal,a=s.a,b=[s.a[0]+(s.b[0]-s.a[0])*hit.offset/s.length,s.a[1]+(s.b[1]-s.a[1])*hit.offset/s.length],d=35*k,u=[a[0]+n[0]*d,a[1]+n[1]*d],v=[b[0]+n[0]*d,b[1]+n[1]*d],mid=[(u[0]+v[0])/2,(u[1]+v[1])/2];g.insertAdjacentHTML('afterbegin',`<g pointer-events="none" data-electrical-dimension><path d="M${a}L${u}L${v}L${b}" fill="none" stroke="#a64d31" stroke-width="1" vector-effect="non-scaling-stroke"/><text transform="translate(${mid}) rotate(${-drawingRotation()})" text-anchor="middle" font-size="${11*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke">中心距面起点 ${Number(hit.offset.toFixed(1))} mm</text></g>`);}}
+  if(overview)bindOverviewFocus(g,rows,status);
   globalThis.FurnishWiringUI?.draw(root,{exporting,visibleLayers});
   for(const node of root.querySelectorAll('#gFurn > [data-fid]')){
    const f=getF(node.dataset.fid);

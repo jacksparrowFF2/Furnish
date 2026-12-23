@@ -665,6 +665,8 @@ function overviewLabels(groups,scale){
    96+radius+q.radius+(q.label?Math.hypot(q.x-q.label.x,q.y-q.label.y):0));
   let best,limit=Infinity;
   function candidate(dx,dy){
+   // Keep the mounting point and a short leader clear even before hover.
+   if(Math.hypot(dx,dy)<radius+8)return;
    let cost=Math.hypot(dx,dy)+1.25*Math.abs(dx*u+dy*v-bias);
    if(g.items.length>1)cost+=Math.abs(dy-(index-(g.items.length-1)/2)*24);
    if(cost>=limit)return;
@@ -704,7 +706,7 @@ function overviewLabels(groups,scale){
   let changed=false;
   for(let i=0;i<order.length;i++)for(let j=i+1;j<order.length;j++){
    const p=order[i],q=order[j],b=p.label,c=q.label;
-   if(b.radius!==c.radius)continue;
+   if(b.radius!==c.radius||length(p,c)<c.radius+8||length(q,b)<b.radius+8)continue;
    const delta=length(p,c)+length(q,b)-length(p,b)-length(q,c);
    if(Math.max(length(p,c),length(q,b))>Math.max(66,length(p,b),length(q,c)))continue;
    if(delta>=0&&!penalty(p,b,q,c))continue;
@@ -723,7 +725,7 @@ function overviewLabels(groups,scale){
   const neighbours=order.filter(q=>q!==p&&length(p,q.label)<length(p,base)+70);
   function adjust(b){
    let cost=length(p,b);
-   if(cost>Math.max(66,length(p,base)))return;
+   if(cost<b.radius+8||cost>Math.max(66,length(p,base)))return;
    for(const q of order){
     if(q===p)continue;
     const c=q.label;

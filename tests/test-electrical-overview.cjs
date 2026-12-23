@@ -32,6 +32,7 @@ for(const angle of [0,90,180,270,37]){
   const positions=verify([groups[2],groups[0],groups[3],groups[1]],scale);
   const along=groups.map(g=>{
    const a=g.items[0],p=positions.get(a);
+   assert(Math.hypot(p.x-a.x,p.y-a.y)>=a.radius+8,'mounting point remains visible');
    assert(Math.hypot(p.x-a.x,p.y-a.y)<48,'short leader');
    return rotate([p.x,p.y],-angle)[0];
   });

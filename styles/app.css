@@ -1102,6 +1102,10 @@ button.replacement-product:focus-visible{outline:2px solid var(--accent);outline
 .electrical-list-group > summary small { margin-inline-start:6px; }
 .electrical-scope { display:grid; gap:4px; margin-bottom:8px; }
 .electrical-mode [data-electrical-outside] { display:none; }
+#gElectrical [data-panel-focus] > circle { fill:#ce420a; stroke:#fffaf4; stroke-width:2; }
+#gElectrical [data-panel-focus] > text { fill:white; }
+#gElectrical [data-panel-footprint] rect { fill:#ffce49; stroke:#b43508; stroke-width:2.5; vector-effect:non-scaling-stroke; }
+#gElectrical [data-panel-footprint] line { stroke:#ffce49; stroke-width:1; vector-effect:non-scaling-stroke; }
 .electrical-switch-face { display:grid; grid-template-columns:repeat(var(--switch-keys),minmax(0,1fr)); gap:1px; width:min(100%,156px); aspect-ratio:1; margin:12px 0; padding:2px; border:1px solid color-mix(in srgb,var(--switch-face),#29292b 35%); border-radius:9px; background:color-mix(in srgb,var(--switch-face),#29292b 45%); overflow:hidden; box-shadow:0 3px 8px #0002; }
 .electrical-switch-face button { min-width:0; padding:3px; border:0; cursor:pointer; background:linear-gradient(145deg,#ffffff31,#0000000d),var(--switch-face); box-shadow:inset 0 1px 1px #fff5; color:var(--ink); }
 .electrical-switch-face button:first-child { border-start-start-radius:6px; border-end-start-radius:6px; }
