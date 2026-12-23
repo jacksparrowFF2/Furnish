@@ -49,7 +49,8 @@ function current(plan=FurnishProject.effectivePlan(PLAN,state),electrical=false)
  const sourceKey=P.documentKey(plan,state),release=state.presentation?.release;
  const generatedAt=new Date().toISOString();
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date(generatedAt));
- return C.withDelivery((electrical?C.electricalSet:C.drawingSet)({base:PLAN,plan,work:state,design:caseName,date}),{
+ return C.withDelivery((electrical?C.electricalSet:C.drawingSet)({base:PLAN,plan,work:state,design:caseName,date,
+  original:store.customPlans?.find(d=>d.id===PLAN.id)}),{
   planId:PLAN.id,planName:PLAN.name,caseId:design?.id??null,caseName,sourceKey,
   version:release?.sourceKey===sourceKey?release.label:null,generatedAt
  });

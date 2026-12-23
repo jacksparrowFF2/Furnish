@@ -734,12 +734,12 @@ function switchIndex(rows){
   for(const x of [19,214]){
    let used=0;
    const side=[];
-   while(queue.length&&side.length<7&&used+queue[0].height<=150&&
+   while(queue.length&&side.length<8&&used+queue[0].height<=150&&
     (x===214||side.length<Math.ceil((queue.length+side.length)/2))){
     const row=queue.shift();
     side.push(row);used+=row.height;
    }
-   const gap=(150-used)/7;
+   const gap=(150-used)/Math.max(7,side.length);
    let top=24;
    for(const row of side.sort((a,b)=>a.at[1]-b.at[1])){
     page.push({...row,x,top});top+=row.height+gap;
@@ -789,7 +789,7 @@ function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,ligh
   if(box[0]<left||box[2]>right||box[1]<21||box[3]>bottom)return Infinity;
   if(labels.some(b=>overlaps(b,box))||hits(leaders,box)||(!lighting&&hits(walls,box)))return Infinity;
   if(boxes.some(b=>overlaps(b,box)))return Infinity;
-  return (hits(walls,box)?16:0)+(hits(routes,box)?45:0)+(hits(placed,box)?(lighting?80:1100):0);
+  return (hits(walls,box)?16:0)+(hits(routes,box)?45:0)+(hits(placed,box)?(lighting?80:7000):0);
  };
  const crossings=(a,b)=>routes.some(([p,q])=>crosses(a,b,p,q))?12:0;
  const dimensionBoxes=[],spans=[];
@@ -818,7 +818,7 @@ function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,ligh
   const value=mm(run[0].distance)+(run.length>1?'+'+(run.length>2?(run.length-1)+'×':'')+mm(run[1].distance-run[0].distance):'');
   const w=lighting?value.length*.62+.35:value.length*.5+.25;
   let best;
-  for(const sign of [-1,1])for(const gap of lighting?[4.5,6.5,9,12,15,19,23]:[2,2.6,3.2,3.8,4.5,5.2,6,7,8,9,10,11,12,13,15,18,21,24]){
+  for(const sign of [-1,1])for(const gap of lighting?[4.5,6.5,9,12,15,19,23]:[2,2.6,3.2,3.8,4.5,5.2,6,7,8,9,10,11,12,13,15,18,21,24,2.3,2.9,3.5,4.1,5.6,6.5,7.5,8.5,9.5,14,16]){
    const d=sign*gap,a=point(0,d),b=point(length,d);
    if([a,b].some(([x,y])=>x<left||x>right||y<21||y>bottom))continue;
    if(wallRun(a,b)>1e-5)continue;
@@ -853,7 +853,7 @@ function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,ligh
    const cost=(stacked?3000:0)+cuts*100+gap+cut*.65+(throughWall?24:0)+(walls.some(([p,q])=>crosses(at,b,p,q))?4:0)+
     (crowded?180:0)+parts.slice(0,lighting?3:parts.length).reduce((n,[p,q])=>n+crossings(p,q)+
     (lamps.some(l=>segmentHits(p,q,boxAt(l,1.6,1.6)))?35:0)+
-    (dimensionBoxes.some(box=>segmentHits(p,q,box))?(lighting?60:1100):0)+
+    (dimensionBoxes.some(box=>segmentHits(p,q,box))?(lighting?60:7000):0)+
     (placed.some(([u,v])=>crosses(p,q,u,v))?5:0),0);
    if(best&&cost>=best.score)continue;
    const positions=[length/2,-w-1,length+w+1];
@@ -896,6 +896,28 @@ function panelAnnotations(rows,backdrop,{controls=[],lamps=[],entities,text,ligh
   text(best.pos,code,2.2,'TITLE','center');
  }
  return {dimensionBoxes};
+}
+// Rough-in can precede masonry. Start with the effective (post-demolition)
+// segments and remove additions BEFORE tracing corners and collinear runs.
+function roughInWalls(plan,work,original){
+ const {draft,baseline=original}=work.architecture||{};
+ if(!draft||!baseline||!plan.wallRefs)return {retained:plan,added:[]};
+ const ids=new Set(P.changes(baseline,draft).added.map(w=>w.id));
+ if(!ids.size)return {retained:plan,added:[]};
+ const kept=[],added=[];
+ plan.walls.forEach((wall,i)=>(ids.has(plan.wallRefs[i])?added:kept).push(wall));
+ const newWindows=new Set(draft.openings.filter(o=>ids.has(o.wall)).map(o=>o.id));
+ const wins=plan.wins.filter((_,i)=>!newWindows.has(plan.winRefs[i]));
+ return {retained:{...plan,walls:kept,wins},added};
+}
+// A short return can be smaller than one CAD dash cycle. Keep the
+// continuous obstacle for layout, then draw explicit gaps in every edge.
+function futureWallLines(e){
+ return e.points.flatMap((a,i)=>{
+  const b=e.points[(i+1)%e.points.length],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1.5));
+  const point=t=>a.map((v,j)=>v+(b[j]-v)*t/(n-.4));
+  return Array.from({length:n},(_,k)=>path(e.layer,[point(k),point(k+.6)]));
+ });
 }
 // Project onto the visible wall outline, never onto a construction joint.
 // The measurement is along the wall (not the normal gap behind the plate).
@@ -962,8 +984,8 @@ function lateralOptions(f,faces,rotation,plan,work){
 // Join rows through vertically aligned centres before splitting by elevation.
 // The two outermost centres choose the datum. Stacking extra plates on one
 // axis must not bias the choice or change anyone's measured distance.
-function lateralReferences(items,rotation,plan,work){
- const faces=wallReferences(plan),byFace=new Map(),references=new Map(),labels=new Map();
+function lateralReferences(items,rotation,plan,work,retained){
+ const faces=wallReferences(retained),byFace=new Map(),references=new Map(),labels=new Map();
  for(const f of items){
   const ref=lateralOptions(f,faces,rotation,plan,work);
   if(!ref)continue;
@@ -1101,7 +1123,8 @@ function outletPages(rows,backdrop,space=1){
          if(left<18||left+w>255||blocks.some(b=>overlaps(b,box)))continue;
          if(placed.some(p=>hits(p,box)||hits(leader,p.box)||conflict(leader,p)))continue;
          let target=end;
-         if(!shift&&Math.abs(Math.sin(items[0].angle*Math.PI/180))<.01){
+         if(!shift&&(Math.abs(Math.sin(items[0].angle*Math.PI/180))<.01||
+          rows.some(r=>r.datum&&Math.abs(r.datum[0]-x)<.5&&Math.abs(r.datum[1]-y)<Math.abs(dy)))){
           target=null;
           for(const delta of [2,-2,1.5,-1.5]){
            const adjusted={at:items[0].at,end:[x+delta,ey]};
@@ -1202,9 +1225,12 @@ function panelTextSize(value,size,width){
  for(const ch of value)units+=ch===' ' ? .4 : ch.charCodeAt(0)<128 ? .78 : 1.4;
  return Math.min(size,Math.floor(width/units*100)/100);
 }
-function electricalSet({base,plan,work,project=base.name,design='当前布置',date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())}){
+function electricalSet({base,plan,work,original=base.customDraft||(base.scale?base:null),project=base.name,design='当前布置',date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())}){
  const settings=D.settings(work.drawing),rotate=p=>D.rotate(p,settings.rotation);
- const background=[...walls(plan,'CONTEXT'),...dimensions(plan,{...settings,dimensions:'overall',openings:false},true)];
+ const {retained,added}=roughInWalls(plan,work,original);
+ const future=polygonSilhouette(added.map(rect)).map(poly=>({...closed('CONTEXT',poly),dashed:true}));
+ const background=[...walls({...plan,walls:retained.walls},'CONTEXT'),...future,
+  ...dimensions(plan,{...settings,dimensions:'overall',openings:false},true)];
  const furniture=new Map(work.furniture.map(f=>[f.id,f]));
  const panels=E.points(work,plan),map=E.lightingControls(work,plan.rooms);
  const curves=E.lightingCurves({...map,walls:plan.walls||[]});
@@ -1233,7 +1259,7 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
   return {...e,at:projectPoint(e.at)};
  });
  const sheets=[],switches=[],low=[],high=[],unknown=[];
- const offsets=lateralReferences(panels.map(p=>furniture.get(p.id)),settings.rotation,plan,work);
+ const offsets=lateralReferences(panels.map(p=>furniture.get(p.id)),settings.rotation,plan,work,retained);
  const {links,locations}=E.controlPairs(work,plan.rooms);
  for(const p of panels){
   const f=furniture.get(p.id),v=p.variant,code=p.number,at=projectPoint(center(f));
@@ -1347,9 +1373,10 @@ function electricalSet({base,plan,work,project=base.name,design='当前布置',d
     }
    }
    entities.push(...panelSigns(column,ratio*paperScale));
-   text([19,186],'“高”表示面板底边距完成地面的高度。横距从面板中心沿安装面量至墙端或转角。连排按组中点选近端，整组从同一端量。方向按图面，单位 mm。',2.05);
+   text([19,186],'“高”表示面板底边距完成地面的高度。横距从保留墙端或转角沿安装面量至面板中心。连排从同一端量。方向按图面，单位 mm。',2.05);
+   if(added.length)text([19,195.5],'墙体虚线为新增或改建段，不作放线基准。标“横距待核”处须现场确认保留墙基准后再放线。',2.05);
    notes.forEach((s,i)=>text([19,191+i*4.5],s,2.05));
-   const flat=entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e);
+   const flat=entities.flatMap(e=>e.dashed&&e.closed&&e.layer==='CONTEXT'?futureWallLines(e):e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e);
    sheets.push({number:id,name,paper:'A3',entities:flat,contentKey:Presentation.fingerprint([ratio,id,flat.filter(e=>!e.issueDate)])});
   });
  }

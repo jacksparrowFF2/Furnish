@@ -135,12 +135,32 @@ function core(){
  const floating=indexed(0,[{...mounted,cy:4300}]).sheets[0].entities;
  assert(floating.some(e=>e.value?.endsWith('  横距待核')));
  assert(!floating.some(e=>e.layer==='SWITCH_DIM'&&/^\d/.test(e.value)));
- const many=indexed(0,Array.from({length:15},(_,i)=>({...mounted,id:'p'+i,cx:3820+90*i})));
+ const fifteen=indexed(0,Array.from({length:15},(_,i)=>({...mounted,id:'p'+i,cx:3820+90*i})));
+ assert.equal(fifteen.sheets.filter(s=>s.number.startsWith('PL-09')).length,1);
+ const many=indexed(0,Array.from({length:17},(_,i)=>({...mounted,id:'p'+i,cx:3820+80*i})));
  const pages=many.sheets.filter(s=>s.number.startsWith('PL-09'));
  assert.equal(pages.length,2);
- assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='PANEL_FILL')).length,15);
- assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='TITLE'&&e.size===2.2)).length,15);
+ assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='PANEL_FILL')).length,17);
+ assert.equal(pages.flatMap(s=>s.entities.filter(e=>e.layer==='TITLE'&&e.size===2.2)).length,17);
  assert(lighting.find(e=>e.value?.includes('电视侧筒灯')).at[0]<58);
+ // A future return must not shorten the retained face, even when the
+ // input plan was reconstructed from the current survey at app startup.
+ const wall=id=>({id,a:[0,0],b:[10,0],kind:'n',thickness:100});
+ const originalDraft={scale:1,walls:[wall('keep'),wall('removed')]};
+ const altered={scale:1,walls:[wall('keep'),wall('future')],openings:[]};
+ for(const phase of ['survey','design']){
+  const architecture={phase,draft:altered,...(phase==='design'?{baseline:originalDraft}:{})};
+  const book=D.electricalSet({base,original:phase==='survey'?originalDraft:altered,
+   plan:{...plan,walls:[[3800,3900,5200,4000,'n'],[4000,4000,4100,4500,'n']],wallRefs:['keep','future'],wins:[],doors:[],slides:[]},
+   work:{...work,architecture,drawing:{rotation:0},furniture:[mounted,{...socket,cx:4300,cy:4005},
+    {...socket,id:'future-only',cx:4050,cy:4505,mountHeight:1100}]}});
+  const [light,low,high]=book.sheets.map(s=>s.entities);
+  assert(light.some(e=>e.value?.endsWith('左端 600')));
+  assert(low.some(e=>e.value?.endsWith('左端 500')));
+  assert(low.some(e=>e.layer==='OUTLET_MEASURE'&&e.value==='500'));
+  assert(high.some(e=>e.value?.endsWith('横距待核')));
+  assert(!high.some(e=>e.layer==='OUTLET_MEASURE'&&e.value));
+ }
  // A seam at 4500 is not a wall end. The reference is the plate axis, even
  // when the width, viewing direction or orientation changes.
  const located=(rotation,cx,extra={})=>D.electricalSet({base,
