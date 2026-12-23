@@ -5,7 +5,7 @@ const {createRun}=require('../scripts/lib/test-artifacts.cjs');
 const {runtimeFiles}=require('../scripts/package-desktop.cjs');
 const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
 const root=path.resolve(__dirname,'..');
-const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json');
+const source=process.env.FURNISH_TEST_PROJECT||require.resolve('./fixtures/fictional-workspace.furnish.json');
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 async function main(){
@@ -28,6 +28,10 @@ async function main(){
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,960));
   await page.waitForURL(`http://127.0.0.1:${port}/`);
   await page.waitForFunction(()=>!repositoryBooting);
+  const asset=require('../src/io/model-assets.js').local('panel-bull-g12-blender-asset.js');
+  const install=data=>{window.FurnishPanelBullG12Asset=data;};
+  await page.addInitScript(install,asset);
+  await page.evaluate(install,asset);
   const fixture=await page.evaluate(async()=>{
    if(is3D())await setView('2d');
    FurnishElectricalUI.setMode('furniture');
@@ -94,13 +98,45 @@ async function main(){
   await dragToSurface('cabinet',true);
   await dragToSurface('cabinet');
   const saved=await pose();
+  const ids=await page.evaluate(id=>{
+   const base=getF(id),low={...base,id:uid(),mountHeight:220},middle={...base,id:uid(),mountHeight:400,cx:base.cx+5};
+   mutate(()=>state.furniture.push(low,middle));
+   return [id,middle.id,low.id];
+  },fixture.panel);
+  for(const rotation of [0,90,180,270]){
+   const boxes=await page.evaluate(({ids,rotation})=>{
+    state.drawing={...state.drawing,rotation};
+    const {cx,cy}=getF(ids[0]),[x,y]=drawingPoint([cx,cy]);
+    view.s=rotation%180?.1:.35;
+    view.x0=x-svg.clientWidth/2/view.s;view.y0=y-svg.clientHeight/2/view.s;
+    applyView();
+    const read=root=>ids.map(id=>{
+     const node=root.querySelector('[data-electrical-symbol="'+id+'"]');
+     const {top,bottom}=node.getBoundingClientRect();
+     return {top,bottom};
+    });
+    const copy=preparePlanSVG().svg;
+    copy.style.cssText='position:fixed;top:0;left:0;visibility:hidden';
+    document.body.append(copy);
+    try{return [read(svg),read(copy)];}finally{copy.remove();}
+   },{ids,rotation});
+   for(const group of boxes){
+    assert(group.every(b=>b.bottom>b.top));
+    assert(group[0].bottom<group[1].top&&group[1].bottom<group[2].top,'high to low, no overlap');
+   }
+   for(const id of ids){
+    await page.locator('[data-electrical-symbol="'+id+'"] circle').click();
+    assert.deepEqual(await page.evaluate(()=>selIds()),[id]);
+   }
+   assert.deepEqual(await pose(),saved);
+  }
   await page.evaluate(()=>FurnishRepository.flush());
   await page.reload();
   await page.waitForFunction(()=>!repositoryBooting);
   assert.deepEqual(await pose(),saved);
   assert.deepEqual(errors,[]);
   passed=true;
-  console.log('PASS desktop 2D wall and cabinet snapping, modifier bypass, cancel, undo, redo and saved rotation. Evidence: '+job.dir);
+  console.log('PASS stacked labels, selection, rotated SVG, desktop 2D wall and cabinet snapping, modifier bypass, cancel, undo, redo and saved rotation. Evidence: '+job.dir);
  }finally{
   try{await desktop?.close();}finally{job.finish(passed);assert.equal(hash(source),original);}
  }

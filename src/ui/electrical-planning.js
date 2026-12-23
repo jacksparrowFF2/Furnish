@@ -378,6 +378,57 @@ globalThis.FurnishElectricalUI=(()=>{
    };
   }
  }
+ // Lay out annotations in drawing pixels. Only the label moves, never the mounting point.
+ function pointSymbols(rows,k,exporting){
+  const groups=[],occupied=[],leaders=[],symbols=[],rotation=-drawingRotation(),selected=new Set(selIds());
+  for(const r of rows){
+   const f=getF(r.id),[x,y]=drawingPoint([f.cx,f.cy]).map(v=>v/k);
+   const radius=11+Math.max(0,r.number.length-3)*3;
+   const note=`底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm`;
+   const width=radius+9+Math.max(FurnishDrawing.textWidth(r.variant.label,11),FurnishDrawing.textWidth(note,10));
+   // Flush faces of different products can put their centres a few mm apart.
+   let group=groups.find(g=>Math.hypot(g.x-x,g.y-y)*k<=10);
+   if(!group){group={x,y,items:[],width:0,radius:0};groups.push(group);}
+   group.items.push({r,f,radius,note,x,y});
+   group.width=Math.max(group.width,width);
+   group.radius=Math.max(group.radius,radius);
+  }
+  // Reserve the whole stack together. Keep other installation points clear of its text.
+  for(const group of groups.sort((a,b)=>b.items.length-a.items.length||b.width-a.width)){
+   const {items,x,y,width,radius}=group,stacked=items.length>1,half=18*items.length;
+   items.sort((a,b)=>b.r.bottom-a.r.bottom);
+   let best;
+   for(const dy of [0,-36,36,-72,72]){
+    for(const gap of [0,36,72,108])for(const side of [1,-1]){
+     const offset=stacked||dy||gap?radius+12+gap:0;
+     const cx=x+side*offset,cy=y+dy;
+     const left=cx-(side===1?radius+3:width),right=cx+(side===1?width:radius+3);
+     const top=cy-half,bottom=cy+half;
+     let score=Math.hypot(offset,dy)+(side===1?0:1);
+     if(best&&score>=best.score)continue;
+     for(const b of occupied)if(left<b.right&&right>b.left&&top<b.bottom&&bottom>b.top)
+      score+=b.stacked?10000:500;
+     for(const a of groups)if(a!==group&&a.x>left-4&&a.x<right+4&&a.y>top-4&&a.y<bottom+4)score+=18;
+     if(!best||score<best.score)best={left,right,top,bottom,cx,side,score,stacked};
+    }
+    if(best.score<36)break;
+   }
+   occupied.push(best);
+   items.forEach(({r,f,radius,note,x,y},i)=>{
+    const dx=best.cx-x,dy=best.top+18+36*i-y,on=selected.has(f.id);
+    const transform=`translate(${f.cx} ${f.cy}) rotate(${rotation}) scale(${k})`;
+    if(Math.hypot(dx,dy)>radius)leaders.push(`<path transform="${transform}" d="M0 0L${dx} ${dy}" stroke="#a64d31" stroke-width="1.2" pointer-events="none"/>`);
+    symbols.push(`<g data-electrical-symbol="${esc(f.id)}" ${exporting?'':`data-fid="${esc(f.id)}"`} transform="${transform} translate(${dx} ${dy})" style="cursor:move">
+     <title>${esc([r.number,E.pointName(r.name),r.variant.label].filter(Boolean).join(' · '))} · 底部 ${height(r.finishedBottom)} mm（完成地面）</title>
+     <circle r="${radius}" fill="${on?'#a64d31':'#fffaf4'}" stroke="#a64d31" stroke-width="2"/>
+     <text text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="bold" fill="${on?'white':'#783a28'}" pointer-events="none">${r.number}</text>
+     <g transform="translate(${best.side*(radius+5)} 0)" text-anchor="${best.side===1?'start':'end'}" fill="#783a28" stroke="#fffaf4" stroke-width="3" paint-order="stroke" pointer-events="none">
+      <text y="-5" font-size="11">${esc(r.variant.label)}</text><text y="10" font-size="10">${note}</text>
+     </g></g>`);
+   });
+  }
+  return leaders.join('')+symbols.join('');
+ }
  function draw(root=svg,{exporting=false,visibleLayers=true,palette=PAL}={}){
   let g=root.querySelector('#gElectrical');
   if(!active()){g?.remove();globalThis.FurnishWiringUI?.draw(root);return;}
@@ -400,9 +451,9 @@ globalThis.FurnishElectricalUI=(()=>{
    return;
   }
   const scale=exporting ? .075 : view.s,k=1/scale,rows=E.points(state,canvasEffectivePlan()).filter(r=>(exporting||rowVisible(r.room))&&(!visibleLayers||FurnishLayers.visible(state,'furniture:'+r.id)));
-  g.innerHTML=rows.map(r=>{const f=getF(r.id),selected=selIds().includes(f.id),rotation=-drawingRotation(),radius=11+Math.max(0,r.number.length-3)*3;return `<g data-electrical-symbol="${esc(f.id)}" ${exporting?'':`data-fid="${esc(f.id)}"`} transform="translate(${f.cx} ${f.cy}) rotate(${rotation})" style="cursor:move"><title>${esc([r.number,E.pointName(r.name),r.variant.label].filter(Boolean).join(' · '))} · 底部 ${height(r.finishedBottom)} mm（完成地面）</title><circle r="${radius*k}" fill="${selected?'#a64d31':'#fffaf4'}" stroke="#a64d31" stroke-width="2" vector-effect="non-scaling-stroke"/><text text-anchor="middle" dominant-baseline="central" font-size="${9*k}" font-weight="bold" fill="${selected?'white':'#783a28'}" pointer-events="none">${r.number}</text><text x="${(radius+5)*k}" y="${-5*k}" font-size="${11*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke" pointer-events="none">${esc(r.variant.label)}</text><text x="${(radius+5)*k}" y="${10*k}" font-size="${10*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke" pointer-events="none">底 ${height(r.finishedBottom)} / 中 ${height(r.finishedCenter)} mm</text></g>`;}).join('');
+  g.innerHTML=pointSymbols(rows,k,exporting);
   const chosen=selItems().length===1&&selItems()[0];
-  if(chosen&&E.panel(chosen)&&(exporting||visibleAt(chosen.cx,chosen.cy))){const hit=E.nearest(chosen,E.surfaces(canvasEffectivePlan(),state,chosen),1);if(hit){const s=hit.surface,n=s.normal,a=s.a,b=[s.a[0]+(s.b[0]-s.a[0])*hit.offset/s.length,s.a[1]+(s.b[1]-s.a[1])*hit.offset/s.length],d=35*k,u=[a[0]+n[0]*d,a[1]+n[1]*d],v=[b[0]+n[0]*d,b[1]+n[1]*d],mid=[(u[0]+v[0])/2,(u[1]+v[1])/2];g.insertAdjacentHTML('beforeend',`<g pointer-events="none" data-electrical-dimension><path d="M${a}L${u}L${v}L${b}" fill="none" stroke="#a64d31" stroke-width="1" vector-effect="non-scaling-stroke"/><text transform="translate(${mid}) rotate(${-drawingRotation()})" text-anchor="middle" font-size="${11*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke">中心距面起点 ${Number(hit.offset.toFixed(1))} mm</text></g>`);}}
+  if(chosen&&E.panel(chosen)&&(exporting||visibleAt(chosen.cx,chosen.cy))){const hit=E.nearest(chosen,E.surfaces(canvasEffectivePlan(),state,chosen),1);if(hit){const s=hit.surface,n=s.normal,a=s.a,b=[s.a[0]+(s.b[0]-s.a[0])*hit.offset/s.length,s.a[1]+(s.b[1]-s.a[1])*hit.offset/s.length],d=35*k,u=[a[0]+n[0]*d,a[1]+n[1]*d],v=[b[0]+n[0]*d,b[1]+n[1]*d],mid=[(u[0]+v[0])/2,(u[1]+v[1])/2];g.insertAdjacentHTML('afterbegin',`<g pointer-events="none" data-electrical-dimension><path d="M${a}L${u}L${v}L${b}" fill="none" stroke="#a64d31" stroke-width="1" vector-effect="non-scaling-stroke"/><text transform="translate(${mid}) rotate(${-drawingRotation()})" text-anchor="middle" font-size="${11*k}" fill="#783a28" stroke="#fffaf4" stroke-width="${3*k}" paint-order="stroke">中心距面起点 ${Number(hit.offset.toFixed(1))} mm</text></g>`);}}
   globalThis.FurnishWiringUI?.draw(root,{exporting,visibleLayers});
   for(const node of root.querySelectorAll('#gFurn > [data-fid]')){
    const f=getF(node.dataset.fid);
