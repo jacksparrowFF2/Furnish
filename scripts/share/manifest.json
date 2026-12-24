@@ -237,6 +237,7 @@
     "src/ui/wardrobe-planner.js",
     "src/ui/wiring-ui.js",
     "src/ui/water-ui.js",
+    "src/ui/workspace-navigation.js",
     "src/ui/workflow-tools.js",
     "styles/app.css",
     "styles/cabinet-assembly-editor.css",

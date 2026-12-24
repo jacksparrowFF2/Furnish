@@ -271,6 +271,7 @@
   const action=workspace?workspace.dataset.workspaceAction
    :stage==='delivery'&&$('#delivery-workspace:not([hidden])')?'delivery-draw'
    :stage==='design'&&!$('aside.right').inert&&$('#panel [data-space-filter]')?'design-space':null;
+  window.FurnishTaskNavigation?.sync(action);
   for(const button of stageActions.querySelectorAll('[data-project-action]')){
    if(button.dataset.projectAction===action)button.setAttribute('aria-current','page');
    else button.removeAttribute('aria-current');
@@ -751,20 +752,16 @@
   };
   const next={
    source:'source-new',
-   design:!design.hasLayout?'design-canvas':design.status==='ready'&&!design.pending?'next-delivery':'design-space',
+   design:'design-canvas',
    delivery:'delivery-draw'
   }[currentStage];
   const actions={
    source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file')],['source-library',tr('户型库','Floor plans')]],
-   design:[['design-space',tr('空间核对','Space checks')],['design-living',tr('方案体检与排灯','Living review and lights')],['design-utilities',tr('水电规划','Utilities')],['design-stay',tr('模拟入住','Try living here')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算与采购','Budget and procurement')],...(state.architecture?.baseline?[['design-impact',tr('查看拆改影响','Review renovation impact')]]:[])],
-   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-utilities',tr('水电交底','Utility sheets')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
+   design:FurnishTaskNavigation.sections.map(([id,zh,en])=>[id,tr(zh,en)]),
+   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-utilities',tr('水电交底','Utility sheets')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')],['delivery-records',tr('交付记录','Delivery records')]]
   };
-  const nextLabels={
-   'next-delivery':tr('进入出图交付','Continue to delivery'),'design-canvas':tr('打开家具库布置','Open the furniture library')
-  };
-  const available=actions[currentStage]||[],first=available.find(([id])=>id===next)||[next,nextLabels[next]];
   const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===(preparing?'source':currentStage)?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" aria-disabled="${id!=='source'&&!preparation.ready}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
-  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next&&(currentStage==='source'||id==='design-canvas'||id==='next-delivery')?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
+  const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next&&currentStage==='source'?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
   const atHome=currentStage==='source'&&!editorStep;
   const blockedIndex=preparationSteps.findIndex(([id])=>id===preparation.next);
   const actionsHTML=preparing?`<nav class="preparation-steps" aria-label="${tr('项目前置步骤','Preparation steps')}">${preparationSteps.map(([id,label],index)=>{
@@ -775,7 +772,7 @@
     ?` title="${esc(tr('先确认拆改对比，再定义门窗。','Confirm the structure comparison before defining openings.'))}"`:'';
    return `<button type="button" class="btn" data-preparation-step="${id}" aria-current="${id===currentStage?'step':'false'}"${prerequisite} ${locked?'disabled':''}><span aria-hidden="true">${done?'✓':index+1}</span>${label}</button>`;
   }).join('')}</nav>`:`
-    ${[first,...available.filter(([id])=>id!==next)].map(actionButton).join('')}
+    ${actions[currentStage].map(actionButton).join('')}
     <p class="project-stage-facts">${esc(facts[currentStage].join(' · '))}</p>`;
   const resumeStage=preparation.ready?'design':preparation.next;
   const resumeLabel=preparationLabels[resumeStage]||tr('设计与校核','Design & review');
@@ -860,20 +857,15 @@
   const action=e.target.closest('[data-project-action]')?.dataset.projectAction;
   if(resume||action?.startsWith('next-')){showStage(resume||action.slice(5));flow.querySelector('[aria-current="step"]')?.focus({preventScroll:true});return;}
   if(!action)return;
+  if(action.startsWith('design-'))return FurnishTaskNavigation.selectSection(action);
   if($('#dlg.stage-workspace:not([hidden])'))closeDialog({returnToPrevious:false});
   ({
    'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',
     onClose:({target})=>target?showStage(target):renderProjectFlow(),onSaved:({step})=>showStage(preparationNext(step))}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
-   'design-space':()=>FurnishWorkflowTools.openSpace(),
-   'design-living':()=>FurnishLivingUI.open(),
-   'design-utilities':()=>FurnishUtilityUI.open(),
-   'design-stay':()=>FurnishOccupancyUI.open(),
    'delivery-utilities':()=>FurnishUtilityUI.open(true),
-   'design-canvas':()=>{if(ui.planMode!=='furniture')FurnishElectricalUI.setMode('furniture');drawer('lib',true);},
-   'design-impact':()=>openImpactReview(),
-   'design-compare':()=>FurnishWorkspace.open('compare'),'design-budget':()=>FurnishWorkspace.open('budget'),
+   'delivery-records':()=>FurnishPresentationUI.records(),
    'delivery-draw':()=>$('#delivery-workspace:not([hidden]) [data-drawing-sheet][aria-pressed="true"]')?.focus(),
    'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery
   })[action]();
@@ -933,9 +925,12 @@
    const status=!last?tr('本机尚未生成此阅读版本。','This audience version has not been generated on this device.')
     :last.sourceKey===documentKey()?tr('方案内容与本机上次生成一致。','Design content matches the last report generated here.')
     :tr('方案内容已有变更，重新生成此版本。','Design content has changed. Generate a new report for this audience.');
-   $('#delivery-report-status').textContent=status;
+   const plan=P.effectivePlan(PLAN,state),doc=presentation.data(state);
+   const pages=doc.pages.filter(p=>audience()==='both'||p.audience==='both'||p.audience===audience());
+   const stale=pages.filter(page=>presentation.pageState(page,plan,state).stale).length;
+   $('#delivery-report-status').textContent=status+tr(` 讲解 ${pages.length} 页 · ${stale} 张图片待更新`,` ${pages.length} slides · ${stale} stale images`);
   }
-  openDialog({workspace:'delivery-report',title:tr('导出方案成果','Export design report'),wide:true,body:`<div class="report-workspace"><section class="report-plan" aria-labelledby="delivery-preview-title"><h2 id="delivery-preview-title">${tr('平面图预览','Plan preview')}</h2><div id="delivery-preview"></div></section><section class="report-settings" aria-label="${tr('导出设置','Export settings')}"><p>${tr('导出可离线打开的 HTML，包含平面布置、房间材料、家具清单、完整预算及可编辑项目。打开后可打印为 PDF。','Export an offline HTML report with plan, materials, items, costs and an editable project; print it to PDF.')}</p><div class="project-nav"><button class="btn" data-report-review="products">家具与产品资料 · ${counts.spec} 项</button><button class="btn" data-report-review="pricing">预算与报价 · ${counts.price} 项</button><button class="btn" id="delivery-presentation">编辑方案讲解</button></div><label>阅读对象<select id="delivery-audience"><option value="both">完整交付（用户与装修公司）</option><option value="owner">用户讲解版</option><option value="contractor">装修公司交底版</option></select></label><p id="delivery-report-status" role="status"></p><p class="project-note">讲解页按阅读对象筛选；清单、预算和核对记录保留为交付依据。已过期的讲解图片不会作为当前方案导出。</p><div class="project-grid"><label>${tr('成果名称','Report title')}<input id="delivery-title" maxlength="100" value="${esc(PLAN.name+' · 装修方案')}"></label><label>${tr('方案说明','Design notes')}<textarea id="delivery-note" maxlength="1000" rows="4">${esc(state.designNote||'')}</textarea></label></div><div class="chiprow" style="margin:14px 0"><label class="btn"><input type="checkbox" id="delivery-dims" checked> ${tr('包含图纸尺寸链','Include dimension chains')}</label><label class="btn"><input type="checkbox" id="delivery-measures" checked> ${tr('包含已保存测量线','Include saved measurements')}</label><label class="btn"><input type="checkbox" id="delivery-notes" checked> ${tr('包含文字标注','Include notes')}</label></div><p><label><input type="checkbox" id="delivery-3d" ${ready?'checked':'disabled'}> ${tr('附上当前三维视角','Include current 3D view')}</label></p>${ready?'':`<p class="project-note">${tr('在「设计与校核」调整三维视角，再回到这里附上效果图。','Choose a 3D view in Design & review before including an image.')}</p>`}<p id="delivery-error" class="project-error" role="alert"></p></section></div>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出成果 HTML','Export HTML'),cls:'primary',fn:()=>{try{const title=$('#delivery-title').value.trim()||PLAN.name;const sourceKey=documentKey(),html=reportHTML(title,$('#delivery-note').value,$('#delivery-3d').checked,drawingOptions(),{audience:audience()});download(title.replace(/[\\/:*?"<>|]/g,'_')+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));
+  openDialog({workspace:'delivery-report',title:tr('导出方案成果','Export design report'),wide:true,body:`<div class="report-workspace"><section class="report-plan" aria-labelledby="delivery-preview-title"><h2 id="delivery-preview-title">${tr('平面图预览','Plan preview')}</h2><div id="delivery-preview"></div></section><section class="report-settings" aria-label="${tr('导出设置','Export settings')}"><p>${tr('导出可离线打开的 HTML，包含平面布置、房间材料、家具清单、完整预算及可编辑项目。打开后可打印为 PDF。','Export an offline HTML report with plan, materials, items, costs and an editable project; print it to PDF.')}</p><div class="project-nav"><button class="btn" data-report-review="products">家具与产品资料 · ${counts.spec} 项</button><button class="btn" data-report-review="pricing">预算与报价 · ${counts.price} 项</button><button class="btn" id="delivery-presentation">编辑方案讲解</button></div><label>阅读对象<select id="delivery-audience"><option value="both">完整交付（用户与装修公司）</option><option value="owner">用户讲解版</option><option value="contractor">装修公司交底版</option></select></label><p id="delivery-report-status" role="status"></p><p class="project-note">阅读对象仅筛选讲解页。所有版本都包含清单、预算、核对记录和可编辑项目。过期图片将从报告中省略。</p><div class="project-grid"><label>${tr('成果名称','Report title')}<input id="delivery-title" maxlength="100" value="${esc(PLAN.name+' · 装修方案')}"></label><label>${tr('方案说明','Design notes')}<textarea id="delivery-note" maxlength="1000" rows="4">${esc(state.designNote||'')}</textarea></label></div><div class="chiprow" style="margin:14px 0"><label class="btn"><input type="checkbox" id="delivery-dims" checked> ${tr('包含图纸尺寸链','Include dimension chains')}</label><label class="btn"><input type="checkbox" id="delivery-measures" checked> ${tr('包含已保存测量线','Include saved measurements')}</label><label class="btn"><input type="checkbox" id="delivery-notes" checked> ${tr('包含文字标注','Include notes')}</label></div><p><label><input type="checkbox" id="delivery-3d" ${ready?'checked':'disabled'}> ${tr('附上当前三维视角','Include current 3D view')}</label></p>${ready?'':`<p class="project-note">${tr('在「设计与校核」调整三维视角，再回到这里附上效果图。','Choose a 3D view in Design & review before including an image.')}</p>`}<p id="delivery-error" class="project-error" role="alert"></p></section></div>`,actions:[{label:tr('取消','Cancel')},{label:tr('导出成果 HTML','Export HTML'),cls:'primary',fn:()=>{try{const title=$('#delivery-title').value.trim()||PLAN.name;const sourceKey=documentKey(),html=reportHTML(title,$('#delivery-note').value,$('#delivery-3d').checked,drawingOptions(),{audience:audience()});download(title.replace(/[\\/:*?"<>|]/g,'_')+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));
     const release=state.presentation?.release;
     if(!FurnishPresentationUI.rememberExport('report-'+audience(),{sourceKey,version:release?.sourceKey===sourceKey?release.label:null,generatedAt:new Date().toISOString()}))toast(tr('成果已生成，本机无法保存本次对照记录。','The report was generated. This browser could not record it for comparison.'));
     updateStatus();
@@ -959,7 +954,7 @@
     preview();updateStatus();
    }});
  }
- window.FurnishDesignUI={syncStageAction,renderProjectFlow,resumeProjectFlow,showStage,openSurveyReview,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note,candidate=state)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(candidate),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
+ window.FurnishDesignUI={openImpactReview,syncStageAction,renderProjectFlow,resumeProjectFlow,showStage,openSurveyReview,surveyLabel,reviewSurveyItem,reviewDesignItem,renameDesign:(id,name)=>saveDesignAction('rename',{id,name}),createDesign:(name,note,candidate=state)=>saveDesignAction('create',{name,note,editable:true,work:fixWork(clone(candidate),PLAN)}),roomUses,placementPanel,groupPlacementPanel,bindPlacement,clearPlacementGuide,delivery,reportHTML,floorplanSVG,designs,editDesign,recovery,previewRecovery};
  renderProjectFlow();
  const originalOpen=FurnishWorkspace.open;FurnishWorkspace.open=(tab,options)=>{originalOpen(tab,options);if(tab==='compare'){$('#project-content').insertAdjacentHTML('afterbegin',`<p><button class="btn" id="cmp-manage">${tr('管理方案与历史','Manage designs and history')}</button></p>`);$('#cmp-manage').onclick=designs;}};
  $('#vSelection').onclick=()=>window.View3D?.focusSelection();

@@ -8,7 +8,7 @@ module.exports=async(p,V)=>{
   await p.reload();await p.waitForFunction(()=>!repositoryBooting);
  }
  const click=id=>p.click('#ut-'+id),check=async()=>{assert.deepEqual(errors,[]);assert.equal(await p.innerText('#ut-error'),'');};
- const open=()=>p.click('[data-project-action="design-utilities"]');
+ const open=async()=>{await p.click('[data-project-action="design-services"]');await p.click('[data-project-action="design-utilities"]');};
  const count=()=>p.evaluate(()=>[state.wireRoutes?.length||0,state.siteBook?.routes.length||0]);
  await p.evaluate(()=>{
   const socket={id:'outlet',name:'插座',color:'#fff',type:'panel_bull_g12',w:86,d:10,h:86,cx:3800,cy:2400,rot:0,mountHeight:457,panelVariant:'socket5-diagonal'};

@@ -294,7 +294,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   return `<div class="actions budget-navigation" role="group" aria-label="${t('预算与采购视图','Budget and procurement views')}">
    <button type="button" class="btn" data-budget-view="budget" aria-pressed="${active==='budget'}">${t('预算明细','Budget items')}</button>
    <button type="button" class="btn" data-budget-view="orders" aria-pressed="${active==='orders'}">${t('订单台账','Order ledger')}</button>
-   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('模型采购参考','Model purchase reference')}</button></div>`;
+   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('模型采购参考','Model purchase reference')}</button>
+   <button type="button" class="btn" data-price-details>${t('计价依据','Price sources')}</button>
+   <button type="button" class="btn" data-material-specs>${t('材料规格与损耗','Material pricing')}</button></div>`;
  }
  function bindBudgetNavigation(active,{views={},capture}={}){
   const selector='#dlgBody .budget-navigation [data-budget-view]';

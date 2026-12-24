@@ -25,7 +25,7 @@ module.exports=async(p,V)=>{
  });
  const snapshot=()=>p.evaluate(()=>[snap(),undoStack.length,redoStack.length]);
  const before=await snapshot();
- await p.click('[data-project-action="design-stay"]');
+ await p.click('[data-project-action="design-experience"]');await p.click('[data-project-action="design-stay"]');
  await p.selectOption('#stay-plan','2');await p.click('#stay-go');
  const check=()=>assert.deepEqual(errors,[]);
  await p.waitForSelector('#stay[open]',{timeout:30000}).catch(async e=>{console.log(await p.evaluate(()=>document.body.innerText.slice(-450)),errors);throw e;});
@@ -61,7 +61,7 @@ module.exports=async(p,V)=>{
  await p.click('#stay-review');await p.waitForSelector('#lr-list');
  assert.match(await p.innerText('#lr-list'),/模拟入住.*|现场复核/);check();
  await p.evaluate(async()=>{closeDialog();await setView('3d');await View3D.automationReady();});
- await p.click('[data-project-action="design-stay"]');await p.click('#stay-go');
+ await p.click('[data-project-action="design-experience"]');await p.click('[data-project-action="design-stay"]');await p.click('#stay-go');
  await p.waitForSelector('#stay[open]');await p.click('#stay-finish');
  await p.waitForSelector('#stay-review');assert(await p.evaluate(()=>is3D()));
  assert.deepEqual(await snapshot(),before);check();

@@ -38,20 +38,20 @@
   }
   return FurnishDesignUI.reviewDesignItem(()=>FurnishWorkspace.locateIssue(item.issue),back,restore);
  }
- function open({scope,onClose,resume}){
+ function open({scope,onClose,resume,workspace='delivery-report'}){
   const plan=P.effectivePlan(PLAN,state);
   const items=P.readiness(plan,state,{spaceIssues:[]}).items.filter(item=>P.deliveryReviewScope(item)===scope);
   const title=scope==='pricing'?'预算与报价核对':'家具与产品资料核对';
   let returning=true;
-  openDialog({workspace:'delivery-report',title,wide:true,
+  openDialog({workspace,title,wide:true,
    body:`<p role="status">${items.length} 项待补充</p><div id="delivery-review-rows" class="delivery-review-rows">${rows(items)||'<p>这一项已核对完成。</p>'}</div>`,
-   actions:[{label:'返回方案成果'}],onClose:()=>{if(returning)onClose();},
+   actions:[{label:onClose?'返回方案成果':'返回校核'}],onClose:()=>{if(returning)onClose?.();},
    onOpen:()=>$('#delivery-review-rows').onclick=e=>{
     const button=e.target.closest('[data-readiness-action]');
     if(!button)return;
     returning=false;
     const index=Number(button.dataset.readinessAction),scroll=$('#dlgBody').scrollTop;
-    follow(items[index],()=>open({scope,onClose,resume:{index,id:items[index].id,scroll}}),{returnLabel:'返回成果核对'});
+    follow(items[index],()=>open({scope,onClose,workspace,resume:{index,id:items[index].id,scroll}}),{returnLabel:'返回成果核对'});
    }});
   if(resume){
    const buttons=[...$('#delivery-review-rows').querySelectorAll('[data-readiness-action]')];

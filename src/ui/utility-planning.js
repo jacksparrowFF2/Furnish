@@ -21,14 +21,15 @@ function diagram(plan,lines){
     ${[l.path[0],l.path.at(-1)].map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="${pad*.24}" stroke="${color}" fill="${i?color:'white'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</g>`;
   }).join('')}</svg>`;
 }
-function open(delivery=false){
+function open(delivery=false,deviceId){
+ const device=deviceId&&getF(deviceId);
  if(FurnishWiringUI.hasDraft()||FurnishWaterUI.hasDraft())return toast('请先保存或取消当前管线草稿。');
  const plan=FurnishProject.effectivePlan(PLAN,state),before=snap(),owner=PLAN.id;
  const q=id=>$('#ut-'+id),value=id=>q(id).value;
  let boxes,review,ports=[],shown=[],rates=new Map(),choices=[];
  const tabs=['生成路径','回路与核对','算量与交底'];
  const endpoint=(key,text)=>`<div class="lr-fields"><label>${text}<select id="ut-${key}"></select></label>${['x','y','z'].map(k=>input(key+k,k==='z'?'绝对 Z':k.toUpperCase())).join('')}</div>`;
- openDialog({title:'水电规划与施工交底',wide:true,actions:[{label:'关闭'}],body:`<div class="living-review ut-panel">
+ openDialog({workspace:delivery?'delivery-utilities':'design-services',title:delivery?'水电交底':'水电规划与施工交底',wide:true,actions:[{label:'关闭'}],body:`<div class="living-review ut-panel">
   <div class="actions">${tabs.map((t,i)=>`<button class="btn" id="ut-tab${i}">${t}</button>`).join('')}</div>
   <div role="alert" id="ut-error" class="project-error"></div>
   <section id="ut-create">
@@ -44,6 +45,7 @@ function open(delivery=false){
     <label>回路或管段<select id="ut-group"></select></label>
     <label>状态<select id="ut-status"><option value="">设计和竣工</option><option value="0">设计</option><option value="1">竣工实测</option></select></label>
     <button class="btn" id="ut-view">三维透视</button></div>
+   ${device?`<label><input type="checkbox" id="ut-device" checked> 仅显示端点关联「${esc(device.name)}」的管线</label>`:''}
    <div id="ut-summary" class="lr-summary"></div>
    <div id="ut-report"></div><div id="ut-bill"></div>
   </div></div>`,onOpen:install});
@@ -71,7 +73,8 @@ function open(delivery=false){
   q('system').onchange=guarded(()=>{groups();render();});
   for(const id of ['group','status'])q(id).onchange=guarded(render);
   q('view').onclick=guarded(()=>view(shown));
-  q('kind').onchange();q('tab'+(delivery?2:0)).click();
+  if(device)q('device').onchange=guarded(render);
+  q('kind').onchange();q('tab'+(delivery?2:device?1:0)).click();
  }
  function setSystem(){
   const kind=value('kind'),wire=kind==='network'||kind==='power',control=kind==='control';
@@ -142,7 +145,7 @@ function open(delivery=false){
  }
  function render(){
   const kind=value('system'),group=value('group'),status=value('status');
-  shown=review.rows.filter(l=>(!kind||kind===l.kind)&&(!group||group===JSON.stringify([l.kind,l.name]))&&(!status||Number(status)===Number(l.built)));
+  shown=review.rows.filter(l=>(!device||!q('device').checked||[l.fromId,l.toId,l.matchedSwitch].includes(device.id))&&(!kind||kind===l.kind)&&(!group||group===JSON.stringify([l.kind,l.name]))&&(!status||Number(status)===Number(l.built)));
   const missing=review.missing.filter(m=>!kind||m.kind===kind);
   q('summary').textContent='当前 '+shown.length+' 条 · '+shown.filter(l=>l.issues.length).length+' 条待核 · 所选系统 '+missing.length+' 个点位待核';
   if(!q('bill').hidden)return bill();
@@ -210,7 +213,7 @@ function open(delivery=false){
    if(!shown.length)throw Error('当前筛选没有可导出的管线。');
    const project=PLAN.name,design=FurnishDesign.activeDesign(store,PLAN.id)?.name||'当前方案';
    const date=new Intl.DateTimeFormat('en-CA').format(new Date());
-   const name='水电交底-'+(value('system')?title(value('system')):'全系统')+'-'+date;
+   const name='水电交底-'+(device&&q('device').checked?'选中设备-':'')+(value('system')?title(value('system')):'全系统')+'-'+date;
    if(type==='csv'){
     const rows=[['系统','外径 mm','状态','计入','待核','水平 mm','竖向 mm','实长 mm','元/m','金额 元'],
      ...sums.map(s=>[title(s.kind),s.diameter||'未知',s.built?'竣工':'设计',s.count,s.unknown,...[s.horizontal,s.vertical,s.total].map(n=>n.toFixed(2)),rates.get(s.key)??'未知',s.amount])];

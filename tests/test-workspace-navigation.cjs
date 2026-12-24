@@ -1,0 +1,96 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const V=require('../scripts/lib/browser-verification.cjs'),{createRun}=require('../scripts/lib/test-artifacts.cjs');
+async function main(){
+ const root=path.resolve(__dirname,'..'),job=createRun({prefix:'workspace-nav-'});
+ console.log(job.dir);
+ let browser,server,passed=false;
+ try{
+  const dir=job.workspace('workspace',root,{privateProjects:false,files:['index.html','manifest.webmanifest']});
+  server=await V.staticServer(dir);
+  browser=await V.loadPlaywright().chromium.launch(V.configuration().launchOptions);
+  for(const [mode,url] of [['file',pathToFileURL(path.join(dir,'index.html')).href],['http',server.baseURL]]){
+   const page=await browser.newPage({viewport:{width:1440,height:950}});
+   const errors=[];
+   page.on('pageerror',error=>{console.error(error);errors.push(error.message);});
+   page.setDefaultTimeout(5000);
+   const click=selector=>page.locator(selector).first().click();
+   const action=id=>click('[data-project-action="'+id+'"]');
+   const tool=id=>click('[data-work-tool="'+id+'"]');
+   const shot=async label=>{await page.waitForTimeout(250);await page.screenshot({path:path.join(job.dir,mode+'-'+label+'.png')});};
+   const snapshot=()=>page.evaluate(()=>snap());
+   try{
+    await page.goto(url);
+    await click('[data-project-stage="design"]');
+    await page.waitForFunction(()=>!repositoryBooting);
+    const before=await snapshot();
+    await shot('design');
+    const handle=page.locator('#properties-resize');
+    const width=()=>handle.getAttribute('aria-valuenow').then(Number);
+    const original=await width();
+    await handle.press('ArrowLeft');assert.equal(await width(),original+10);
+    await handle.press('ArrowRight');assert.equal(await width(),original);
+    await click('#workspace-search');await page.fill('#cmdIn','智能排灯');
+    assert.ok(await page.locator('#cmdList').getByText('智能排灯').first().isVisible());
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>selectIds([state.furniture[0].id]));
+    await click('.property-jumps button:last-child');
+    assert.equal(await page.isChecked('#ut-device'),true);
+    await click('#dlgClose');
+    await page.locator('.property-jumps').getByText('资料',{exact:true}).click();
+    assert.ok(await page.locator('[data-property-fold="identity"]').evaluate(el=>el.open));
+    await page.evaluate(()=>select(null));
+    for(const id of ['canvas','finishes','services','experience','space']){
+     await action('design-'+id);
+     assert.ok(await page.locator('#workspace-tools[data-section="design-'+id+'"] button').first().isVisible(),id);
+    }
+    await shot('review');
+    await page.locator('[data-index-issue]').first().click();
+    assert.ok(await page.evaluate(()=>!!ui.sel));
+    await tool('products');await click('#dlgClose');
+    await tool('design-living');await click('#dlgClose');
+    await action('design-services');await tool('lights');
+    assert.equal(await page.getAttribute('#lr-tab2','aria-pressed'),'true');
+    await click('#dlgClose');await tool('electrical');await shot('services');
+    await tool('design-utilities');await click('#dlgClose');
+    await action('design-canvas');
+    await action('design-experience');await tool('capture');
+    await page.waitForSelector('#presentation-preview img');
+    await click('#dlgClose');
+    await action('design-canvas');
+    await action('design-budget');await click('[data-budget-view="orders"]');await click('#dlgClose');
+    await click('[data-project-stage="delivery"]');
+    await shot('delivery');
+    await click('#contractor-thumbs');
+    await click('.sheet-choice input');await page.locator('.sheet-choice input').nth(1).click();
+    const download=page.waitForEvent('download');
+    await click('#contractor-download-print');
+    const output=await download;
+    assert.match(output.suggestedFilename(),/选页/);
+    const html=require('node:fs').readFileSync(await output.path(),'utf8');
+    const manifest=JSON.parse(html.match(/id="furnish-drawing-manifest">([^<]+)</)[1]);
+    assert.deepEqual(manifest.sheets.map(s=>s.number),['PL-01','PL-02']);
+    assert.equal(await page.evaluate(()=>FurnishPresentationUI.deliveryProgress().generated),0);
+    await click('#contractor-clear');await click('#contractor-thumbs');
+    await action('delivery-presentation');await click('#presentation-preview-show');await click('#dlgClose');
+    await action('delivery-utilities');await click('#dlgClose');
+    await action('delivery-report');await click('#dlgClose');
+    await action('delivery-records');await shot('records');
+    assert.equal(await snapshot(),before);
+    await click('#record-version');await page.fill('#presentation-version','导航测试');
+    await click('#dlgActions .primary');await click('#dlgClose');
+    await click('[data-project-stage="design"]');
+    const after=await snapshot();assert.notEqual(before,after);
+    await click('#undo');assert.equal(await snapshot(),before);
+    await click('#redo');assert.equal(await snapshot(),after);
+    await page.waitForTimeout(1800);await page.reload();await page.waitForFunction(()=>!repositoryBooting);
+    assert.equal(await snapshot(),after);
+    assert.deepEqual(errors,[]);
+    console.log(mode,'passed');
+   }catch(e){await shot('failure');throw e;}
+   finally{await page.close();}
+  }
+  passed=true;
+ }finally{await browser?.close();await server?.close();job.finish(passed);}
+}
+main().catch(e=>{console.error(e.stack.slice(0,1400));process.exitCode=1;});

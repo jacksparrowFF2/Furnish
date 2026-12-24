@@ -1740,7 +1740,7 @@ function impactFixture(job){
 async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  const list=page.locator('#renovation-impact-list'),close=()=>page.locator('#dlgClose').click();
  const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
- const open=async()=>{await stage(page,'design');await action(page,'design-impact');await list.waitFor();};
+ const open=async()=>{await stage(page,'design');await action(page,'design-finishes');await action(page,'design-impact');await list.waitFor();};
  await stage(page,'source');
  await chooseFile(file);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
@@ -2049,7 +2049,7 @@ async function walkBudget(page,job,mode,download){
  const file=path.join(job.dir,mode+'-grouped-budget.csv');
  await download(file,()=>field('export').click());
  const csv=fs.readFileSync(file,'utf8');
- assert.match(csv,/"主材及定制","木门验收"[\s\S]*"2601","已确认价","主材","含五金","包含安装"/);
+ assert.match(csv,/"主材及定制","木门验收"[\s\S]*"2601","表内单价","主材","含五金","包含安装"/);
  assert.match(csv,/"基础装修","水路改造验收","待实测","","m","55",""/);
  assert.match(await page.evaluate(()=>FurnishDesignUI.reportHTML('预算验收','',false,{})),/主材及定制 · 主材[\s\S]*含五金；包含安装/);
  await page.locator('#dlgClose').click();

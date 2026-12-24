@@ -34,7 +34,7 @@ module.exports=async(p,V)=>{
  await p.reload({waitUntil:'domcontentloaded',timeout:60000});await p.waitForFunction(()=>!repositoryBooting);
  assert.equal(await count(),added);assert.deepEqual(errors,[]);
  await p.addStyleTag({content:'*{transition:none!important;animation:none!important}'});
- await p.click('[data-project-action="design-living"]');await check();
+ await p.click('[data-project-action="design-space"]');await p.click('[data-project-action="design-living"]');await check();
  await p.selectOption('#lr-level','3');await p.selectOption('#lr-area','1');await V.screenshot('unlinked');
  await p.locator('#lr-list [data-locate]').first().click();
  assert(await p.evaluate(()=>!!ui.sel));assert.deepEqual(errors,[]);

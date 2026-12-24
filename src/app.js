@@ -427,6 +427,7 @@ function cmdSource(){
     A('copy', '复制分享链接', 'Copy share link', () => $('#shareLink').click()), A('full', '全屏', 'Fullscreen', toggleFullscreen, 'Shift F'),
     A('trash', '清空布置', 'Clear layout', clearLayout),
   ];
+  items.push(...(window.FurnishTaskNavigation?.commands()||[]));
   STYLES.forEach(s => items.push({g:tr('风格', 'Styles'), icon:'palette', zh:`预览风格：${s.zh}`, en:`Preview style: ${s.en}`, run:() => applyStyle(s.id)}));
   PLANS.forEach(p => items.push({g:tr('户型', 'Plans'), icon:'home', zh:`切换户型：${p.name}`, en:`Switch plan: ${p.en}`, run:() => setPlan(p.id), key:p.id === PLAN.id ? tr('当前', 'current') : ''}));
   ROOMS.forEach(r => items.push({g:tr('房间', 'Rooms'), icon:'target', zh:`定位房间：${state.rooms[r.id].name}`, en:`Go to room: ${EN(state.rooms[r.id].name)}`,

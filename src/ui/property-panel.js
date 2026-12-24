@@ -46,6 +46,8 @@ function renderPanelDetails(){
   const sameObject=!!owner&&p.dataset.propertyOwner===owner;
   const folds=sameObject?new Map([...p.querySelectorAll('[data-property-fold]')].map(el=>[el.dataset.propertyFold,el.open])):new Map();
   renderPanelContent(object);
+  const card=p.querySelector('.furniture-property-card');
+  if(card)propertyShortcuts(card);
   p.dataset.propertyOwner=owner;
   p.classList.toggle('object-properties',object);
   p.querySelectorAll('[data-property-fold]').forEach(el=>{if(folds.has(el.dataset.propertyFold))el.open=folds.get(el.dataset.propertyFold);});
@@ -55,6 +57,38 @@ function renderPanelDetails(){
   renderPropertyPeek();
   window.FurnishObservationLayers?.afterRender();
   window.FurnishElectricalUI?.selectionChanged();
+}
+function propertyShortcuts(card){
+  const nav=document.createElement('nav');
+  nav.className='property-jumps';
+  nav.setAttribute('aria-label',tr('跳转到属性','Jump to property'));
+  const targets=[
+    ['[data-furniture-height-fields]','尺寸','Size'],
+    ['#fX','位置','Position'],
+    ['[data-model-adjustments]','配置','Settings'],
+    ['#resizeAnchor','净距','Clearances'],
+    ['[data-property-fold="appearance"]','外观','Look'],
+    ['#fP','单价','Price'],
+    ['[data-property-fold="identity"]','资料','Details']
+  ];
+  for(const [selector,zh,en] of targets){
+    const target=card.querySelector(selector)?.closest('section,details');
+    if(!target||target.hidden)continue;
+    const button=document.createElement('button');
+    button.type='button';button.className='btn';button.textContent=tr(zh,en);
+    button.onclick=()=>{
+      if(target.tagName==='DETAILS')target.open=true;
+      target.tabIndex=-1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start'});
+    };
+    nav.append(button);
+  }
+  const services=document.createElement('button');
+  services.type='button';services.className='btn';services.textContent=tr('关联管线','Utilities');
+  services.onclick=()=>FurnishUtilityUI.open(false,ui.sel.id);
+  nav.append(services);
+  card.querySelector('.property-object-header')?.after(nav);
 }
 function renderPropertyPeek(){
   const f=narrow()&&selIds().length===1&&getF(ui.sel?.id);

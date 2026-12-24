@@ -7,7 +7,7 @@ function map(polys,content,cls=''){
  const [x,y,X,Y]=G.bbox(polys.flat()),pad=Math.max(X-x,Y-y)*.04;
  return `<svg class="${cls}" viewBox="${x-pad} ${y-pad} ${X-x+2*pad} ${Y-y+2*pad}">${polys.map(p=>`<polygon points="${p.join(' ')}" fill="white" stroke="#708680" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join('')}${content}</svg>`;
 }
-function open({findings=[],profile={}}={}){
+function open({findings=[],profile={},tab=0}={}){
  const plan=FurnishProject.effectivePlan(PLAN,state),rooms=plan.rooms.filter(r=>r.counted!==false),before=snap(),planId=PLAN.id;
  const catalog=FurnishCatalogData.library.flatMap(c=>c.items).filter(it=>FurnishProducts.definition(it[0])?.downlight);
  const q=id=>$('#lr-'+id),value=id=>Number(q(id).value);
@@ -48,7 +48,7 @@ function open({findings=[],profile={}}={}){
   q('profile').oninput=()=>{report=null;q(0).textContent=q(1).textContent='参数已变更，请重新体检。';};
   q(2).oninput=()=>{results=null;q('results').replaceChildren();};
   q('generate').onclick=safe(generate);
-  q('tab0').click();
+  q('tab'+tab).click();
  }
  function refresh(){
   for(const field of q('profile').querySelectorAll('input'))if(!field.reportValidity())return;

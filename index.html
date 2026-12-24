@@ -110,8 +110,23 @@
           <button type="button" class="btn" id="project-folder-open" data-en="Open project folder">打开项目文件夹</button>
         </section>
       </div>
+      <div class="design-switcher">
+        <label id="design-picker" class="design-picker"></label>
+        <div class="design-actions">
+          <button class="btn" id="bar-create-design" data-design-command="create" aria-label="新方案" data-en-aria="New design" title="新方案" data-en-title="New design"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <button class="btn" id="bar-manage-designs" data-design-command="manage" aria-label="管理方案" data-en-aria="Manage designs" title="管理方案" data-en-title="Manage designs">⋯</button>
+        </div>
+        <details class="menu" id="design-actions-menu">
+          <summary class="btn" aria-label="方案操作" data-en-aria="Design actions" title="方案操作" data-en-title="Design actions">…</summary>
+          <div class="menu-pop">
+            <button class="btn" data-design-command="create" data-en="＋ New design">＋ 新方案</button>
+            <button class="btn" data-design-command="manage" data-en="Manage designs">管理方案</button>
+          </div>
+        </details>
+      </div>
       <section id="project-flow"></section>
       <div class="project-utilities">
+        <button type="button" id="workspace-search" class="btn" data-en="Search commands">搜索命令</button>
         <div class="grp" id="langSel" role="group" aria-label="Language / 语言">
           <button class="btn chip" data-lang="zh" title="简体中文">简</button>
           <button class="btn chip" data-lang="zht" title="繁體中文">繁</button>
@@ -158,20 +173,7 @@
     </div>
     <section id="project-stage-actions" aria-label="阶段操作" data-en-aria="Stage actions"></section>
     <section id="designBar" class="design-bar" aria-label="方案与编辑模式" data-en-aria="Design and editing mode">
-      <div class="design-switcher">
-        <label id="design-picker" class="design-picker"></label>
-        <div class="design-actions">
-          <button class="btn" id="bar-create-design" data-design-command="create" aria-label="新方案" data-en-aria="New design" title="新方案" data-en-title="New design"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
-          <button class="btn" id="bar-manage-designs" data-design-command="manage" aria-label="管理方案" data-en-aria="Manage designs" title="管理方案" data-en-title="Manage designs">⋯</button>
-        </div>
-        <details class="menu" id="design-actions-menu">
-          <summary class="btn" aria-label="方案操作" data-en-aria="Design actions" title="方案操作" data-en-title="Design actions">…</summary>
-          <div class="menu-pop">
-            <button class="btn" data-design-command="create" data-en="＋ New design">＋ 新方案</button>
-            <button class="btn" data-design-command="manage" data-en="Manage designs">管理方案</button>
-          </div>
-        </details>
-      </div>
+      <div id="workspace-context"><b></b><span></span><button class="btn" type="button"></button></div>
       <div class="design-editing">
         <div class="plan-display" role="group" aria-label="方案编辑模式" data-en-aria="Design editing mode">
           <button class="btn" data-plan-mode="furniture" aria-pressed="true" data-en="Furniture">家具</button>
@@ -726,6 +728,7 @@
 <script src="src/ui/tile-presets.js"></script>
 <script src="src/ui/tile-workspace.js"></script>
 <script src="src/ui/finish-guide.js"></script>
+<script src="src/ui/workspace-navigation.js"></script>
 <script src="src/ui/design-ui.js"></script>
 <script src="src/ui/presentation-ui.js"></script>
 <script src="src/ui/site-book-ui.js"></script>

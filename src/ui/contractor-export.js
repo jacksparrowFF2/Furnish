@@ -61,7 +61,7 @@ workspace.hidden=true;
 $('#view-workspace').before(workspace);
 let workspaceView;
 
-function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,reviewFocus,electrical=false,inline=false}={}){
+function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,reviewFocus,thumbnails=false,picks=[],singlePage=false,electrical=false,inline=false}={}){
  let plan,set;
  try{plan=FurnishProject.effectivePlan(PLAN,state);set=current(plan,electrical);}
  catch(error){
@@ -72,6 +72,8 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
   }else toast(error.message);
   return false;
  }
+ const picked=new Set(picks.filter(number=>set.sheets.some(s=>s.number===number)));
+ const outputPages=single=>single?[selected]:picked.size?set.sheets.filter(s=>picked.has(s.number)):set.sheets;
  const m=set.manifest,work=snap(),origin=store,storeFile=store._repository?.file??null;
  const sameProject=()=>store===origin&&(store._repository?.file??null)===storeFile&&PLAN.id===m.planId
   &&(FurnishDesign.activeDesign(store,PLAN.id)?.id??null)===m.caseId;
@@ -95,7 +97,7 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
   else if(comparisonKey!==receiptKey())render();
  }};
  function options(){
-  return {onClose,inline,electrical,initialSheet:selected.number,initialFormat:format,zoom,
+  return {onClose,inline,electrical,initialSheet:selected.number,initialFormat:format,zoom,thumbnails,picks:[...picked],singlePage:!!find('#contractor-single')?.checked,
    expandedReview:{general:find('#contractor-general-review')?.open,page:find('#contractor-page-review')?.open}};
  }
  function refresh(){
@@ -108,31 +110,31 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
  async function saveDwg(single){
   const button=find('#contractor-dwg');
   if(button.disabled)return;
-  const sheet=selected;
+  const sheet=selected,pages=outputPages(single),partial=single||!!picked.size;
   button.disabled=true;
   find('#contractor-error').textContent='';
   try{
    if(!sameSource())throw Error('方案已变化，请刷新预览');
-   const sheets=(single?[sheet]:set.sheets).map(({entities,paper})=>({entities,paper}));
+   const sheets=pages.map(({entities,paper})=>({entities,paper}));
    const bytes=await window.FurnishDXFEditor.exportDwg({sheets,ratio:set.ratio});
    if(!button.isConnected)return;
    if(!sameSource())throw Error('方案已变化，请重新导出');
-   download(exportName()+(single?'-'+sheet.number:'')+'.dwg',new Blob([bytes],{type:'application/acad'}));
-   if(!single)record('dwg',{...m,generatedAt:new Date().toISOString()});
+   download(exportName()+(single?'-'+sheet.number:partial?'-选页':'')+'.dwg',new Blob([bytes],{type:'application/acad'}));
+   if(!partial)record('dwg',{...m,generatedAt:new Date().toISOString()});
   }catch(error){if(button.isConnected)find('#contractor-error').textContent=error.message;}
   finally{button.disabled=false;}
  }
  function save(output,single=false){
   try{
    if(!sameSource())throw Error(tr('方案已变化，请刷新预览后再下载。','The design changed. Refresh the preview before downloading.'));
-   const cad=output==='dxf',name=exportName()+(single?'-'+selected.number:'');
+   const cad=output==='dxf',name=exportName()+(single?'-'+selected.number:picked.size?'-选页':'');
    const manifest={...m,generatedAt:new Date().toISOString()},outputSet={...set,manifest};
-   if(single){
-    outputSet.sheets=[selected];
-    manifest.sheets=m.sheets.filter(s=>s.number===selected.number);
+   if(single||picked.size){
+    outputSet.sheets=outputPages(single);
+    manifest.sheets=m.sheets.filter(s=>outputSet.sheets.some(page=>page.number===s.number));
    }
    download(name+(cad?'.dxf':'.html'),new Blob([cad?FurnishDXFExport.contractor(outputSet):html(outputSet)],{type:cad?'application/dxf':'text/html;charset=utf-8'}));
-   if(!single)record(output,manifest);
+   if(!single&&!picked.size)record(output,manifest);
    return true;
   }catch(error){find('#contractor-error').textContent=error.message;return false;}
  }
@@ -174,6 +176,31 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
    const pending=review.bySheet.get(s.number).length;
    return `<button type="button" class="btn" data-drawing-sheet="${s.number}" data-sheet-status="${previous?s.status:'untracked'}" data-sheet-pending="${pending}" aria-pressed="${s.number===selected.number}"><span>${esc(s.number+' '+s.name)}</span><span class="contractor-sheet-meta">${pending?`<small class="sheet-pending">${tr(`${pending} 待确认`,`${pending} to review`)}</small>`:''}${previous?`<small>${stateText[s.status]}</small>`:''}</span></button>`;
   }).join('');
+  if(inline){
+   for(const button of list.querySelectorAll('[data-drawing-sheet]')){
+    const number=button.dataset.drawingSheet;
+    if(thumbnails){
+     const thumb=document.createElement('img');thumb.alt='';thumb.loading='lazy';
+     thumb.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg(set.sheets.find(s=>s.number===number)));
+     button.prepend(thumb);
+    }
+    const row=document.createElement('div');row.className='sheet-choice';
+    const check=document.createElement('input');check.type='checkbox';check.checked=picked.has(number);
+    check.setAttribute('aria-label','选择图页 '+number);
+    check.onchange=()=>{if(check.checked)picked.add(number);else picked.delete(number);updateRange();};
+    button.before(row);row.append(check,button);
+   }
+   const changedSheets=changes.filter(s=>s.status==='new'||s.status==='changed');
+   const reissue=find('#contractor-reissue');
+   reissue.hidden=!previous||!changedSheets.length;
+   reissue.onclick=()=>{
+    find('#contractor-single').checked=false;
+    picked.clear();
+    for(const sheet of changedSheets)picked.add(sheet.number);
+    render();
+   };
+   updateRange();
+  }
   if(focused)list.querySelector(`[data-drawing-sheet="${focused}"]`)?.focus({preventScroll:true});
   sheetItems=review.bySheet.get(selected.number);
   find('#contractor-page-title').textContent=tr(`本页待确认 · ${sheetItems.length} 项`,`This sheet · ${sheetItems.length} to review`);
@@ -196,7 +223,10 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
    <button type="button" class="btn primary" id="contractor-download-print">${tr('下载打印图册','Download printable set')}</button>`:''}</div></div>
   <div class="contractor-compare">
    <label>${tr('出图范围','Drawing set')} <select id="contractor-scope"><option value="all">${tr('施工交底全册','Full set')}</option><option value="electrical">${tr('灯控与电位','Lighting and outlets')}</option></select></label>
-   ${inline?`<label><input type="checkbox" id="contractor-single"> ${tr('仅下载当前页','Current sheet only')}</label>`:''}
+   ${inline?`<button type="button" class="btn" id="contractor-thumbs" aria-pressed="${thumbnails}">缩略图</button>
+   <button type="button" class="btn" id="contractor-reissue" hidden>选择新增及变更页</button>
+   <strong id="contractor-range" aria-live="polite"></strong><button type="button" class="btn" id="contractor-clear">清除选页</button>
+   <label><input type="checkbox" id="contractor-single"> ${tr('仅下载当前页','Current sheet only')}</label>`:''}
    <label>${tr('对照本机上次生成','Compare with the last generated set')} <select id="contractor-format"><option value="html">${tr('打印图册','Printable set')}</option><option value="dxf">DXF</option>${desktopDwg?'<option value="dwg">DWG</option>':''}</select></label><p id="contractor-comparison" role="status"></p></div>
   <p id="contractor-error" class="project-error" role="alert"></p>
   <div class="contractor-sheets">
@@ -213,6 +243,12 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
    </aside>
   </div>
  </div>`;
+ function updateRange(){
+  const single=find('#contractor-single').checked;
+  for(const input of root.querySelectorAll('.sheet-choice input'))input.disabled=single;
+  find('#contractor-range').textContent=single?'仅当前页':picked.size?'已选 '+picked.size+' 页':'全部 '+set.sheets.length+' 页';
+  find('#contractor-clear').hidden=!picked.size||single;
+ }
  function bind(){
   const scope=find('#contractor-scope'),single=()=>!!find('#contractor-single')?.checked;
   scope.value=electrical?'electrical':'all';
@@ -264,6 +300,10 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
    }:refresh);
   };
   if(inline){
+   find('#contractor-single').checked=singlePage;
+   find('#contractor-single').onchange=updateRange;
+   find('#contractor-clear').onclick=()=>{picked.clear();render();};
+   find('#contractor-thumbs').onclick=e=>{thumbnails=!thumbnails;e.currentTarget.setAttribute('aria-pressed',String(thumbnails));render();};
    const preview=find('#contractor-sheet-preview'),control=find('#contractor-zoom');
    control.value=preview.dataset.zoom=zoom;
    control.onchange=()=>{zoom=preview.dataset.zoom=control.value;preview.scrollTo(0,0);};

@@ -42,6 +42,9 @@ const appliance={...base,type:'dishwasher_mijia_countertop',w:550,d:350},install
 const installationIssues=installation.checks.filter(v=>v.ok!==true),other={kind:'wall',id:appliance.id,message:'实体进入墙体'},related={...installationIssues[0],id:'other',otherId:appliance.id};
 const element=()=>({dataset:{},classList:{toggle(){},contains:()=>false},after(){},append(){},addEventListener(){},contains:()=>false,querySelector:element,querySelectorAll:()=>[],setAttribute(){},removeAttribute(){},hasAttribute:()=>false});
 const ui=require('./helpers/layer-context.cjs').createContext({window:{},FurnishCabinet:C,FurnishDesign:D,FurnishProject:{...P,effectivePlan:()=>plan,spaceCheck:()=>[...installationIssues,other,related]},PLAN:plan,state:{furniture:[appliance]},tr:a=>a,esc:a=>String(a),store:{designs:[]},repositoryBooting:true,$:s=>s.startsWith('#dlg.')?null:element(),document:{createElement:element},FurnishWorkspace:{open(){}},renderHist(){},renderPanel(){}});
+ui.document.addEventListener=()=>{};
+vm.runInContext(fs.readFileSync(require.resolve('../src/ui/workspace-navigation.js'),'utf8'),ui);
+ui.FurnishTaskNavigation=ui.window.FurnishTaskNavigation;
 vm.runInContext(fs.readFileSync(require.resolve('../src/ui/design-ui.js'),'utf8'),ui);
 const html=ui.window.FurnishDesignUI.placementPanel(appliance,{shownIssues:installation.checks});
 assert(html.includes(other.message),'unrelated spatial risks stay visible');
