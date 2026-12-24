@@ -521,3 +521,9 @@
   .builder-review-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .builder-review-grid:not(.builder-review-pair) figure:last-child {grid-column:1 / -1; width:calc((100% - 10px) / 2); justify-self:center}
 }
+
+.cabinet-design .builder-search{width:100%;min-width:0;flex:none;margin:0 0 8px;padding:7px 9px;font-size:13px}
+.cabinet-design :is(.builder-card,[data-builder-tree] button,[data-builder-tree] section)[hidden]{display:none!important}
+.cabinet-design [data-builder-tree] section:has(.builder-fold){position:relative}
+:is(#cab-builder,#cab-assembly) [data-builder-tree] button.builder-fold{position:absolute;top:0;left:0;width:23px;margin:0;padding:6px 0;background:transparent;color:#805338;text-align:center}
+:is(#cab-builder,#cab-assembly) [data-builder-tree] .builder-fold+.builder-tree-box{padding-left:24px}
