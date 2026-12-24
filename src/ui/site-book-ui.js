@@ -25,14 +25,14 @@ function summary(l){
  return [B.kinds[l.kind][0],l.built?'竣工实测':'设计',l.diameter?'Ø'+l.diameter+' mm':'管径未知',l.length==null?'端点或转弯待核对':(l.length/1000).toFixed(2)+' m',...new Set(refs.map(id=>getF(id)?.name||'失联 '+id))].join(' · ');
 }
 function describe(l){return summary(l)+'\n'+l.points.map(xyz).join('\n');}
-async function visit(room,key){
+async function visit(room,key,keys){
  try{
   if(FurnishMaterialUI.active())throw Error('请先关闭风格与材质');
   if(!is3D())await setView('3d');
   await View3D.automationReady();
   const plan=planNow();
   if(key!==undefined){
-   const lines=B.lines(state,plan).filter(l=>l.length!=null&&l.path.length>1);
+   const lines=B.lines(state,plan).filter(l=>l.length!=null&&l.path.length>1&&(!keys||keys.includes(l.key)));
    View3D.visit({lines,key,kinds:B.kinds,describe});return;
   }
   const boxes=B.obstacles(plan,state),storage='furnish.tour.'+FurnishPresentation.fingerprint([store._repository?.file??null,PLAN.id,FurnishDesign.activeDesign(store,PLAN.id)?.id]);
@@ -211,5 +211,5 @@ function open(room=''){
 }
 $('#vTour').onclick=()=>visit('');
 $('#vSite').onclick=()=>open();
-window.FurnishSiteUI={open};
+window.FurnishSiteUI={open,showLines:keys=>visit('',keys.length===1?keys[0]:'',keys)};
 })();

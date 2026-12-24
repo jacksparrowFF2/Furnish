@@ -1437,6 +1437,55 @@ function withDelivery(set,source){
   ...s.entities,{...label('STAMP_VALUE',[262.5,202.1],code,1.48),font:'song'}
  ]}))};
 }
-const api={drawingSet,electricalSet,reviewBySheet,sheetChanges,withDelivery,page,palette};
+// Supplement only. Keep PL-01 through PL-10 and their issue keys unchanged.
+function utilitySet({plan,rows,project,design,date}){
+ const B=root.FurnishSiteBook||require('./site-book-core.js'),sheets=[];
+ if(!rows.length)throw Error('当前筛选没有管线');
+ const bounds=G.bbox([...plan.rooms.flatMap(r=>r.poly),...rows.flatMap(r=>{const [x,y,X,Y]=G.bbox(r.path.map(p=>[p.x,p.y]));return [[x,y],[X,Y]];})]);
+ const [x,y,X,Y]=bounds,ratio=Math.max(10,Math.ceil(Math.max((X-x)/142,(Y-y)/145)/5)*5);
+ const projectPoint=([u,v])=>[94+(u-(X+x)/2)/ratio,101+(v-(Y+y)/2)/ratio];
+ for(const r of rows){
+  const name=B.kinds[r.kind][0]+' · '+(r.built?'竣工记录':'设计复核');
+  const layer={power:'POWER',network:'SMART',control:'CONTROL',cold:'WATER',hot:'HOT',drain:'DRAIN'}[r.kind]||'OPEN';
+  const issues=r.issues||[],note=issues.length?'待核 '+issues.length+' 项 · '+issues.join(' / '):'现场复核接口、结构、净距与施工条件';
+  const lines=wrap(note,80);
+  const table=r.path.map((p,i)=>[String(i+1),...['x','y','z'].map(k=>mm(p[k]))]);
+  const pages=Math.max(1,Math.ceil(table.length/21),Math.ceil(lines.length/3));
+  for(let j=0;j<pages;j++){
+   const number='ME-'+String(sheets.length+1).padStart(2,'0'),entities=[];
+   makeStamp(entities,{name,number,project,design,date,scale:'1:'+ratio,index:sheets.length});
+   const text=(a,b,v,size=2.5,l='TEXT')=>entities.push(label(l,[a,b],v,size));
+   text(20,15,name,3.6,'TITLE');
+   text(20,21,r.name,Math.min(3,210/Math.max(1,r.name.length)),'TITLE');
+   const device=id=>id?(plan.furniture?.find(f=>f.id===id)?.name||'设备待核'):'坐标点';
+   const link=device(r.fromId||r.matchedSwitch)+' → '+device(r.toId);
+   text(20,26,wrap(link,66)[0],2.15);
+   for(const wall of plan.walls)entities.push(closed('WALL',rect(wall).map(projectPoint)));
+   for(const room of plan.rooms)entities.push(closed('RULE',room.poly.map(projectPoint)));
+   const points=r.path.map(p=>projectPoint([p.x,p.y]));
+   if(r.length!=null){
+    entities.push(path(layer,points));
+    const used=[];
+    points.forEach(([a,b],i)=>{
+     entities.push(closed(layer,rect([a-.7,b-.7,a+.7,b+.7])));
+     if(!used.some(([u,v])=>Math.abs(u-a)<7&&Math.abs(v-b)<4)){
+      text(a+1,b-1,String(i+1),2.2,layer);used.push([a,b]);
+     }
+    });
+   }else text(30,96,'端点或转弯待核，暂不绘制线路',3,'REMOVE');
+   text(176,31,'绝对坐标 mm · '+(j+1)+' / '+pages,2.8,'TITLE');
+   const body=r.length==null?[]:table.slice(j*21,j*21+21);
+   [['点','X','Y','Z'],...body].forEach((cells,i)=>{
+    const v=39+i*6;entities.push(path('RULE',[[175,v+1.5],[253,v+1.5]]));
+    cells.forEach((value,k)=>text([176,185,208,231][k],v,value,2.25));
+   });
+   text(20,181,(r.diameter?'Ø '+r.diameter+' mm':'管径未知')+'   /   '+(r.length==null?'长度待核':(r.length/1000).toFixed(3)+' m')+'   /   同一平面位置的变高点详见右表。仅供复核。');
+   lines.slice(j*3,j*3+3).forEach((str,i)=>text(20,187+i*5,str,2.25,issues.length?'REMOVE':'TEXT'));
+   sheets.push({name,number,entities:entities.flatMap(e=>e.shape?symbol(e.shape,e.at).map(p=>({...p,layer:p.layer||e.layer})):e)});
+  }
+ }
+ return {title:project+' · 水电交底附图',ratio,sheets};
+}
+const api={utilitySet,drawingSet,electricalSet,reviewBySheet,sheetChanges,withDelivery,page,palette};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishContractorDrawings=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

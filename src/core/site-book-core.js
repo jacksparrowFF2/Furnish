@@ -49,22 +49,31 @@ function crosses(a,b,lo,hi,r){
 }
 function obstacles(plan,work){
  const G=root.FurnishGeometry||require('./layout-geometry.js'),D=root.FurnishDraft||require('./floorplan-core.js'),boxes=[];
- function add(name,poly,z){
+ function add(name,poly,z,deviceId){
   if(!poly?.length)return;
   const x=poly.map(p=>p[0]),y=poly.map(p=>p[1]);
-  boxes.push({name,lo:[Math.min(...x),Math.min(...y),z?.bottom??-Infinity],hi:[Math.max(...x),Math.max(...y),z?.top??Infinity]});
+  boxes.push({name,...(deviceId?{deviceId}:{}),lo:[Math.min(...x),Math.min(...y),z?.bottom??-Infinity],hi:[Math.max(...x),Math.max(...y),z?.top??Infinity]});
  }
  for(const b of plan.beams||[]){
   const z=D.beamVertical(b,plan.ceilingHeight),known=Number.isFinite(b.bottomHeight)&&z;
   add((b.name||b.id||'梁')+(known?'':'（梁高未知）'),b.poly,known||null);
  }
  for(const [i,[x,y,u,v]] of plan.walls.entries())add('墙 '+(i+1),[[x,y],[u,v]],null);
- for(const f of work.furniture)for(const part of G.bodyParts(f,plan,work.furniture)){
-  const vs=part.vertices;
-  if(vs?.length){
-   const h=vs.map(v=>v[1]);
-   add(f.name||f.type,vs.map(v=>[v[0],v[2]]),{bottom:Math.min(...h),top:Math.max(...h)});
-  }else add(f.name||f.type,part.p,part.vertical);
+ for(const f of work.furniture){
+  let parts;
+  try{parts=G.bodyParts(f,plan,work.furniture);}
+  catch(error){
+   if(!/资产缺失|缺少.*资产/.test(error.message))throw error;
+   for(const p of G.footprints(f))add((f.name||f.type)+'（资产缺失，按全高核对）',p,null,f.id);
+   continue;
+  }
+  for(const part of parts){
+   const vs=part.vertices;
+   if(vs?.length){
+    const h=vs.map(v=>v[1]);
+    add(f.name||f.type,vs.map(v=>[v[0],v[2]]),{bottom:Math.min(...h),top:Math.max(...h)},f.id);
+   }else add(f.name||f.type,part.p,part.vertical,f.id);
+  }
  }
  return boxes;
 }

@@ -756,8 +756,8 @@
   }[currentStage];
   const actions={
    source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file')],['source-library',tr('户型库','Floor plans')]],
-   design:[['design-space',tr('空间核对','Space checks')],['design-living',tr('方案体检与排灯','Living review and lights')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算与采购','Budget and procurement')],...(state.architecture?.baseline?[['design-impact',tr('查看拆改影响','Review renovation impact')]]:[])],
-   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
+   design:[['design-space',tr('空间核对','Space checks')],['design-living',tr('方案体检与排灯','Living review and lights')],['design-utilities',tr('水电规划','Utilities')],['design-compare',tr('比较方案','Compare designs')],['design-budget',tr('工程预算与采购','Budget and procurement')],...(state.architecture?.baseline?[['design-impact',tr('查看拆改影响','Review renovation impact')]]:[])],
+   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-utilities',tr('水电交底','Utility sheets')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')]]
   };
   const nextLabels={
    'next-delivery':tr('进入出图交付','Continue to delivery'),'design-canvas':tr('打开家具库布置','Open the furniture library')
@@ -868,6 +868,8 @@
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'design-space':()=>FurnishWorkflowTools.openSpace(),
    'design-living':()=>FurnishLivingUI.open(),
+   'design-utilities':()=>FurnishUtilityUI.open(),
+   'delivery-utilities':()=>FurnishUtilityUI.open(true),
    'design-canvas':()=>{if(ui.planMode!=='furniture')FurnishElectricalUI.setMode('furniture');drawer('lib',true);},
    'design-impact':()=>openImpactReview(),
    'design-compare':()=>FurnishWorkspace.open('compare'),'design-budget':()=>FurnishWorkspace.open('budget'),

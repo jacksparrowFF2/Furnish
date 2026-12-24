@@ -544,3 +544,18 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .living-review .lr-map {height:310px}
 .living-review .lr-summary {padding:12px;background:#e9f3ef;color:#21574f;border-radius:8px;margin:10px 0}
 .living-review details {margin:8px 0}
+
+.ut-panel .ut-map {height:220px;margin:12px 0}
+.ut-panel .lr-fields {margin-bottom:12px}
+.ut-panel .lr-fields select {width:220px}
+.ut-panel #ut-kind {width:100px}
+.ut-panel #ut-name {width:190px}
+.ut-panel input[readonly] {background:#f0f3f2;color:#48635e}
+.ut-panel #ut-preview-body {margin-top:16px}
+.ut-panel .ut-detail {margin-top:6px;font-size:13px;line-height:1.6}
+.ut-panel .ut-warn {color:#995024;margin:6px 0}
+.ut-panel table {width:100%;text-align:left;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ut-panel :is(td,th) {padding:8px 3px;border-bottom:1px solid #dfded7}
+.ut-panel td input {width:70px}
+.ut-panel summary {cursor:pointer}
+.ut-panel #ut-error:empty {display:none}
