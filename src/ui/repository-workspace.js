@@ -17,7 +17,15 @@
   const body=new Blob(['{"workspace":',snapshot.json,',"baseRevision":',JSON.stringify(baseRevision),'}']);
   return request('/workspace','PUT',body);
  }
- async function fingerprint(value){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(C.text(value)));return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');}
+ // JSON records read from storage need sorting, but no stringify/parse clone before sorting.
+ // Compare the entire tree, including key order and receipt, before reusing a verified cache.
+ function sameRecord(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a),other=Object.keys(b);
+  return keys.length===other.length&&keys.every((key,i)=>key===other[i]&&sameRecord(a[key],b[key]));
+ }
+ async function fingerprint(value){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(C.text(value,{validated:true})));return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');}
  async function cache(value){if(value.v>=3)STORE='huxing-design-v'+value.v;const json=JSON.stringify(value);let cached=false;try{cached=window.FurnishStorage.writeQuick(STORE,json,{skipLarge:true});}catch{/* IndexedDB remains available. */}try{await window.FurnishStorage.writeSerialized(json);return true;}catch{return cached;}}
  let backendCheck=null,backendRoot=null;
  function ensureBackend(progress=()=>{}){
@@ -308,6 +316,7 @@
   }
   try{
    try{saved=await window.FurnishStorage.ready;}catch{/* Use localStorage if IndexedDB is unavailable. */}
+   window.FurnishStorage.releaseInitial?.();
    if(browserOnly){
     await showDrawing();
     if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))applyWorkspace(saved);
@@ -316,7 +325,12 @@
     return;
    }
    stage(1,'正在读取并校验正式文件…','Reading and validating the workspace…');
-   repositoryClient=FurnishRepositoryStorage.create({request,writeWorkspace,fingerprint,ensureBackend,delay:60000,debounce:false,onChange:()=>syncSaved(),onAcknowledge:({revision})=>{if(storageWiping)return;store._repository=cacheReceipt(revision,revision);cache(store);}});
+   let verified;
+   repositoryClient=FurnishRepositoryStorage.create({request,writeWorkspace,fingerprint:async value=>{
+    const hash=await fingerprint(value);
+    if(value===saved)verified=hash;
+    return hash;
+   },ensureBackend,delay:60000,debounce:false,onChange:()=>syncSaved(),onAcknowledge:({revision})=>{if(storageWiping)return;store._repository=cacheReceipt(revision,revision);cache(store);}});
    let opening=false;
    try{opening=!!window.sessionStorage?.getItem(openingKey);}catch{/* Storage may be blocked. */}
    const candidates=opening?[]:[repositoryInitialCache,saved,...FurnishWorkspaceCache.candidates({read:key=>localStorage.getItem(key),key:STORE})];
@@ -324,7 +338,19 @@
    if(opening)try{window.sessionStorage.removeItem(openingKey);}catch{/* Storage may be blocked. */}
    await globalThis.FurnishModelAssets?.discover(next?.planId??PLAN.id);
    await showDrawing();
-   if(next){applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});if(store.v>=7)store.v=Math.max(store.v,9);renderWorkspace();stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');store._repository=cacheReceipt(repositoryClient.revision,await fingerprint(store));await cache(store);}
+   if(next){
+    applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});
+    if(store.v>=7)store.v=Math.max(store.v,9);
+    renderWorkspace();
+    stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');
+    // initialize() already checked the cache against the disk revision, including recovery/conflict handling.
+    // Reuse only an unchanged, clean IndexedDB record. Never trust a receipt by itself.
+    const {_repository,updatedAt,...body}=store;
+    const {_repository:receipt,updatedAt:timestamp,...cachedBody}=saved||{};
+    const identical=verified&&verified===receipt?.clean&&sameRecord(body,cachedBody);
+    store._repository=cacheReceipt(repositoryClient.revision,identical?verified:await fingerprint(store));
+    if(!identical||timestamp!==updatedAt||!sameRecord(receipt,store._repository))await cache(store);
+   }
    else{renderWorkspace();store._repository=cacheReceipt(null);repositoryClient.schedule(store);}
    window.FurnishRepository={flush:async()=>{await autosave.flush();return repositoryClient.flush();},ensureBackend,openRecoveries,openStorage,projectName:()=>activeProjectName,
     availableProjectName:(date,directory)=>request('/projects/new?'+new URLSearchParams({date,...(directory?{directory}:{})})),
@@ -346,7 +372,7 @@
    if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))try{applyWorkspace(saved);}catch{/* Leave invalid data untouched for manual recovery. */}
    const message='本地正式文件未能加载，已暂停文件保存。可在“保存位置与历史备份”恢复版本，或重启 start-furnish.cmd 后刷新：'+e.message;
    repositoryClient={status:{mode:'error',message},schedule(){},get pending(){return false;},stop(){}};toast(message);
-  }finally{renderWorkspace();$('#save-now').onclick=()=>saveNow();if(!staticSite){const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);}if(!browserOnly){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();
+  }finally{saved=null;renderWorkspace();$('#save-now').onclick=()=>saveNow();if(!staticSite){const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);}if(!browserOnly){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();
 
   }
  }

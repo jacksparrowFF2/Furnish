@@ -204,15 +204,24 @@ const snap = () => JSON.stringify(state);
 function normalizeFurnitureEdit(work,previous,{furnitureEdit=false}={}){
   FurnishDesign.normalizeInventoryArrays(work.furniture);
   const fitted=FurnishDesign.fitGroupedBedding(work.furniture,previous.furniture,furnitureLocked);
-  const onlyFinishEdit=!furnitureEdit&&(globalThis.FurnishLayers?.onlyChange(previous,work)
-    ||globalThis.FurnishTileEditor?.onlyChange(previous,work)
-    ||globalThis.FurnishTilePresets?.onlyChange(previous,work)
-    ||globalThis.FurnishTileGrout?.onlyChange(previous,work)
-    ||(previous.furnitureDatum!==work.furnitureDatum&&FurnishFloorFinish.onlyChange(previous,work))
-    ||((previous.wallFinishes||work.wallFinishes)&&FurnishWallFinish.onlyFinishChange(previous,work))
-    ||((previous.floorFinishes||work.floorFinishes)&&FurnishFloorFinish.onlyChange(previous,work))
-    ||((previous.wallTiling||work.wallTiling)&&FurnishWallTiling.onlyChange(previous,work))
-    ||((previous.ceilings||work.ceilings)&&FurnishCeiling.onlyChange(previous,work)));
+  const onlyFinishEdit=!furnitureEdit&&finishChange({...previous},{...work});
+  function finishChange(previous,work){
+    // None of the finish rules remove furniture or confirmations. Compare them
+    // once and preserve their key positions without cloning their payloads in every rule.
+    for(const key of ['furniture','spaceIgnored']){
+      if(JSON.stringify(previous[key])!==JSON.stringify(work[key]))return false;
+      if(previous[key]!==undefined)previous[key]=work[key]=null;
+    }
+    return (globalThis.FurnishLayers?.onlyChange(previous,work)
+      ||globalThis.FurnishTileEditor?.onlyChange(previous,work)
+      ||globalThis.FurnishTilePresets?.onlyChange(previous,work)
+      ||globalThis.FurnishTileGrout?.onlyChange(previous,work)
+      ||(previous.furnitureDatum!==work.furnitureDatum&&FurnishFloorFinish.onlyChange(previous,work))
+      ||((previous.wallFinishes||work.wallFinishes)&&FurnishWallFinish.onlyFinishChange(previous,work))
+      ||((previous.floorFinishes||work.floorFinishes)&&FurnishFloorFinish.onlyChange(previous,work))
+      ||((previous.wallTiling||work.wallTiling)&&FurnishWallTiling.onlyChange(previous,work))
+      ||((previous.ceilings||work.ceilings)&&FurnishCeiling.onlyChange(previous,work)));
+  }
   if(!onlyFinishEdit){
     if(work.furniture.some(f=>f.kitchen?.autoAvoid))FurnishKitchen.normalizeObstacles(work.furniture,FurnishProject.effectivePlan(PLAN,work));
     FurnishKitchen.normalize(work.furniture,previous.furniture);
@@ -222,6 +231,28 @@ function normalizeFurnitureEdit(work,previous,{furnitureEdit=false}={}){
     FurnishCabinet.normalizePegboardHatches(work.furniture,FurnishProject.effectivePlan(PLAN,work),{editable:f=>!furnitureLocked(f)});
   }
   return fitted;
+}
+// Keep large history entries independently restorable, sharing equal serialized fields
+// with the adjacent entry. No references to live objects or chains of dependent deltas.
+function historyFrame(json,neighbor,data){
+  if(json.length<1024*1024)return json;
+  const fields=new Map();
+  function share(value,prior){
+    const text=JSON.stringify(value);
+    return prior===text?prior:text;
+  }
+  for(const [key,value] of Object.entries(data??JSON.parse(json))){
+    const prior=neighbor?.fields?.get(key);
+    // An imported OBJ can be much larger than all the edited furniture combined.
+    fields.set(key,key==='furniture'&&Array.isArray(value)
+      ?value.map((item,i)=>share(item,Array.isArray(prior)?prior[i]:null))
+      :share(value,prior));
+  }
+  return {fields};
+}
+function readFrame(frame){
+  if(typeof frame==='string')return JSON.parse(frame);
+  return Object.fromEntries(Array.from(frame.fields,([key,text])=>[key,Array.isArray(text)?text.map(item=>JSON.parse(item)):JSON.parse(text)]));
 }
 function commit(before,checkLayers=false,{sceneFirst=false,furnitureId,furnitureEdit=furnitureId!==undefined,appearanceEdit=false,preservePanelPosition=false,previous=JSON.parse(before)}={}){
   try{
@@ -238,7 +269,7 @@ function commit(before,checkLayers=false,{sceneFirst=false,furnitureId,furniture
     renderAll();
     throw e;
   }
-  undoStack.push(before);
+  undoStack.push(historyFrame(before,undoStack.at(-1),previous));
   if(undoStack.length>150)undoStack.shift();
   redoStack.length=0;
   save({defer:sceneFirst,furnitureId});
@@ -258,12 +289,23 @@ function mutate(fn,{sceneFirst=false,furnitureId,appearanceEdit=false,preservePa
   commit(before,true,{sceneFirst,furnitureId,appearanceEdit,preservePanelPosition,previous});
   renderAll({sceneFirst});
 }
+function moveHistory(from,to,message){
+  const target=readFrame(from.at(-1));
+  try{globalThis.FurnishElectricalUI?.assertEditable(state,target);}catch(e){return toast(message);}
+  to.push(historyFrame(snap(),to.at(-1)||from.at(-1)));
+  from.pop();
+  state=target;
+  syncCutClipboard();validateSel();save();renderAll();
+}
 function undo(){
   if(globalThis.FurnishTaskNavigation?.canLeaveDraft()===false)return;
-  if (!undoStack.length) return toast(tr('没有可撤销的操作', 'Nothing to undo')); try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(undoStack.at(-1)));}catch(e){return toast('已到插座视图的撤销边界；家具布局受到保护');} redoStack.push(snap()); state = JSON.parse(undoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
+  if(!undoStack.length)return toast(tr('没有可撤销的操作', 'Nothing to undo'));
+  moveHistory(undoStack,redoStack,'已到插座视图的撤销边界；家具布局受到保护');
+}
 function redo(){
-  if(globalThis.FurnishTaskNavigation?.canLeaveDraft()===false)return;
-  if (!redoStack.length) return; try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(redoStack.at(-1)));}catch(e){return toast('此重做会修改家具布局，请先退出插座视图');} undoStack.push(snap()); state = JSON.parse(redoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
+  if(globalThis.FurnishTaskNavigation?.canLeaveDraft()===false||!redoStack.length)return;
+  moveHistory(redoStack,undoStack,'此重做会修改家具布局，请先退出插座视图');
+}
 function validateSel(){ if(ui.sel?.kind==='furn'){const ids=globalThis.FurnishElectricalUI?.active()?selIds().filter(id=>FurnishElectrical.panel(getF(id))):furnitureSelectionIds(ui.sel);ui.sel=ids.length?{...ui.sel,id:ids.includes(ui.sel.id)?ui.sel.id:ids[0],ids}:null;}else if(ui.sel?.kind==='measure'&&!state.measures[ui.sel.id])ui.sel=null; }
 const getF = id => state.furniture.find(f => f.id === id);
 
@@ -678,6 +720,9 @@ function closeDialog({returnToPrevious=true}={}){
     shell.classList.remove('stage-workspace');
     dialogAnchor.after(shell);
   }
+  // A hidden action handler still owns the editor's callbacks, draft and detached preview.
+  const actions=$('#dlgActions');
+  actions.onclick=null;actions.replaceChildren();
   $('#dlgBody').innerHTML='';
   window.FurnishDesignUI?.syncStageAction();
   const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('[data-project-stage][aria-current="step"]');
@@ -873,7 +918,7 @@ function buildLib(){
     openDialog({title:tr('删除家具库条目','Delete catalog item'),body:'<p>'+tr('已摆放家具会保留。可识别来源的家具也会保留原始规格与参考价格。','Placed furniture and identified original specifications are retained.')+'</p>',actions:[{label:tr('取消','Cancel')},{label:tr('删除库条目','Delete catalog item'),cls:'danger',fn:()=>{
       const c=store.custom.find(c=>c.id===b.dataset.cdel);
       const retain=work=>{for(const f of work?.furniture||[])if(FurnishDesign.catalogSource(f,store.custom)===c){f.catalogId=c.id;f.catalogSnapshot=FurnishDesign.catalogSnapshot(c);}};
-      if(c){[state,...Object.values(store.work||{}),...(store.designs||[]).map(d=>d.work),...hist.map(h=>h.data)].forEach(retain);for(const stack of [undoStack,redoStack])for(let i=0;i<stack.length;i++){const work=JSON.parse(stack[i]);retain(work);stack[i]=JSON.stringify(work);}persistHistory();}store.custom=store.custom.filter(c=>c.id!==b.dataset.cdel);save();buildCats();buildLib();return true;
+      if(c){[state,...Object.values(store.work||{}),...(store.designs||[]).map(d=>d.work),...hist.map(h=>h.data)].forEach(retain);for(const stack of [undoStack,redoStack])for(let i=0;i<stack.length;i++){const work=readFrame(stack[i]);retain(work);stack[i]=historyFrame(JSON.stringify(work),stack[i-1]);}persistHistory();}store.custom=store.custom.filter(c=>c.id!==b.dataset.cdel);save();buildCats();buildLib();return true;
     }}]});
   });
 }

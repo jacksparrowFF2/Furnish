@@ -75,7 +75,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await fill('[data-w-area="w"]',1800);await fill('[data-w-area="d"]',600);await fill('[data-w-area="h"]',2200);
   await click('[data-w-generate]');await field('[data-w-candidate="access"]').click({timeout:60000});
   await capture('wardrobe','[data-w-model] canvas');await click('[data-w-scene]');
-  await p.waitForSelector('#wardrobe-scene-banner[data-ready="true"]',{timeout:60000});
+  await p.locator('#wardrobe-scene-banner[data-ready="true"]').waitFor({timeout:60000});
   await click('[data-w-return]');await field('[data-w-candidate]').waitFor();
   assert.equal(await p.getAttribute('[data-w-candidate="access"]','aria-pressed'),'true');
   await close();await p.evaluate(()=>setView('2d'));
@@ -203,7 +203,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
  });
  await check('occupancy',async()=>{
   await design('experience');await tool('design-stay');await p.selectOption('#stay-plan','2');await click('#stay-go');
-  await p.waitForSelector('#stay[open]',{timeout:60000});await click('#stay-note');await click('#stay-finish');
+  await p.locator('#stay[open]').waitFor({timeout:60000});await click('#stay-note');await click('#stay-finish');
   await click('#stay-review');await capture('occupancy','#lr-list');await click('#lr-tab1');await click('#lr-all');
   await capture('routes','#lr-path .lr-row');await close();await p.evaluate(()=>setView('2d'));
  },false);
@@ -218,7 +218,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
  await check('previews',async()=>{
   await design('experience');
   for(const [id,dock,quality,exit] of [['hd','#lighting-preview','#lighting-quality','#lighting-close'],['render','#blender-dock','#blender-quality','#blender-dock-close']]){
-   await tool(id);await p.waitForSelector(dock,{timeout:60000});await p.selectOption(quality,{index:1});
+   await tool(id);await p.locator(dock).waitFor({timeout:60000});await p.selectOption(quality,{index:1});
    await p.locator(dock).getByText('放大预览').click();await capture(id,dock+'.editor-expanded');
    await p.locator(dock).getByText('还原',{exact:true}).click();await click(exit);
   }

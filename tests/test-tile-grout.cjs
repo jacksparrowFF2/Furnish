@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),G=require('../s
 const copy=v=>JSON.parse(JSON.stringify(v)),{work,plan}=fixture({partition:true}),[a,b]=plan.rooms.map(r=>r.id);for(const id of [a,b])work.rooms[id]={mat:'tile800',use:'kitchen',name:id};
 const original=copy(work),wall=G.edit(work,plan,a,'wall','#AAbBcC'),floor=G.edit(wall,plan,a,'floor','#000000'),other=G.edit(floor,plan,b,'wall','#eeeeee');
 assert.deepEqual(work,original);assert.equal(G.color(other,a,'wall'),'#aabbcc');assert.equal(G.color(other,a,'floor'),'#000000');assert.equal(G.color(other,b,'floor'),undefined);assert(G.onlyChange(work,other));
-const vm=require('node:vm'),ctx=vm.createContext({FurnishDesign:require('../src/core/design-core.js'),FurnishTileGrout:G,state:copy(other),undoStack:[],redoStack:[],save(){},snapshot(){},before:JSON.stringify(work)});vm.runInContext(require('./helpers/production-source.cjs').betweenFunctions(fs.readFileSync(require.resolve('../src/app.js'),'utf8'),'normalizeFurnitureEdit','mutate')+'\ncommit(before);',ctx);assert.equal(ctx.undoStack.length,1);assert.deepEqual(ctx.state.furniture,work.furniture,'appearance commit bypasses furniture normalization');
+const vm=require('node:vm'),ctx=vm.createContext({FurnishDesign:require('../src/core/design-core.js'),FurnishTileGrout:G,state:copy(other),FurnishElectrical:require('../src/core/electrical-core.js'),furnitureLocked:f=>f.locked,undoStack:[],redoStack:[],save(){},snapshot(){},before:JSON.stringify(work)});vm.runInContext(require('./helpers/production-source.cjs').betweenFunctions(fs.readFileSync(require.resolve('../src/app.js'),'utf8'),'normalizeFurnitureEdit','mutate')+'\ncommit(before);',ctx);assert.equal(ctx.undoStack.length,1);assert.deepEqual(ctx.state.furniture,work.furniture,'appearance commit bypasses furniture normalization');
 assert.equal(G.autoColor('#ffffff'),'#f3f3f3');assert.equal(G.autoColor('#000000'),'#000000');assert.equal(G.autoColor('#e8e2d8'),'#ddd8ce');assert.equal(G.autoColor('#fff'),G.autoColor('#ffffff'));
 for(const c of ['red','#123','#gggggg','',null,17,{}])assert.throws(()=>G.edit(work,plan,a,'wall',c));assert.throws(()=>G.edit(work,plan,'missing','wall','#abcdef'));assert.throws(()=>G.validate({version:1,rooms:{[a]:{wall:'#112233',unknown:'#112233'}}}));
 let reset=G.edit(other,plan,a,'floor',undefined);assert.equal(G.color(reset,a,'wall'),'#aabbcc');reset=G.edit(reset,plan,a,'wall',undefined);reset=G.edit(reset,plan,b,'wall',undefined);assert(!Object.hasOwn(reset,'tileGrout'));assert.deepEqual(reset,original);
@@ -67,12 +67,14 @@ const path=require('node:path'),tempBase=path.resolve(__dirname,'../verification
   M.copyTileReflection(T,coats[0],decorated,{alreadyWrapped:true});tiledMesh.material=decorated;
   preview.update({floorGroup,roomId:b,kind:'floor',color:'#654321'});
   assert.equal(tiledMesh.material.roughness,coats[0].roughness);
-  const glazedShader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <lights_physical_fragment>\n#include <lights_fragment_end>'};
+  const glazedShader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <lights_physical_fragment>\n#include <lights_fragment_end>\n#include <transmission_fragment>'};
   tiledMesh.material.onBeforeCompile(glazedShader);
   assert.equal(glazedShader.uniforms.furnishTileSky,sky);
   assert.deepEqual(glazedShader.uniforms.furnishTileWindowCenters.value[0].toArray(),[...windows[0].center,windows[0].divisions]);
-  assert.match(glazedShader.fragmentShader,/sheen\*\(0.11\+0.34\*edge\*edge\)\*\(1.0-tileJoint\)/);
-  assert.match(glazedShader.fragmentShader,/roughnessFactor=mix\(roughnessFactor,0\.82,tileJoint\)/);
+  assert.match(glazedShader.fragmentShader,/sheen\*\(0.11\+0.34\*edge\*edge\)\*\(1.0-0.0\)/);
+  assert.match(glazedShader.fragmentShader,/totalSpecular\*=1\.0-tileJoint/);
+  assert.match(glazedShader.fragmentShader,/material\.clearcoat\*=1\.0-tileJoint/);
+  assert.doesNotMatch(glazedShader.fragmentShader,/roughnessFactor=mix/);
   assert.doesNotMatch(glazedShader.fragmentShader,/float tone=|diffuseColor\.rgb\*=/);
   assert.equal(tiledMesh.material.map.image.fills[0][0],'#654321');
   preview.clear();decorated.dispose();for(const coat of coats){coat.map.dispose();coat.dispose();}

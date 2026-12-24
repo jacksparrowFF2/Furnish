@@ -104,3 +104,20 @@ FURNISH_TEST_PROJECT="/path/to/workspace.furnish.json" node tests/test-workspace
 | 入住、现场、比较、日照、出图 | 体验返回、记录附件、比较与参数、讲解子页取消、产品核对回跳。高清与 Blender 只检查设置、展开和还原 |
 
 临时草稿不写入项目。关闭整个编辑流程或刷新前需应用要保留的内容。保存和刷新复核针对方案数据，撤销历史只在本次会话内检查。
+
+## 连续刷新与编辑压力测试
+
+用带铺贴、预算、交付和日照设置的完整项目运行。沿用隔离桌面巡检，只写测试副本。建议独立运行计时组，记录并行负载，避免将机器状态变化当作版本差异。
+
+```sh
+export FURNISH_TEST_PROJECT="/path/to/workspace.furnish.json"
+FURNISH_CYCLES=12 FURNISH_CLEAN_RELOADS=12 node tests/test-workspace-stress.cjs
+FURNISH_CYCLES=8 node tests/test-workspace-stress.cjs
+FURNISH_CYCLES=5 FURNISH_CLEAN_RELOADS=0 FURNISH_RELOAD_INTERVAL=5 FURNISH_STRESS_TITLE=1 FURNISH_RETAINED=1 node tests/test-workspace-stress.cjs
+node tests/test-workspace-history.cjs
+```
+
+- 第一组仅刷新。第二组先空刷新两次，然后每轮切换地砖、预算与订单，编辑日照并保存、撤销、重做、再次保存，再刷新。第三组改为编辑讲解标题，保留撤销栈到最后一轮。检查每轮前后快照及刷新恢复，最终检查源文件哈希。大方案快照留在窗口内比对摘要，等待界面使用 locator，避免测试程序保留已关闭面板。
+- 每次运行的 stress.jsonl 留在 verification.noindex/desktop-verification/workspace-edit-*.noindex/。start 标识即将执行的步骤，异常中断时结合 crash、进程退出原因与桌面日志检查。ms 是操作到相应界面绘制或保存完成的毫秒数，包含自动化操作时间。保存用时指编辑动作结束后额外等待落盘的时间，撤销和重做响应计至绘制。Tab、GPU 和 Browser 是每 150 毫秒采样的进程工作集峰值，heap、total 是步骤末的 JS 堆使用量及分配量，单位均为 MiB。瞬时峰值可能高于采样值。
+- FURNISH_RETAINED=1 仅在测试进程执行回收并记录 retained、页面节点和事件监听数。区分 JS 堆、渲染进程工作集和系统压力。保留堆可能随自动恢复点增加，工作集高峰本身不能证明内存耗尽。
+- 单独检查小方案与大方案交替、家具顺序变化、禁止跨越的撤销边界、撤销后分支和 150 步淘汰。恢复缓存有变化时继续走原有冲突、归档与回写判断。使用 tests/test-repository-workspace.cjs 复核重复启动和缓存内容与回执不符的情形。
