@@ -161,3 +161,49 @@
 #dlg[data-studio=occupancy] .lr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #dlg[data-studio=occupancy] .lr-fields>label{display:grid;gap:6px}
 #dlg[data-studio=occupancy] #stay-go{grid-column:1/-1;justify-self:end}
+
+/* The mode shortcuts are a fallback when the task sidebar is collapsed. */
+@media(min-width:1101px){
+ .app:not(.hide-lib) .workspace-toolbar:has(#project-stage-actions[data-module]){display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .workspace-toolbar .project-bar{grid-column:1/-1}
+ .app:not(.hide-lib) #project-stage-actions[data-module]{padding:5px 8px;min-height:48px;gap:2px;background:var(--paper);border-bottom:0;border-radius:0 0 0 8px}
+ .app:not(.hide-lib) #project-stage-actions[data-module] .btn{padding-inline:clamp(7px,.8vw,14px)}
+ .app:not(.hide-lib) #project-stage-actions[data-module]~#designBar{padding:5px 10px 5px 4px;gap:8px;min-height:48px;border-radius:0 0 8px 0}
+ .app:not(.hide-lib) #project-stage-actions[data-module]~#designBar .design-editing{display:none}
+ #project-stage-actions[data-module]~#designBar #historyBtns{border-left:1px solid var(--line);border-radius:0;padding-left:6px}
+ .app:has(>#dlg.stage-workspace:not([hidden])) #designBar,
+ .app:has(>#delivery-workspace:not([hidden])) #designBar{display:none}
+ .app:has(>#dlg.stage-workspace:not([hidden])) #project-stage-actions{grid-column:1/-1}
+ .app:not(.hide-lib):has(#workspace-tools[data-section="design-experience"]:not([hidden])) :is(#vTour,#vSite,#vShowcase,#vLightingPreview),
+ .app:not(.hide-lib):has(#workspace-tools[data-section="design-finishes"]:not([hidden])) #vMaterials,
+ .app:not(.hide-lib):has(#workspace-tools[data-section="design-services"]:not([hidden])) :is(#electrical-wiring,#electrical-exit),
+ .app:not(.hide-lib):has(#workspace-tools[data-section="design-space"]:not([hidden])) #panel [data-living-open]{display:none}
+ .app:not(.hide-panel):has(#panel .space-cards) #workspace-tools .issue-controls select:first-child{display:none}
+ .app:not(.hide-panel):has(#panel .space-cards) #workspace-tools .issue-controls select:last-child{grid-column:auto}
+ .app.task-point-list #view-workspace{grid-template-columns:minmax(0,1fr)}
+ .app.task-point-list aside.lib{display:flex;flex-direction:column;overflow:hidden}
+ .task-point-list #electrical-list-dock{flex:1;margin:0}
+ .task-point-list #lib{display:none!important}
+ .app:has(>:is(#delivery-workspace,#dlg.stage-workspace):not([hidden])) #project-stage-actions{min-height:48px}
+ #dlg[data-studio=living] .living-review:has(#lr-profile[hidden]) #lr-2{grid-column:1/-1}
+}
+#dlg[data-studio] .dlg-head #editor-strip{min-width:0;margin-left:auto;background:transparent;color:inherit;border:0;padding:0;flex:0 1 auto}
+#dlg[data-studio] .dlg-head #editor-strip .btn,#lighting-preview .lighting-head .btn,#blender-dock .blender-dock-head .btn{border:1px solid #ffffff40;background:#ffffff14;color:#fffaf3}
+#dlg[data-studio] .dlg-head #editor-strip .btn:hover,#lighting-preview .lighting-head .btn:hover,#blender-dock .blender-dock-head .btn:hover{background:#ffffff30}
+#dlg[data-studio] .dlg-head #editor-strip output{color:#eee}
+#dlg[data-studio] .dlg-head #editor-strip input{color:#27221e;background:#fffaf3}
+#dlg[data-studio] .dlg-head #editor-strip input::placeholder{color:#655e56}
+#dlg[data-studio] .dlg-head:has(#editor-strip) #dlgTitle{flex:0 1 auto}
+#dlg[data-studio] .dlg-head:has(#editor-strip) #dlgClose{flex:none}
+#dlg[data-studio] #editor-strip .btn:focus-visible{outline-color:currentColor;outline-offset:-3px}
+#dlg[data-studio=network] #net-report #net-pages{min-width:0}
+#dlg[data-studio=slides] .presentation-columns ol{list-style:none}
+#dlg[data-studio=slides] .presentation .project-note{font-size:12px;margin:2px 0 8px}
+#dlg[data-studio=slides] .presentation-stage img{max-height:36vh}
+#dlg[data-studio=slides] .presentation-actions{flex-wrap:wrap}
+#lib[data-panel-library] .lib-grid{grid-template-columns:repeat(auto-fit,minmax(min(96px,100%),1fr));padding-inline:6px;gap:6px}
+#lib[data-panel-library] .item[data-type]{opacity:1;padding:6px}
+#lib[data-panel-library] .catalog-item-thumb{height:56px}
+#lib[data-panel-library] #panel-library-title{margin:10px 0;color:var(--muted)}
+/* Wall dimensions must not intercept taps on the floating switch. */
+#stage:has(.electrical-scene-switch:not([hidden])) .wall-view-gaps{visibility:hidden}

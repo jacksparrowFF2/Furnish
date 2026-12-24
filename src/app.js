@@ -823,21 +823,31 @@ function syncCatalogControls(){
 }
 function buildLib(){
   syncCatalogControls();
-  if(libUI.mode==='placed'){window.FurnishCurrentFurniture?.render();return;}
+  const panels=ui.planMode==='electrical';
+  $('#lib').toggleAttribute('data-panel-library',panels);
+  if(!panels&&libUI.mode==='placed'){window.FurnishCurrentFurniture?.render();return;}
   const q = libUI.q.trim().toLowerCase();
   let count=0;
-  let html = catalogUnfiltered() ? recentsHTML() : '';
+  let html = !panels&&catalogUnfiltered() ? recentsHTML() : '';
   const library=libAll(),keys=new Map(library.flatMap((c,ci)=>c.items.map((it,ii)=>[it,[ci,ii]]))),preferred=window.FurnishCatalog?.preferredCategory(),preferredItems=new Set(library.find(c=>c.cat===preferred)?.items||[]);
   const sections=catalogNavigation(library).flatMap(g=>g.children.filter(c=>libUI.cat==='all'||libUI.cat===g.id||libUI.cat===c.id).map(c=>({...c,heading:tr(g.name,g.en)+' · '+tr(c.name,c.en)})));
-  sections.sort((a,b)=>Number(b.items.some(it=>preferredItems.has(it)))-Number(a.items.some(it=>preferredItems.has(it)))).forEach(c=>{
-   const cards=c.items.filter(it=>FurnishCatalogData.matches(it,{query:q,maxWidth:Number($('#catalog-max-w')?.value),maxDepth:Number($('#catalog-max-d')?.value),use:libUI.use},{name:nm(it[1]),...((store.custom||[]).find(s=>s.id===it[7])||{})})).map(it=>{count++;return itemCard(it,...keys.get(it));}).join('');
-   if(cards)html+=`<h4>${esc(c.heading)}</h4><div class="lib-grid">${cards}</div>`;
-  });
+  if(panels){
+    const cards=[];
+    for(const [item,[ci,ii]] of keys)if(FurnishElectrical.panel({type:item[0]}))cards.push(itemCard(item,ci,ii));
+    count=cards.length;
+    html='<h4 id="panel-library-title">'+tr('面板与插座','Switches & sockets')+' · '+count+'</h4><div class="lib-grid">'+cards.join('')+'</div>';
+    $('#lib').setAttribute('aria-labelledby','panel-library-title');
+  }else{
+    sections.sort((a,b)=>Number(b.items.some(it=>preferredItems.has(it)))-Number(a.items.some(it=>preferredItems.has(it)))).forEach(c=>{
+     const cards=c.items.filter(it=>FurnishCatalogData.matches(it,{query:q,maxWidth:Number($('#catalog-max-w')?.value),maxDepth:Number($('#catalog-max-d')?.value),use:libUI.use},{name:nm(it[1]),...((store.custom||[]).find(s=>s.id===it[7])||{})})).map(it=>{count++;return itemCard(it,...keys.get(it));}).join('');
+     if(cards)html+=`<h4>${esc(c.heading)}</h4><div class="lib-grid">${cards}</div>`;
+    });
+  }
   $('#catalog-result')?.replaceChildren(document.createTextNode(tr(`${count} 个条目` ,`${count} items`)));
   $('#lib').innerHTML = (html || `<div class="hint catalog-empty"><b>${tr('没有匹配的家具', 'No matching furniture')}</b><p>${tr(libUI.collection==='favorites'?'点击条目上的爱心，收藏常用家具；收藏保存在本机。':libUI.collection==='custom'?'可用右上角“自定义”创建自己的家具，或放宽筛选条件。':'试试其他关键词，或清除分类、用途与尺寸筛选。',libUI.collection==='favorites'?'Use the heart on an item to save it on this device.':libUI.collection==='custom'?'Create an item with Custom, or clear the filters.':'Try other keywords or clear the filters.')}</p><button class="btn outline" data-catalog-reset>${tr('清除筛选','Clear filters')}</button></div>`) +
     `<div class="hint">${tr(
-    window.FurnishCatalog?.active()?'点击家具预览替换；确认前不会修改方案，可切换分类或搜索其他产品。':`家具按真实尺寸（mm）绘制。${COARSE ? '点一下放到画面中央，或按住向右拖到平面图 / 3D 地面上的指定位置（上下滑动为滚动列表）。' : '点击添加到画面中央，或直接拖到平面图 / 3D 地面上。'}添加后可在右侧修改宽深与颜色。`,
-    `Furniture is drawn at real size (mm). ${COARSE ? 'Tap to place at the center, or hold and drag right onto the plan / 3D floor (swipe up/down to scroll).' : 'Click to add at the center, or drag onto the plan / 3D floor.'} Edit size and color in the right panel afterwards.`)}</div>`;
+    panels?'点击添加或拖至画布。安装位置和高度在右侧调整。':window.FurnishCatalog?.active()?'点击家具预览替换；确认前不会修改方案，可切换分类或搜索其他产品。':`家具按真实尺寸（mm）绘制。${COARSE ? '点一下放到画面中央，或按住向右拖到平面图 / 3D 地面上的指定位置（上下滑动为滚动列表）。' : '点击添加到画面中央，或直接拖到平面图 / 3D 地面上。'}添加后可在右侧修改宽深与颜色。`,
+    panels?'Click to add or drag onto the canvas. Adjust placement and height on the right.':`Furniture is drawn at real size (mm). ${COARSE ? 'Tap to place at the center, or hold and drag right onto the plan / 3D floor (swipe up/down to scroll).' : 'Click to add at the center, or drag onto the plan / 3D floor.'} Edit size and color in the right panel afterwards.`)}</div>`;
   document.querySelectorAll('#lib .item').forEach(el => el.addEventListener('pointerdown', e => {
     if (e.button || e.target.closest('button')) return;
     libDrag = {el, id:e.pointerId, sx:e.clientX, sy:e.clientY, it:itemOf(el), ghost:null};

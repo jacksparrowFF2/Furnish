@@ -15,13 +15,13 @@ module.exports=async(p,V)=>{
  });
  await p.addStyleTag({content:'*{transition:none!important;animation:none!important}'});
  p.setDefaultTimeout(15000);
- await p.click('[data-living-open]');
+ await p.click('[data-work-tool="design-living"]:visible,[data-living-open]:visible');
  const check=async()=>{assert.deepEqual(errors,[]);assert.equal(await p.innerText('#lr-error'),'');};
  await check();await V.screenshot('review');
- await p.click('#lr-tab1');await p.click('#lr-all');await check();
+ await p.click('#lr-tab1');assert(await p.isVisible('#lr-path svg'));await p.click('#lr-all');await check();
  await p.click('[data-scene-index="1"]');await check();await V.screenshot('route');
  assert.match(await p.innerText('#lr-path'),/找到候选路径/);
- await p.click('#lr-tab2');assert(!await p.isVisible('#lr-profile'));await p.click('#lr-generate');await check();await V.screenshot('lights');
+ await p.click('#lr-tab2');assert(!await p.isVisible('#lr-profile'));assert(await p.isVisible('#lr-results svg'));await p.click('#lr-generate');await check();await V.screenshot('lights');
  const count=()=>p.evaluate(()=>state.furniture.length);
  assert.equal(await count(),2);
  await p.fill('#lr-cols','2');assert.equal(await p.locator('[data-apply-lamps]').count(),0);

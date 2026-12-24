@@ -24,7 +24,8 @@ async function main(){
    renderAll();
    return JSON.stringify(state);
   });
-  await page.locator('[data-plan-mode="lighting"]').click();
+  await page.locator('#project-stage-actions [data-project-action="design-services"]').click();
+  await page.locator('[data-work-tool="lighting"]').click();
   const cards=page.locator('[data-light-card]'),keys=cards.locator('.light-key-row');
   assert.equal(await cards.count(),1);
   assert.equal(await keys.count(),3);

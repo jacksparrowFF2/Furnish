@@ -118,7 +118,12 @@ function mount(){
  };
  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();forward(e.shiftKey?-1:1);}};
  strip.append(search,hits,button('下一项',()=>forward(1)));
- shell.querySelector('.dlg-head').after(strip);
+ // Keep navigation next to the title. Simple workspaces need no second row.
+ const header=shell.querySelector('.dlg-head');
+ if(shell.classList.contains('stage-workspace')||['solar','occupancy','recap','living','network','manager'].includes(key)){
+  caption.remove();
+  header.insertBefore(strip,shell.querySelector('#dlgClose'));
+ }else header.after(strip);
  if(key==='cabinet'&&host.querySelector('.builder-card'))dispose=filterRows(host.querySelector('.builder-library'),'.builder-card','查找组件');
  if(key==='prices')dispose=filterRows(host,'article','查找材料或商品',body);
  if(key==='products')dispose=filterRows(host,'article','按产品或问题筛选',body);

@@ -44,9 +44,10 @@ globalThis.FurnishElectricalUI=(()=>{
  function setMode(mode){
   if(!['furniture','ceiling','electrical','lighting'].includes(mode))return;
   if(globalThis.FurnishWaterUI?.hasDraft()){drawer('panel',true);return toast('请先保存或取消水路草稿');}
-  if(mode==='electrical'&&ui.planMode===mode&&!globalThis.FurnishWaterUI?.active())return;
+  if(globalThis.FurnishWiringUI?.hasDraft()){drawer('panel',true);return toast('请先保存或取消布线草稿');}
+  if(mode==='electrical'&&ui.planMode===mode&&!globalThis.FurnishWaterUI?.active()&&!globalThis.FurnishWiringUI?.active())return;
   lightFocus=null;
-  if(mode==='lighting')setListOpen(false);
+  if(mode!=='electrical')setListOpen(false);
   if(active())clearActionPreview();
   endDrag(true);closeFabEditor(false);if(!$('#dlg').hidden)closeDialog();
   globalThis.FurnishWiringUI?.leave();
@@ -533,6 +534,7 @@ globalThis.FurnishElectricalUI=(()=>{
  function afterRender(){
   if(previewOwner&&previewOwner!==state)clearActionPreview();
   document.body.classList.toggle('electrical-mode',active());
+  if($('#lib')?.hasAttribute('data-panel-library')!==(ui.planMode==='electrical'))buildLib();
   document.body.classList.toggle('lighting-mode',lighting());
   if(sceneSwitchView)sceneSwitchView.dirty=true;
   draw();
@@ -1060,11 +1062,14 @@ globalThis.FurnishElectricalUI=(()=>{
   const dock=$('#electrical-list-dock'),button=$('#electrical-list'),restoreFocus=dock.contains(document.activeElement);
   if(open)closeDrawers();
   dock.hidden=!open;
+  window.FurnishTaskNavigation?.sync();
   if(!open)$('#point-search').value='';
   $('.app').classList.toggle('electrical-list-open',open);
   button.setAttribute('aria-expanded',String(open));
+  const entry=document.querySelector('[data-work-tool="points"]');
+  entry?.setAttribute('aria-expanded',String(open));
   if(open){refreshList();$('#electrical-list-close').focus({preventScroll:true});}
-  else if(restoreFocus)button.focus({preventScroll:true});
+  else if(restoreFocus)(entry?.getClientRects().length?entry:button).focus({preventScroll:true});
  }
  function panel(p){
   if(!active())return false;

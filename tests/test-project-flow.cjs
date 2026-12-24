@@ -69,12 +69,14 @@ async function toolbar(page,job,mode){
    radii:['.workspace-toolbar','#stage','aside.lib','aside.right','.canvas-rail','#electrical-list-dock'].map(selector=>getComputedStyle(document.querySelector(selector)).borderRadius),
   };
  });
- for(const row of [layout.project,layout.actions,layout.edit]){
-  assert.equal(row.left,layout.frame.left);
-  assert.equal(row.right,layout.frame.right);
- }
+ assert.equal(layout.project.left,layout.frame.left);
+ assert.equal(layout.project.right,layout.frame.right);
+ assert.equal(layout.actions.left,layout.frame.left);
+ assert.equal(layout.actions.right,layout.edit.left);
+ assert.equal(layout.edit.right,layout.frame.right);
+ assert.equal(layout.actions.top,layout.edit.top);
  assert.equal(layout.project.bottom,layout.actions.top);
- assert.equal(layout.actions.bottom,layout.edit.top);
+ assert.equal(layout.actions.bottom,layout.edit.bottom);
  assert.ok(layout.edit.bottom<layout.stage.top);
  assert.notEqual(layout.projectColor,layout.editColor);
  assert.deepEqual(layout.radii,Array(6).fill('8px'));
@@ -87,17 +89,18 @@ async function toolbar(page,job,mode){
  assert.equal(await page.locator('#layer-sidebar').evaluate(el=>getComputedStyle(el).borderRadius),'8px');
  assert.ok(await page.locator('#stage').evaluate(el=>el.getBoundingClientRect().height>0));
  await page.locator('#layer-sidebar-close').click();
- const electrical=page.locator('[data-plan-mode="electrical"]');
+ await page.locator('#project-stage-actions [data-project-action="design-services"]').click();
+ const electrical=page.locator('[data-work-tool="electrical"]');
  await electrical.click();
  assert.equal(await electrical.getAttribute('aria-pressed'),'true');
  const panel=page.locator('#tgPanel');
  const wasPanelOpen=await panel.getAttribute('aria-expanded')==='true';
  if(!wasPanelOpen)await panel.click();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-electrical-toolbar.png')});
- await page.locator('#electrical-list').click();
+ await page.locator('[data-work-tool="points"]').click();
  await page.locator('#electrical-list-dock').waitFor();
  await page.locator('#electrical-list-close').click();
- await page.locator('[data-plan-mode="furniture"]').click();
+ await page.locator('#project-stage-actions [data-project-action="design-canvas"]').click();
  if(!wasPanelOpen)await panel.click();
 }
 async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile=file=>chooseProjectFile(page,file),desktop){
@@ -1919,6 +1922,7 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await page.getByRole('button',{name:'返回清单',exact:true}).click();await list.waitFor();
  await close();
  await page.evaluate(()=>{mutate(()=>state.furniture.push({...getF('near'),id:'review-overlap',name:'核对重叠座椅'}));drawer('panel',true);selectIds(['far']);});
+ await page.waitForFunction(()=>viewHeight===svg.clientHeight&&viewWidth===svg.clientWidth);
  const previous=await context();
  await stage(page,'delivery');
  await sheet('PL-04').click();

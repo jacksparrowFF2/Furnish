@@ -93,9 +93,10 @@ async function main(){
   };
   await toView('3d');
   const original=await page.evaluate(()=>({work:snap(),undo:undoStack.length}));
-  const toggle=page.locator('#electrical-list + #wiring-toggle');
+  await page.locator('#project-stage-actions [data-project-action="design-services"]').click();
+  const toggle=page.locator('[data-work-tool="wiring"]');
   await page.evaluate(()=>drawer('panel',false));
-  await page.locator('#electrical-list').click();
+  await page.locator('[data-work-tool="points"]').click();
   await toggle.click();
   await page.locator('#wiring-scene-mode').waitFor();
   assert.equal(await toggle.getAttribute('aria-pressed'),'true');
@@ -106,7 +107,7 @@ async function main(){
   assert.equal(await page.locator('#tgPanel').getAttribute('aria-expanded'),'false');
   await page.locator('#tgPanel').click();
   assert.equal(await page.evaluate(()=>FurnishWiringUI.sceneOverlay().paths.length),0);
-  await page.locator('#electrical-wiring').click();
+  await toggle.click();
   assert.equal(await toggle.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>testElectricalGroup?.children.filter(o=>o.isInstancedMesh).length===2);
   const assertRendered=()=>page.evaluate(()=>{
@@ -199,7 +200,7 @@ async function main(){
   await page.waitForFunction(()=>testElectricalGroup.getObjectByName('PVC-U conduit')?.userData.diameter===20);
   await page.evaluate(()=>redo());
   await page.waitForFunction(()=>testElectricalGroup.getObjectByName('PVC-U conduit')?.userData.diameter===25);
-  await page.locator('[data-plan-mode="furniture"]').click();
+  await page.locator('#project-stage-actions [data-project-action="design-canvas"]').click();
   await page.waitForFunction(()=>testElectricalGroup.children.length===0);
   await page.evaluate(()=>FurnishRepository.flush());
   await page.reload();
@@ -235,7 +236,7 @@ async function main(){
    return result.applied&&result.persisted;
   });
   assert(connected);
-  await page.locator('#electrical-wiring').click();
+  await toggle.click();
   await page.locator('[data-wire-edit="test-network"]').click();
   await page.locator('[data-wire-jack]').selectOption('3');
   await page.locator('#wiring-form button[type="submit"]').click();
@@ -268,7 +269,8 @@ async function main(){
   },route);
   await offline.locator('#viewSeg [data-view="3d"]').click();
   await offline.waitForFunction(()=>is3D()&&!switching);
-  await offline.locator('#electrical-wiring').click();
+  await offline.locator('#project-stage-actions [data-project-action="design-services"]').click();
+  await offline.locator('[data-work-tool="wiring"]').click();
   await offline.locator('#wiring-scene-mode').selectOption('conduit');
   await offline.waitForFunction(()=>testOfflineConduit?.diameter===25&&testOfflineConduit.bendCount>0);
   assert.deepEqual(errors,[]);

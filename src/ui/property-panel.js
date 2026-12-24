@@ -46,7 +46,7 @@ function renderPanelDetails(){
   const sameObject=!!owner&&p.dataset.propertyOwner===owner;
   const folds=sameObject?new Map([...p.querySelectorAll('[data-property-fold]')].map(el=>[el.dataset.propertyFold,el.open])):new Map();
   renderPanelContent(object);
-  if(p.querySelector('[data-space-filter]'))window.FurnishDesignUI?.syncStageAction();
+  if(p.querySelector('[data-space-filter],.electrical-panel'))window.FurnishDesignUI?.syncStageAction();
   window.FurnishEditorWorkspace?.services(p);
   const card=p.querySelector('.furniture-property-card');
   if(card)propertyShortcuts(card);

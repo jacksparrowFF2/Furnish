@@ -46,7 +46,13 @@ function open({findings=[],profile={},tab=0}={}){
   });
   q('refresh').onclick=safe(refresh);
   q('profile').oninput=()=>{report=null;q(0).textContent=q(1).textContent='参数已变更，请重新体检。';};
-  q(2).oninput=()=>{results=null;q('results').replaceChildren();};
+  function previewRoom(){
+   const room=rooms[value('room')];
+   results=null;
+   q('results').innerHTML=room?'<article class="lr-card"><b>'+esc(room.name||room.id)+' · 房间轮廓</b>'+map([room.poly],'')+'</article>':'';
+  }
+  q(2).oninput=previewRoom;
+  previewRoom();
   q('generate').onclick=safe(generate);
   q('tab'+tab).click();
  }
@@ -93,14 +99,21 @@ function open({findings=[],profile={},tab=0}={}){
    <label>起点<select id="lr-from">${labels}</select></label><label>终点<select id="lr-to">${labels}</select></label>
    <button class="btn primary" id="lr-run">检查动线</button><button class="btn" id="lr-all">检查全部场景</button></div>
    <p class="muted">按场景预选首个匹配点，可另选起终点。门扇按打开状态，家具沿用当前姿态。扫地机按直径 360、高 100 mm 圆包络预演。未模拟跨坎及转身。</p><div id="lr-path"></div>`;
+  function previewEndpoints(){
+   const markers=['from','to'].map((id,i)=>{
+    const point=points[q(id).selectedIndex];
+    return point?`<circle cx="${point.x}" cy="${point.y}" r="150" fill="${i?'#d57725':'#097b71'}"/>`:'';
+   });
+   q('path').innerHTML='<p class="muted">'+(markers.every(Boolean)?'绿色起点，橙色终点。点击「检查动线」查看通行结果。':'没有匹配的操作点，请手动选择。')+'</p>'+map(plan.rooms.map(r=>r.poly),markers.join(''),'lr-map');
+  }
   q('scene').onchange=()=>{
    const {from,to}=scenes[value('scene')];
    q('from').selectedIndex=points.indexOf(from);
    q('to').selectedIndex=points.indexOf(to);
-   q('path').textContent=q('from').selectedIndex<0||q('to').selectedIndex<0?'没有匹配的操作点，请手动选择。':'';
+   previewEndpoints();
   };
   q('scene').onchange();
-  for(const id of ['from','to'])q(id).onchange=()=>q('path').replaceChildren();
+  for(const id of ['from','to'])q(id).onchange=previewEndpoints;
   q('all').onclick=safe(()=>{
    q('path').innerHTML=scenes.map(({name,from,to,robot},i)=>{
     if(!from||!to)return `<div class="lr-row">${name} · 缺少匹配操作点，请手动选择。</div>`;

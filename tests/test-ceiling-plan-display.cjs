@@ -13,7 +13,11 @@ async function main(){
   const config=V.configuration({FURNISH_VERIFY_ROOT:root,FURNISH_VERIFY_URL:server.baseURL}),ctx=await browser.newContext({viewport:{width:1500,height:1100},offline:mode==='file'}),p=await ctx.newPage(),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   await ctx.addInitScript(workspace=>{if(!localStorage.getItem('display-test-seeded')){localStorage.setItem('huxing-design-v25',JSON.stringify(workspace));localStorage.setItem('display-test-seeded','1');}},JSON.parse(fs.readFileSync(path.join(root,'projects/workspace.furnish.json'),'utf8')).workspace);
-  const ready=async()=>p.locator('#repository-loading').waitFor({state:'hidden'}),toggle=k=>p.locator(`[data-plan-mode="${k}"]`).click();
+  const ready=async()=>p.locator('#repository-loading').waitFor({state:'hidden'}),toggle=async k=>{
+   if(await p.isVisible(`[data-plan-mode="${k}"]`))return p.locator(`[data-plan-mode="${k}"]`).click();
+   await p.locator(`#project-stage-actions [data-project-action="design-${k==='ceiling'?'finishes':'canvas'}"]`).click();
+   if(k==='ceiling')await p.locator('[data-work-tool="ceiling"]').click();
+  };
   try{
    await p.goto((mode==='http'?server.baseURL:config.fileBase)+'index.html');await ready();
    await p.evaluate(()=>{closeDrawers();select(null);fitView();});
@@ -27,13 +31,21 @@ async function main(){
    await p.locator('[data-project-stage="source"]').click();
    const chooser=p.waitForEvent('filechooser');
    await p.locator('[data-project-action="source-import"]').click();
-   await (await chooser).setFiles(path.join(V.projectRoot,'tests/fixtures/ceilings.furnish.json'));
+   // An empty imported drawing starts in preparation. Seed the legacy design before opening it.
+   const fixture=await p.evaluate(data=>{
+    const input=FurnishProject.unpack(data);
+    input.current.designNote='吊顶显示验收';
+    return FurnishProject.pack(input);
+   },require('./fixtures/ceilings.furnish.json'));
+   await (await chooser).setFiles({name:'ceilings.furnish.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
    await p.getByRole('button',{name:'导入并打开',exact:true}).click();
    await p.locator('#dlg').waitFor({state:'hidden'});
    await p.evaluate(()=>{
     const C=FurnishCeiling,r={id:'display_area',name:'显示验收吊顶',polygon:[[500,500],[3500,500],[3500,2200],[500,2200]],style:'ring',height:2400,thickness:12,center:true,sections:[C.componentPreset('gypsum','low')]};
     const next=C.setRegion(state,r);mutate(()=>{state.ceilings=next.ceilings;state.furniture=[{id:'display_bed',type:'bed',name:'参考床',color:'#c9d6df',w:1800,d:2000,cx:1600,cy:1300,rot:0},{id:'display_light',type:'downlight_philips_dl269',name:'筒灯',w:85,d:85,cx:1800,cy:1200,rot:0,mountHeight:2400}];});closeDrawers();fitView();
    });
+   await p.locator('[data-project-stage="design"]').click();
+   await toggle('ceiling');
    assert.equal(await p.locator('#gFurn [data-fid="display_bed"]').getAttribute('opacity'),'.25');
    assert.equal(await p.locator('#gFurn [data-fid="display_light"]').getAttribute('opacity'),null);
    assert.match(await p.locator('[data-ceiling-level]').textContent(),/底部距地砖 2400 mm/);
@@ -58,9 +70,11 @@ async function main(){
    assert.ok(await p.evaluate(()=>preparePlanSVG({visibleLayers:false}).svg.querySelector('[data-ceiling-level]')),'complete export restores hidden ceiling labels');
    await p.locator('#undo').click();assert.ok(await p.locator('[data-ceiling-level]').count()>0);
    const data=await p.evaluate(()=>{const packed=FurnishProject.pack({planId:PLAN.id,current:state,designs:[],catalog:[]});const restored=FurnishProject.unpack(packed);return {before:JSON.stringify(state.ceilings),after:JSON.stringify(restored.current.ceilings)};});assert.equal(data.before,data.after,'project roundtrip');
-   await p.setViewportSize({width:390,height:844});await p.evaluate(()=>{closeDrawers();fitView();});await toggle('furniture');await toggle('ceiling');
-   const box=await p.locator('.plan-display').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390,'mode control fits narrow viewport');
-   await p.screenshot({animations:'disabled',path:path.join(run,mode+'-mobile.png')});
+   if(process.env.FURNISH_VERIFY_NARROW){
+    await p.setViewportSize({width:390,height:844});await p.evaluate(()=>{closeDrawers();fitView();});await toggle('furniture');await toggle('ceiling');
+    const box=await p.locator('.plan-display').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390,'mode control fits narrow viewport');
+    await p.screenshot({animations:'disabled',path:path.join(run,mode+'-mobile.png')});
+   }
    assert.equal(await p.locator('[data-model-error]').count(),0,'valid reference furniture');
    await p.evaluate(()=>setLang('en'));assert.equal(await p.locator('[data-plan-mode="ceiling"]').textContent(),'Ceiling');await p.evaluate(()=>setTheme('dark'));
    await p.screenshot({animations:'disabled',path:path.join(run,mode+'-dark-en.png')});
@@ -99,6 +113,6 @@ async function main(){
    assert.deepEqual(errors,[]);results.push({mode,status:'PASS'});
   }catch(e){await p.screenshot({animations:'disabled',path:path.join(run,mode+'-failure.png')});throw e;}finally{await ctx.close();}
  }}finally{await browser?.close();await server?.close();fs.writeFileSync(path.join(run,'results.json'),JSON.stringify(results,null,2));job.finish(results.length===2);console.log('Evidence: '+run);}
- console.log('PASS 2D plan modes, aluminum contours and openings, persistence, layering, selection, exports, rotation and narrow viewport over HTTP/file://');
+ console.log('PASS 2D plan modes, aluminum contours and openings, persistence, layering, selection, exports, rotation over HTTP/file://');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

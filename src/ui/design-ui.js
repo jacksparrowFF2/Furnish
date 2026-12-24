@@ -599,7 +599,7 @@
   const source={store,work:state,plan:PLAN.id,caseId:D.activeDesign(store,PLAN.id)?.id};
   const isCurrent=()=>store===source.store&&state===source.work&&PLAN.id===source.plan&&D.activeDesign(store,PLAN.id)?.id===source.caseId;
   if(!$('#dlg').hidden)closeDialog();
-  const viewport={...view},scene=is3D()?await View3D.captureInspectionView():null;
+  const viewport={...view},width=viewWidth,height=viewHeight,scene=is3D()?await View3D.captureInspectionView():null;
   if(!isCurrent()||!$('#dlg').hidden)return;
   if(is3D()&&(!scene||scene.mode!=='orbit')){
    done();toast(tr('请先退出漫游并等机位稳定。','Leave walking mode and wait for the camera to settle.'));return;
@@ -612,7 +612,13 @@
    if(mode!==ui.planMode)FurnishElectricalUI.setMode(mode);
    select(selection);validateSel();ui.panelScope=panelScope;renderPanel();drawer('panel',panelOpen);
    if(scene&&is3D())View3D.restoreInspectionView(scene);
-   else if(!is3D()){Object.assign(view,viewport);applyView();}
+   else if(!is3D()){
+    // Restore the saved center even when locating temporarily exposed an extra toolbar row.
+    Object.assign(view,viewport);
+    view.x0-=(viewWidth-width)/2/view.s;
+    view.y0-=(viewHeight-height)/2/view.s;
+    applyView();
+   }
    done();
   };
   locate(back);

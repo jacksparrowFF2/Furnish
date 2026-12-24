@@ -42,7 +42,7 @@ async function main(){
     await page.evaluate(()=>select(null));
     for(const id of ['canvas','finishes','services','experience','space']){
      await action('design-'+id);
-     assert.ok(await page.locator('#workspace-tools[data-section="design-'+id+'"] button').first().isVisible(),id);
+     assert.ok(await page.locator('#workspace-tools[data-section="design-'+id+'"] button:visible').first().isVisible(),id);
     }
     await shot('review');
     await page.locator('[data-index-issue]').first().click();

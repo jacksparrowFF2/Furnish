@@ -594,10 +594,22 @@ body:has(#stay[open]) #view3d > :not(canvas) { visibility:hidden!important }
 #workspace-tools .btn:hover,#workspace-tools .btn:focus-visible,#workspace-tools .btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
 #workspace-tools[data-section="design-canvas"]{grid-template-columns:1fr 1fr}
 #workspace-tools[data-section="design-canvas"] .btn{justify-content:center;background:var(--panel);border:1px solid var(--line);padding:5px}
-body:not(.electrical-mode) #workspace-tools:not([hidden],[data-section="design-canvas"])~:is(#catalog-tabs,#libTools,#lib,#lib3d),
-body.electrical-mode #workspace-tools:not([hidden],[data-section="design-services"])~:is(#catalog-tabs,#libTools,#lib,#lib3d){display:none}
-body.electrical-mode #workspace-tools[data-section="design-services"]{grid-template-columns:1fr 1fr}
-body.electrical-mode #workspace-tools[data-section="design-services"] .btn{padding:5px;font-size:12px}
+#workspace-tools:not([hidden],[data-section="design-canvas"])~:is(#catalog-tabs,#libTools,#lib3d),
+#workspace-tools:not([hidden],[data-section="design-canvas"],[data-mode="electrical"][data-section="design-services"])~#lib{display:none!important}
+#workspace-tools[data-section="design-services"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+#workspace-tools[data-section="design-services"] .btn{padding:8px;font-size:12px;background:var(--panel);border:1px solid var(--line);justify-content:center;text-align:center}
+#workspace-tools[data-section="design-services"] .btn:is(:hover,[aria-pressed=true],[aria-expanded=true]){background:var(--accent-soft);border-color:var(--accent-ink);color:var(--accent-ink)}
+#workspace-tools>h3{grid-column:1/-1;font-size:12px;color:var(--muted);margin:8px 4px 3px;font-weight:550}
+#workspace-tools>.btn[hidden]{display:none}
+#workspace-tools:not([data-section="design-services"],[data-section="design-canvas"])>[data-work-tool]{min-height:36px;padding:7px 10px}
+#workspace-tools:not([data-section="design-services"],[data-section="design-canvas"])>[data-work-tool]:after{content:'›';margin-inline-start:auto;color:var(--muted)}
+#workspace-tools[data-section="design-space"] .issue-index{padding-top:4px}
+#workspace-tools[data-section="design-space"] .issue-index h3{margin:8px}
+#workspace-tools[data-section="design-space"] .issue-results button[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent-ink)}
+#workspace-tools[data-section="design-space"] .issue-results b{overflow-wrap:anywhere}
+#workspace-tools[data-section="design-space"] .issue-results small{line-height:1.45}
+#workspace-tools[data-section="design-space"] .issue-results{min-width:0}
+#workspace-tools[data-section="design-space"]{grid-template-columns:minmax(0,1fr)}
 #delivery-workspace .sheet-choice{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:3px}
 .sheet-choice input{accent-color:var(--accent-ink)}
 .sheet-choice .btn:has(img){display:grid;grid-template-columns:1fr auto}
