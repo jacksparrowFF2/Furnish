@@ -60,6 +60,7 @@ module.exports=async(p,V)=>{
  await p.mouse.move(10,10);
  await V.screenshot('supply');
  await p.locator('[data-light-panel="outside"]').hover();
+ await p.evaluate(()=>applyView());
  await p.locator('[data-supply-target="inside"].light-preview').waitFor({state:'attached',timeout:3000});
  assert.equal(await p.locator('[data-light-route].light-preview').count(),2);
  assert.equal(await p.locator('g.light-preview [data-light-id]').count(),2);
@@ -104,7 +105,10 @@ module.exports=async(p,V)=>{
  for(const rotation of [0,90,180,270]){
   const errors=await p.evaluate(rotation=>{
    state.drawing={...state.drawing,rotation};
+   // At overview scale even the single-key panel uses a pin, independent of sidebar width.
    renderAll();
+   view.s=1/20;
+   applyView();
    const actual=(node,x,y)=>new DOMPoint(x,y).matrixTransform(node.getScreenCTM());
    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
    const supply=document.querySelector('[data-supply-route] [stroke-dasharray]');

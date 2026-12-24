@@ -46,7 +46,7 @@ globalThis.FurnishElectricalUI=(()=>{
   if(globalThis.FurnishWaterUI?.hasDraft()){drawer('panel',true);return toast('请先保存或取消水路草稿');}
   if(globalThis.FurnishWiringUI?.hasDraft()){drawer('panel',true);return toast('请先保存或取消布线草稿');}
   if(mode==='electrical'&&ui.planMode===mode&&!globalThis.FurnishWaterUI?.active()&&!globalThis.FurnishWiringUI?.active())return;
-  lightFocus=null;
+  lightFocus=null;previewCard=null;
   if(mode!=='electrical')setListOpen(false);
   if(active())clearActionPreview();
   endDrag(true);closeFabEditor(false);if(!$('#dlg').hidden)closeDialog();
@@ -74,7 +74,7 @@ globalThis.FurnishElectricalUI=(()=>{
   const markers=relatedIds().map(getF).filter(f=>f&&(!active()||visibleAt(f.cx,f.cy))&&FurnishLayers.visible(state,FurnishLayers.furnitureKey(f)));
   return markers.map(f=>`<g transform="rotate(${drawingRotation()})" pointer-events="none"><circle data-electrical-peer="${esc(f.id)}" cx="${f.cx}" cy="${f.cy}" r="${17/view.s}" fill="none" stroke="#00877e" stroke-width="3" vector-effect="non-scaling-stroke"/></g>`).join('');
  }
- let lightFocus=null,lightFilter='';
+ let lightFocus=null,lightFilter='',previewCard=null;
  const lightStyles={
   smart:{color:'#009ca6',label:'智能开关'},
   conventional:{color:'#e36d17',label:'常规开关'}
@@ -125,9 +125,13 @@ globalThis.FurnishElectricalUI=(()=>{
    node.classList.toggle('light-muted',selected.size>0&&!active);
   }
  }
- function bindPreview(node,id){
-  node.onpointerenter=e=>{if(e.pointerType!=='touch')previewLighting(id);};
-  node.onpointerleave=()=>previewLighting(null);
+ function bindPreview(node,id,card=false){
+  node.onpointerenter=e=>{
+   if(e.pointerType==='touch')return;
+   previewCard=card?node:null;
+   previewLighting(id);
+  };
+  node.onpointerleave=()=>{previewCard=null;previewLighting(null);};
  }
  // Route in drawing pixels between physical terminals. The label positions
  // can change independently with zoom, rotation and neighbouring labels.
@@ -290,6 +294,8 @@ globalThis.FurnishElectricalUI=(()=>{
   if(!exporting&&!focused){
    previewMaps.set(g,{lights,routes,supplies});
    for(const node of g.querySelectorAll('g[data-light-focus]'))bindPreview(node,node.dataset.lightFocus);
+   // A sidebar transition redraws the SVG without another pointerenter on the card.
+   if(previewCard?.isConnected&&g.isConnected)previewLighting(previewCard.dataset.lightRow??previewCard.dataset.lightPanel);
   }
  }
  function compactTargetNames(names){
@@ -316,6 +322,7 @@ globalThis.FurnishElectricalUI=(()=>{
   }).join('');
  }
  function lightingPanel(p){
+  previewCard=null;
   const {lights,routes,supplies,focused,highlight}=lightMap();
   const {targets}=actionCatalog(),panels=new Map();
   for(const route of [...supplies,...routes]){
@@ -371,7 +378,7 @@ globalThis.FurnishElectricalUI=(()=>{
   p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
   for(const b of p.querySelectorAll('[data-light-row],[data-light-panel]')){
    const id=b.dataset.lightRow??b.dataset.lightPanel;
-   bindPreview(b,id);
+   bindPreview(b,id,true);
    b.onclick=()=>{
     focusLight(id,true);
     const next=[...p.querySelectorAll('[data-light-row],[data-light-panel]')].find(el=>(el.dataset.lightRow??el.dataset.lightPanel)===id);
