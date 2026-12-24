@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const assert=require('node:assert/strict'),{once}=require('node:events');
 const root=path.resolve(__dirname,'..');
 const {createRun}=require('../scripts/lib/test-artifacts.cjs');
-const {runtimeFiles}=require('../scripts/package-desktop.cjs');
+const {prepareWorkspace}=require('../scripts/lib/electron-diagnostics.cjs');
 const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -43,12 +43,8 @@ async function main(){
  const profile=job.discard('profile');
  let desktop=null,stoppedPid=null,knownBackend=null,error;
  try{
-  const workspace=path.join(job.dir,'workspace');
-  for(const name of ['src','styles','vendor','assets','templates','index.html','manifest.webmanifest']){
-   job.copy(path.join(root,name),path.join('workspace',name));
-  }
-  const disk=job.copy(source,'workspace/projects/workspace.furnish.json',{disposable:false});
-  for(const name of runtimeFiles)job.copy(path.join(root,'scripts',name),'workspace/scripts/'+name);
+  const {workspace}=prepareWorkspace(job,{source});
+  const disk=path.join(workspace,'projects/workspace.furnish.json');
   const directory=path.dirname(disk),lock=path.join(directory,'.workspace.lock');
   assert.equal(hash(disk),initialHash);assert.deepEqual(lockFiles(directory),[]);
   const port=await freePort(),url='http://127.0.0.1:'+port;
@@ -90,9 +86,9 @@ async function main(){
    if(!f)throw Error('No suitable editable furniture');
    if(!propertyPanelVisible())document.querySelector('.app').classList.remove('hide-panel');
    selectIds([f.id]);
-   return {planId:PLAN.id,designId:store.activeDesigns?.[PLAN.id],furnitureId:f.id,name:f.name,oldPrice:f.price??null,furniture:state.furniture.length,mode:repositoryClient.status.mode,revision:repositoryClient.revision};
+   return {planId:PLAN.id,designId:store.activeDesigns?.[PLAN.id],furnitureId:f.id,name:f.name,oldPrice:f.price??null,furniture:state.furniture.length,mode:repositoryClient.status.mode,revision:repositoryClient.revision,message:repositoryClient.status.message};
   });
-  assert.equal(selection.mode,'saved');assert.match(selection.revision,/^[a-f0-9]{64}$/);
+  assert.equal(selection.mode,'saved',selection.message);assert.match(selection.revision,/^[a-f0-9]{64}$/);
   checkpoint('Packaged desktop loaded the isolated copy', {...selection,electron:initial.shell.version,shellPid:initial.shellPid,backendPid:initial.backend.pid});
   const value=2637.19;
   const price=initial.page.locator('#fP');
@@ -146,9 +142,11 @@ async function main(){
   assert.notEqual(recovered.backend.pid,initial.backend.pid);
   await recovered.ready();
   const live=await recovered.page.evaluate(id=>{
+   if(!getF(id))throw Error(`恢复后未找到家具 ${id}，当前户型 ${PLAN.id}，${repositoryClient.status.message}`);
    selectIds([id]);
-   return {price:getF(id).price,mode:repositoryClient.status.mode,pending:repositoryClient.pending,revision:repositoryClient.revision,message:repositoryClient.status.message,label:document.querySelector('#saved').textContent};
+   return {planId:PLAN.id,designId:store.activeDesigns?.[PLAN.id],price:getF(id).price,mode:repositoryClient.status.mode,pending:repositoryClient.pending,revision:repositoryClient.revision,message:repositoryClient.status.message,label:document.querySelector('#saved').textContent};
   },selection.furnitureId);
+  assert.equal(live.planId,selection.planId);assert.equal(live.designId,selection.designId);
   assert.equal(live.price,value);assert.equal(live.mode,'saved');assert.equal(live.pending,false);
   assert.match(live.message,/已恢复本机编辑并保存到本地正式文件/);
   assert.ok(result.responses.some(r=>r.stage==='reopened-window'&&r.status===200),JSON.stringify(result.responses));

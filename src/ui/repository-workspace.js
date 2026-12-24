@@ -64,6 +64,18 @@
   autosave.invalidate();store=next;PLAN=target;state=fixWork(store.work[PLAN.id],PLAN);customArchDraft=null;customArchPlanId='';ui.sel=null;undoStack.length=redoStack.length=0;
   applyPlanData();savedAt=store.updatedAt||Date.now();
  }
+ async function restoreWorkspace(input,options){
+  // Product validation depends on the incoming plan's registered models.
+  // Discovery alone can leave the startup plan active during cache recovery.
+  const assets=globalThis.FurnishModelAssets;
+  await assets?.discover(input.planId);
+  try{
+   await assets?.activate(input.planId);
+   applyWorkspace(input,options);
+  }finally{
+   if(PLAN.id!==input.planId)await assets?.activate(PLAN.id);
+  }
+ }
  async function openRecoveries(){
   try{const entries=await request('/recoveries');openDialog({title:'本机恢复副本',wide:true,body:`<p>这些副本保存在本机，不随 Git 同步。载入某个户型会沿用项目导入，可撤销当前布置，并合并命名方案及家具库。</p><div id="repository-recoveries"></div>`,actions:[{label:'关闭'}]});
    const host=$('#repository-recoveries');if(!entries.length){host.textContent='暂无恢复副本。';return;}
@@ -319,8 +331,8 @@
    window.FurnishStorage.releaseInitial?.();
    if(browserOnly){
     await showDrawing();
-    if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))applyWorkspace(saved);
-    await globalThis.FurnishModelAssets?.discover(PLAN.id);
+    if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))await restoreWorkspace(saved);
+    else await globalThis.FurnishModelAssets?.discover(PLAN.id);
     await globalThis.FurnishModelAssets?.ready();
     return;
    }
@@ -336,10 +348,10 @@
    const candidates=opening?[]:[repositoryInitialCache,saved,...FurnishWorkspaceCache.candidates({read:key=>localStorage.getItem(key),key:STORE})];
    const next=await repositoryClient.initialize(candidates);
    if(opening)try{window.sessionStorage.removeItem(openingKey);}catch{/* Storage may be blocked. */}
-   await globalThis.FurnishModelAssets?.discover(next?.planId??PLAN.id);
+   if(!next)await globalThis.FurnishModelAssets?.discover(PLAN.id);
    await showDrawing();
    if(next){
-    applyWorkspace(next,{validated:repositoryClient.loadedValidatedFile});
+    await restoreWorkspace(next,{validated:repositoryClient.loadedValidatedFile});
     if(store.v>=7)store.v=Math.max(store.v,9);
     renderWorkspace();
     stage(3,'正在更新本机恢复缓存…','Updating local recovery cache…');
@@ -369,7 +381,7 @@
   }catch(e){
    await showDrawing('正在打开可用的本机方案…','Opening the available local design…');
    // Do not mark a disconnected file store as saved, or overwrite any cache.
-   if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))try{applyWorkspace(saved);}catch{/* Leave invalid data untouched for manual recovery. */}
+   if(C.workspaceVersions.includes(saved?.v)&&(saved.updatedAt||0)>(store.updatedAt||0))try{await restoreWorkspace(saved);}catch{/* Leave invalid data untouched for manual recovery. */}
    const message='本地正式文件未能加载，已暂停文件保存。可在“保存位置与历史备份”恢复版本，或重启 start-furnish.cmd 后刷新：'+e.message;
    repositoryClient={status:{mode:'error',message},schedule(){},get pending(){return false;},stop(){}};toast(message);
   }finally{saved=null;renderWorkspace();$('#save-now').onclick=()=>saveNow();if(!staticSite){const settings=document.createElement('button');settings.className='btn';settings.id='storage-settings';settings.textContent='保存位置与历史备份';settings.onclick=()=>{$('#fileMenu').open=false;openStorage();};$('#file-storage-actions').append(settings);}if(!browserOnly){const button=document.createElement('button');button.className='btn';button.id='repository-recovery';button.textContent='本机恢复副本';button.onclick=()=>{$('#fileMenu').open=false;openRecoveries();};$('#file-recovery-actions').append(button);}repositoryBooting=false;repositoryResume();progress.value=progress.max;loading.remove();syncSaved();renderDesignBar();

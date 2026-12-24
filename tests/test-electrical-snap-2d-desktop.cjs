@@ -129,10 +129,19 @@ async function main(){
    for(const id of ids){
     await page.locator('[data-electrical-symbol="'+id+'"] circle').click();
     assert.deepEqual(await page.evaluate(()=>selIds()),[id]);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+    assert.equal(await page.evaluate(ids=>{
+     const bar=document.querySelector('#fab.show').getBoundingClientRect();
+     return ids.some(key=>{
+      const box=document.querySelector('[data-electrical-symbol="'+key+'"] circle').getBoundingClientRect();
+      return box.left<bar.right&&box.right>bar.left&&box.top<bar.bottom&&box.bottom>bar.top;
+     });
+    },ids),false,'point actions leave stacked symbols clickable');
     const status=await page.locator('#placement-status').textContent();
     if(rotation%180)assert(status.includes(await page.locator('[data-electrical-symbol="'+id+'"] text').first().textContent())&&status.includes('mm'));
     else assert.equal(status,'');
    }
+   if(rotation===0)await page.locator('#stage').screenshot({path:path.join(job.dir,'stacked-symbols.png')});
    if(rotation%180){
     const focus=async id=>{
      await page.locator('[data-panel-footprint="'+id+'"]').waitFor({state:'attached'});

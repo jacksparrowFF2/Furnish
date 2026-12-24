@@ -348,6 +348,9 @@ function quickActionBounds(){
   if(ui.sel.kind!=='furn'||selIds().length!==1)return;
   const f=getF(ui.sel.id);
   if(!f||!FurnishElectrical.panel(f)&&!furnitureUsesDetailedDesign(f))return;
+  // Stacked points have separate clickable symbols away from the physical panel.
+  const symbol=svg.querySelector(`[data-electrical-symbol="${id}"]`);
+  if(symbol)return symbol.getBoundingClientRect();
   const box=FurnishSnapping.rotateClearanceBox(groupBox([f]),drawingRotation()),matrix=svg.getScreenCTM();
   if(!matrix)return;
   const a=new DOMPoint(box[0],box[1]).matrixTransform(matrix),b=new DOMPoint(box[2],box[3]).matrixTransform(matrix);
@@ -370,7 +373,7 @@ function positionFab(){
   if(rect&&rect.right>bounds.left&&rect.left<bounds.right&&rect.bottom>bounds.top&&rect.top<railTop){
     const width=fab.offsetWidth,height=fab.offsetHeight;
     const left=Math.max(bounds.left+12,Math.min((rect.left+rect.right-width)/2,bounds.right-width-12));
-    const avoid=[...document.querySelectorAll('#boundary-bubble,.space-status,.drawing-compass,#gSel [data-handle],#gSel [data-distance-edit]')]
+    const avoid=[...document.querySelectorAll('#boundary-bubble,.space-status,.drawing-compass,#gSel [data-handle],#gSel [data-distance-edit],#gElectrical [data-electrical-symbol]')]
       .map(el=>el.getBoundingClientRect()).filter(r=>r.left<left+width&&r.right>left&&r.height);
     const top=[rect.bottom+22,rect.top-height-22].find(y=>y>=bounds.top+10&&y+height<railTop-10&&
       !avoid.some(r=>r.top<y+height+6&&r.bottom>y-6));
