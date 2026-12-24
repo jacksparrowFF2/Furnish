@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="styles/tile-presets.css">
 <link rel="stylesheet" href="styles/tile-workspace.css">
 <link rel="stylesheet" href="styles/ceiling-editor.css">
+<link rel="stylesheet" href="styles/editor-workspace.css">
 </head>
 <body>
 <div id="repository-loading">
@@ -218,6 +219,7 @@
         <button class="btn" id="resetBtn" title="重置：恢复默认布置 / 材料 / 墙体 / 门窗 / 视图" data-en-title="Reset furniture, flooring, walls, doors or view"><svg class="i"><use href="#i-reset"/></svg><span class="t" data-en="Reset">重置</span></button>
       </div>
       <div class="design-view-controls">
+        <select id="workspace-room" aria-label="定位房间" data-en-aria="Locate room"></select>
         <div class="grp seg" id="viewSeg" title="切换 2D / 3D (T)" data-en-title="Switch 2D / 3D (T)">
           <span class="pill"></span>
           <button class="btn" data-view="2d" aria-label="2D 平面" data-en-aria="2D Plan">2D</button>
@@ -487,6 +489,7 @@
         <b id="electrical-list-title" data-en="Sockets and switch plates">插座与面板清单</b>
         <button type="button" class="btn" id="electrical-list-close" aria-label="收起插座清单" data-en-aria="Hide socket list"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
+      <input class="editor-filter" type="search" id="point-search" aria-label="查找插座和面板" placeholder="查找房间、编号或设备">
       <div id="electrical-list-rows"></div>
     </aside>
   </div>
@@ -728,6 +731,7 @@
 <script src="src/ui/tile-presets.js"></script>
 <script src="src/ui/tile-workspace.js"></script>
 <script src="src/ui/finish-guide.js"></script>
+<script src="src/ui/editor-workspace.js"></script>
 <script src="src/ui/workspace-navigation.js"></script>
 <script src="src/ui/design-ui.js"></script>
 <script src="src/ui/presentation-ui.js"></script>
@@ -815,6 +819,7 @@ window.View3D = {
   automationCamera:options => impl?.automationCamera(options),
   visit:options=>impl?.openShowcase(options), materialImage:()=>impl?.captureViewportImage(),
   beginOccupancy:session=>impl?.beginOccupancy(session),
+  captureSlide:saved=>impl?.captureSlide(saved),
   captureInspectionView:() => impl?.captureInspectionView(),
   restoreInspectionView:view => impl?.restoreInspectionView(view),
   resetPreviewObservation:() => impl?.resetPreviewObservation(),
@@ -2391,6 +2396,7 @@ function furnitureSceneKey(item){
   if(!objPositionKeys.has(obj.positions))objPositionKeys.set(obj.positions,++nextObjPositionKey);
   return {...shape,obj:{...obj,positions:objPositionKeys.get(obj.positions)}};
 }
+let slideSettings=null;
 function sync(force){
   if (!inited || (!active && !force)) return;
   const materialMode=!!globalThis.FurnishMaterialUI?.active(),materialLookChanged=materialMode!==materialLook;
@@ -2401,7 +2407,7 @@ function sync(force){
   updateEffectControls();
   releaseViewportIfIdle();
   H=FurnishProject.ceilingHeight(state)/1000;
-  const settings=FurnishDesign.sceneSettings(state.scene3d);
+  const settings=FurnishDesign.sceneSettings(slideSettings||state.scene3d);
   if(demo)Object.assign(settings,{furn:true,clearances:false,wallNumbers:false});
   if(rehearsal)Object.assign(settings,{night:rehearsal.night,lamps:rehearsal.lamps,nightLights:rehearsal.nightLights,
     hour:rehearsal.night?23:12,furn:true,clearances:false,wallNumbers:false,labels:false});
@@ -3921,6 +3927,31 @@ async function automationCamera(options){
 }
 // The review sidebar keeps the main scene active. Replanning after a review can
 // clear temporary cutaways, so keep the pose and its observation separately.
+// Render a saved shot without applying its scene options or persisting lens calibration.
+async function captureSlide(saved){
+ if(slideSettings||rehearsal||tourActive||wallView?.face||opt.sunPreview||!viewportCaptureAvailable())throw Error('请先结束临时预览');
+ await automationReady();
+ const before=await captureInspectionView(),c=saved.camera;
+ if(!before||!c||c.focusIds?.some(id=>!getF(id)))throw Error('请重新选择三维取景对象');
+ const point=p=>new THREE.Vector3(wx(p.x),M(p.z),wz(p.y));
+ const enabled=orbit.enabled,work=state;
+ try{
+  orbit.enabled=false;
+  slideSettings=saved.scene;
+  opt.mode=c.mode;sync(true);
+  const shot=pose(point(c.target),point(c.position));
+  setPose(shot);
+  restoreInspectionView({mode:c.mode,pose:shot,rotation:camera.quaternion.clone(),focusIds:c.focusIds?.length?c.focusIds:null,cutaway:true});
+  camera.fov=FurnishNavigation.projection(c.horizontalFov,camera.aspect).vertical;
+  camera.updateProjectionMatrix();
+  await automationReady();
+  return captureViewportImage();
+ }finally{
+  slideSettings=null;orbit.enabled=enabled;
+  opt.mode=before.mode;sync(true);updateProjection();
+  if(state===work)restoreInspectionView(before);
+ }
+}
 async function captureInspectionView(){
  const end=performance.now()+3000;
  while(active&&(anim||fly)&&performance.now()<end)await new Promise(resolve=>setTimeout(resolve,30));
@@ -4011,7 +4042,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {beginOccupancy,openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {beginOccupancy,openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureSlide,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>

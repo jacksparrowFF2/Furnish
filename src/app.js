@@ -615,6 +615,7 @@ $('#dlg').before(dialogAnchor);
 function openDialog({title, body, actions = [], wide = false, floating = false, workspace = false, onOpen, onClose, beforeClose}){
   globalThis.FurnishMaterialUI?.close();
   dialogDragCleanup?.();dialogDragCleanup=null;
+  window.FurnishEditorWorkspace?.clear();
   dialogBeforeClose=beforeClose??null;
   window.FurnishWorkflowTools?.disposeDialog();dialogAfterClose=onClose??null;
   if($('#dlg').hidden)dialogReturnFocus=document.activeElement;
@@ -649,6 +650,7 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
     dialogDragCleanup=()=>{window.removeEventListener('resize',resize);for(const [type,fn]of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up]])head.removeEventListener(type,fn);};
   }
   onOpen?.();
+  window.FurnishEditorWorkspace?.mount();
   window.FurnishDesignUI?.syncStageAction();
   if(workspace){
     $('#dlgBody').scrollTop=0;
@@ -663,6 +665,7 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
 }
 function closeDialog({returnToPrevious=true}={}){
   if(dialogBeforeClose?.()===false)return;
+  window.FurnishEditorWorkspace?.clear();
   dialogDragCleanup?.();dialogDragCleanup=null;dialogBeforeClose=null;
   const after=dialogAfterClose;dialogAfterClose=null;
   window.FurnishWorkflowTools?.disposeDialog();

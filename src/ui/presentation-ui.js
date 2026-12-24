@@ -5,9 +5,10 @@
  const plan=()=>FurnishProject.effectivePlan(PLAN,state),current=()=>C.data(state);
  const trackingKey='furnish-delivery-receipts-v1';
  const exportScope=()=>C.fingerprint([store._repository?.file??null,PLAN.id,FurnishDesign.activeDesign(store,PLAN.id)?.id??null]);
- function exportRecords(){
+ const historyKey=trackingKey+'-history';
+ function exportRecords(storageKey=trackingKey){
   try{
-   const list=JSON.parse(localStorage.getItem(trackingKey)||'[]');
+   const list=JSON.parse(localStorage.getItem(storageKey)||'[]');
    return Array.isArray(list)?list.filter(r=>r&&typeof r.scope==='string'&&typeof r.format==='string'&&Number.isFinite(Date.parse(r.generatedAt))
     &&/^p1-[a-f0-9]{16}$/.test(r.sourceKey)&&Array.isArray(r.sheets)
     &&r.sheets.every(s=>s&&typeof s.number==='string'&&typeof s.name==='string'&&/^p1-[a-f0-9]{16}$/.test(s.contentKey))):[];
@@ -46,10 +47,11 @@
  }
  addEventListener('storage',e=>{if(e.key===trackingKey||e.key===null)refreshProgress();});
  function rememberExport(format,{version,sourceKey,generatedAt,sheets=[]}){
-  const scope=exportScope(),previous=exportRecords().filter(r=>r.scope!==scope||r.format!==format);
+  const scope=exportScope(),last=lastExport(format),previous=exportRecords().filter(r=>r.scope!==scope||r.format!==format);
   try{
    localStorage.setItem(trackingKey,JSON.stringify([{scope,format,version,sourceKey,generatedAt,sheets},...previous].slice(0,60)));
    receiptRevision++;
+   if(last)try{localStorage.setItem(historyKey,JSON.stringify([last,...exportRecords(historyKey)].slice(0,60)));}catch{toast('本机存储不足，只保留最新回执');}
   }catch{return false;}
   window.FurnishDesignUI?.renderProjectFlow();
   return true;
@@ -61,6 +63,7 @@
  function records(){
   const doc=current(),progress=deliveryProgress(),key=C.documentKey(plan(),state),scope=exportScope();
   const receipts=exportRecords().filter(r=>r.scope===scope);
+  const history=[...receipts,...exportRecords(historyKey).filter(r=>r.scope===scope)].sort((a,b)=>Date.parse(b.generatedAt)-Date.parse(a.generatedAt));
   const labels={'report-owner':'用户讲解版','report-contractor':'装修公司交底版','report-both':'完整方案'};
   function name(format){
    if(Object.hasOwn(labels,format))return labels[format];
@@ -76,9 +79,18 @@
    <button class="btn" id="record-pages">讲解图待更新 ${stale} · 人工待确认 ${progress.manualPending}</button>
    <button class="btn" id="record-drawings">查看图页差异</button></section>
    <section><h3>本机最近生成 · ${receipts.length} 种成果</h3>
-   <p>每种格式保留最近一次完整生成的记录。来源变更时，请核对受影响的图页。生成记录不代表文件已发送。</p>
-   ${receipts.length?`<table><thead><tr><th>成果</th><th>生成时间</th><th>版本</th><th>来源</th></tr></thead><tbody>${receipts.map(r=>`<tr><td>${esc(name(r.format))}</td><td>${esc(new Date(r.generatedAt).toLocaleString())}</td><td>${esc(String(r.version||'方案快照'))}</td><td>${r.sourceKey===key?'一致':'有变更'}</td></tr>`).join('')}</tbody></table>`:'<p>暂无完整生成记录</p>'}</section></div>`,
+   <p>本机另保留最近 60 条历史回执，按项目与方案区分。生成记录不代表文件已发送。</p>
+   ${receipts.length?`<table><thead><tr><th>成果</th><th>生成时间</th><th>版本</th><th>来源</th><th>图页复核</th></tr></thead><tbody>${history.map((r,i)=>`<tr><td>${esc(name(r.format))}</td><td>${esc(new Date(r.generatedAt).toLocaleString())}</td><td>${esc(String(r.version||'方案快照'))}</td><td>${r.sourceKey===key?'一致':'有变更'}</td><td>${r.sheets.length?`<button class="btn" data-receipt="${i}">对比当前 · ${r.sheets.length} 页</button>`:'—'}</td></tr>`).join('')}</tbody></table>`:'<p>暂无完整生成记录</p>'}</section></div>`,
    actions:[{label:'返回图册'}],onOpen:()=>{
+    for(const b of document.querySelectorAll('[data-receipt]'))b.onclick=()=>{
+     const r=history[b.dataset.receipt];
+     const set=FurnishContractorExport.current(plan(),r.format.startsWith('contractor-electrical-'));
+     const changes=FurnishContractorDrawings.sheetChanges(set.manifest.sheets,r.sheets);
+     const labels={new:'新增',changed:'变更',removed:'移除'};
+     const result=document.createElement('p');
+     result.textContent=changes.filter(v=>labels[v.status]).map(v=>labels[v.status]+' '+v.number+' '+v.name).join('、')||'图页一致';
+     b.parentElement.replaceChildren(result);
+    };
     $('#record-version').onclick=()=>release(records);
     $('#record-pages').onclick=open;
     $('#record-drawings').onclick=()=>{closeDialog();$('#contractor-format')?.focus();};
@@ -108,9 +120,65 @@
   if(current().pages.length>=C.limits.pages)return toast('讲解页已达上限');
   editPage();$('#presentation-capture').click();
  }
+ async function refreshPages(pages,button){
+  const work=state,scope=exportScope(),key=C.documentKey(plan(),state),sourceKey=C.sourceKey(plan(),state);
+  const results=new Map(),was3D=is3D(),dialog=document.createElement('dialog');
+  dialog.className='slide-progress';dialog.oncancel=e=>e.preventDefault();
+  document.body.append(dialog);dialog.showModal();
+  try{
+   try{
+    for(const page of pages){
+     dialog.textContent='按原视角更新 '+(results.size+1)+' / '+pages.length+'　'+page.title;
+     if(!button.isConnected||state!==work||scope!==exportScope())throw Error('已退出讲解或切换方案');
+     if(C.pageState(page,plan(),state).missing.length)throw Error(page.title+' 的关联对象已删除，请先修正关联');
+     if(page.capture.kind==='2d')results.set(page.id,await capture('2d'));
+     else{
+      if(!is3D()){
+       if(ui.planMode==='lighting'||ui.mA)throw Error('请先结束排灯或测量');
+       await setView('3d');
+      }
+      const raw=await View3D.captureSlide(page.capture);
+      if(!raw)throw Error('无法采集三维图');
+      results.set(page.id,{...page.capture,image:await bitmap(raw),createdAt:new Date().toISOString(),sourceKey});
+     }
+    }
+   }finally{if(!was3D&&is3D())await setView('2d');}
+   if(!button.isConnected||work!==state||scope!==exportScope()||key!==C.documentKey(plan(),state))throw Error('讲解或方案已变更');
+   apply(v=>{for(const page of v.pages)if(results.has(page.id))page.capture=results.get(page.id);});
+   open();
+  }catch(e){if(button.isConnected)error(Error('未更新图片 · '+e.message));}
+  finally{dialog.close();dialog.remove();}
+ }
+ function mountPages(p,effective){
+  const columns=$('.presentation-columns'),stage=document.createElement('section');
+  stage.className='presentation-stage';
+  columns.firstElementChild.after(stage);
+  const stale=p.pages.filter(page=>C.pageState(page,effective,state).stale);
+  const update=document.createElement('button');
+  update.className='btn';update.id='refresh-slides';update.textContent='更新过期图片 · '+stale.length;
+  update.disabled=!stale.length;update.onclick=()=>refreshPages(stale,update);
+  $('#presentation-preview-show').after(update);
+  stage.textContent='新增讲解页后，在此核对图片与说明。';
+  p.pages.forEach((page,i)=>{
+   const item=columns.querySelectorAll('ol li')[i],pick=document.createElement('button');
+   pick.className='btn slide-pick';pick.textContent=(i+1)+'　'+page.title;
+   item.querySelector('strong').replaceWith(pick);
+   pick.onclick=()=>{
+    for(const b of columns.querySelectorAll('.slide-pick'))b.setAttribute('aria-pressed',String(b===pick));
+    stage.innerHTML=`<h3>${esc(page.title)}</h3>${page.capture?`<img alt="${esc(page.title)}" src="${esc(page.capture.image)}">`:'<p>未采集图片</p>'}
+     ${Object.entries(C.fields).filter(([k])=>page[k]).map(([k,label])=>`<h4>${esc(label)}</h4><p>${esc(page[k])}</p>`).join('')}`;
+    if(C.pageState(page,effective,state).stale){
+     const one=document.createElement('button');one.className='btn';one.textContent='旧图 · 按原视角更新此页';
+     one.onclick=()=>refreshPages([page],one);stage.querySelector('img').before(one);
+    }
+   };
+   if(!i)pick.click();
+  });
+ }
  function open(){
   const p=current(),effective=plan();
   openDialog({workspace:'delivery-presentation',title:'方案讲解与交付',wide:true,body:`<div class="presentation"><p class="project-note">按“需求 → 做法 → 依据 → 取舍”组织讲解。三维视角在主画布调整后采集；平面图采集完整成果图。方案变更后旧图会标记待更新。</p><h3>${esc(p.title||PLAN.name+' · 设计讲解')}</h3><p class="presentation-copy">${esc(p.overview||'尚未填写设计目标。')}</p><p>${summary()}</p><div class="presentation-actions"><button class="btn" id="presentation-preview-show">演示预览</button><button class="btn" id="presentation-overview">编辑标题与目标</button><button class="btn" id="presentation-release">记录交付版本</button><button class="btn" id="presentation-export">导出交付成果</button></div><div class="presentation-columns"><section><h3>讲解页 <small>${p.pages.length} / ${C.limits.pages}</small></h3><button class="btn primary" id="presentation-add" ${p.pages.length>=C.limits.pages?'disabled':''}>新增讲解页</button><ol class="presentation-list">${p.pages.map((page,i)=>{const s=C.pageState(page,effective,state);return `<li><strong>${esc(page.title)}</strong><p>${esc(C.audiences[page.audience])} · ${page.capture?s.stale?'图片待更新':'已采集 '+page.capture.kind.toUpperCase():'未采集图片'}${s.missing.length?' · '+esc(s.missing.join('；')):''}</p><div class="presentation-actions"><button class="btn" data-page-edit="${esc(page.id)}">编辑／采图</button>${page.capture?.kind==='3d'?`<button class="btn" data-page-view="${esc(page.id)}">回到视角</button>`:''}<button class="btn" data-page-up="${esc(page.id)}" ${i===0?'disabled':''}>上移</button><button class="btn" data-page-down="${esc(page.id)}" ${i===p.pages.length-1?'disabled':''}>下移</button><button class="btn" data-page-delete="${esc(page.id)}">删除</button></div></li>`;}).join('')||'<li>每页说明一个设计重点，可关联房间和家具。</li>'}</ol></section><section><h3>待确认事项</h3><button class="btn" id="presentation-issue-add" ${p.issues.length>=C.limits.issues?'disabled':''}>新增待确认事项</button><ul class="presentation-list">${p.issues.map(i=>`<li><strong>${esc(i.text)}</strong><p>${esc(C.issueState(i,effective,state))} · ${esc(i.assignee||'责任方待定')}</p><div class="presentation-actions"><button class="btn" data-issue-edit="${esc(i.id)}">编辑／确认</button><button class="btn" data-issue-delete="${esc(i.id)}">删除</button></div></li>`).join('')||'<li>尚未记录人工待确认事项；自动空间核对另见成果报告。</li>'}</ul></section></div><p id="presentation-error" class="project-error" role="alert"></p></div>`,actions:[{label:'关闭'}],onOpen:()=>{
+   mountPages(p,effective);
    $('#presentation-preview-show').onclick=()=>preview();
    $('#presentation-overview').onclick=overview;$('#presentation-release').onclick=release;$('#presentation-export').onclick=()=>FurnishDesignUI.delivery();$('#presentation-add').onclick=()=>editPage();$('#presentation-issue-add').onclick=()=>editIssue();
    for(const b of document.querySelectorAll('[data-page-edit]'))b.onclick=()=>editPage(b.dataset.pageEdit);
@@ -137,8 +205,8 @@
    }}]});
  }
  async function bitmap(source){const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('无法读取当前画布图像'));image.src=source;});const canvas=document.createElement('canvas'),ratio=Math.min(1,1280/image.width,960/image.height);canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);for(const quality of [.86,.72,.55]){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=C.limits.image)return result;}throw Error('当前图片过大，请缩小视口后重新采集');}
- async function capture(){
-  const activePlan=PLAN.id,work=state,sourceKey=C.sourceKey(plan(),state),scene=clone(FurnishDesign.sceneSettings(state.scene3d));let image,camera,kind=is3D()?'3d':'2d';
+ async function capture(kind=is3D()?'3d':'2d'){
+  const activePlan=PLAN.id,work=state,sourceKey=C.sourceKey(plan(),state),scene=clone(FurnishDesign.sceneSettings(state.scene3d));let image,camera;
   if(kind==='3d'){await View3D.automationReady();const c=await View3D.automationCamera();if(!c)throw Error('三维视角尚未就绪');camera={mode:c.mode,position:c.position,target:c.target,horizontalFov:c.horizontalFov,focusIds:c.focusIds};image=View3D.image();if(!image)throw Error('请结束临时预览后重新采集');}
   else {const prepared=preparePlanSVG({light:true,visibleLayers:false}),s=prepared.svg,size=FurnishDrawing.rasterSize(prepared.bounds);s.setAttribute('width',size.width);s.setAttribute('height',size.height);image='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(s));}
   image=await bitmap(image);
@@ -174,5 +242,5 @@
    return `<article class="presentation-page"><h2>${index+1}. ${esc(page.title)}</h2><p class="note">讲解页编号：${esc(page.id)}${room?' · 房间：'+esc(state.rooms[room.id]?.name||room.name):''}${refs.length?'<br>关联家具：'+esc(refs.join('、')):''}</p>${s.missing.length?'<p class="presentation-warning">'+esc(s.missing.join('；'))+'</p>':''}${page.capture?(s.stale?'<p class="presentation-warning">方案已变更，本页图片待重新采集；旧图未作为当前方案展示。</p>':`<figure><img src="${page.capture.image}" alt="${esc(page.title)}"><figcaption>${page.capture.kind==='3d'?'三维示意':'平面布置'} · 采集时间 ${esc(page.capture.createdAt)}；以尺寸标注及确认资料为准。</figcaption></figure>`):'<p class="note">本页尚未采集图片。</p>'}${Object.entries(C.fields).filter(([field])=>audience!=='owner'||field!=='instruction').filter(([field])=>page[field]).map(([field,label])=>`<h3>${label}</h3><p>${text(page[field])}</p>`).join('')}</article>`;
   }).join('')}<h2>人工待确认事项</h2>${p.issues.length?`<table><thead><tr><th>编号／事项</th><th>责任方</th><th>状态</th><th>依据／结论</th></tr></thead><tbody>${p.issues.map(i=>`<tr><td>${esc(i.id)}<br>${text(i.text)}</td><td>${esc(i.assignee||'待定')}</td><td>${esc(C.issueState(i,effective,state))}</td><td>${text(i.basis||'尚未记录')}</td></tr>`).join('')}</tbody></table>`:'<p>尚未记录人工事项；不表示全部施工条件已经确认。</p>'}</section>`;
  }
- window.FurnishPresentationUI={open,records,addView,release,editIssue,capture,recall,reportSection,lastExport,rememberExport,deliveryProgress,forgetExports:()=>localStorage.removeItem(trackingKey)};
+ window.FurnishPresentationUI={open,records,addView,release,editIssue,capture,recall,reportSection,lastExport,rememberExport,deliveryProgress,forgetExports:()=>{localStorage.removeItem(trackingKey);localStorage.removeItem(historyKey);refreshProgress();}};
 })();

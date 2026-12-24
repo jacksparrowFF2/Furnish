@@ -46,6 +46,7 @@ function open(delivery=false,deviceId){
     <label>状态<select id="ut-status"><option value="">设计和竣工</option><option value="0">设计</option><option value="1">竣工实测</option></select></label>
     <button class="btn" id="ut-view">三维透视</button></div>
    ${device?`<label><input type="checkbox" id="ut-device" checked> 仅显示端点关联「${esc(device.name)}」的管线</label>`:''}
+   <label id="ut-find">查找管线或设备<input id="ut-query" type="search" placeholder="在当前回路中筛选"></label>
    <div id="ut-summary" class="lr-summary"></div>
    <div id="ut-report"></div><div id="ut-bill"></div>
   </div></div>`,onOpen:install});
@@ -62,13 +63,15 @@ function open(delivery=false,deviceId){
   tabs.forEach((_,i)=>q('tab'+i).onclick=guarded(()=>{
    tabs.forEach((_,j)=>{q('tab'+j).classList.toggle('primary',i===j);q('tab'+j).setAttribute('aria-pressed',String(i===j));});
    q('create').hidden=i!==0;q('saved').hidden=i===0;q('report').hidden=i!==1;q('bill').hidden=i!==2;
+   q('find').hidden=i!==1;
    if(i){
     if(!review){review=U.inspect(plan,state,boxes??=U.obstacles(plan,state));groups();}
     render();
    }
   }));
+  q('query').oninput=guarded(render);
   q('kind').onchange=guarded(setSystem);
-  q('create').oninput=e=>{if(!e.target.closest('#ut-preview-body')){choices=[];q('preview-body').replaceChildren();}};
+  q('create').oninput=e=>{if(!e.target.closest('#ut-preview-body')){choices=[];showEndpoints();}};
   q('preview').onclick=guarded(preview);
   q('system').onchange=guarded(()=>{groups();render();});
   for(const id of ['group','status'])q(id).onchange=guarded(render);
@@ -96,7 +99,7 @@ function open(delivery=false,deviceId){
    select.innerHTML=opts([['','手填坐标'],...choices.map(([i,p])=>[i,p.label+' · '+Math.round(p.x)+', '+Math.round(p.y)+(wire&&p.z==null?' · 高度待核':'')])]);
    const index=control?1:key==='a'?1:2;
    select.selectedIndex=choices.length>=index?index:0;
-   select.onchange=()=>fill(key);fill(key);
+   select.onchange=()=>{fill(key);showEndpoints();};fill(key);
   }
   q('a').onchange=()=>{
    fill('a');
@@ -104,8 +107,19 @@ function open(delivery=false,deviceId){
     const i=ports.findIndex(p=>p.light&&ports[value('a')]?.targets?.includes(p.device));
     q('b').value=i<0?'':String(i);fill('b');
    }
+   showEndpoints();
   };
-  if(control)q('a').onchange();
+  if(control)q('a').onchange();else showEndpoints();
+ }
+ function showEndpoints(){
+  const points=['a','b'].map(k=>({x:q(k+'x').valueAsNumber,y:q(k+'y').valueAsNumber}));
+  const frame=q('preview-body');
+  frame.innerHTML='<h3>端点位置</h3>'+diagram(plan,[])+'<p class="muted">A 起点 · B 终点　点击“比较走法”查看路径及待核项。</p>';
+  const map=frame.querySelector('svg'),size=map.viewBox.baseVal.width/40;
+  points.forEach(({x,y},i)=>{
+   if(!Number.isFinite(x)||!Number.isFinite(y))return;
+   map.insertAdjacentHTML('beforeend',`<g transform="translate(${x},${y})"><circle r="${size}" fill="${i?'#266662':'#ac471c'}"/><text fill="white" text-anchor="middle" y="${size*.35}" font-size="${size}">${i?'B':'A'}</text></g>`);
+  });
  }
  function preview(){
   for(const field of q('create').querySelectorAll('input'))if(!field.reportValidity())return;
@@ -146,6 +160,8 @@ function open(delivery=false,deviceId){
  function render(){
   const kind=value('system'),group=value('group'),status=value('status');
   shown=review.rows.filter(l=>(!device||!q('device').checked||[l.fromId,l.toId,l.matchedSwitch].includes(device.id))&&(!kind||kind===l.kind)&&(!group||group===JSON.stringify([l.kind,l.name]))&&(!status||Number(status)===Number(l.built)));
+  const term=q('find').hidden?'':value('query').trim().toLowerCase();
+  if(term)shown=shown.filter(l=>[l.name,title(l.kind),...[l.fromId,l.toId,l.matchedSwitch].map(id=>id&&getF(id)?.name)].join(' ').toLowerCase().includes(term));
   const missing=review.missing.filter(m=>!kind||m.kind===kind);
   q('summary').textContent='当前 '+shown.length+' 条 · '+shown.filter(l=>l.issues.length).length+' 条待核 · 所选系统 '+missing.length+' 个点位待核';
   if(!q('bill').hidden)return bill();

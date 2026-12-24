@@ -6,6 +6,7 @@ function open(){
  if(current){current.dock.querySelector('button').focus();return;}
  const dock=document.createElement('section');dock.id='lighting-preview';dock.setAttribute('aria-label','灯光高清预览');
  dock.innerHTML='<div class="lighting-head"><strong>灯光高清预览</strong><button class="btn" type="button" id="lighting-close">关闭</button></div><div class="lighting-body"><p class="muted">使用当前视角、灯光开关、墙体剖切和可见图层。可继续编辑；画面改变后需重新预览。</p><div class="lighting-controls"><select id="lighting-quality" aria-label="预览画质"><option value="preview">快速 · 1200 px · 128 采样</option><option value="fine">高清 · 1920 px · 1024 采样</option></select><button class="btn primary" id="lighting-start">重新预览</button><button class="btn" id="lighting-stop" disabled>停止</button><a class="btn" id="lighting-download" hidden download="Furnish-灯光预览.png">下载图片</a></div><p id="lighting-status" role="status" aria-live="polite">正在准备…</p><div id="lighting-image"><img alt="渐进光追灯光预览" hidden></div><p class="muted">渐进光追 · 自动降噪。主灯与灯带的未知光通量采用规划估值，画面用于比较氛围，不作为照度验收。</p></div>';
+ window.FurnishEditorWorkspace?.dock(dock);
  document.querySelector('#stage').append(dock);
  const q=s=>dock.querySelector(s),s={dock,frame:null,token:0,busy:false,signature:null,url:null,closed:false};current=s;
  const status=value=>q('#lighting-status').textContent=value;

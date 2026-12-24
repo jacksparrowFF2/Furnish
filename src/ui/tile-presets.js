@@ -3,14 +3,18 @@
 'use strict';
 const C=FurnishTilePresets,T=FurnishWallTiling,F=FurnishFloorFinish,G=FurnishTileGrout,P=FurnishProject,copy=v=>JSON.parse(JSON.stringify(v));
 const labels=FurnishTileParameters.groupLabels;
-let panel=null,selected=null,filter='wall',inspection=false,owner=null,hover=null,down=null;
+let restorePanel=false,panel=null,selected=null,filter='wall',inspection=false,owner=null,hover=null,down=null;
 const effective=()=>P.effectivePlan(PLAN,state),uid=()=>`preset_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
 const all=()=>[...(state.tilePresets?.items||[]),...C.templates()],find=id=>all().find(p=>p.id===id),roomName=id=>state.rooms[id]?.name||id;
 const eligible=(r,kind)=>r.counted!==false&&(kind==='wall'?T.eligible(r,state.rooms[r.id]):true);
 const choices=(entries,value)=>entries.map(([v,n])=>`<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(n)}</option>`).join('');
 function install(next){mutate(()=>{for(const k of ['tilePresets','wallTiling','wallFinishes','floorFinishes','tileGrout']){if(next[k]!==undefined)state[k]=next[k];else delete state[k];}for(const [id,r]of Object.entries(next.rooms))state.rooms[id].mat=r.mat;});}
 function setInspection(value){inspection=!!value;document.querySelector('#stage').classList.toggle('tile-inspection',inspection);if(inspection&&ui.sel?.kind==='furn')select(null);document.querySelectorAll('[data-tile-inspection]').forEach(b=>{b.classList.toggle('on',inspection);b.setAttribute('aria-pressed',String(inspection));b.textContent=inspection?'退出瓷砖观察':'瓷砖观察';});View3D?.refreshTileInspection();}
-function close(){panel?.remove();panel=null;selected=null;hover=null;document.querySelector('#gTilePresetTarget')?.remove();}
+function close(){
+ panel?.remove();panel=null;selected=null;hover=null;document.querySelector('#gTilePresetTarget')?.remove();
+ const restore=restorePanel;restorePanel=false;
+ if(restore&&panes.hidePanel)drawer('panel',true);
+}
 function drawTarget(){
  document.querySelector('#gTilePresetTarget')?.remove();if(!hover||!panel||is3D())return;const room=FurnishWallFinish.spatial(effective()).rooms.find(r=>r.id===hover);if(!room)return;
  const layer=document.createElementNS(svg.namespaceURI,'g');layer.id='gTilePresetTarget';layer.dataset.editOverlay='true';layer.setAttribute('pointer-events','none');layer.innerHTML=`<path d="${(room.rings||[room.poly]).map(p=>'M'+p.map(v=>v.join(',')).join('L')+'Z').join(' ')}" fill="#16857522" fill-rule="evenodd" stroke="#087f6c" stroke-width="4" vector-effect="non-scaling-stroke"/>`;document.querySelector('#gRooms').append(layer);
@@ -20,11 +24,13 @@ function targetAt(x,y,preset){
  const m=document.querySelector('#gRooms').getScreenCTM();if(!m)return;const q=new DOMPoint(x,y).matrixTransform(m.inverse());return FurnishWallFinish.spatial(effective()).rooms.find(r=>eligible(r,preset.kind)&&(r.polys||[r.poly]).some(p=>FurnishZoneGeometry.inside([q.x,q.y],p)))?.id;
 }
 function open(kind=filter){
- closeDialog();closeFabEditor(false);filter=kind==='floor'?'floor':'wall';owner=PLAN.id;drawer('panel',false);if(!panel){panel=document.createElement('aside');panel.id='tile-preset-panel';panel.setAttribute('aria-label','铺贴预设库');document.querySelector('#stage').append(panel);}paint();
+ closeDialog();closeFabEditor(false);filter=kind==='floor'?'floor':'wall';owner=PLAN.id;if(!panel){restorePanel=!narrow()&&!panes.hidePanel;drawer('panel',false);panel=document.createElement('aside');panel.id='tile-preset-panel';panel.setAttribute('aria-label','铺贴预设库');document.querySelector('#stage').append(panel);}paint();
 }
 function paint(){
  if(!panel)return;const items=all().filter(p=>p.kind===filter),active=find(selected);if(!active||active.kind!==filter)selected=null;
  panel.innerHTML=`<div class="tile-preset-head"><div><small>铺贴设计</small><h2>预设库</h2><button class="btn" data-preset-workspace>返回铺砖</button></div><button class="btn" data-preset-close aria-label="关闭预设库">关闭</button></div><div class="tile-preset-tabs" role="group" aria-label="预设类型"><button class="btn ${filter==='wall'?'on':''}" data-preset-kind="wall">墙砖</button><button class="btn ${filter==='floor'?'on':''}" data-preset-kind="floor">地砖</button></div><p class="muted">拖到图中房间，或先选预设，再点房间。打开铺砖后可复制为独立参数，或明确建立持续关联；保存预设只同步仍在跟随的参数组。</p><div class="actions"><button class="btn primary" data-preset-new>新建预设</button><button class="btn" data-preset-capture>保存当前排版</button></div><div class="tile-preset-cards">${items.map(p=>`<article draggable="true" data-preset-card="${esc(p.id)}" class="tile-preset-card ${selected===p.id?'selected':''}"><button data-preset-select="${esc(p.id)}" class="tile-preset-select"><span class="tile-preset-swatch ${p.kind==='floor'?'floor':''}"></span><span><b>${esc(p.name)}</b><small>${p.variants.some(v=>v.bands)?`${p.variants.filter(v=>v.bands).map(v=>v.bands.rows.length+'带').join('／')} · 同墙上下混排`:p.variants.length>1?`${p.variants.length} 个分项 · 可按墙面编号混排`:p.variants[0].layout?`${p.variants[0].layout.width??'—'}×${p.variants[0].layout.height??'—'} mm`:'自定义参数'} · ${p.id.startsWith('builtin_')?'内置':'已保存'}</small></span></button><div class="actions"><button class="btn" data-preset-edit="${esc(p.id)}">${p.id.startsWith('builtin_')?'另存／修改':'编辑'}</button>${p.id.startsWith('builtin_')?'':`<button class="btn" data-preset-bindings="${esc(p.id)}">已关联 ${(state.tilePresets?.bindings||[]).filter(b=>b.presetId===p.id).length} 处</button><button class="btn" data-preset-delete="${esc(p.id)}">删除</button>`}</div></article>`).join('')}</div><section class="tile-preset-targets"><b>点选房间应用</b><p data-preset-hint role="status">${selected?`已选「${esc(find(selected).name)}」，请拖放或点选目标。`:'先选择上方预设；当前排版保留。'}</p><div class="actions">${effective().rooms.filter(r=>eligible(r,filter)).map(r=>`<button class="btn" data-preset-room="${esc(r.id)}" ${selected?'':'disabled'}>${esc(roomName(r.id))}</button>`).join('')}</div></section><p class="muted">默认保留起铺点、对缝关联、标高、层厚及开关。关联只同步应用时勾选的参数；可通过「已关联」解除。预设及关联随项目保存、导出，可撤销。</p>`;
+ const cards=panel.querySelector('.tile-preset-cards');
+ if(cards)window.FurnishEditorWorkspace?.filterRows(cards,'.tile-preset-card','查找预设');
  panel.querySelector('[data-preset-close]').onclick=close;
  panel.querySelector('[data-preset-workspace]').onclick=()=>{close();FurnishTileWorkspace.open({kind:filter});};
  panel.querySelectorAll('[data-preset-kind]').forEach(b=>b.onclick=()=>{filter=b.dataset.presetKind;selected=null;paint();});

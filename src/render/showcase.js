@@ -74,7 +74,8 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
  dialog.innerHTML=`
   <header><strong>${tr('建筑沙盘','Scale model')}</strong>
   <div class="sc-tabs">${modes.map(([key,zh,en])=>'<button data-sc="'+key+'">'+tr(zh,en)+'</button>').join('')}</div>
-  <button data-action="exit">${tr('返回实景','Back to scene')}　Esc</button></header>
+  <div class="sc-actions"><button data-action="focus" aria-pressed="false">${tr('专注图面','Focus view')}</button>
+  <button data-action="exit">${tr('返回实景','Back to scene')}　Esc</button></div></header>
   <div class="sc-frame"><canvas></canvas><div class="sc-labels"></div>
   <div class="sc-zoom"><button data-action="fit">${tr('全屋','Fit all')}</button><button data-action="top">${tr('俯视','Top')}</button><button data-action="save">PNG ↓</button></div>
   <details><summary>${tr('分类显示','Layers')}</summary>${Object.entries(groups).map(([k,v])=>'<label><input type="checkbox" value="'+k+'" '+(['panel','light'].includes(k)?'':'checked')+'>'+tr(...v)+'</label>').join('')}</details>
@@ -602,6 +603,12 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.sc)choose(b.dataset.sc);
   switch(b.dataset.action){
+   case 'focus':{
+    const on=dialog.classList.toggle('sc-focus');
+    b.setAttribute('aria-pressed',String(on));
+    b.textContent=on?tr('恢复面板','Restore controls'):tr('专注图面','Focus view');
+    break;
+   }
    case 'exit':close();break;
    case 'fit':frameBounds(bounds,iso());break;
    case 'top':frameBounds(bounds,new T.Vector3(0,1,.0001).normalize());break;

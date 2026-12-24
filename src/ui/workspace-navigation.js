@@ -42,7 +42,9 @@ const groups={
   ['level','完成面与标高','Floor levels',()=>FurnishFloorFinishUI.openLevels()],
   ['tile','地面铺砖与美缝','Floor tiling',()=>FurnishFloorFinishUI.openUnified()],
   ['wall','墙面立面与铺砖','Wall tiling',()=>FurnishWallTilingUI.openList()],
+  ['presets','铺贴预设库','Tile presets',async()=>{if(is3D())await setView('2d');if(!is3D())FurnishTilePresetUI.open('floor');}],
   ['ceiling','吊顶与剖面','Ceiling',mode('ceiling')],
+  ['ceiling-studio','吊顶区域设计','Ceiling studio',()=>FurnishCeilingDesign.open()],
   ['style','风格与材质','Materials',()=>FurnishMaterialUI.openStyle()],
   ['demolition','拆改工具','Demolition',click('[data-tool="demolish"]')],
   ['design-impact','查看拆改影响','Renovation impact',()=>FurnishDesignUI.openImpactReview()]
@@ -84,19 +86,70 @@ const groups={
 };
 const stage=()=>$('#project-flow [aria-current="step"]')?.dataset.projectStage;
 let current='design-canvas',lastKey='',previousMode,issueList,issueFilter;
+let selectedIssue;
 function reviewIndex(nav){
  const {status,issues}=FurnishWorkflowTools.reviewProgress();
  const filter=ui.spaceFilter||'unresolved';
- if(issueList===issues&&issueFilter===filter+status&&nav.querySelector('.issue-index'))return;
+ const old=nav.querySelector('.issue-index');
+ if(issueList===issues&&issueFilter===filter+status&&old){
+  old.updateDetail();return;
+ }
  issueList=issues;issueFilter=filter+status;
- const rows=status!=='ready'?[]:issues.map((v,index)=>({v,index})).filter(({v})=>
-  filter==='all'||(v.ignored?'accepted':v.pending?'pending':'unresolved')===filter);
- nav.querySelector('.issue-index')?.remove();
+ const rows=status!=='ready'?[]:issues.flatMap((v,index)=>{
+  if(filter!=='all'&&(v.ignored?'accepted':v.pending?'pending':'unresolved')!==filter)return [];
+  const f=getF(v.id),room=v.kind==='passage'?ROOMS.find(r=>r.id===v.id):f&&roomAt(f.cx,f.cy);
+  return [{v,index,category:FurnishProject.explainIssue(v).category,room:room?nm(state.rooms?.[room.id]?.name||room.name):'未分区'}];
+ });
  const index=document.createElement('section');index.className='issue-index';
- const labels={unresolved:tr('需处理','To review'),pending:tr('信息不足','Missing info'),accepted:tr('已核对','Reviewed'),all:tr('全部','All')};
- index.innerHTML='<h3>'+labels[filter]+' · '+(status==='ready'?rows.length:'—')+'</h3>'+rows.slice(0,100).map(({v,index})=>
-  '<button class="btn" data-index-issue="'+index+'"><b>'+esc(nm(v.name))+'</b><small>'+esc(v.message)+'</small></button>').join('');
- nav.append(index);
+ const labels={unresolved:'需处理',pending:'信息不足',accepted:'已核对',all:'全部'};
+ const options=(field,title)=>'<select aria-label="'+title+'"><option value="">'+title+'</option>'+
+  [...new Set(rows.map(r=>r[field]))].map(v=>'<option>'+esc(v)+'</option>').join('')+'</select>';
+ index.innerHTML='<h3></h3><div class="issue-controls"><select aria-label="核对状态">'+Object.entries(labels).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+'</select>'+
+  options('room','全部房间')+options('category','全部类别')+'</div><div class="issue-results"></div>';
+ const [stateFilter,room,category]=index.querySelectorAll('select');
+ stateFilter.value=filter;
+ stateFilter.onchange=()=>{ui.spaceFilter=stateFilter.value;FurnishWorkflowTools.openSpace();sync();};
+ const results=index.querySelector('.issue-results');
+ let visible=[];
+ index.updateDetail=()=>{
+  const cards=$('#panel .space-cards');
+  if(!cards||status!=='ready')return;
+  if($('.app').classList.contains('hide-lib')){
+   if(cards.dataset.issue!=='all'){
+    cards.dataset.issue='all';
+    cards.innerHTML=rows.map(({v})=>FurnishWorkflowTools.issueCard(v)).join('')||'<p>此分类没有事项</p>';
+   }
+   return;
+  }
+  const item=visible.find(r=>r.v===selectedIssue)||visible[0];
+  if(cards.dataset.issue===String(item?.index))return;
+  cards.dataset.issue=String(item?.index);
+  cards.innerHTML=item?FurnishWorkflowTools.issueCard(item.v):'<p>此筛选下没有事项</p>';
+ };
+ const render=()=>{
+  visible=rows.filter(r=>(!room.value||room.value===r.room)&&(!category.value||category.value===r.category));
+  index.querySelector('h3').textContent=labels[filter]+' · '+(status==='ready'?visible.length:'—');
+  results.innerHTML=visible.map(({v,index,room})=>
+   '<button class="btn" data-index-issue="'+index+'" aria-pressed="'+(selectedIssue===v)+'"><b>'+esc(nm(v.name))+'</b><small>'+esc(room)+' · '+esc(v.message)+'</small></button>').join('');
+  index.updateDetail();
+ };
+ room.onchange=category.onchange=render;
+ old?.remove();nav.append(index);render();
+}
+let roomKey;
+function roomPicker(){
+ const picker=$('#workspace-room');
+ const rooms=ROOMS.filter(r=>r.poly?.length).map(r=>[r.id,nm(state.rooms?.[r.id]?.name||r.name)]);
+ const key=JSON.stringify(rooms);
+ if(roomKey===key)return;
+ roomKey=key;
+ picker.replaceChildren(new Option(tr('定位房间','Locate room'),''),...rooms.map(([id,name])=>new Option(name,id)));
+ picker.onchange=()=>{
+  const room=ROOMS.find(r=>r.id===picker.value);picker.value='';
+  if(!room||!ready())return;
+  select({kind:'room',id:room.id});
+  if(is3D())View3D.flyToRoom(room.id);else zoomToBox(bbox(room.poly),400);
+ };
 }
 function sync(action){
  const nav=$('#workspace-tools'),bar=$('#project-stage-actions');
@@ -112,6 +165,7 @@ function sync(action){
  }
  nav.hidden=!design;
  if(!design){bar.removeAttribute('data-module');return;}
+ roomPicker();
  if(previousMode!==ui.planMode){
   previousMode=ui.planMode;
   current=ui.planMode==='ceiling'?'design-finishes':ui.planMode==='furniture'?'design-canvas':'design-services';
@@ -128,6 +182,7 @@ function sync(action){
  if(lastKey!==key){
   lastKey=key;
   nav.dataset.section=current;
+  dispatchEvent(new Event("workspace-section"));
   nav.innerHTML=groups[current].filter(([id])=>id!=='design-impact'||state.architecture?.baseline).map(row=>
    '<button class="btn" type="button" data-work-tool="'+row[0]+'" '+(row[0].startsWith('design-')?'data-project-action="'+row[0]+'"':'')+'>'+text(row)+'</button>').join('');
   const title=$('aside.lib .sidebar-heading b');
@@ -194,7 +249,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   const issue=issueList[Number(row.dataset.indexIssue)];
   if(!issue||!ready())return;
   for(const button of nav.querySelectorAll('[data-index-issue]'))button.setAttribute('aria-pressed',String(row===button));
+  selectedIssue=issue;
   FurnishWorkspace.locateIssue(issue);
+  FurnishWorkflowTools.openSpace();
+  sync();
   drawer('panel',true);
  };
  sync();

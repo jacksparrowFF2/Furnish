@@ -681,6 +681,14 @@ globalThis.FurnishElectricalUI=(()=>{
    row.toggleAttribute('data-electrical-related',peers.includes(row.dataset.electricalId));
   }
  }
+ function matchPoints(){
+  const query=$('#point-search').value.trim().toLowerCase();
+  for(const area of document.querySelectorAll('#electrical-list-rows .electrical-list-group')){
+   const whole=!query||area.querySelector('summary').textContent.toLowerCase().includes(query);
+   for(const row of area.querySelectorAll('.electrical-entry'))row.classList.toggle('editor-unmatched',!whole&&!row.textContent.toLowerCase().includes(query));
+   area.classList.toggle('editor-unmatched',!!query&&!area.querySelector('.electrical-entry:not(.editor-unmatched)'));
+  }
+ }
  function refreshList(){
   if($('#electrical-list-dock').hidden)return;
   const host=$('#electrical-list-rows'),scroll=host.scrollTop;
@@ -689,6 +697,7 @@ globalThis.FurnishElectricalUI=(()=>{
   const area=focused?.closest('[data-electrical-area]')?.dataset.electricalArea;
   host.innerHTML=listContent(E.points(state,canvasEffectivePlan()));
   bindList(host);
+  $('#point-search').oninput=matchPoints;matchPoints();
   host.scrollTop=scroll;
   if(focus){
    const row=findRow(host,focus);
@@ -1051,6 +1060,7 @@ globalThis.FurnishElectricalUI=(()=>{
   const dock=$('#electrical-list-dock'),button=$('#electrical-list'),restoreFocus=dock.contains(document.activeElement);
   if(open)closeDrawers();
   dock.hidden=!open;
+  if(!open)$('#point-search').value='';
   $('.app').classList.toggle('electrical-list-open',open);
   button.setAttribute('aria-expanded',String(open));
   if(open){refreshList();$('#electrical-list-close').focus({preventScroll:true});}

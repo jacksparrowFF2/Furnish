@@ -46,6 +46,8 @@ function renderPanelDetails(){
   const sameObject=!!owner&&p.dataset.propertyOwner===owner;
   const folds=sameObject?new Map([...p.querySelectorAll('[data-property-fold]')].map(el=>[el.dataset.propertyFold,el.open])):new Map();
   renderPanelContent(object);
+  if(p.querySelector('[data-space-filter]'))window.FurnishDesignUI?.syncStageAction();
+  window.FurnishEditorWorkspace?.services(p);
   const card=p.querySelector('.furniture-property-card');
   if(card)propertyShortcuts(card);
   p.dataset.propertyOwner=owner;
@@ -84,6 +86,23 @@ function propertyShortcuts(card){
     };
     nav.append(button);
   }
+  const id=ui.sel.id;
+  const rows=state.renovation||[];
+  const linked=rows.flatMap((row,i)=>row.purchaseRefs?.some(ref=>ref.id===id)?[i]:[]);
+  for(const i of linked){
+    const button=document.createElement('button');
+    button.type='button';button.className='btn';button.textContent='预算 · '+rows[i].name;
+    button.onclick=()=>FurnishWorkspace.open('budget',{budgetIndex:i});
+    nav.append(button);
+  }
+  const purchase=document.createElement('button');
+  purchase.type='button';purchase.className='btn';purchase.textContent='采购';
+  purchase.onclick=()=>{
+    const item=FurnishPurchases.list().items.find(v=>v.ids.includes(id));
+    if(!item)return toast('此对象没有采购条目');
+    FurnishPurchases.open('all',{selection:{id,component:item.component}});
+  };
+  nav.append(purchase);
   const services=document.createElement('button');
   services.type='button';services.className='btn';services.textContent=tr('关联管线','Utilities');
   services.onclick=()=>FurnishUtilityUI.open(false,ui.sel.id);

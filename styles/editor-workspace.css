@@ -1,0 +1,163 @@
+/* Professional surfaces retain the lifecycle and focus boundary of their source editor. */
+#dlg[data-studio] .dlg-head{padding:10px 18px;gap:12px;background:var(--shell-2);color:#fffaf3;flex:none}
+#dlg[data-studio] .dlg-head h3{font-size:16px;font-weight:650;margin-right:auto}
+#dlg[data-studio] .dlg-head .btn{color:inherit;background:var(--shell-3)}
+#dlg[data-studio] .dlg-actions{border-top:1px solid var(--line);padding:10px 16px;flex:none}
+#dlg[data-studio] #dlgBody{background:var(--paper);min-height:0;scroll-padding-block:14px}
+#dlg[data-studio] :is(input,select,textarea,button):focus-visible,.site-index button:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+#dlg[data-studio] .btn{border-radius:6px}
+#editor-strip{display:flex;flex:none;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:6px 16px;background:var(--panel);overflow:auto;white-space:nowrap}
+#editor-strip span{font-size:12px;color:var(--muted);border-right:1px solid var(--line);padding-right:14px}
+#editor-strip button{padding:5px 10px;font-size:12px;min-height:30px}
+#editor-strip [aria-pressed=true],#editor-strip button:hover,.site-index button:hover{background:var(--accent-soft);color:var(--accent-ink)}
+#editor-strip output{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#editor-strip input,.editor-filter{font:inherit;font-size:13px;border:1px solid var(--line);padding:6px 10px;border-radius:6px;background:var(--paper);color:var(--ink);min-width:0;width:100%;box-sizing:border-box}
+#editor-strip input{margin-left:auto;width:clamp(160px,17vw,260px);flex:none}
+.editor-filter{margin-bottom:8px}
+.editor-unmatched{display:none!important}
+#dlg[data-studio] :is(.builder-toolbar,.ceiling-map-tools,.ceiling-tools,.wardrobe-view-tools,.presentation-actions,.budget-navigation){padding:8px;background:var(--panel);border-bottom:1px solid var(--line);gap:6px}
+#dlg[data-studio] :is(.builder-library,.builder-structure,.builder-properties,.tiling-targets,.tiling-settings,.ceiling-controls,.ceiling-studio-sidebar){background:var(--panel);padding:12px;box-sizing:border-box;border:1px solid var(--line);border-radius:7px}
+#dlg[data-studio] .builder-library>.editor-filter{position:sticky;top:0;z-index:2;flex:none}
+#dlg[data-studio] .builder-card{border-radius:5px;box-shadow:none;text-align:left}
+#dlg[data-studio] :is(.builder-library,.builder-details,.tiling-targets,.tiling-settings,.ceiling-controls,.ceiling-studio-sidebar):focus{outline:2px solid var(--accent-ink);outline-offset:-2px}
+#dlg[data-canvas-only] :is(.builder-library,.builder-details,.builder-pane-resizer,.tiling-targets,.tiling-settings,.ceiling-studio-sidebar,.ceiling-controls){display:none!important}
+#dlg[data-canvas-only] :is(.cabinet-design,.tiling-columns,.ceiling-workspace,.ceiling-studio-grid){grid-template-columns:minmax(0,1fr)!important}
+#dlg[data-canvas-only] :is(.builder-workspace,.tiling-preview,.ceiling-studio-canvas,.ceiling-canvases){grid-column:1!important}
+#dlg[data-studio] .ceiling-studio-intro,#dlg[data-studio] .tiling-intro{margin:0 0 8px;font-size:12px;color:var(--muted)}
+#dlg[data-studio] :is(.ceiling-stage-tabs,.tiling-preview>.actions:first-child){position:sticky;top:0;z-index:2;background:var(--panel);padding:6px}
+#dlg[data-studio] :is(.tiling-settings,.ceiling-controls) details{padding:10px 0;border-bottom:1px solid var(--line)}
+#dlg[data-studio] :is(.ceiling-studio-grid,.ceiling-workspace,.tiling-columns){gap:12px}
+#dlg[data-studio] .ceiling-studio-canvas{top:0}
+#dlg[data-studio] :is(.ceiling-map-svg,.ceiling-section){background:var(--card)}
+#dlg[data-studio] .lr-row{box-shadow:none;border-radius:4px;margin:0;border:0;border-bottom:1px solid var(--line);padding:12px;background:var(--panel)}
+#dlg[data-studio] .lr-row:hover{background:var(--soft)}
+#dlg[data-studio] .lr-summary{background:var(--soft);border-inline-start:3px solid var(--accent-ink);padding:12px;font-variant-numeric:tabular-nums}
+#dlg[data-studio] .living-review>.actions:first-child{position:sticky;top:0;z-index:2;background:var(--panel);padding:8px;border-bottom:1px solid var(--line)}
+#dlg[data-studio] .living-review .lr-fields{align-items:end;gap:10px;padding:12px;background:var(--panel);margin:0 0 8px}
+#dlg[data-studio] .living-review .lr-fields label{font-size:12px;color:var(--muted)}
+#dlg[data-studio] .ut-panel{max-width:1500px;margin:auto}
+#dlg[data-studio] :is(.purchase-table,.project-table,#ut-bill table,.delivery-ledger table){font-variant-numeric:tabular-nums}
+#dlg[data-studio] :is(.purchase-table,.project-table,#ut-bill table,.delivery-ledger table) th{background:var(--soft);color:var(--ink);font-weight:600}
+#dlg[data-studio] .purchase-browser{gap:12px}
+#dlg[data-studio] .purchase-browser>div{border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+#dlg[data-studio] :is(.presentation-list li,.delivery-review-rows article){background:var(--panel);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px}
+#dlg[data-studio] .presentation-list{padding:0;list-style-position:inside}
+#dlg[data-studio] .presentation-list li::marker{color:var(--accent-ink);font-weight:600}
+#dlg[data-studio] :is(.report-settings,.presentation-columns>section){padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+#dlg[data-studio] .report-plan{position:sticky;top:0}
+#dlg[data-studio] .report-settings h3{font-size:14px}
+#dlg[data-studio] .report-settings label{line-height:1.6}
+#dlg[data-studio] .report-settings .chiprow{display:grid;gap:6px}
+#dlg[data-studio] .delivery-review-rows{gap:2px}
+#dlg[data-studio] .delivery-ledger section{background:var(--panel)}
+#dlg[data-studio] .presentation-form{max-width:1280px;margin:auto}
+#dlg[data-studio] .presentation-form textarea{min-height:76px}
+#panel .electrical-panel{padding:12px;background:var(--paper)}
+#panel .electrical-panel :is(.actions,.tabs){gap:6px;flex-wrap:wrap}
+#panel .electrical-panel :is(input,select){min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+#panel .electrical-panel :is(.wiring-summary,h3){border-inline-start:3px solid var(--accent-ink);padding-inline-start:10px}
+#panel .electrical-panel :is(.water-row,.wiring-list>button,.light-heading){background:var(--panel);border-radius:5px;border:1px solid var(--line);text-align:left}
+#panel .electrical-panel :is(.water-row,.wiring-list>button,.light-heading):hover{background:var(--accent-soft)}
+#material-panel .material-panel-heading{border-bottom:1px solid var(--line);padding-bottom:8px}
+#material-panel .material-options .btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
+#material-panel .material-current{background:var(--paper);padding:8px;border-radius:6px}
+#blender-dock.editor-expanded,#lighting-preview.editor-expanded{inset:10px;width:auto;max-width:none;max-height:none}
+#lighting-preview .lighting-head,#blender-dock>.blender-dock-head{background:var(--shell-2);color:#fffaf3;padding:8px 12px}
+#lighting-preview .lighting-head strong,#blender-dock .blender-dock-head strong{margin-right:auto}
+.editor-expanded #lighting-image img,.editor-expanded .blender-render img{max-height:55vh;object-fit:contain}
+.site-index{display:flex;flex-wrap:wrap;gap:6px;position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:8px;z-index:1}
+.site-dialog article :is(h2,h3){scroll-margin-top:75px}
+#stay .stay-tools,#stay .stay-footer{border-radius:8px;gap:10px;backdrop-filter:blur(10px)}
+@media(min-width:1101px){
+ #dlg:is([data-studio=wardrobe],[data-studio=ceiling],[data-studio=section],[data-studio=tiles],[data-studio=living])>.dlg-box{width:calc(100vw - 32px);max-width:none;height:calc(100dvh - 32px);max-height:none}
+ #dlg[data-studio=occupancy]>.dlg-box{width:min(920px,95vw)}
+ #dlg[data-studio=wardrobe] #wardrobe-planner{display:grid;grid-template-columns:minmax(400px,42%) minmax(0,1fr);gap:12px;align-items:start}
+ #wardrobe-planner>p:first-child{grid-column:1/-1;margin:0}
+ #dlg[data-studio=wardrobe] #wardrobe-planner>section{margin:0;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+ #wardrobe-planner>section:last-child{grid-column:2;grid-row:2/span 5}
+ #wardrobe-planner>.wardrobe-assumptions,#wardrobe-planner>[data-w-generate],#wardrobe-planner>[data-w-error]{grid-column:1}
+ #wardrobe-planner .wardrobe-placement{grid-template-columns:minmax(0,1fr)}
+ #wardrobe-planner .wardrobe-compare{grid-template-columns:minmax(0,1fr)}
+ #dlg[data-studio=living] .living-review{display:grid;grid-template-columns:255px minmax(0,1fr);gap:12px}
+ #dlg[data-studio=living] .living-review>.actions,#lr-error{grid-column:1/-1}
+ #dlg[data-studio=living] #lr-profile{grid-column:1;grid-row:3;display:flex;flex-direction:column;align-items:stretch;align-self:start;position:sticky;top:54px}
+ #dlg[data-studio=living] :is(#lr-0,#lr-1,#lr-2){grid-column:2;grid-row:3;min-width:0}
+ #dlg[data-studio=living] #lr-profile[hidden]{display:none}
+ #dlg[data-studio] #ut-create:not([hidden]){display:grid;grid-template-columns:minmax(400px,40%) minmax(0,1fr);gap:10px}
+ #ut-create>*{grid-column:1}
+ #ut-create #ut-preview-body{grid-column:2;grid-row:1/span 6}
+ #ut-report .ut-map{float:left;width:48%;position:sticky;top:56px;margin-right:18px}
+ #ut-report{display:flow-root}
+ #dlg[data-studio] .presentation-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ #dlg[data-studio] .presentation-form #presentation-preview{grid-column:1/-1}
+}
+.slide-progress{border:1px solid var(--line);border-radius:10px;padding:25px;background:var(--panel);color:var(--ink)}
+.slide-progress::backdrop{background:#16161675}
+.presentation-stage img{width:100%;max-height:42vh;object-fit:contain;margin-block:12px}
+.presentation-stage p{white-space:pre-wrap;overflow-wrap:anywhere}
+.presentation-stage h4{margin:12px 0 4px}
+.slide-pick{width:100%;white-space:normal;text-align:left;font-weight:650}
+.slide-pick[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
+@media(min-width:1101px){
+ #dlg[data-studio=slides] .presentation-columns{grid-template-columns:minmax(270px,1fr) minmax(315px,1.7fr) minmax(260px,1fr);gap:12px}
+ .presentation-stage{position:sticky;top:0;min-width:0;max-height:70vh;overflow:auto}
+}
+#dlg[data-studio] .dlg-head :is(h3,#dlgTitle,#dlgClose,.btn){color:#fffaf3}
+.issue-controls{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px}
+.issue-controls select{min-width:0;width:100%;padding:6px;background:var(--panel);border-radius:6px;color:var(--ink);border:1px solid var(--line)}
+.issue-controls select:last-child{grid-column:1/-1}
+#panel .electrical-panel :is(.water-row,.wiring-list li button,.electrical-row){padding:10px;border-radius:6px;line-height:1.45;background:var(--panel);border:1px solid var(--line)}
+#panel .electrical-panel :is(.water-row,.wiring-list li button,.electrical-row):is(:hover,[aria-current=true]){background:var(--accent-soft);color:var(--accent-ink)}
+#panel .electrical-panel h3{border-bottom:1px solid var(--line);padding-bottom:10px}
+#material-panel .material-panel-heading{border-bottom:1px solid var(--line);padding-bottom:8px;gap:8px}
+#material-panel .material-modes{background:var(--paper);padding:4px;border-radius:8px}
+#material-panel .material-modes button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
+#material-panel .design-swatch{border-radius:8px;padding:6px}
+@media(min-width:1101px){
+ #dlg[data-studio=network]>.dlg-box{width:min(1400px,96vw)}
+ #net-report{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px;align-items:start;grid-template-rows:auto auto auto 1fr}
+ #net-report>*{grid-column:1;min-width:0}
+ #net-report #net-pages{grid-column:2;grid-row:1/span 4}
+ #net-report label{display:grid;gap:6px}
+ #net-report select{min-width:0;width:100%}
+}
+#dlg[data-studio=living] #dlgBody{flex:1}
+#dlg[data-studio] #ut-preview-body{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+#ut-preview-body .ut-map{width:100%;max-height:45vh}
+#ut-find:not([hidden]){display:flex;align-items:center;gap:8px;margin:8px 0}
+#ut-find input,#cost-locations select{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:5px;padding:6px;min-width:0;max-width:100%}
+#cost-locations[hidden],#ut-report[hidden]{display:none}
+#cost-locations select{flex:1}
+#dlg[data-studio] :is(#price-basis-rows,#delivery-review-rows){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+#dlg[data-studio] :is(#price-basis-rows,#delivery-review-rows) article{padding:12px;margin:0;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+#dlg[data-studio] :is(.ceiling-assembly-tabs,.wardrobe-view-tools,.budget-navigation) button[aria-selected=true]{background:var(--accent-soft);color:var(--accent-ink)}
+#dlg[data-studio] .cab-parameter-group{background:var(--paper);padding:10px;border:1px solid var(--line);border-radius:6px}
+#dlg[data-studio] .cab-parameter-group h4{margin:0 0 10px}
+#workspace-room{max-width:120px;min-height:32px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--ink);font-size:13px}
+@media(max-width:1250px){#workspace-room{display:none}}
+#point-search{margin:8px 10px;width:calc(100% - 20px)}
+#electrical-list-dock .electrical-dock-heading,#tile-preset-panel .tile-preset-head{background:var(--paper);border-bottom:1px solid var(--line);padding:12px}
+#electrical-list-dock .electrical-list-group>summary{padding:10px;background:var(--panel);border-radius:6px}
+#tile-preset-panel .tile-preset-card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px}
+#tile-preset-panel .tile-preset-card.selected{border-color:var(--accent-ink);background:var(--accent-soft)}
+#tile-preset-panel .editor-filter{grid-column:1/-1}
+#dlg[data-studio=preset] [data-preset-variant-fields]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+#dlg[data-studio=preset] [data-preset-group],#dlg[data-studio=manager] .design-manager-panel{padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+#dlg[data-studio=wardrobe] [data-w-model]:empty{display:grid;place-items:center;min-height:200px;background:var(--paper)}
+#dlg[data-studio=wardrobe] [data-w-model]:empty:before{content:'确认放置区域并生成候选后，在这里比较柜体';color:var(--muted);font-size:13px}
+#showcase header{background:#29251f;color:#fffaf3;gap:12px}
+#showcase .sc-actions{display:flex;gap:6px}
+#showcase header .sc-actions button{color:inherit;background:#ffffff12;border-color:#ffffff25}
+#showcase header .sc-actions button:hover,#showcase header .sc-actions button[aria-pressed=true]{background:#fff1dd;color:#773509}
+#showcase.sc-focus[open]{grid-template-rows:48px minmax(0,1fr) 0}
+#showcase.sc-focus :is(.sc-zoom,.sc-tabs,details,footer){display:none}
+#showcase footer{padding-inline:16px;gap:16px;background:#fffaf3}
+#stage #material-panel>.editor-filter{margin:8px 0;max-width:280px}
+#stage #material-panel.folded>.editor-filter{display:none}
+#cameraPanel .camera-panel-head{background:var(--paper);padding:10px 14px}
+#cameraPanel .camera-quick-row,#cameraPanel .camera-fov-row{padding:8px 0;border-bottom:1px solid var(--line)}
+#cameraAdvanced>summary{cursor:pointer;padding:10px 0;color:var(--accent-ink)}
+#dlg[data-studio=solar] .project-grid{grid-template-columns:1fr;background:var(--panel);padding:12px}
+#dlg[data-studio=occupancy] .lr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#dlg[data-studio=occupancy] .lr-fields>label{display:grid;gap:6px}
+#dlg[data-studio=occupancy] #stay-go{grid-column:1/-1;justify-self:end}

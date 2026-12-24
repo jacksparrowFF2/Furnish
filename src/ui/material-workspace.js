@@ -442,6 +442,16 @@ async function compare(){
  finally{restore();}
 }
 
+const sampleQuery=document.createElement('input');
+sampleQuery.className='editor-filter';sampleQuery.type='search';
+sampleQuery.setAttribute('aria-label','查找风格或材质');
+stylePane.before(sampleQuery);
+function matchSamples(){
+ const word=sampleQuery.value.trim().toLowerCase();
+ const list=stylePane.hidden?tray:styleCards;
+ for(const el of list.children)el.classList.toggle('editor-unmatched',!!word&&!el.textContent.toLowerCase().includes(word));
+}
+sampleQuery.oninput=matchSamples;
 function render(){
  panel.hidden=!session;
  button.setAttribute('aria-pressed',String(!!session));
@@ -451,6 +461,12 @@ function render(){
  const styling=session.mode==='style',batch=session.mode==='tiles',t=session.target,all=batch?tileTargets():[],available=all.filter(t=>!locked(t));
  stylePane.hidden=!styling;
  if(styling)renderStyle();
+ const searchScope=JSON.stringify([session.mode,session.target,session.tileKind]);
+ if(searchScope!==sampleQuery.dataset.scope){
+  sampleQuery.dataset.scope=searchScope;sampleQuery.value='';
+ }
+ sampleQuery.placeholder=styling?'查找风格方案':'查找材质样本';
+ if(styling)matchSamples();
  panel.querySelector('[data-material-surface-heading]').hidden=styling;
  const subjects=batch?available:!styling&&t?[t]:[],draft=work();
  const choiceTarget=batch?{kind:'tiles'}:t,choices=subjects.length?samples(choiceTarget):[];
@@ -481,8 +497,9 @@ function render(){
  panel.querySelector('[data-material-count]').textContent=session.preview?staged.join(' · ')+' 待应用':'';
  panel.querySelector('[data-material-apply]').disabled=!session.preview;
  refreshCurrent();
+ sampleQuery.hidden=!styling&&!choices.length;
  const signature=JSON.stringify([choiceTarget,batch&&[session.tileKind,available.length],picked]);
- if(tray.dataset.signature===signature)return;
+ if(tray.dataset.signature===signature)return matchSamples();
  tray.dataset.signature=signature;tray.replaceChildren();
  choices.forEach((sample,i)=>{
   const el=document.createElement('button');
@@ -500,6 +517,7 @@ function render(){
   });
   tray.append(el);
  });
+ if(!styling)matchSamples();
 }
 function choose(target){
  if(!active())return;
@@ -612,7 +630,7 @@ async function open(target,mode=target?'surface':'style'){
  if(active()){if(target)choose(target);else setMode(mode);return;}
  if($('#vMeasure').getAttribute('aria-pressed')==='true')$('#vMeasure').click();
  styleDetails.open=false;
- panel.classList.remove('folded');fold.textContent='收起面板';
+ sampleQuery.value='';panel.classList.remove('folded');fold.textContent='收起面板';
  session={...source,slot:"A",drafts:{},target:null,edits:new Map(),preview:null,scheme:null,light:'plan',mode,tileKind:'all',recent:{},browse:null};
  if(target)choose(target);
  else if(ui.sel?.kind==='room'&&state.rooms[ui.sel.id]&&!L.locked(state,'floor:'+ui.sel.id)){

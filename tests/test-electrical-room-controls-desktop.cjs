@@ -39,6 +39,8 @@ async function main(){
     savedNames:plan.furniture.filter(FurnishElectrical.panel).map(f=>f.name)};
   });
   assert.deepEqual(mcpPoints.points,mcpPoints.ui);
+  // A full project can take longer to rebuild the 3D lights than the legacy fixture.
+  if(await page.evaluate(()=>state.furniture.length>=300))page.setDefaultTimeout(120000);
   assert(mcpPoints.savedNames.every(name=>name===require('../src/core/electrical-core.js').pointName(name)));
   const data=await page.evaluate(()=>{
    const readPoints=()=>FurnishElectrical.points(state,canvasEffectivePlan());
@@ -146,8 +148,13 @@ async function main(){
    const option=target.locator(`option[value="${id}"]`);
    if(await option.count())assert.equal(await option.textContent(),label);
   }
-  const entranceLights=target.locator('option[value="fmvs5p45s1"], option[value="fmvs67k751"], option[value="fmvs67weh2"]');
-  if(await entranceLights.count()===3)assert.deepEqual(await entranceLights.allTextContents(),['玄关筒灯 1','玄关筒灯 2','玄关筒灯 3']);
+  // The four-light fixture also has an entrance downlight in the dining area.
+  const entranceIds=await page.evaluate(()=>['fmvs5p45s1','fmvs67k751','fmvs67weh2','fmxxecs4e1'].filter(id=>getF(id)));
+  const entranceLabels=n=>n===4?['餐厅玄关筒灯 1','玄关筒灯 2','玄关筒灯 3','玄关筒灯 4']:['玄关筒灯 1','玄关筒灯 2','玄关筒灯 3'];
+  if(entranceIds.length>=3){
+   const entranceLights=target.locator(entranceIds.map(id=>`option[value="${id}"]`).join(', '));
+   assert.deepEqual(await entranceLights.allTextContents(),entranceLabels(entranceIds.length));
+  }
   await target.selectOption(data.lamp);
   if(await otherTargets.count()){
    await otherTargets.uncheck();
@@ -230,7 +237,9 @@ async function main(){
   await controls.locator('[data-action-test="1:double"]').click();
   await controls.locator('.electrical-switch-face').scrollIntoViewIfNeeded();
   await page.screenshot({path:path.join(job.dir,'switch-actions.png')});
-  assert.equal(JSON.parse(fs.readFileSync(path.join(work,'projects/workspace.furnish.json'),'utf8')).version,stored.some(a=>a.action==='cycle')?113:112);
+  const baseVersion=JSON.parse(fs.readFileSync(source,'utf8')).version;
+  const switchVersion=stored.some(a=>a.action==='cycle')?113:112;
+  assert.equal(JSON.parse(fs.readFileSync(path.join(work,'projects/workspace.furnish.json'),'utf8')).version,Math.max(baseVersion,switchVersion));
   await page.reload();
   await page.locator('#repository-loading').waitFor({state:'hidden'});
   assert.deepEqual(await page.evaluate(id=>getF(id).panelActions,data.switchId),stored);
@@ -255,7 +264,10 @@ async function main(){
   await second.waitFor({state:'attached'});
 
   await page.evaluate(async()=>{await setView('2d');});
-  const stripSwitches=[['fmwng69uh9',2],['fmwnp38p49',0]];
+  // The updated layout has a two-key switch and a screen in place of the second switch.
+  const screenLayout=await page.evaluate(()=>getF('fmwnp38p49')?.panelVariant==='xiaomi-screen-white'&&getF('fmwng69uh9')?.panelVariant==='xiaomi-2pro-2-white');
+  const stripSwitches=screenLayout?[['fmwng69uh9',1]]:[['fmwng69uh9',2],['fmwnp38p49',0]];
+  const stripKey=stripSwitches[0][1];
   const selectStripKey=async ([id,key])=>{
    await page.evaluate(id=>selectIds([id]),id);
    await controls.locator(`[data-action-key="${key}"]`).click();
@@ -264,7 +276,7 @@ async function main(){
   const entranceId='fmwng69uh26',kitchenId='fmvqr5qlt1';
   const entranceGroup=await page.evaluate(id=>{
    const right=getF(id)?.panelActions?.filter(a=>a.key===2&&a.gesture==='press'&&a.action==='toggle');
-   return right?.length===3&&right.every(a=>FurnishProducts.definition(getF(a.targetId))?.downlight)?right.map(a=>a.targetId):null;
+   return [3,4].includes(right?.length)&&right.every(a=>FurnishProducts.definition(getF(a.targetId))?.downlight)?right.map(a=>a.targetId):null;
   },entranceId);
   if(entranceGroup){
    const floating=page.getByRole('region',{name:'场景开关操作'});
@@ -301,7 +313,7 @@ async function main(){
    await floating.getByRole('button',{name:'右键',exact:true}).click();
    const selected=floating.locator('[data-action-target] option:checked');
    const labels=await selected.allTextContents();
-   assert.deepEqual([...labels].sort(),['玄关筒灯 1','玄关筒灯 2','玄关筒灯 3']);
+   assert.deepEqual([...labels].sort(),entranceLabels(entranceGroup.length).sort());
    const beforeTrial=await page.evaluate(()=>snap());
    for(const on of [true,false,true]){
     await page.evaluate(()=>{window.entranceFrames.length=0;});
@@ -341,7 +353,7 @@ async function main(){
    }
    const lamps=await page.evaluate(()=>FurnishDesign.sceneSettings(state.scene3d).lamps);
    await controls.locator('[data-actions-reset]').click();
-   for(const [i,entry] of stripSwitches.entries()){
+   for(const [i,entry] of [stripSwitches[0],stripSwitches.at(-1)].entries()){
     await selectStripKey(entry);
     await controls.locator(`[data-action-test="${entry[1]}:press"]`).click();
     assert.equal(await result.textContent(),`客厅灯带 · ${(i?lamps:!lamps)?'已开灯':'已关灯'}`);
@@ -356,10 +368,10 @@ async function main(){
    },id);
    await floating.waitFor({state:'visible'});
    assert.equal(await controls.count(),0);
-   assert.deepEqual(await floating.locator('[data-action-key]').allTextContents(),['左键','中键','右键']);
+   assert.deepEqual(await floating.locator('[data-action-key]').allTextContents(),screenLayout?['左键','右键']:['左键','中键','右键']);
    await floating.getByRole('button',{name:'右键'}).click();
    assert.equal(await floating.locator('[data-action-target] option:checked').textContent(),'客厅灯带');
-   await floating.locator('[data-action-test="2:press"]').click();
+   await floating.locator(`[data-action-test="${stripKey}:press"]`).click();
    assert.equal(await floating.getByRole('status').textContent(),`客厅灯带 · ${lamps?'已关灯':'已开灯'}`);
    const [card,viewport]=await Promise.all([floating.boundingBox(),page.locator('#view3d').boundingBox()]);
    assert(card.x>=viewport.x&&card.y>=viewport.y&&card.x+card.width<=viewport.x+viewport.width&&card.y+card.height<=viewport.y+viewport.height);
@@ -368,11 +380,11 @@ async function main(){
    await page.screenshot({path:path.join(job.dir,'scene-switch.png')});
    await floating.locator('[data-action-verb]').selectOption('off');
    assert.match(await switchPurpose.textContent(),/关灯 客厅灯带/);
-   assert.equal(await page.evaluate(id=>getF(id).panelActions.find(a=>a.key===2).action,id),'toggle');
+   assert.equal(await page.evaluate(([id,key])=>getF(id).panelActions.find(a=>a.key===key).action,[id,stripKey]),'toggle');
    await floating.locator('[data-actions-save]').click();
-   assert.equal(await page.evaluate(id=>getF(id).panelActions.find(a=>a.key===2).action,id),'off');
+   assert.equal(await page.evaluate(([id,key])=>getF(id).panelActions.find(a=>a.key===key).action,[id,stripKey]),'off');
    await page.evaluate(()=>undo());
-   assert.equal(await page.evaluate(id=>getF(id).panelActions.find(a=>a.key===2).action,id),'toggle');
+   assert.equal(await page.evaluate(([id,key])=>getF(id).panelActions.find(a=>a.key===key).action,[id,stripKey]),'toggle');
    await floating.getByRole('button',{name:'收起按键浮层'}).click();
    await floating.waitFor({state:'hidden'});
    await page.getByRole('button',{name:'打开按键配置'}).click();
@@ -524,7 +536,7 @@ async function main(){
     if(repositoryClient.status.mode!=='saved')throw Error(repositoryClient.status.message);
    });
    const saved=JSON.parse(fs.readFileSync(path.join(work,'projects/workspace.furnish.json'),'utf8'));
-   assert.equal(saved.version,Math.max(114,...Object.values(saved.workspace.work).map(w=>w.furniture.some(f=>f.panelLinks)?115:114),...saved.workspace.designs.map(d=>d.work.furniture.some(f=>f.panelLinks)?115:114)));
+   assert.equal(saved.version,Math.max(baseVersion,114,...Object.values(saved.workspace.work).map(w=>w.furniture.some(f=>f.panelLinks)?115:114),...saved.workspace.designs.map(d=>d.work.furniture.some(f=>f.panelLinks)?115:114)));
    await page.reload();
    await page.locator('#repository-loading').waitFor({state:'hidden'});
    assert.equal(await page.evaluate(id=>getF(id).coveringMotorized,northBlind),true);
@@ -590,7 +602,7 @@ async function main(){
   await page.screenshot({path:path.join(job.dir,'switch-types.png')});
   assert.deepEqual(errors,[]);
   passed=true;
-  console.log(JSON.stringify({passed,run:job.dir,checks:['room filtering in 2D, 3D and walk','independent collapse','whole-plan export','concise device labels and cross-room bindings','switch preview, undo/redo and reload','aligned properties and shared purposes','50 mm threshold and 4 mm saved panel spacing','in-place replacement, obstruction, undo/redo and saved style',...(entranceGroup?['entrance 3D grouped switching, reset and kitchen main light labels']:[]),...(data.livingStrip?['existing ceiling strip shared by two switches','full 3D switch editor and preview']:[]),...(checkCycle?['two-curtain open/stop/close cycle']:[]),...(reserved?['north window reservation, motorized lift, retained binding, v114 save and reload']:[])]}));
+  console.log(JSON.stringify({passed,run:job.dir,checks:['room filtering in 2D, 3D and walk','independent collapse','whole-plan export','concise device labels and cross-room bindings','switch preview, undo/redo and reload','aligned properties and shared purposes','50 mm threshold and 4 mm saved panel spacing','in-place replacement, obstruction, undo/redo and saved style',...(entranceGroup?['entrance 3D grouped switching, reset and kitchen main light labels']:[]),...(data.livingStrip?[screenLayout?'existing ceiling strip on two-key switch':'existing ceiling strip shared by two switches','full 3D switch editor and preview']:[]),...(checkCycle?['two-curtain open/stop/close cycle']:[]),...(reserved?['north window reservation, motorized lift, retained binding, versioned save and reload']:[])]}));
  }finally{
   if(app){
    if(!passed)await app.evaluate(({app})=>app.exit()).catch(()=>{});

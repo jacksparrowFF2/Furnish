@@ -152,6 +152,7 @@ function open(room=''){
    <h3>家具与设备 · ${items.length} 件　参考合计 ¥${items.reduce((a,f)=>a+amount(f),0).toFixed(2)}</h3>
    <small>按中心点归属，含参考价，未定价不计。独立功能区可能重叠。</small>
    ${items.map(f=>`<section><button data-id="${esc(f.id)}">${esc(f.name||f.type)}</button>　${titles[category(f)]} · ${P.purchaseStates[f.purchaseStatus||'planned']} · ${amount(f)?'¥'+amount(f).toFixed(2):'未计价'}　${esc(f.model||'')}</section>`).join('')}</article>`;
+  window.FurnishEditorWorkspace?.site(body);
   const q=s=>body.querySelector(s),msg=s=>q('output').textContent=s;
   q('select').onchange=e=>{room=e.target.value;render();};
   q('[data-link]').onclick=()=>q('input').click();

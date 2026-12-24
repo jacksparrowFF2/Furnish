@@ -34,13 +34,13 @@
    if(Object.keys(patch).length){const next=P.updatePurchaseGroup(state,item.ids,patch,item.component);mutate(()=>state.furniture=next.furniture);}back();toast(tr('本组采购资料已保存，可撤销。','Group details saved; undo is available.'));return false;
   }catch(e){$('#purchase-group-error').textContent=e.message;return false;}}}],onOpen:()=>{for(const [key] of fields)$('#purchase-group-'+key).oninput=()=>edited.add(key);$('#purchase-group-price').oninput=()=>priceEdited=true;$('#purchase-group-reference').onchange=e=>$('#purchase-group-price').disabled=e.target.checked;}});
  }
- function open(filter='all',{query='',selection,scroll=0,focus,position=0,views={}}={}){
+ function open(filter='all',{query='',sort='',selection,scroll=0,focus,position=0,views={}}={}){
   const items=list().items,budget=budgetView(),budgetRows=state.renovation||[];
   const statuses=Object.entries(P.purchaseStates);
   let selected,visible=[];
   const matches=(item,target)=>target?.component===item.component&&item.ids.includes(target?.id);
   const identity=item=>item&&{id:item.ids[0],component:item.component};
-  const resume=focus=>({query,selection:identity(selected),scroll:$('#purchase-results').scrollTop,focus,position:Math.max(0,visible.indexOf(selected)),views});
+  const resume=focus=>({query,sort,selection:identity(selected),scroll:$('#purchase-results').scrollTop,focus,position:Math.max(0,visible.indexOf(selected)),views});
   function capture(focus){
    const view=resume(focus);
    return nextViews=>open(filter,{...view,views:nextViews});
@@ -50,6 +50,7 @@
    <div class="purchase-filters">
     <label for="purchase-search">${tr('搜索','Search')}<input id="purchase-search" type="search" value="${esc(query)}" placeholder="${tr('名称、品牌、型号或房间','Name, brand, model or room')}"></label>
     <label for="purchase-filter">${tr('采购状态','Purchase status')}<select id="purchase-filter"><option value="all">${tr('全部','All')}</option>${statuses.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+    <label>排序<select id="purchase-sort"><option value="">默认顺序</option><option value="name">项目名称</option><option value="room">所在房间</option><option value="quantity">数量从多到少</option><option value="subtotal">预算小计从高到低</option></select></label>
     <span id="purchase-count" role="status"></span>
     <button type="button" class="btn" id="purchase-export">${tr('导出完整采购 CSV','Export complete purchase CSV')}</button>
    </div>
@@ -126,6 +127,15 @@
    const term=query.trim().toLocaleLowerCase(),results=$('#purchase-results');
    visible=items.filter(item=>(filter==='all'||item.status===filter)
     &&[item.name,nm(item.name),item.kind,item.brand,item.model,...item.rooms].join(' ').toLocaleLowerCase().includes(term));
+   if(sort){
+    const key=item=>sort==='room'?item.rooms.join('、'):sort==='name'?nm(item.name):sort==='quantity'?item.quantity:budget(item).subtotal;
+    const keys=new Map(visible.map(item=>[item,key(item)]));
+    visible.sort((a,b)=>{
+     const x=keys.get(a),y=keys.get(b);
+     if(x==null||y==null)return Number(x==null)-Number(y==null);
+     return typeof x==='number'?y-x:x.localeCompare(y,'zh-CN',{numeric:true});
+    });
+   }
    selected=visible.find(item=>matches(item,selection))||visible[Math.min(position,visible.length-1)];
    selection=identity(selected);
    const count=visible.reduce((sum,item)=>sum+item.quantity,0);
@@ -143,6 +153,12 @@
    FurnishWorkspace.bindBudgetNavigation('purchases',{views,capture:()=>capture()});
    const search=$('#purchase-search'),status=$('#purchase-filter'),rows=$('#purchase-rows');
    status.value=filter;
+   $('#purchase-sort').value=sort;
+   $('#purchase-sort').onchange=e=>{
+    const note=$('#purchase-note')?.value,status=$('#purchase-status')?.value;
+    sort=e.target.value;scroll=position=0;render();
+    if(selected&&note!==undefined){$('#purchase-note').value=note;$('#purchase-status').value=status;}
+   };
    search.oninput=()=>{query=search.value;scroll=position=0;render();};
    status.onchange=()=>{filter=status.value;scroll=position=0;render();};
    $('#purchase-export').onclick=exportList;

@@ -9,7 +9,9 @@ function installPaneResize(right=false){
  handle.id=right?'properties-resize':'library-resize';handle.tabIndex=0;handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
  handle.setAttribute('aria-label',right?t('调整属性宽度','Resize properties'):t('调整工具栏宽度','Resize tools'));handle.title=t('拖动调整宽度；方向键微调；双击恢复默认','Drag to resize; arrow keys to adjust; double-click to reset');app.append(handle);
  let drag=null;
- const preferred=()=>Number.isFinite(panes[field])?panes[field]:defaultWidth;
+ const pref=()=>field+'-'+($('#workspace-tools')?.dataset.section||'design-canvas');
+ const preferred=()=>Number.isFinite(panes[pref()])?panes[pref()]:Number.isFinite(panes[field])?panes[field]:defaultWidth;
+ addEventListener('workspace-section',()=>{finish(false);position();});
  const bounds=()=>{
   const css=getComputedStyle(app);
   const other=app.classList.contains(right?'hide-lib':'hide-panel')?0:parseFloat(css.getPropertyValue(right?'--lib-w':'--panel-w'));
@@ -19,12 +21,12 @@ function installPaneResize(right=false){
  const set=value=>{const b=bounds(),width=Math.round(Math.max(b.min,Math.min(b.max,value)));app.style.setProperty(variable,width+'px');handle.setAttribute('aria-valuemin',b.min);handle.setAttribute('aria-valuemax',b.max);handle.setAttribute('aria-valuenow',width);return width;};
  const remember=()=>{try{localStorage.setItem(PANES,JSON.stringify(panes));}catch{}};
  const position=()=>{if(narrow())return;set(drag?drag.width:preferred());const r=lib.getBoundingClientRect();handle.style.left=((right?r.left:r.right)+sign*parseFloat(getComputedStyle(lib)[right?'marginLeft':'marginRight'])/2-6)+'px';handle.style.top=(r.top+10)+'px';handle.style.height=Math.max(0,r.height-20)+'px';};
- const finish=commit=>{if(!drag)return;const current=drag;drag=null;app.classList.remove('library-resizing');if(commit){panes[field]=current.width;remember();}set(preferred());if(handle.hasPointerCapture(current.id))handle.releasePointerCapture(current.id);};
+ const finish=commit=>{if(!drag)return;const current=drag;drag=null;app.classList.remove('library-resizing');if(commit){panes[pref()]=current.width;remember();}set(preferred());if(handle.hasPointerCapture(current.id))handle.releasePointerCapture(current.id);};
  handle.onpointerdown=e=>{if(e.button!==0||narrow())return;e.preventDefault();const width=parseFloat(getComputedStyle(app).getPropertyValue(variable));drag={id:e.pointerId,x:e.clientX,start:width,width};app.classList.add('library-resizing');handle.setPointerCapture(e.pointerId);handle.focus();};
  handle.onpointermove=e=>{if(drag&&e.pointerId===drag.id)drag.width=set(drag.start+sign*(e.clientX-drag.x));};
  handle.onpointerup=()=>finish(true);handle.onpointercancel=handle.onlostpointercapture=()=>finish(false);
- handle.onkeydown=e=>{if(e.key==='Escape'&&drag){e.preventDefault();e.stopPropagation();finish(false);return;}if(narrow()||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();const b=bounds();panes[field]=set(e.key==='Home'?b.min:e.key==='End'?b.max:Number(handle.getAttribute('aria-valuenow'))+sign*(e.key==='ArrowRight'?1:-1)*(e.shiftKey?50:10));remember();};
- handle.ondblclick=()=>{finish(false);delete panes[field];set(defaultWidth);remember();};
+ handle.onkeydown=e=>{if(e.key==='Escape'&&drag){e.preventDefault();e.stopPropagation();finish(false);return;}if(narrow()||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();const b=bounds();panes[pref()]=set(e.key==='Home'?b.min:e.key==='End'?b.max:Number(handle.getAttribute('aria-valuenow'))+sign*(e.key==='ArrowRight'?1:-1)*(e.shiftKey?50:10));remember();};
+ handle.ondblclick=()=>{finish(false);panes[pref()]=defaultWidth;set(defaultWidth);remember();};
  new ResizeObserver(position).observe(lib);new MutationObserver(position).observe(app,{attributes:true,attributeFilter:['class']});
  addEventListener('resize',()=>{finish(false);position();});position();
 }
@@ -69,9 +71,13 @@ function syncBadge(){
  window.FurnishDesignUI?.renderProjectFlow();
 }
 function reviewPanelOpen(){return ui.tab==='space'&&(!ui.sel||ui.panelScope==='design');}
+function issueCard(v){
+ return `<article class="space-card ${v.ignored?'accepted':v.pending?'pending':''}"><b>${esc(nm(v.name))}</b>${issueExplanation(v)}<p>${esc(v.message)}</p><div class="actions"><button class="btn" data-space-locate="${issues.indexOf(v)}">${t('定位','Locate')}</button>${v.beamId?`<button class="btn" data-space-beam-edit="${esc(v.beamId)}">${t('核对梁高','Review beam height')}</button>`:''}<button class="btn" data-space-accept="${issues.indexOf(v)}">${v.ignored?t('恢复提示','Restore warning'):t('确认后忽略','Accept after review')}</button>${!v.ignored&&['wall','outside'].includes(v.kind)?`<button class="btn" data-space-propose="${v.id}">${t('预览整理建议','Preview relocation')}</button>`:''}</div></article>`;
+}
 function spacePanel(){
- const filter=ui.spaceFilter||'unresolved',rows=issues.filter(v=>filter==='all'||filter==='accepted'?filter==='all'||v.ignored:filter==='pending'?!v.ignored&&v.pending:!v.ignored&&!v.pending);
- return `<div class="tabs"><button class="tab" data-tab="overview" aria-pressed="false">${t('概览','Overview')}</button><button class="tab on" data-tab="space" aria-pressed="true">${t('空间核对','Space checks')}</button></div><section><h3>${t('空间核对','Space checks')}</h3><p class="muted">${t('候选间隙扫描不等于完整通行路径判断。高度未知单列待确认，核对记录随几何变化失效。','Candidate gaps are not route validation. Unknown heights need confirmation; geometry changes invalidate accepted checks.')}</p><div class="actions"><button class="btn" data-living-open>方案体检与排灯</button><button class="btn" data-space-full>${t('阈值与完整检查','Threshold and full check')}</button></div><div class="space-filters" role="group" aria-label="${t('按核对状态筛选','Filter by review status')}">${[['unresolved','需处理','To review'],['pending','信息不足','Missing info'],['accepted','已核对','Accepted'],['all','全部','All']].map(([id,zh,en])=>`<button class="btn" data-space-filter="${id}" aria-pressed="${filter===id}">${t(zh,en)} ${checking||checkError?'—':id==='all'?issues.length:spaceCounts()[id]}</button>`).join('')}</div><div class="space-cards">${checking?`<p role="status">${t('正在更新…','Updating…')}</p>`:checkError?`<p role="alert">${esc(checkError)}</p>`:rows.slice(0,100).map(v=>`<article class="space-card ${v.ignored?'accepted':v.pending?'pending':''}"><b>${esc(nm(v.name))}</b>${issueExplanation(v)}<p>${esc(v.message)}</p><div class="actions"><button class="btn" data-space-locate="${issues.indexOf(v)}">${t('定位','Locate')}</button>${v.beamId?`<button class="btn" data-space-beam-edit="${esc(v.beamId)}">${t('核对梁高','Review beam height')}</button>`:''}<button class="btn" data-space-accept="${issues.indexOf(v)}">${v.ignored?t('恢复提示','Restore warning'):t('确认后忽略','Accept after review')}</button>${!v.ignored&&['wall','outside'].includes(v.kind)?`<button class="btn" data-space-propose="${v.id}">${t('预览整理建议','Preview relocation')}</button>`:''}</div></article>`).join('')||`<p>${t('此分类没有事项','No items in this category')}</p>`}</div>${!checking&&!checkError&&rows.length>100?`<p>${t('仅展示前100项；可打开完整检查。','First 100 shown; open the full check for all items.')}</p>`:''}</section>`;
+ const filter=ui.spaceFilter||'unresolved',rows=issues.filter(v=>filter==='all'||(v.ignored?'accepted':v.pending?'pending':'unresolved')===filter);
+ const indexed=$('#workspace-tools')?.dataset.section==='design-space'&&!$('.app').classList.contains('hide-lib');
+ return `<div class="tabs"><button class="tab" data-tab="overview" aria-pressed="false">${t('概览','Overview')}</button><button class="tab on" data-tab="space" aria-pressed="true">${t('空间核对','Space checks')}</button></div><section><h3>${t('空间核对','Space checks')}</h3><p class="muted">${t('候选间隙扫描不等于完整通行路径判断。高度未知单列待确认，核对记录随几何变化失效。','Candidate gaps are not route validation. Unknown heights need confirmation; geometry changes invalidate accepted checks.')}</p><div class="actions"><button class="btn" data-living-open>方案体检与排灯</button><button class="btn" data-space-full>${t('阈值与完整检查','Threshold and full check')}</button></div><div class="space-filters" role="group" aria-label="${t('按核对状态筛选','Filter by review status')}">${[['unresolved','需处理','To review'],['pending','信息不足','Missing info'],['accepted','已核对','Accepted'],['all','全部','All']].map(([id,zh,en])=>`<button class="btn" data-space-filter="${id}" aria-pressed="${filter===id}">${t(zh,en)} ${checking||checkError?'—':id==='all'?issues.length:spaceCounts()[id]}</button>`).join('')}</div><div class="space-cards">${checking?`<p role="status">${t('正在更新…','Updating…')}</p>`:checkError?`<p role="alert">${esc(checkError)}</p>`:(indexed?rows.slice(0,1):rows).map(issueCard).join('')||`<p>${t('此分类没有事项','No items in this category')}</p>`}</div></section>`;
 }
 function openFullSpace(){FurnishWorkspace.open('space');$('#space-run').click();}
 function openSpace(){
@@ -278,5 +284,5 @@ function initialize(){
  const distanceAction=e=>{const target=e.target.closest('[data-wall-net]');if(!target||e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();netDistance(target.dataset.wallTarget,target.dataset.wallNet);};svg.addEventListener('pointerdown',distanceAction,true);svg.addEventListener('keydown',distanceAction,true);
 }
 window.FurnishWorkflowTools={clearDistances:()=>$('#gWallNet')?.remove(),redrawDistances:wallDimensions,afterPanel,afterRender,spacePanel,stylePanel,previewStyle,surfacePanel,disposeDialog,materialSpecs,priceDetails,exportDXF,openSpace,
- reviewProgress:()=>({status:checking?'checking':checkError?'error':'ready',issues})};initialize();installPaneResize();installPaneResize(true);
+ issueCard,reviewProgress:()=>({status:checking?'checking':checkError?'error':'ready',issues})};initialize();installPaneResize();installPaneResize(true);
 })();

@@ -349,7 +349,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
     </table></div>
     <form id="cost-editor" novalidate>
       <div class="cost-editor-heading">
-       <div><h2 id="cost-heading"></h2><p id="cost-location" class="project-note" hidden></p></div>
+       <div><h2 id="cost-heading"></h2><p id="cost-location" class="project-note" hidden></p><div id="cost-locations" class="actions" hidden></div></div>
        <div class="actions" id="cost-item-nav" role="group" aria-label="预算条目导航">
         <button type="button" class="btn" id="cost-prev" aria-label="上一项预算条目">上一项</button>
         <button type="button" class="btn" id="cost-next" aria-label="下一项预算条目">下一项</button>
@@ -443,6 +443,21 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    const defaults={name:'',unit:'项',source:'manual',quantity:1,price:'',section:selectedSections.values().next().value||'base',group:''};
    const draft=row?{...row,section:row.section||'unassigned'}:{...defaults,...seed};
    purchaseRefs=draft.purchaseRefs;
+   const targets=[...new Set((purchaseRefs||[]).map(ref=>ref.id))].filter(id=>getF(id));
+   const locations=input('locations');
+   locations.hidden=!targets.length;
+   locations.replaceChildren();
+   if(targets.length){
+    const picker=document.createElement('select');picker.setAttribute('aria-label','关联家具');
+    targets.forEach((id,i)=>{const f=getF(id),room=roomAt(f.cx,f.cy);picker.add(new Option((i+1)+' · '+nm(f.name)+' · '+nm(state.rooms?.[room?.id]?.name||room?.name||'未分区'),id));});
+    const locate=document.createElement('button');locate.type='button';locate.className='btn';locate.textContent='定位家具';
+    locate.onclick=()=>{
+     if(draftEdited()||inlineNote?.isConnected)return toast('请先保存或取消预算修改');
+     if(!getF(picker.value))return toast('家具已不存在');
+     closeDialog();focusItem(picker.value);
+    };
+    locations.append(picker,locate);
+   }
    input('heading').textContent=row?'编辑预算条目':'新增预算条目';
    for(const key of [...Object.keys(defaults),...notes.map(([key])=>key)])input(key).value=draft[key]??defaults[key]??'';
    if(draft.pending)input('quantity').value='';

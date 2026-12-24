@@ -13,7 +13,7 @@ function openDock(options){
  const dock=document.createElement('section');dock.id='blender-dock';dock.setAttribute('aria-label',options.title);
  const header=document.createElement('div'),title=document.createElement('strong'),close=document.createElement('button');title.textContent=options.title;close.id='blender-dock-close';close.className='btn';close.textContent=tr('关闭','Close');close.type='button';
  header.className='blender-dock-head';close.onclick=()=>{options.onClose();dock.remove();document.querySelector('#vBlender')?.focus();};header.append(title,close);
- const body=document.createElement('div');body.className='blender-dock-body';body.innerHTML=options.body;dock.append(header,body);document.querySelector('#stage').append(dock);options.onOpen();
+ const body=document.createElement('div');body.className='blender-dock-body';body.innerHTML=options.body;dock.append(header,body);window.FurnishEditorWorkspace?.dock(dock);document.querySelector('#stage').append(dock);options.onOpen();
 }
 function open(){
  const token=++session;clearTimeout(timer);
