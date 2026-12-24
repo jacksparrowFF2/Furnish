@@ -400,6 +400,7 @@ const PANES = 'huxing-panes';
 const panes = (() => { try { return JSON.parse(localStorage.getItem(PANES)) || {}; } catch(e) { return {}; } })();
 function drawer(which, open){
   const els = {lib:$('aside.lib'), panel:$('aside.right')}, n = narrow();
+  if (!n && which === 'lib' && ui.planMode==='lighting') return;
   if (!n && which === 'lib' && open !== false && $('.app').classList.contains('layers-shared')){
     window.FurnishObservationLayers.close();
     open = true;
@@ -424,7 +425,8 @@ function drawer(which, open){
 }
 function syncPaneBtns(){
   const app = $('.app'), lib = $('aside.lib'), panel = $('aside.right'), n = narrow();
-  const hideLib = !!panes.hideLib || (!n && app.classList.contains('layers-shared'));
+  const lightingOnly = !n && ui.planMode==='lighting';
+  const hideLib = lightingOnly || !!panes.hideLib || (!n && app.classList.contains('layers-shared'));
   const libOpen = n ? lib.classList.contains('open') : !hideLib;
   const panelOpen = n ? panel.classList.contains('open') : !panes.hidePanel;
   app.classList.toggle('hide-lib', hideLib);
@@ -433,7 +435,8 @@ function syncPaneBtns(){
   panel.inert = !panelOpen;
   $('#tgLib').classList.toggle('on', libOpen); $('#tgPanel').classList.toggle('on', panelOpen);
   $('#tgLib').setAttribute('aria-expanded',String(libOpen)); $('#tgPanel').setAttribute('aria-expanded',String(panelOpen));
-  $('#tgLib').title = libOpen ? tr('收起家具库 ( [ )', 'Hide library ( [ )') : tr('展开家具库 ( [ )', 'Show library ( [ )');
+  $('#tgLib').disabled = lightingOnly;
+  $('#tgLib').title = lightingOnly ? tr('请切换到家具布置或插座与开关使用库','Switch to furniture or outlets to use the library') : libOpen ? tr('收起家具库 ( [ )', 'Hide library ( [ )') : tr('展开家具库 ( [ )', 'Show library ( [ )');
   $('#tgPanel').title = panelOpen ? tr('收起属性面板 ( ] )', 'Hide properties ( ] )') : tr('展开属性面板 ( ] )', 'Show properties ( ] )');
   $('#stage').classList.toggle('drawer-panel', n && panelOpen);
   $('#stage').classList.toggle('drawer-library', n && libOpen);

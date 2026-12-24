@@ -92,6 +92,21 @@ async function main(){
     await click('#redo');assert.equal(await snapshot(),after);
     await page.waitForTimeout(1800);await page.reload();await page.waitForFunction(()=>!repositoryBooting);
     assert.equal(await snapshot(),after);
+    await click('[data-project-stage="design"]');
+    await tool('electrical','services');
+    await tool('lighting','services');
+    for(const restore of [false,true]){
+     if(restore){await page.reload();await page.waitForFunction(()=>!repositoryBooting);await click('[data-project-stage="design"]');}
+     assert.equal(await page.evaluate(()=>ui.planMode),'lighting');
+     assert.equal(await page.isDisabled('#tgLib'),true);
+     assert.equal(await page.getAttribute('#tgLib','aria-expanded'),'false');
+     assert.equal(await page.evaluate(()=>!!panes.hideLib),false);
+    }
+    await shot('lighting-restored');
+    await action('design-canvas');
+    assert.equal(await page.isEnabled('#tgLib'),true);
+    assert.equal(await page.getAttribute('#tgLib','aria-expanded'),'true');
+    assert.equal(await snapshot(),after);
     assert.deepEqual(errors,[]);
     console.log(mode,'passed');
    }catch(e){await shot('failure');throw e;}

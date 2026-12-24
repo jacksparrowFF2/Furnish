@@ -535,7 +535,9 @@ globalThis.FurnishElectricalUI=(()=>{
   if(previewOwner&&previewOwner!==state)clearActionPreview();
   document.body.classList.toggle('electrical-mode',active());
   if($('#lib')?.hasAttribute('data-panel-library')!==(ui.planMode==='electrical'))buildLib();
+  const lightingChanged=document.body.classList.contains('lighting-mode')!==lighting();
   document.body.classList.toggle('lighting-mode',lighting());
+  if(lightingChanged)syncPaneBtns();
   if(sceneSwitchView)sceneSwitchView.dirty=true;
   draw();
   if(!active())for(const n of document.querySelectorAll('#gFurn > [data-fid]')){n.removeAttribute('pointer-events');n.removeAttribute('data-electrical-outside');}

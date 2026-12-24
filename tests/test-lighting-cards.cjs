@@ -36,6 +36,8 @@ async function main(){
   assert.equal(await page.locator('[data-light-route]').count(),1);
   const route=page.locator('[data-light-route]'),heading=cards.locator('[data-light-panel]');
   const opacity=()=>route.evaluate(el=>Number(getComputedStyle(el).opacity));
+  await page.locator(".app").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await page.mouse.move(10,10);
   const initial=await opacity();
   assert(initial>0&&initial<1);
   await heading.hover();
