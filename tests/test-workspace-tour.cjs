@@ -16,8 +16,8 @@ async function loopbackPort(){
  await new Promise(resolve=>socket.close(resolve));
  return port;
 }
-async function main(){
- const original=hash(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'workspace-tour-'});
+async function main(exercise){
+ const original=hash(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:exercise?'workspace-edit-':'workspace-tour-'});
  let app,passed=false;
  try{
   const work=job.workspace('workspace',root,{directories:['src','styles','vendor'],files:['index.html','manifest.webmanifest']});
@@ -40,7 +40,7 @@ async function main(){
   const action=k=>click('#project-stage-actions [data-project-action="'+k+'"]');
   const design=k=>action('design-'+k);
   const close=async()=>{if(await page.isVisible('#dlgClose'))await click('#dlgClose');};
-  const initial=await page.evaluate(()=>snap()),entries=[];
+  const initial=exercise?null:await page.evaluate(()=>snap()),entries=[];
   const capture=async(name,expect)=>{
    if(expect)await page.locator(expect).first().waitFor({state:'visible'});
    await page.waitForTimeout(360);
@@ -57,6 +57,12 @@ async function main(){
   const info=await page.evaluate(()=>({count:state.furniture.length,profiles:state.ceilings?.items.filter(i=>i.kind==='profile').length,cabinets:state.furniture.filter(f=>furnitureUsesDetailedDesign(f)).map(f=>({id:f.id,name:f.name,type:FurnishCornerCabinet.is(f)?'corner':FurnishKitchen.isLaundry(f)?'laundry':f.kitchen?f.type:'cabinet',locked:furnitureLocked(f)}))}));
   console.log('Furniture',info.count);
   await click('[data-project-stage="design"]');
+  if(exercise){
+   await exercise({app,page,click,tool,design,action,close,capture,info,job});
+   assert.deepEqual(errors,[]);
+   passed=true;
+   return;
+  }
   await design('canvas');await capture('furniture');
   await page.evaluate(()=>selectIds([state.furniture[0].id]));await capture('properties');
   await editor('wardrobe');
@@ -137,4 +143,5 @@ async function main(){
   job.finish(passed&&unchanged);assert(unchanged);
  }
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports=main;
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});

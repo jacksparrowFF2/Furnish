@@ -258,8 +258,12 @@ function mutate(fn,{sceneFirst=false,furnitureId,appearanceEdit=false,preservePa
   commit(before,true,{sceneFirst,furnitureId,appearanceEdit,preservePanelPosition,previous});
   renderAll({sceneFirst});
 }
-function undo(){ if (!undoStack.length) return toast(tr('没有可撤销的操作', 'Nothing to undo')); try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(undoStack.at(-1)));}catch(e){return toast('已到插座视图的撤销边界；家具布局受到保护');} redoStack.push(snap()); state = JSON.parse(undoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
-function redo(){ if (!redoStack.length) return; try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(redoStack.at(-1)));}catch(e){return toast('此重做会修改家具布局，请先退出插座视图');} undoStack.push(snap()); state = JSON.parse(redoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
+function undo(){
+  if(globalThis.FurnishTaskNavigation?.canLeaveDraft()===false)return;
+  if (!undoStack.length) return toast(tr('没有可撤销的操作', 'Nothing to undo')); try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(undoStack.at(-1)));}catch(e){return toast('已到插座视图的撤销边界；家具布局受到保护');} redoStack.push(snap()); state = JSON.parse(undoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
+function redo(){
+  if(globalThis.FurnishTaskNavigation?.canLeaveDraft()===false)return;
+  if (!redoStack.length) return; try{globalThis.FurnishElectricalUI?.assertEditable(state,JSON.parse(redoStack.at(-1)));}catch(e){return toast('此重做会修改家具布局，请先退出插座视图');} undoStack.push(snap()); state = JSON.parse(redoStack.pop()); syncCutClipboard();validateSel(); save(); renderAll(); }
 function validateSel(){ if(ui.sel?.kind==='furn'){const ids=globalThis.FurnishElectricalUI?.active()?selIds().filter(id=>FurnishElectrical.panel(getF(id))):furnitureSelectionIds(ui.sel);ui.sel=ids.length?{...ui.sel,id:ids.includes(ui.sel.id)?ui.sel.id:ids[0],ids}:null;}else if(ui.sel?.kind==='measure'&&!state.measures[ui.sel.id])ui.sel=null; }
 const getF = id => state.furniture.find(f => f.id === id);
 
@@ -683,7 +687,13 @@ function closeDialog({returnToPrevious=true}={}){
 $('#dlgClose').onclick = closeDialog;
 $('#dlg').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDialog();return;}if(e.key!=='Tab'||$('#dlg').matches('.floating,.stage-workspace'))return;const nodes=[...$('#dlg').querySelectorAll('button,a[href],input,select,textarea,[tabindex]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}e.stopPropagation();});
 $('#dlg').addEventListener('pointerdown', e => { if (e.target.id === 'dlg') closeDialog(); });
-$('#dlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')){ e.preventDefault(); $('#dlgActions .primary')?.click(); } });
+$('#dlgBody').addEventListener('keydown', e => {
+  if(e.key!=='Enter'||e.defaultPrevented||e.isComposing||!e.target.matches('input'))return;
+  e.preventDefault();
+  // Typing in a filter or a multi-field draft must not run the dialog's primary action.
+  if(e.target.type==='search'||e.target.closest('[data-tiling-workspace],[data-preset-editor],.presentation-form,#net-notes')||$('#dlg').dataset.studio==='specs')return;
+  $('#dlgActions .primary')?.click();
+});
 
 // 重置中心：按需恢复家具 / 房间 / 墙体 / 门窗 / 测量 / 视图，一步撤销
 function openReset(){

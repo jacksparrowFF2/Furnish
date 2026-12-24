@@ -37,19 +37,74 @@ function basisHTML(){
  const basis=P.priceBasis(effective(),state,MATS,priceOf);
  return `<div class="price-summary"><b>${t('商品与材料估算价格','Product and material estimate prices')}</b><div class="price-counts">${Object.entries(basis.totals).map(([k,v])=>`<span>${t(...kindName[k])} ${v.count} ${t('项','items')} · ${yen(v.amount)}</span>`).join('')}</div><p class="muted">${t('此处核对商品资料及材料估算使用的价格。工程预算合计按表内单价计算。','Review product prices and material estimates here. The project budget uses its own recorded unit prices.')}</p><div class="actions"><button class="btn" data-price-details>${t('按价格依据查看','View price basis')}</button><button class="btn" data-purchase-ledger>${t('采购订单与到货','Orders and receipts')}</button><button class="btn" data-material-specs>${t('材料采购规格','Material purchasing')}</button></div></div>`;
 }
-function priceDetails(){
+function priceDetails(onClose,filter='all'){
  const basis=P.priceBasis(effective(),state,MATS,priceOf);
- openDialog({workspace:'design-budget',title:t('商品与材料估算价格','Product and material estimate prices'),wide:true,body:`${basisHTML()}<div class="space-filters">${['all','confirmed','reference','missing'].map(k=>`<button class="btn" data-price-filter="${k}">${k==='all'?t('全部','All'):t(...kindName[k])}</button>`).join('')}</div><div id="price-basis-rows"></div>`,actions:[{label:t('关闭','Close')}],onOpen:()=>{
-  const show=k=>{$('#price-basis-rows').innerHTML=basis.items.filter(v=>k==='all'||v.status===k).map((v,i)=>`<article class="space-card"><b>${esc(nm(v.name))}</b><p>${t(...kindName[v.status])}${v.status==='missing'?'':' · '+P.purchaseMoney(v.amount,2)}</p><button class="btn" data-basis-item="${basis.items.indexOf(v)}">${v.kind==='furniture'?t('定位并编辑资料','Locate and edit'):t('编辑预算参数','Edit budget')}</button></article>`).join('')||`<p>${t('没有此类项目','No items in this category')}</p>`;document.querySelectorAll('[data-price-filter]').forEach(b=>b.classList.toggle('on',b.dataset.priceFilter===k));document.querySelectorAll('[data-basis-item]').forEach(b=>b.onclick=()=>{const item=basis.items[+b.dataset.basisItem];closeDialog();if(item.kind==='furniture'){focusItem(item.id);if(item.component)drawer('panel',true);else FurnishWorkspace.open('products');}else FurnishWorkspace.open('budget');});};document.querySelectorAll('[data-price-filter]').forEach(b=>b.onclick=()=>show(b.dataset.priceFilter));show('all');
+ openDialog({workspace:'design-budget',onClose,title:t('商品与材料估算价格','Product and material estimate prices'),wide:true,body:`${basisHTML()}<div class="space-filters">${['all','confirmed','reference','missing'].map(k=>`<button class="btn" data-price-filter="${k}">${k==='all'?t('全部','All'):t(...kindName[k])}</button>`).join('')}</div><div id="price-basis-rows"></div>`,actions:[{label:onClose?t('返回','Back'):t('关闭','Close')}],onOpen:()=>{
+  // Keep the source view when drilling into the price summary.
+  $('#dlgBody [data-price-details]').remove();
+  const returnToPrices=()=>{if($('#dlg').hidden)priceDetails(onClose,filter);};
+  if(onClose)$('#dlgBody [data-purchase-ledger]').onclick=e=>{
+   e.stopPropagation();
+   closeDialog({returnToPrevious:false});
+   onClose('orders');
+  };
+  $('#dlgBody [data-material-specs]').onclick=e=>{
+   e.stopPropagation();
+   materialSpecs(returnToPrices);
+  };
+  const show=k=>{filter=k;$('#price-basis-rows').innerHTML=basis.items.filter(v=>k==='all'||v.status===k).map((v,i)=>`<article class="space-card"><b>${esc(nm(v.name))}</b><p>${t(...kindName[v.status])}${v.status==='missing'?'':' · '+P.purchaseMoney(v.amount,2)}</p><button class="btn" data-basis-item="${basis.items.indexOf(v)}">${v.kind==='furniture'?t('定位并编辑资料','Locate and edit'):t('编辑预算参数','Edit budget')}</button></article>`).join('')||`<p>${t('没有此类项目','No items in this category')}</p>`;document.querySelectorAll('[data-price-filter]').forEach(b=>b.classList.toggle('on',b.dataset.priceFilter===k));document.querySelectorAll('[data-basis-item]').forEach(b=>b.onclick=()=>{
+    const item=basis.items[+b.dataset.basisItem];
+    closeDialog({returnToPrevious:false});
+    if(item.kind==='furniture'){
+     focusItem(item.id);
+     if(item.component)drawer('panel',true);
+     else FurnishWorkspace.open('products',{productId:item.id,onClose:returnToPrices});
+    }else if(onClose)onClose('budget');
+    else FurnishWorkspace.open('budget');
+   });
+  };
+  document.querySelectorAll('[data-price-filter]').forEach(b=>b.onclick=()=>show(b.dataset.priceFilter));
+  show(filter);
  }});
 }
 function materialRoomHTML(m){const p=m.procurement;return `<p>${t('采购面积余量','Purchase-area surplus')} ${m.surplusArea.toFixed(2)} m²${p.spec?` · ${t('整箱多出','Extra pieces from packs')} ${m.surplusPieces} ${t('片','pieces')}`:''}</p><details open><summary>${t('按房间核对用量','Room quantities')}</summary><table class="material-room-table"><thead><tr><th>${t('房间','Room')}</th><th>${t('净面积','Net m²')}</th><th>${t('含损耗','With waste m²')}</th><th>${t('参考片数','Pieces for review')}</th></tr></thead><tbody>${m.rooms.map(r=>`<tr><td>${esc(nm(r.name))}</td><td>${r.area.toFixed(2)}</td><td>${r.required.toFixed(2)}</td><td>${r.pieces??'—'}</td></tr>`).join('')}</tbody></table><p class="muted">${t('同材料按全屋合并取整箱数；房间片数供分区核对，不重复累加取整箱数。','Pack rounding combines the material across rooms. Room piece counts are for review, not separate pack orders.')}</p></details>`;}
 function exportRoomMaterials(){const rows=[[t('材料','Material'),t('房间','Room'),t('净面积 m²','Net m²'),t('含损耗 m²','Required m²'),t('参考片数','Review pieces'),t('全屋采购箱数','Whole-home packs'),t('全屋实购面积 m²','Whole-home purchase m²'),t('全屋采购面积余量 m²','Whole-home surplus m²')]];for(const m of P.materialBreakdown(effective(),state,MATS,priceOf)){rows.push([nm(MATS[m.m].name),t('全屋合并采购','Whole-home order'),m.a.toFixed(3),m.procurement.required.toFixed(3),m.procurement.pieces??'',m.procurement.packs??'',m.procurement.purchased.toFixed(3),m.surplusArea.toFixed(3)]);for(const r of m.rooms)rows.push([nm(MATS[m.m].name),nm(r.name),r.area.toFixed(3),r.required.toFixed(3),r.pieces??'','','','']);}download(PLAN.name+'-room-materials.csv',new Blob([P.csv(rows)],{type:'text/csv;charset=utf-8'}));}
-function materialSpecs(){
- const rates=P.pricing(state.pricing);let active=Object.keys(MATS)[0];
- openDialog({workspace:'design-budget',title:t('材料采购规格与计价','Material purchasing and pricing'),wide:true,body:`<p>${t('面积法估算片数与整箱采购量；不包含铺排、切割和余料复用。未填写规格沿用原平方米估算。长宽单位 mm。','Area-based piece and pack estimates; no cutting or offcut optimization. Missing specs preserve square-metre estimates. Dimensions are in mm.')}</p><label>${t('材料','Material')}<select id="material-select">${Object.entries(MATS).map(([id,m])=>`<option value="${id}">${esc(nm(m.name))}</option>`).join('')}</select></label><div class="project-grid"><label>${t('单片长 mm','Piece length mm')}<input id="material-length" type="number" min="10" max="20000"></label><label>${t('单片宽 mm','Piece width mm')}<input id="material-width" type="number" min="10" max="20000"></label><label>${t('每箱片数（可留空）','Pieces per pack (optional)')}<input id="material-pack" type="number" min="1" max="10000" step="1"></label><label>${t('本材料损耗 %（留空沿用全局）','Waste % (blank inherits global)')}<input id="material-waste" type="number" min="0" max="100"></label><label>${t('计价单位','Price unit')}<select id="material-unit"><option value="m2">m²</option><option value="piece">${t('片','Piece')}</option><option value="pack">${t('箱','Pack')}</option></select></label><label>${t('对应单位单价（留空使用平方米参考价）','Unit price (blank uses reference per m²)')}<input id="material-price" type="number" min="0" max="10000000" step="0.01"></label></div><p id="material-error" role="alert"></p><div id="material-estimate" class="material-estimate" role="status"></div><button class="btn" id="material-room-csv">${t('导出已保存房间用量 CSV','Export saved room quantities CSV')}</button>`,actions:[{label:t('取消','Cancel')},{label:t('恢复此材料面积法','Restore area estimate'),fn:()=>{const next=P.pricing(state.pricing);if(next.materialSpecs)delete next.materialSpecs[active];delete next.materials[active];if(state.pricing?.paintPrice===undefined)delete next.paintPrice;mutate(()=>state.pricing=next);return true;}},{label:t('应用当前材料规格','Apply current material'),cls:'primary',fn:()=>{try{const next=read();P.estimate(effective(),{...state,pricing:next},MATS,priceOf);mutate(()=>state.pricing=next);return true;}catch(e){$('#material-error').textContent=e.message;return false;}}}],onOpen:()=>{
-  $('#material-room-csv').onclick=exportRoomMaterials;const load=()=>{active=$('#material-select').value;const s=rates.materialSpecs?.[active];for(const key of ['length','width','pack','waste'])$('#material-'+key).value=s?.[key]??'';$('#material-unit').value=s?.unit||'m2';$('#material-price').value=rates.materials[active]??'';preview();};
-  document.querySelectorAll('#dlgBody input,#material-unit').forEach(el=>el.oninput=preview);$('#material-select').onchange=load;load();
+function materialSpecs(onClose){
+ const drafts=new Map(),keys=['length','width','pack','waste','unit','price'];
+ let active,initial;
+ const values=()=>keys.map(key=>$('#material-'+key).value);
+ function load(){
+  const select=$('#material-select'),rates=P.pricing(state.pricing);
+  active=select.value;
+  const spec=rates.materialSpecs?.[active];
+  initial=keys.map(key=>String(key==='price'?rates.materials[active]??'':spec?.[key]??(key==='unit'?'m2':'')));
+  const fields=drafts.get(active)||initial;
+  keys.forEach((key,i)=>$('#material-'+key).value=fields[i]);
+  preview();
+ }
+ function change(){
+  const fields=values();
+  if(fields.every((value,i)=>value===initial[i]))drafts.delete(active);
+  else drafts.set(active,fields);
+  const option=$('#material-select').selectedOptions[0];
+  option.textContent=nm(MATS[active].name)+(drafts.has(active)?t(' · 未应用',' · Pending'):'');
+  preview();
+ }
+ function commit(next){
+  mutate(()=>state.pricing=next);
+  drafts.delete(active);
+  if(!drafts.size)return true;
+  const select=$('#material-select');
+  select.selectedOptions[0].textContent=nm(MATS[active].name);
+  select.value=drafts.keys().next().value;
+  load();select.focus();
+  toast(t('已应用当前材料，请核对下一份草稿','Applied. Review the next pending material.'));
+  return false;
+ }
+ openDialog({workspace:'design-budget',onClose,title:t('材料采购规格与计价','Material purchasing and pricing'),wide:true,body:`<p>${t('面积法估算片数与整箱采购量；不包含铺排、切割和余料复用。未填写规格沿用原平方米估算。长宽单位 mm。','Area-based piece and pack estimates; no cutting or offcut optimization. Missing specs preserve square-metre estimates. Dimensions are in mm.')}</p><label>${t('材料','Material')}<select id="material-select">${Object.entries(MATS).map(([id,m])=>`<option value="${id}">${esc(nm(m.name))}</option>`).join('')}</select></label><div class="project-grid"><label>${t('单片长 mm','Piece length mm')}<input id="material-length" type="number" min="10" max="20000"></label><label>${t('单片宽 mm','Piece width mm')}<input id="material-width" type="number" min="10" max="20000"></label><label>${t('每箱片数（可留空）','Pieces per pack (optional)')}<input id="material-pack" type="number" min="1" max="10000" step="1"></label><label>${t('本材料损耗 %（留空沿用全局）','Waste % (blank inherits global)')}<input id="material-waste" type="number" min="0" max="100"></label><label>${t('计价单位','Price unit')}<select id="material-unit"><option value="m2">m²</option><option value="piece">${t('片','Piece')}</option><option value="pack">${t('箱','Pack')}</option></select></label><label>${t('对应单位单价（留空使用平方米参考价）','Unit price (blank uses reference per m²)')}<input id="material-price" type="number" min="0" max="10000000" step="0.01"></label></div><p id="material-error" role="alert"></p><div id="material-estimate" class="material-estimate" role="status"></div><button class="btn" id="material-room-csv">${t('导出已保存房间用量 CSV','Export saved room quantities CSV')}</button>`,actions:[{label:t('取消','Cancel')},{label:t('恢复此材料面积法','Restore area estimate'),fn:()=>{const next=P.pricing(state.pricing);if(next.materialSpecs)delete next.materialSpecs[active];delete next.materials[active];if(state.pricing?.paintPrice===undefined)delete next.paintPrice;return commit(next);}},{label:t('应用当前材料规格','Apply current material'),cls:'primary',fn:()=>{try{const next=read();P.estimate(effective(),{...state,pricing:next},MATS,priceOf);return commit(next);}catch(e){$('#material-error').textContent=e.message;return false;}}}],onOpen:()=>{
+  $('#material-room-csv').onclick=exportRoomMaterials;
+  document.querySelectorAll('#dlgBody input,#material-unit').forEach(el=>el.oninput=change);
+  $('#material-select').onchange=load;load();
  }});
  function read(){const next=P.pricing(state.pricing),value=id=>{const s=$('#material-'+id).value.trim();return s===''?undefined:Number(s);},length=value('length'),width=value('width'),unit=$('#material-unit').value,price=value('price');next.materialSpecs={...next.materialSpecs};
   if(length===undefined&&width===undefined){delete next.materialSpecs[active];if(unit!=='m2')throw Error(t('按片／箱计价须填写长宽','Piece/pack pricing requires dimensions'));}

@@ -299,12 +299,26 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    <button type="button" class="btn" data-material-specs>${t('材料规格与损耗','Material pricing')}</button></div>`;
  }
  function bindBudgetNavigation(active,{views={},capture}={}){
+  const workspace=$('#dlgBody .budget-navigation').closest('.purchase-workspace');
+  workspace.addEventListener('click',e=>{
+   const button=e.target.closest('[data-price-details],[data-material-specs]');
+   if(!button)return;
+   e.stopPropagation();
+   const back=capture?.();
+   const resume=(view=active)=>{
+    if(!$('#dlg').hidden)return;
+    if(view===active)back?.(views);
+    else switchView(view,back);
+   };
+   if(button.hasAttribute('data-price-details'))FurnishWorkflowTools.priceDetails(resume);
+   else FurnishWorkflowTools.materialSpecs(resume);
+  });
   const selector='#dlgBody .budget-navigation [data-budget-view]';
-  document.querySelectorAll(selector).forEach(button=>button.onclick=()=>{
-   const view=button.dataset.budgetView;
+  document.querySelectorAll(selector).forEach(button=>button.onclick=()=>switchView(button.dataset.budgetView));
+  function switchView(view,back){
    if(view===active)return;
    const nextViews={...views};
-   if(capture)nextViews[active]=capture();
+   if(capture)nextViews[active]=back||capture();
    const openView=nextViews[view]||({
     budget:views=>open('budget',{views}),
     purchases:views=>FurnishPurchases.open('all',{views}),
@@ -312,7 +326,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    })[view];
    openView(nextViews);
    $(`#dlgBody .budget-navigation [data-budget-view="${view}"]`)?.focus({preventScroll:true});
-  });
+  }
  }
  function costs(options={}){
   const sectionLabels=Object.fromEntries(Object.entries(P.budgetSections).map(([id,label])=>[id,t(...label)]));
@@ -401,9 +415,14 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
    <section id="cost-chart" aria-labelledby="cost-chart-heading" hidden></section>
    <section id="cost-settings" aria-label="材料用量估算" hidden></section>
   </div>`);
-  bindBudgetNavigation('budget',options);
   const input=key=>$('#cost-'+key);
   const form=input('editor');
+  bindBudgetNavigation('budget',{views:options.views,capture:()=>{
+   const values=Object.fromEntries([...form.querySelectorAll('.cost-editor-section :is(input,textarea,select)[id]')].map(el=>[el.id,el.value]));
+   const resume={values,editing,insertAfter,manualQuantity,origin,purchaseRefs,openedDraft,sections:[...selectedSections],
+    scroll:form.querySelector('.cost-fields').scrollTop,view:!input('settings').hidden?'settings':!input('chart').hidden?'chart':'details'};
+   return views=>open('budget',{views,resume});
+  }});
   const inScope=section=>!selectedSections.size||selectedSections.has(section);
   function read(){
    const source=input('source').value,qty=input('quantity'),price=input('price');
@@ -976,6 +995,18 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
   input('parameters').onclick=()=>showView(input('settings').hidden?'settings':'details');
   input('export').onclick=exportCSV;
   budgetSettings(render);
+  const saved=options.resume;
+  if(saved&&saved.origin===JSON.stringify(state.renovation||[])){
+   for(const section of saved.sections)selectedSections.add(section);
+   edit(saved.editing,{purchaseRefs:saved.purchaseRefs},saved.insertAfter);
+   for(const [id,value] of Object.entries(saved.values))$('#'+id).value=value;
+   openedDraft=saved.openedDraft;
+   manualQuantity=saved.manualQuantity;
+   updateGroups();updateQuantity();showView(saved.view);
+   form.querySelector('.cost-fields').scrollTop=saved.scroll;
+   if(saved.editing>=0)showInList(input('rows').querySelector('[data-cost-row]:has([aria-pressed="true"])'));
+   return;
+  }
   const first=state.renovation?.length?0:-1;
   edit(options.seed?-1:(options.budgetIndex??first),options.seed,-1,options.budgetIndex!==undefined);
   if(options.seed)input('section').focus();

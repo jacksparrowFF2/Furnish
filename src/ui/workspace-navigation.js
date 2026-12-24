@@ -240,11 +240,17 @@ function sync(action){
   if(['electrical','lighting','ceiling','water','wiring'].includes(b.dataset.workTool))b.setAttribute('aria-pressed',String(b.dataset.workTool===active));
  }
 }
+// History replaces the state object that owns the active route or material preview.
+function canLeaveDraft(){
+ const route=FurnishWaterUI.hasDraft()||FurnishWiringUI.hasDraft();
+ if(!route&&!FurnishMaterialUI.dirty())return true;
+ if(route)drawer('panel',true);
+ toast(tr('请先应用或取消当前草稿','Apply or cancel the current draft first'));
+ return false;
+}
 function ready(){
  if(stage()!=='design'||switching||window.View3D?.walking())return false;
- if(FurnishMaterialUI.dirty()||FurnishWaterUI.hasDraft()||FurnishWiringUI.hasDraft()){
-  toast(tr('请先应用或取消当前草稿','Apply or cancel the current draft first'));return false;
- }
+ if(!canLeaveDraft())return false;
  if(!$('#dlg').hidden)closeDialog({returnToPrevious:false});
  return $('#dlg').hidden;
 }
@@ -306,5 +312,5 @@ document.addEventListener('DOMContentLoaded',()=>{
  };
  sync();
 });
-window.FurnishTaskNavigation={sections,selectSection,sync,commands};
+window.FurnishTaskNavigation={sections,selectSection,sync,commands,canLeaveDraft};
 })();

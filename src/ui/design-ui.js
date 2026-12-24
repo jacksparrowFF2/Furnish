@@ -283,7 +283,7 @@
   activeStage='';renderProjectFlow();
  }
  function showStage(stage){
-  if(switching||window.View3D?.walking()||window.FurnishMaterialUI?.dirty())return;
+  if(switching||window.View3D?.walking()||window.FurnishTaskNavigation?.canLeaveDraft()===false)return;
   const progress=P.projectPreparation(PLAN,state);
   const preparing=Object.hasOwn(preparationLabels,stage);
   if(reviewEditing||preparing&&!preparationStepAvailable(stage,progress))return;

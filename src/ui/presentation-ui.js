@@ -96,10 +96,15 @@
     $('#record-drawings').onclick=()=>{closeDialog();$('#contractor-format')?.focus();};
    }});
  }
+ // Escape and the title-bar close button follow the same return path as Back.
+ function backToSlides(){
+  const work=state,planId=PLAN.id;
+  return ()=>{if($('#dlg').hidden&&state===work&&PLAN.id===planId)open();};
+ }
  function preview(index=0,audience='both'){
   const p=current(),effective=plan(),pages=p.pages.filter(v=>audience==='both'||[audience,'both'].includes(v.audience));
   const page=pages[index],image=page?.capture&&!C.pageState(page,effective,state).stale?page.capture.image:null;
-  openDialog({workspace:'delivery-presentation',title:p.title||PLAN.name,body:`<div class="slide-preview">
+  openDialog({workspace:'delivery-presentation',onClose:backToSlides(),title:p.title||PLAN.name,body:`<div class="slide-preview">
     <select aria-label="阅读对象" id="slide-audience">${Object.entries(C.audiences).map(([id,label])=>`<option value="${id}" ${id===audience?'selected':''}>${esc(label)}</option>`).join('')}</select>
     <h2>${page?(index+1)+' / '+pages.length+'　'+esc(page.title):'没有适用的讲解页'}</h2>
     ${page?`<div>${image?`<img alt="${esc(page.title)}" src="${esc(image)}">`:'<p>未采集图片或图片待更新</p>'}
@@ -118,7 +123,7 @@
  }
  function addView(){
   if(current().pages.length>=C.limits.pages)return toast('讲解页已达上限');
-  editPage();$('#presentation-capture').click();
+  editPage(undefined,false);$('#presentation-capture').click();
  }
  async function refreshPages(pages,button){
   const work=state,scope=exportScope(),key=C.documentKey(plan(),state),sourceKey=C.sourceKey(plan(),state);
@@ -188,7 +193,7 @@
    for(const b of document.querySelectorAll('[data-issue-edit]'))b.onclick=()=>editIssue(b.dataset.issueEdit);
   }});
  }
- function overview(){const p=current();openDialog({workspace:'delivery-presentation',title:'设计目标与标题',body:`<div class="presentation-form"><label>讲解标题<input id="presentation-title" maxlength="100" value="${esc(p.title)}"></label><label>居住需求与整体设计目标<textarea id="presentation-overview-text" maxlength="3000" rows="7">${esc(p.overview)}</textarea></label></div><p id="presentation-error" class="project-error" role="alert"></p>`,actions:[{label:'返回',fn:()=>{open();return false;}},{label:'保存',cls:'primary',fn:()=>{try{apply(v=>{v.title=$('#presentation-title').value;v.overview=$('#presentation-overview-text').value;});open();}catch(e){error(e);}return false;}}]});}
+ function overview(){const p=current();openDialog({workspace:'delivery-presentation',onClose:backToSlides(),title:'设计目标与标题',body:`<div class="presentation-form"><label>讲解标题<input id="presentation-title" maxlength="100" value="${esc(p.title)}"></label><label>居住需求与整体设计目标<textarea id="presentation-overview-text" maxlength="3000" rows="7">${esc(p.overview)}</textarea></label></div><p id="presentation-error" class="project-error" role="alert"></p>`,actions:[{label:'返回',fn:()=>{open();return false;}},{label:'保存',cls:'primary',fn:()=>{try{apply(v=>{v.title=$('#presentation-title').value;v.overview=$('#presentation-overview-text').value;});open();}catch(e){error(e);}return false;}}]});}
  const drawingWorkspace=()=>$('#dlg.stage-workspace:not([hidden])')?.dataset.workspaceAction||'delivery-draw';
  function release(onReturn){
   const p=current(),returnTo=typeof onReturn==='function'?onReturn:open;
@@ -221,10 +226,10 @@
   if(JSON.stringify(FurnishDesign.sceneSettings(state.scene3d))!==JSON.stringify(c.scene))mutate(()=>state.scene3d=clone(c.scene));
   await View3D.automationCamera(c.camera);toast('已恢复讲解视角；窗口比例变化时画面范围可能不同');
  }
- function editPage(id){
+ function editPage(id,fromSlides=true){
   const existing=current().pages.find(p=>p.id===id),draft=clone(existing||C.page(uid())),effective=plan(),token=++editorToken;let busy=false;
   const roomOptions=[['','全屋／未关联'],...(effective.rooms||[]).map(r=>[r.id,state.rooms[r.id]?.name||r.name])];if(draft.roomId&&!roomOptions.some(r=>r[0]===draft.roomId))roomOptions.push([draft.roomId,'已删除房间：'+draft.roomId]);
-  openDialog({workspace:'delivery-presentation',title:existing?'编辑讲解页':'新增讲解页',wide:true,body:`<div class="presentation-form"><label>标题<input id="presentation-page-title" maxlength="100" value="${esc(draft.title)}"></label><div class="project-grid"><label>阅读对象<select id="presentation-audience">${Object.entries(C.audiences).map(([key,name])=>`<option value="${key}" ${draft.audience===key?'selected':''}>${name}</option>`).join('')}</select></label><label>关联房间<select id="presentation-room">${roomOptions.map(([key,name])=>`<option value="${esc(key)}" ${draft.roomId===key?'selected':''}>${esc(name)}</option>`).join('')}</select></label></div><fieldset><legend>关联家具（使用方案内稳定编号）</legend><div class="presentation-references">${state.furniture.map(f=>`<label><input type="checkbox" data-presentation-furniture="${esc(f.id)}" ${draft.furnitureIds.includes(f.id)?'checked':''}> ${esc(f.name)} <small>${esc(f.id)}</small></label>`).join('')||'暂无家具'}${draft.furnitureIds.filter(id=>!getF(id)).map(id=>`<label><input type="checkbox" data-presentation-furniture="${esc(id)}" checked> 已删除家具：${esc(id)}</label>`).join('')}</div></fieldset>${Object.entries(C.fields).map(([key,name])=>`<label>${name}<textarea id="presentation-${key}" maxlength="3000" rows="3">${esc(draft[key])}</textarea></label>`).join('')}<div class="presentation-actions"><button class="btn" id="presentation-capture">采集当前${is3D()?'三维视角':'平面图'}</button><button class="btn" id="presentation-remove-image">移除图片</button></div><p class="muted">采集主画布的正式模型，不包含本编辑面板。视角请先在主画布调整；图片保存时压缩，最多 24 页、总计 6 MB。</p><div id="presentation-preview"></div></div><p id="presentation-error" class="project-error" role="alert"></p>`,actions:[{label:'返回',fn:()=>{++editorToken;open();return false;}},{label:'保存讲解页',cls:'primary',fn:()=>{
+  openDialog({workspace:'delivery-presentation',onClose:fromSlides?backToSlides():undefined,title:existing?'编辑讲解页':'新增讲解页',wide:true,body:`<div class="presentation-form"><label>标题<input id="presentation-page-title" maxlength="100" value="${esc(draft.title)}"></label><div class="project-grid"><label>阅读对象<select id="presentation-audience">${Object.entries(C.audiences).map(([key,name])=>`<option value="${key}" ${draft.audience===key?'selected':''}>${name}</option>`).join('')}</select></label><label>关联房间<select id="presentation-room">${roomOptions.map(([key,name])=>`<option value="${esc(key)}" ${draft.roomId===key?'selected':''}>${esc(name)}</option>`).join('')}</select></label></div><fieldset><legend>关联家具（使用方案内稳定编号）</legend><div class="presentation-references">${state.furniture.map(f=>`<label><input type="checkbox" data-presentation-furniture="${esc(f.id)}" ${draft.furnitureIds.includes(f.id)?'checked':''}> ${esc(f.name)} <small>${esc(f.id)}</small></label>`).join('')||'暂无家具'}${draft.furnitureIds.filter(id=>!getF(id)).map(id=>`<label><input type="checkbox" data-presentation-furniture="${esc(id)}" checked> 已删除家具：${esc(id)}</label>`).join('')}</div></fieldset>${Object.entries(C.fields).map(([key,name])=>`<label>${name}<textarea id="presentation-${key}" maxlength="3000" rows="3">${esc(draft[key])}</textarea></label>`).join('')}<div class="presentation-actions"><button class="btn" id="presentation-capture">采集当前${is3D()?'三维视角':'平面图'}</button><button class="btn" id="presentation-remove-image">移除图片</button></div><p class="muted">采集主画布的正式模型，不包含本编辑面板。视角请先在主画布调整；图片保存时压缩，最多 24 页、总计 6 MB。</p><div id="presentation-preview"></div></div><p id="presentation-error" class="project-error" role="alert"></p>`,actions:[{label:'返回',fn:()=>{++editorToken;open();return false;}},{label:'保存讲解页',cls:'primary',fn:()=>{
    if(busy){error(Error('图片仍在采集中，请稍候'));return false;}
    try{draft.title=$('#presentation-page-title').value.trim();draft.audience=$('#presentation-audience').value;draft.roomId=$('#presentation-room').value;draft.furnitureIds=[...document.querySelectorAll('[data-presentation-furniture]:checked')].map(b=>b.dataset.presentationFurniture);for(const key of Object.keys(C.fields))draft[key]=$('#presentation-'+key).value;apply(v=>{const i=v.pages.findIndex(p=>p.id===draft.id);if(i<0)v.pages.push(draft);else v.pages[i]=draft;});++editorToken;open();}catch(e){error(e);}return false;
   }}],onOpen:()=>{

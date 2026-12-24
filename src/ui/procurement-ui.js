@@ -34,13 +34,13 @@
    if(Object.keys(patch).length){const next=P.updatePurchaseGroup(state,item.ids,patch,item.component);mutate(()=>state.furniture=next.furniture);}back();toast(tr('本组采购资料已保存，可撤销。','Group details saved; undo is available.'));return false;
   }catch(e){$('#purchase-group-error').textContent=e.message;return false;}}}],onOpen:()=>{for(const [key] of fields)$('#purchase-group-'+key).oninput=()=>edited.add(key);$('#purchase-group-price').oninput=()=>priceEdited=true;$('#purchase-group-reference').onchange=e=>$('#purchase-group-price').disabled=e.target.checked;}});
  }
- function open(filter='all',{query='',sort='',selection,scroll=0,focus,position=0,views={}}={}){
+ function open(filter='all',{query='',sort='',selection,scroll=0,focus,position=0,views={},drafts=new Map()}={}){
   const items=list().items,budget=budgetView(),budgetRows=state.renovation||[];
   const statuses=Object.entries(P.purchaseStates);
   let selected,visible=[];
   const matches=(item,target)=>target?.component===item.component&&item.ids.includes(target?.id);
   const identity=item=>item&&{id:item.ids[0],component:item.component};
-  const resume=focus=>({query,sort,selection:identity(selected),scroll:$('#purchase-results').scrollTop,focus,position:Math.max(0,visible.indexOf(selected)),views});
+  const resume=focus=>({query,sort,drafts,selection:identity(selected),scroll:$('#purchase-results').scrollTop,focus,position:Math.max(0,visible.indexOf(selected)),views});
   function capture(focus){
    const view=resume(focus);
    return nextViews=>open(filter,{...view,views:nextViews});
@@ -96,6 +96,17 @@
      <button type="button" class="btn" id="purchase-locate">定位首件</button>
      ${/^https?:\/\//i.test(item.sourceUrl)?`<a class="btn" href="${esc(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">价格来源</a>`:''}
     </div>`;
+   // A search can change the selected row. Restore only the same group with unchanged saved values.
+   const draftKey=JSON.stringify([item.component,[...item.ids].sort(),item.status,item.note]);
+   const note=$('#purchase-note'),status=$('#purchase-status'),draft=drafts.get(draftKey);
+   if(draft){note.value=draft.note;status.value=draft.status;}
+   const remember=()=>{
+    if(note.value===(item.note||'')&&status.value===item.status)drafts.delete(draftKey);
+    else drafts.set(draftKey,{note:note.value,status:status.value});
+    $('#purchase-apply').textContent=drafts.has(draftKey)?tr('保存采购信息 · 未保存','Save changes · Unsaved'):tr('保存采购信息','Save purchase details');
+   };
+   note.oninput=status.onchange=remember;
+   if(draft)remember();
    const budgetViews=()=>({...views,purchases:capture('#purchase-group-edit')});
    details.querySelectorAll('[data-purchase-budget]').forEach(button=>button.onclick=()=>FurnishWorkspace.open('budget',{budgetIndex:Number(button.dataset.purchaseBudget),views:budgetViews()}));
    const addBudget=$('#purchase-add-budget');
@@ -110,6 +121,7 @@
      const patch={purchaseStatus:$('#purchase-status').value,purchaseNote:$('#purchase-note').value.trim()};
      const next=P.updatePurchaseGroup(state,item.ids,patch,item.component),view=resume('#purchase-apply');
      mutate(()=>state.furniture=next.furniture);
+     drafts.delete(draftKey);
      open(filter,view);
      toast(tr('采购信息已保存。','Purchase information saved.'));
     }catch(error){$('#purchase-error').textContent=error.message;}
@@ -155,9 +167,7 @@
    status.value=filter;
    $('#purchase-sort').value=sort;
    $('#purchase-sort').onchange=e=>{
-    const note=$('#purchase-note')?.value,status=$('#purchase-status')?.value;
     sort=e.target.value;scroll=position=0;render();
-    if(selected&&note!==undefined){$('#purchase-note').value=note;$('#purchase-status').value=status;}
    };
    search.oninput=()=>{query=search.value;scroll=position=0;render();};
    status.onchange=()=>{filter=status.value;scroll=position=0;render();};

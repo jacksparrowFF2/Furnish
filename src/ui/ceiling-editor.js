@@ -27,7 +27,12 @@ function open(id,options={}){
  <div class="actions"><span class="muted">有效输入自动更新预览</span><button class="btn" data-ceiling-action="update">重新校验</button><button class="btn" data-ceiling-action="restore-input">恢复未采用输入</button></div></div>
  <div class="ceiling-canvases"><div class="actions ceiling-tools"><button class="btn on" data-ceiling-mode="select">选择／拖动节点</button><button class="btn" data-ceiling-action="insert-node">插入节点</button><button class="btn" data-ceiling-action="delete-node">删除节点</button><button class="btn" data-ceiling-action="mirror-u">左右镜像</button><button class="btn" data-ceiling-action="mirror-d">上下镜像</button><button class="btn" data-ceiling-mode="draw">绘制新轮廓</button><button class="btn" data-ceiling-action="close-contour">闭合轮廓</button><button class="btn" data-ceiling-action="cancel-draw">取消绘制</button><button class="btn" data-ceiling-mode="light" ${s.allowLight?'':'hidden'}>点选发光位置</button></div><div class="ceiling-section-host" data-ceiling-section></div><p class="muted" data-ceiling-dimensions></p><p class="muted">u向室内、d向下；点选节点可输入精确坐标。右键顶点删除，右键或双击边线加点，选点后可按Delete删除。绘制时吸附水平／垂直及1 mm网格，点起点闭合。滚轮缩放截面。</p>
  <details open><summary>三维截面预览</summary><button class="btn" data-ceiling-action="preview-3d">查看三维预览</button><label>三维范围<select data-ceiling="preview-scope"><option value="sample">当前截面 · 600 mm样段</option><option value="light">连续灯带转角近景</option><option value="start">起端收口近景</option><option value="end">末端收口近景</option><option value="room">当前截面完整组合</option></select></label><p data-ceiling-preview-status class="muted" role="status"></p><div data-ceiling-3d hidden></div></details>
- </div></div><p data-ceiling-error class="project-error" role="alert"></p><div data-ceiling-pending role="status"></div><p data-ceiling-status role="status"></p><div class="actions ceiling-bottom"><button class="btn" data-ceiling-action="cancel">取消本次编辑</button><button class="btn primary" data-ceiling-action="apply">采用截面并返回</button></div></div>`,onClose:()=>{dispose(s);if(session===s)session=null;}});
+ </div></div><p data-ceiling-error class="project-error" role="alert"></p><div data-ceiling-pending role="status"></div><p data-ceiling-status role="status"></p><div class="actions ceiling-bottom"><button class="btn" data-ceiling-action="cancel">取消本次编辑</button><button class="btn primary" data-ceiling-action="apply">采用截面并返回</button></div></div>`,onClose:()=>{
+  dispose(s);
+  if(session!==s)return;
+  session=null;
+  if(!s.adopted&&$('#dlg').hidden&&PLAN.id===s.planId)options.onCancel?.();
+ }});
  session=s;s.host=document.querySelector('#ceiling-editor');const get=k=>s.host.querySelector(`[data-ceiling="${k}"]`),error=m=>s.host.querySelector('[data-ceiling-error]').textContent=m;
  s.get=get;s.error=error;get('preview-scope').onchange=()=>{if(!s.host.querySelector('[data-ceiling-3d]').hidden)show3D(s);};
  const mark=group=>{s.dirty.add(group);s.host.querySelector('[data-ceiling-status]').textContent='正在校验输入并自动更新…';s.host.querySelector('[data-ceiling-action="apply"]').disabled=false;clearTimeout(s.autoTimer);s.autoTimer=setTimeout(()=>{s.autoTimer=null;update(s,true);},120);};
@@ -40,12 +45,12 @@ function open(id,options={}){
  s.host.querySelectorAll('[data-ceiling-action]').forEach(b=>b.onclick=()=>{try{const action=b.dataset.ceilingAction;
   if(action==='update')return update(s);
   if(action==='restore-input'){clearTimeout(s.autoTimer);s.autoTimer=null;s.dirty.clear();fillFields(s);render(s);return;}
-  if(action==='cancel'){closeDialog();options.onCancel?.();return;}
+  if(action==='cancel'){closeDialog();return;}
   if(action==='apply'){
    if(s.mode==='draw'||s.draw.length)return error('绘制轮廓尚未闭合，请先闭合或取消绘制。');
    if(s.dirty.size&&!flushInput(s))return;
    if(PLAN.id!==s.planId||JSON.stringify(state.ceilings||null)!==s.entry)return error('正式吊顶已变化，请取消并重新打开，避免覆盖其他编辑。');
-   C.validate({version:1,items:s.items});closeDialog();options.onDraft(copy(s.items));return;
+   C.validate({version:1,items:s.items});s.adopted=true;closeDialog();options.onDraft(copy(s.items));return;
   }
   if(s.autoTimer&&!flushInput(s))return;
   if(s.dirty.size)return error('请先更新预览或恢复输入，再执行此操作。');
