@@ -61,11 +61,33 @@
  }
  // Build a separate, unfiltered production model so view settings and pick
  // highlights never change the inventory. Measure each mesh in its local axes.
+ // Closed envelopes only, excluding moving links, screws and door cups.
+ function hingeChecks(THREE,model,f){
+  const hardware=root.FurnishSinkServices.create(THREE),hits=new Set();
+  try{
+   model.updateMatrixWorld(true);
+   hardware.cabinet(model,f);
+   hardware.group.updateMatrixWorld(true);
+   const bodies=[];
+   hardware.group.traverse(node=>{
+    if(node.userData.hingeFixed)bodies.push(new THREE.Box3().setFromObject(node));
+   });
+   if(!bodies.length)return hits;
+   model.traverse(node=>{
+    const d=node.userData;
+    if(!node.isMesh||!(d.cabinetShelf||d.cabinetInspect?.kind==='shelf'||['shelf','panel'].includes(d.cabinetBuilder?.kind)))return;
+    const bounds=new THREE.Box3().setFromObject(node);
+    if(bodies.some(body=>!body.clone().intersect(bounds).expandByScalar(-.000001).isEmpty()))hits.add(node);
+   });
+   return hits;
+  }finally{hardware.clear();}
+ }
  function inventory(THREE,box,f,{furniture,plan}){
   const options={furniture,plan,doors:'normal'},rows=[],dimensions=new THREE.Vector3();
   const model=productionModel(THREE,box,f,options);
   const scopeLabels=f.kitchen?new Map(root.FurnishCabinetAssembly.modules(f).map(row=>[row.id,row.label])):new Map();
   const slab=new THREE.Box3();
+  let conflicts;
   const mm=bounds=>bounds.getSize(dimensions).toArray().map(v=>Number((v*1000).toFixed(2)));
   function visit(node,scope='',boxId=''){
    const d=node.userData;
@@ -87,11 +109,12 @@
      root.FurnishCabinetBuilder.palette.find(item=>item.kind===part?.kind&&item.kind!=='box')?.name??'其他柜体构件';
     const color=node.material?.color?.getHexString();
     const finish=[root.FurnishProducts.cabinetAppearance.options.find(v=>v.id===d.cabinetSurface)?.name,color?'#'+color:''].filter(Boolean).join(' ');
-    rows.push([[scope,boxId].filter(Boolean).join(' / ')||'整组',kind,...mm(bounds),finish,part?.componentId??'',d.serviceCuts?.length?'有管线切口':'']);
+    rows.push([[scope,boxId].filter(Boolean).join(' / ')||'整组',kind,...mm(bounds),finish,part?.componentId??'',[d.serviceCuts?.length?'有管线切口':'',conflicts.has(node)?'铰链示意包络重叠，复核孔位和层板前退':''].filter(Boolean).join('；')]);
    }
    for(const child of node.children)visit(child,scope,boxId);
   }
   try{
+   conflicts=hingeChecks(THREE,model,f);
    visit(model);
    // A bevel or flush recess can produce several overlapping slab meshes.
    if(!slab.isEmpty())rows.unshift(['整组','连续台面',...mm(slab),'','','按整体包络，轮廓与开孔需复核']);
@@ -141,19 +164,28 @@
   let drag=null;const set=value=>{drag=value;onState(value);};
   function end(cancel=false){if(!drag)return false;const d=drag;set(null);actions.adjust?.(d.pick,d.value,cancel?'cancel':'end');controls().enabled=true;afterEnd?.(d);if(canvas.hasPointerCapture(d.id))canvas.releasePointerCapture(d.id);canvas.style.cursor='';return true;}
   function start(e,pick,point,{part=null,dimensionField=null}={}){const info=infoOf(pick);if(!info)return false;const normal=camera().getWorldDirection(new THREE.Vector3());normal[info.axis]=0;if(normal.lengthSq()<1e-8)normal.set(0,0,1);normal.normalize();const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(normal,point),start=rayAt(e).ray.intersectPlane(plane,new THREE.Vector3());if(!start)return false;e.preventDefault();e.stopImmediatePropagation();resetDown();actions.select?.(pick);if(actions.adjust?.(pick,info.position,'start')===false)return false;set({builder:true,id:e.pointerId,pick,axis:info.axis,direction:info.direction??1,value:info.position,plane,start,x:e.clientX,y:e.clientY,moved:false,threshold:part?5:3,part,dimensionField,size:actions.size?.()});controls().enabled=false;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);canvas.style.cursor=info.axis==='y'?'ns-resize':'ew-resize';return true;}
-  canvas.addEventListener('pointerdown',e=>{if(e.button!==0||isPlacing?.())return;const hit=hitAt(rayAt(e));if(hit&&!(hit.kind==='multiDoor'&&settings().interaction!=='edit'))start(e,hit.pick,hit.point,{part:hit.part});},true);
+  canvas.addEventListener('pointerdown',e=>{if(actions.selectOnly||e.button!==0||isPlacing?.())return;const hit=hitAt(rayAt(e));if(hit&&!(hit.kind==='multiDoor'&&settings().interaction!=='edit'))start(e,hit.pick,hit.point,{part:hit.part});},true);
   canvas.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;e.preventDefault();e.stopImmediatePropagation();if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<drag.threshold)return;drag.moved=true;const pos=rayAt(e).ray.intersectPlane(drag.plane,new THREE.Vector3());if(pos)actions.adjust?.(drag.pick,drag.value+(pos[drag.axis]-drag.start[drag.axis])*1000*drag.direction,'move',{snap:settings().snap&&!e.altKey,clamp:true});},true);
   canvas.addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const d=drag;end();if(!d.moved){if(d.dimensionField)actions.editDimension?.(d.pick,d.dimensionField);else if(d.part&&settings().doors==='normal'&&settings().interaction==='open')actions.activateDoor?.(d.part);}},true);canvas.addEventListener('pointercancel',()=>end(true),true);canvas.addEventListener('lostpointercapture',()=>{if(drag)end(true);},true);
   canvas.addEventListener('keydown',e=>{if(e.key==='Escape'&&end(true)){e.preventDefault();e.stopPropagation();return;}const pick=actions.selected?.(),info=pick&&infoOf(pick),keys=info?(info.axis==='y'?['ArrowDown','ArrowUp']:['ArrowLeft','ArrowRight']):[];if(!keys.includes(e.key)||drag)return;e.preventDefault();e.stopImmediatePropagation();actions.adjust?.(pick,info.position+(keys.indexOf(e.key)?1:-1)*(e.shiftKey?1:10)*(info.direction??1),'single',{snap:false,clamp:true});});return {start,end};
  }
  function componentDimensions({THREE,current,selected,settings,labelLayer,labels,actions,transform,boxOffset=0,boxNumbers=null,labelsOnly=false}){const B=root.FurnishCabinetBuilder,Corner=root.FurnishCornerCabinet;if(Corner?.is(current)){if(!settings.dimensions)return;const g=Corner.clearances(current),t=current.cabinet.thickness,pt=(x,y,z)=>transform?transform(x,y,z):new THREE.Vector3(x/1000,y/1000,z/1000),sign=current.cabinet.hand==='right'?-1:1,ix=(-current.w/2+current.cabinet.depthB)*sign,iz=-current.d/2+current.cabinet.depthA,add=(text,p)=>{const el=document.createElement('span');el.className='cab-dimension';el.textContent=text;labelLayer.appendChild(el);labels.push({el,point:p});};const label=boxLabel('L型转角柜',{boxId:'corner90'},actions.select);labelLayer.appendChild(label);labels.push({el:label,point:pt(0,current.h-40,iz+25)});if(labelsOnly)return;const faceB=actions.cornerFace===1;if(faceB)add('B外长 '+current.d+' mm',pt(ix+sign*35,0,0));else add('A外长 '+current.w+' mm',pt(0,0,iz+35));for(const v of g.levels)add('净高 '+Number(v.height.toFixed(2))+' mm',faceB?pt(ix+sign*25,(v.bottom+v.top)/2,(iz+current.d/2)/2):pt((ix+sign*current.w/2)/2,(v.bottom+v.top)/2,iz+25));return;}const measures=B.measurements(current);
   function dimensions(){
-   if(!settings.dimensions)return;const fmt=v=>Number(v.toFixed(2)),point=(x,y,z)=>transform?transform(x,y,z):new THREE.Vector3(x/1000,y/1000,z/1000),add=(caption,value,a,b,{pick,field,offset=18,...flags}={})=>{const el=document.createElement(field?'button':'span');el.className='cab-dimension';if(field==='boardWidth'&&B.shelfRemovable(current,pick)){el.classList.add('cab-removable-dimension');el.dataset.collisionIgnored=B.shelfCollisionIgnored(current,pick);}el.textContent=`${caption} ${fmt(value)} mm`;if(flags.doorCount){el.dataset.doorWidth=value;if(flags.doorCount>1)el.textContent+=' × '+flags.doorCount+' 扇';}if(flags.netWidth)el.dataset.netWidth=value;if(flags.netDepth)el.dataset.netDepth=value;if(flags.netHeight)el.dataset.netHeight=value;if(field){el.type='button';el.classList.add('cab-shelf-dimension');el.dataset.builderDimension=field;el.title='点击在右侧编辑 '+caption;el.onclick=e=>{e.stopPropagation();actions.editDimension?.(pick,field);};if(flags.drag){el.dataset.builderHandle=pick.segmentId;el.title='拖动调整门缝，单击编辑数值';el.onclick=null;el.onpointerdown=e=>{if(e.button===0)actions.startDrag?.(e,pick,a.clone().add(b).multiplyScalar(.5),{dimensionField:field});};}}labelLayer.appendChild(el);labels.push({el,point:a.clone().add(b).multiplyScalar(.5),a,b,offset,editable:!!field,...flags});};
+   if(!settings.dimensions)return;const fmt=v=>Number(v.toFixed(2)),point=(x,y,z)=>transform?transform(x,y,z):new THREE.Vector3(x/1000,y/1000,z/1000),add=(caption,value,a,b,{pick,field,offset=18,...flags}={})=>{const el=document.createElement(field?'button':'span');el.className='cab-dimension';if(field==='boardWidth'&&B.shelfRemovable(current,pick)){el.classList.add('cab-removable-dimension');el.dataset.collisionIgnored=B.shelfCollisionIgnored(current,pick);}el.textContent=`${caption} ${fmt(value)} mm`;if(flags.alignment)el.classList.add('cab-alignment');if(flags.doorCount){el.dataset.doorWidth=value;if(flags.doorCount>1)el.textContent+=' × '+flags.doorCount+' 扇';}if(flags.netWidth)el.dataset.netWidth=value;if(flags.netDepth)el.dataset.netDepth=value;if(flags.netHeight)el.dataset.netHeight=value;if(field){el.type='button';el.classList.add('cab-shelf-dimension');el.dataset.builderDimension=field;el.title='点击在右侧编辑 '+caption;el.onclick=e=>{e.stopPropagation();actions.editDimension?.(pick,field);};if(flags.drag){el.dataset.builderHandle=pick.segmentId;el.title='拖动调整门缝，单击编辑数值';el.onclick=null;el.onpointerdown=e=>{if(e.button===0)actions.startDrag?.(e,pick,a.clone().add(b).multiplyScalar(.5),{dimensionField:field});};}}labelLayer.appendChild(el);labels.push({el,point:a.clone().add(b).multiplyScalar(.5),a,b,offset,editable:!!field,...flags});};
    for(const row of B.layout(current)){const index=current.cabinet.boxes.findIndex(b=>b.id===row.box.id),el=boxLabel('柜箱 '+(boxNumbers?.[index]??boxOffset+index+1),{boxId:row.box.id},actions.select);el.setAttribute('aria-pressed',String(selected?.boxId===row.box.id));labelLayer.appendChild(el);labels.push({el,point:point(row.x,row.y+row.box.h-55,row.z+row.box.d/2+25),column:index});}
    if(labelsOnly)return;
    const all=settings.dimensionScope==='all',p=selected?B.selection(current,selected).component:null;
    if(all||!selected?.componentId){const z=current.d/2+35;add('总外宽',current.w,point(-current.w/2,0,z),point(current.w/2,0,z),{offset:32});add('总外高',current.h,point(-current.w/2,0,z),point(-current.w/2,current.h,z),{offset:42});}
-   if(B.horizontalSelection(current,selected)&&!all){const v=B.shelfInfo(current,selected),z=v.front+25,x=v.x;add(B.shelfRemovable(current,selected)?'可拆卸层板宽':'层板宽',v.width,point(x-v.width/2,v.bottom,z),point(x+v.width/2,v.bottom,z),{pick:selected,field:'boardWidth',netWidth:true});add('层板深',v.depth,point(x+v.width*.3,v.bottom,v.back),point(x+v.width*.3,v.bottom,v.front),{netDepth:true});for(const side of ['lower','upper']){const gap=v[side];add(side==='lower'?'下方净高':'上方净高',gap.height,point(x-v.width/2,gap.bottom,z),point(x-v.width/2,gap.top,z),{pick:selected,field:side+'Gap',offset:28,netHeight:true});}add('板底距柜底',v.position,point(x, v.y,z),point(x,v.bottom,z),{pick:selected,field:'shelfPosition',offset:52,boardElevation:true});return;}
+   if(B.horizontalSelection(current,selected)&&!all){const v=B.shelfInfo(current,selected),z=v.front+25,x=v.x;
+    // Use measured undersides so a raised neighbour and its own plinth
+    // are compared in the same cabinet coordinate system.
+    const aligned=measures.filter(m=>(m.boxId!==v.boxId||m.bay!==v.bay)&&
+     m.spaces.some(g=>g.upperBoard&&Math.abs(g.top-v.bottom)<.001));
+    if(aligned.length){
+     const left=Math.min(x-v.width/2,...aligned.map(m=>m.left)),right=Math.max(x+v.width/2,...aligned.map(m=>m.right));
+     add('板底对齐',v.bottom,point(left,v.bottom,z),point(right,v.bottom,z),{offset:0,alignment:true,boardElevation:true});
+    }
+    add(B.shelfRemovable(current,selected)?'可拆卸层板宽':'层板宽',v.width,point(x-v.width/2,v.bottom,z),point(x+v.width/2,v.bottom,z),{pick:selected,field:'boardWidth',netWidth:true});add('层板深',v.depth,point(x+v.width*.3,v.bottom,v.back),point(x+v.width*.3,v.bottom,v.front),{netDepth:true});for(const side of ['lower','upper']){const gap=v[side];add(side==='lower'?'下方净高':'上方净高',gap.height,point(x-v.width/2,gap.bottom,z),point(x-v.width/2,gap.top,z),{pick:selected,field:side+'Gap',offset:28,netHeight:true});}add('板底距柜底',v.position,point(x, v.y,z),point(x,v.bottom,z),{pick:selected,field:'shelfPosition',offset:52,boardElevation:true});return;}
    if(p?.kind==='drawerModule'&&!all){const v=B.drawerInfo(current,selected),z=v.front+25;add('抽盒底基准',v.position,point(v.x,v.y,z),point(v.x,v.y+v.position,z),{pick:selected,field:'drawerBottom',offset:32,boardElevation:true});}
    if(p?.kind==='divider'&&!all){const row=B.layout(current).find(v=>v.box.id===selected.boxId),v=B.dividerInfo(current,selected),b=row.box,x=row.x-b.w/2+b.thickness+v.position,z=row.z+b.d/2+25,y=row.y+b.h*.45;add('左侧净宽',v.left,point(x-b.thickness/2-v.left,y,z),point(x-b.thickness/2,y,z),{pick:selected,field:'leftNet',netWidth:true});add('右侧净宽',v.right,point(x+b.thickness/2,y,z),point(x+b.thickness/2+v.right,y,z),{pick:selected,field:'rightNet',netWidth:true});return;}
    for(const m of measures){
@@ -172,6 +204,14 @@
  function boxLabel(caption,pick,select){const el=document.createElement('button');el.type='button';el.className='cab-dimension cab-column-label';el.textContent=caption;el.dataset.builderBoxLabel=pick.boxId;el.title='选择'+caption;el.onclick=e=>{e.stopPropagation();select?.(pick);};return el;}
  // Component cabinets expose production geometry directly; assembly drag/drop
  // uses a front-view placement plane, with the same mm model coordinates.
+ function focusBounds(THREE,camera,controls,bounds){
+  if(!camera.isOrthographicCamera||!bounds||bounds.isEmpty())return;
+  const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+  const offset=center.sub(controls.target);offset.z=0;
+  camera.position.add(offset);controls.target.add(offset);
+  camera.zoom=Math.min(8,(camera.right-camera.left)/size.x*.78,(camera.top-camera.bottom)/size.y*.78);
+  camera.updateProjectionMatrix();controls.update();
+ }
  function createBuilder({THREE,OrbitControls,box,host,f,actions,background,furniture,plan}){
   const B=root.FurnishCabinetBuilder,settings={dimensions:true,dimensionScope:'current',snap:true,interaction:'open'};
   const renderer=new THREE.WebGLRenderer({antialias:true}),scene=new THREE.Scene(),canvas=renderer.domElement;
@@ -192,6 +232,7 @@
   const projectPoint=(x,y)=>{const rect=canvas.getBoundingClientRect();if(!front||x<rect.left||x>rect.right||y<rect.top||y>rect.bottom)return null;pointer.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const out=new THREE.Vector3();return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),0),out)?{x:out.x*1000,y:out.y*1000}:null;};
   let down;canvas.onpointerdown=e=>{down=e.button===0?[e.clientX,e.clientY]:null;};canvas.onpointercancel=()=>{down=null;};canvas.onpointerup=e=>{const start=down;down=null;if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>5)return;const rect=canvas.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const hit=componentHit(ray);if(hit){const data=hit.object.userData;actions?.select?.(data.cabinetBuilder);canvas.focus({preventScroll:true});if(data.cabinetPart&&doorView==='normal'&&settings.interaction==='open')actions?.activateDoor?.(data.cabinetPart);}};
   const rayAt=e=>{const r=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);return ray;};
+  canvas.ondblclick=()=>{if(!actions.isPlacing?.())focusBounds(THREE,camera,controls,helper?.box);};
   function endDrag(cancel=false){return gesture.end(cancel);}
   function componentHit(r){
    const actual=r.intersectObject(model,true).find(v=>v.object.isMesh&&!v.object.userData.cabinetIgnorePick&&v.object.userData.cabinetBuilder),data=actual?.object.userData.cabinetBuilder,chosen=selected&&B.selection(current,selected).component;
@@ -227,6 +268,7 @@
   setupControls();
   const unbindNavigation=root.FurnishNavigation?.bindOrbit(cv,()=>controls)||(()=>{});
   function clearModel(){if(!model)return;model.traverse(o=>{o.geometry?.dispose();if(o.userData.cabinetOwnMaterial)o.material.dispose();});sc.remove(model);}
+  cv.ondblclick=()=>{if(!actions.isPlacing?.()&&selected?.boxId)focusBounds(THREE,cam,controls,helper?.box);};
   function clearHighlight(){if(tinted){tinted.mesh.material=tinted.original;tinted.material.dispose();tinted=null;}for(const o of [helper,guide])if(o){sc.remove(o);o.geometry.dispose();o.material.dispose();}helper=guide=null;selectionPaths.forEach(path=>path.setAttribute('d',''));}
   // Shared production may retain legacy shelf aliases on component meshes.
   // Their gesture handler owns selection, cancellation and atomic draft history.
@@ -524,7 +566,7 @@
   }
   function endDrag(cancel){if(!drag||drag.builder)return;const previous=drag;drag=null;if(previous.part.divider!==undefined)apply(previous.part,cancel?previous.value:C.widths(current)[previous.part.divider],false,cancel?'cancel':'end');else if(previous.part.kind==='structure')apply(previous.part,previous.value,false,cancel?'cancel':'end');else if(cancel)apply(previous.part,previous.value);controls.enabled=true;cv.style.cursor=selected?'grab':'';if(cv.hasPointerCapture(previous.id))cv.releasePointerCapture(previous.id);}
   cv.addEventListener('pointerdown',e=>{
-   if(e.button!==0||drag||actions.isPlacing?.())return;down={x:e.clientX,y:e.clientY,id:e.pointerId};const ray=rayAt(e),hit=hitAt(ray),part=hit&&tag(hit.object);if(!part)return;
+   if(e.button!==0||drag||actions.isPlacing?.())return;down={x:e.clientX,y:e.clientY,id:e.pointerId};const ray=rayAt(e),hit=hitAt(ray),part=hit&&tag(hit.object);if(!part||actions.selectOnly)return;
    if(part.shelf===undefined&&part.divider===undefined&&part.kind!=='structure')return;
    e.stopImmediatePropagation();e.preventDefault();if(actions.select({...part})===false){down=null;return;}selected={...part};highlight();cv.focus({preventScroll:true});
    const normal=cam.getWorldDirection(new THREE.Vector3());normal.y=0;if(normal.lengthSq()<1e-8)normal.set(0,0,1);normal.normalize();
@@ -570,5 +612,42 @@
    dispose:()=>{placingGhost.clear();unbindNavigation();hardware.clear();disposed=true;finishShelfInput(false);finishHatchInput(false);drag=null;drawerDrag=null;drawerEditing=null;cancelAnimationFrame(frame);clearSplit();observer.disconnect();controls.dispose();clearHighlight();clearModel();r.dispose();r.forceContextLoss();cv.remove();selectionLayer.remove();readout.remove();labelLayer.remove();doorSizes.remove();drawerLayer.remove();},
   };
  }
- root.FurnishCabinetPreview={create};
+ // Secondary camera shares the draft. Only the primary editor commits edits.
+ function workbench(options){
+  const primary=create(options),{host,actions}=options;
+  const workspace=host.closest('.builder-workspace'),button=workspace?.querySelector('[data-builder-dual]');
+  if(!button)return primary;
+  host.title='双击正视图中的部件聚焦，点击适应画布复位';
+  let secondary,panel,current=options.f,selection=null,view={front:true};
+  function close(){
+   secondary?.dispose();secondary=null;panel?.remove();panel=null;
+   host.classList.remove('builder-paired');button.setAttribute('aria-pressed','false');
+  }
+  function sync(){
+   if(!secondary)return;
+   secondary.setView({...view,front:false,unfolded:false,dimensions:false,interaction:'edit',
+    doors:workspace.querySelector('[data-builder-doors]').value==='auto'?'normal':view.doors});
+   secondary.selectPart(selection);
+  }
+  button.disabled=false;
+  button.onclick=()=>{
+   if(secondary){close();return;}
+   if(!view.front)workspace.querySelector('[data-builder-view]').click();
+   panel=document.createElement('div');panel.className='builder-companion';
+   panel.setAttribute('aria-label','联动三维视图');
+   host.classList.add('builder-paired');host.after(panel);
+   try{
+    secondary=create({...options,host:panel,f:current,actions:{selectOnly:true,select:actions.select,isPlacing:actions.isPlacing}});
+    sync();button.setAttribute('aria-pressed','true');
+   }catch(e){close();const status=workspace.querySelector('[role=status]');if(status)status.textContent='三维视图加载失败：'+e.message;}
+  };
+  return {...primary,
+   update(value,...args){current=value;primary.update(value,...args);secondary?.update(value,...args);},
+   selectPart(value){selection=value;primary.selectPart(value);secondary?.selectPart(value);},
+   setView(next){view={...view,...next};if(!view.front&&secondary)close();primary.setView(next);sync();},
+   resetView(){primary.resetView();secondary?.resetView();},
+   dispose(){close();button.onclick=null;primary.dispose();}
+  };
+ }
+ root.FurnishCabinetPreview={create:workbench};
 })(typeof globalThis!=='undefined'?globalThis:this);

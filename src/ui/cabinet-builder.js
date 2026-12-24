@@ -30,7 +30,59 @@
  function focusInspector(host,key){const properties=host.closest('.builder-properties');if(properties&&properties.dataset.selection!==key){properties.dataset.selection=key;properties.scrollTop=0;}}
  function disclosures(host){const counts={};return {selection:host.querySelector('.builder-properties')?.dataset.selection,rows:[...host.querySelectorAll('details')].map(el=>{const text=el.firstElementChild?.textContent??'',key=text+':'+(counts[text]=(counts[text]??0)+1);return {key,open:el.open,inspector:!!el.closest('[data-builder-inspector],[data-assembly-inspector]')};})};}
  function restoreDisclosures(host,state){const counts={},current=host.querySelector('.builder-properties')?.dataset.selection;for(const el of host.querySelectorAll('details')){const text=el.firstElementChild?.textContent??'',key=text+':'+(counts[text]=(counts[text]??0)+1),old=state.rows.find(r=>r.key===key);if(old&&(!old.inspector||state.selection===current))el.open=old.open;}}
+ function libraryFilter(library){
+  const key='huxing-cabinet-library-v1',list=library.querySelector('[data-builder-library]');
+  const filter=document.createElement('select'),empty=document.createElement('small');
+  filter.className='builder-search';filter.setAttribute('aria-label','组件分类');
+  const groups=new Map([
+   ['柜箱与板件',['box','board','divider','shelf','panel','openZone','deviceBay']],
+   ['柜门与抽屉',['door','splitDoor','multiDoor','foldDoor','drawerModule','slidingTop','drawers']],
+   ['五金与收口',['rail','plinth','topClosure','trim','worktop']],
+   ['我的组件',['saved']]
+  ]);
+  for(const title of ['全部组件','收藏','最近使用',...groups.keys()])filter.add(new Option(title,title));
+  empty.hidden=true;empty.textContent='暂无此类组件';list.before(filter,empty);
+  let stars=new Set(),recent=[];
+  try{
+   const data=JSON.parse(localStorage.getItem(key));
+   if(Array.isArray(data?.stars))stars=new Set(data.stars);
+   if(Array.isArray(data?.recent))recent=data.recent.slice(0,8);
+  }catch{}
+  function save(){try{localStorage.setItem(key,JSON.stringify({stars:[...stars],recent}));}catch{}}
+  function refresh(){
+   const mode=filter.value;
+   let count=0;
+   for(const card of list.querySelectorAll('.builder-card')){
+    const kind=card.dataset.cardKind??card.dataset.assemblyComponent??'worktop';
+    const id=card.dataset.catalogId||kind;
+    if(!card.parentElement.classList.contains('builder-card-row')){
+     const wrapper=document.createElement('div');wrapper.className='builder-card-row';
+     card.before(wrapper);wrapper.append(card);
+    }
+    const row=card.parentElement;
+    const visible=mode==='全部组件'||(mode==='收藏'?stars.has(id):mode==='最近使用'?recent.includes(id):groups.get(mode)?.includes(kind));
+    row.hidden=!visible;if(visible)count++;
+    row.style.order=mode==='最近使用'?String(recent.indexOf(id)):'';
+    let star=row.querySelector('.builder-star');
+    if(!star){
+     star=document.createElement('button');star.type='button';star.className='builder-star';
+     star.onclick=e=>{e.preventDefault();e.stopPropagation();if(stars.has(id))stars.delete(id);else stars.add(id);save();refresh();};
+     row.append(star);
+     const remember=()=>{recent=[id,...recent.filter(v=>v!==id)].slice(0,8);save();};
+     card.addEventListener('click',remember,true);card.addEventListener('dragstart',remember,true);
+    }
+    star.title=stars.has(id)?'取消收藏':'收藏';
+    star.setAttribute('aria-label',star.title+card.querySelector('b').textContent);
+    star.setAttribute('aria-pressed',String(stars.has(id)));star.textContent=stars.has(id)?'★':'☆';
+   }
+   list.classList.toggle('builder-recent',mode==='最近使用');
+   empty.hidden=count>0;
+  }
+  filter.onchange=refresh;list.addEventListener('library-refresh',refresh);
+  return refresh;
+ }
  function navigation(host,library,structure){
+  libraryFilter(library);
   const folded=new Set();
   let lastPick='';
   function search(panel,label,filter){
@@ -71,10 +123,18 @@
     toggle.setAttribute('aria-expanded',String(!closed));
     toggle.setAttribute('aria-label',(closed?'展开':'收起')+title.textContent);
    }
-   if(focus&&!term)focus.scrollIntoView({block:'nearest'});
+   if(focus&&!term)focus.scrollIntoView({block:'nearest',inline:'nearest'});
    return count;
   });
   host.addEventListener('keydown',e=>{
+   if(e.target.closest('[data-builder-pick]')){
+    const copy=(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d';
+    if(copy||e.key==='Delete'&&e.target.closest('[aria-pressed=true]')){
+     e.preventDefault();const item=e.target.closest('[data-builder-pick]');
+     if(item.getAttribute('aria-pressed')!=='true')item.click();
+     host.querySelector(copy?'[data-builder-copy]':'[data-builder-remove]')?.click();
+    }
+   }
    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){
     e.preventDefault();const input=e.shiftKey?library.querySelector('.editor-filter')??tree.input:tree.input;input.focus();input.select();
    }
@@ -83,7 +143,7 @@
  }
  function refreshNavigation(node){node.closest('.cabinet-design')?.dispatchEvent(new Event('builder-refresh'));}
  function mountShell(host,{library,workspace,structure,properties}){host.classList.add('cabinet-design');library.classList.add('builder-library');workspace.classList.add('builder-workspace');structure.classList.add('builder-structure');properties.classList.add('builder-properties');const details=document.createElement('aside');details.className='builder-details';details.append(structure,properties);host.replaceChildren(library,workspace,details);prioritizeInspector(properties);if(host.id!=='corner-builder')navigation(host,library,structure);resizablePanes(host,library,workspace,details);const shell=host.closest('.dlg-box'),header=shell.querySelector('.dlg-head');shell.querySelector('[data-cabinet-fullscreen]')?.remove();const button=document.createElement('button');button.className='btn cab-fullscreen-toggle';button.dataset.cabinetFullscreen='';button.dataset.builderFullscreen='';button.setAttribute('aria-pressed','true');button.textContent='退出全屏';button.onclick=()=>{const full=shell.classList.toggle('builder-fullscreen');button.textContent=full?'退出全屏':'全屏设计';button.setAttribute('aria-pressed',String(full));};header.insertBefore(button,header.lastElementChild);}
- function libraryItems(custom=[]){const B=FurnishCabinetBuilder,copy=structuredClone;return [...B.palette.map(p=>({...p,payload:['door','splitDoor'].includes(p.kind)?{kind:'multiDoor',params:B.doorComponent(p.kind==='door'?1:2)}:{kind:p.kind}})),...custom.filter(c=>[2,3].includes(c.cabinet?.version)).map(c=>({kind:'saved',name:c.name,icon:'▦',payload:c.cabinet.version===3?{kind:'corner90',params:copy(c)}:c.cabinet.reusable?{kind:c.cabinet.reusable.kind,params:copy(c.cabinet.reusable.params)}:{kind:'assembly',params:copy(c.cabinet)}}))];}
+ function libraryItems(custom=[]){const B=FurnishCabinetBuilder,copy=structuredClone;return [...B.palette.map(p=>({...p,payload:['door','splitDoor'].includes(p.kind)?{kind:'multiDoor',params:B.doorComponent(p.kind==='door'?1:2)}:{kind:p.kind}})),...custom.filter(c=>[2,3].includes(c.cabinet?.version)).map(c=>({kind:'saved',catalogId:c.id,name:c.name,icon:'▦',payload:c.cabinet.version===3?{kind:'corner90',params:copy(c)}:c.cabinet.reusable?{kind:c.cabinet.reusable.kind,params:copy(c.cabinet.reusable.params)}:{kind:'assembly',params:copy(c.cabinet)}}))];}
  function placement({getArmed,setArmed,getPreview,candidate,accept,status,describe}){
   let proposal=null,bound;const sync=()=>{if(bound)bound.dataset.builderPlacing=String(!!getArmed());};const clear=()=>{sync();proposal=null;getPreview()?.ghost(null);};
   function hover(event){if(!getArmed()||!getPreview())return;event.preventDefault();clear();try{const point=getPreview().projectPoint(event.clientX,event.clientY);if(!point)throw Error('请在正视柜体区域安装');proposal=candidate(getArmed(),point);getPreview().ghost(proposal.preview?.furniture??proposal.furniture,proposal.selected,proposal.preview);status(describe(proposal));}catch(e){status(e.message,false);}}
@@ -175,29 +235,68 @@
    draw();
   };
  }
+ function clearanceReport(draft){
+  const B=FurnishCabinetBuilder;
+  const modules=draft.kitchen?FurnishCabinetAssembly.modules(draft):[{label:'整组',furniture:draft}];
+  const rows=[],headers=['模块','柜箱','隔间','从下往上','净宽 mm','净高 mm','净深 mm','边界'];
+  const mm=n=>+n.toFixed(2);
+  for(const {label,furniture:f} of modules){
+   if(f?.cabinet?.version!==2)continue;
+   const boxes=f.cabinet.boxes;
+   for(const row of B.measurements(f)){
+    const index=boxes.findIndex(b=>b.id===row.boxId);
+    for(const [i,space] of row.spaces.entries()){
+     const depths=[...new Set(space.depths.map(v=>mm(v.depth)))];
+     const flags=[row.bottomOpen&&i===0?'底部开放':'',row.topOpen&&i===row.spaces.length-1?'顶部开放':'',
+      row.sideOpen?'侧面开放':'',space.depths.some(v=>v.openBack)?'无背板区段':''].filter(Boolean);
+     rows.push([label,index+1,row.index+1,i+1,mm(row.width),mm(space.height),depths.join(' / '),flags.join('、')]);
+    }
+   }
+  }
+  return {headers,rows,note:'仅列组件柜箱，柜箱序号从各模块内的 1 开始。闭合状态按实际板件量取，开放边界取名义范围。净深分段时列出各段值，五金、开孔和安装余量需另核对。'};
+ }
  function bindInventory(button,getDraft,getPreview,error){
   button.onclick=()=>{
    try{
     const preview=getPreview();
     if(!preview)throw Error('请等待柜体模型加载完成');
     const draft=getDraft(),rows=preview.inventory(closedDraft(draft)),headers=['柜箱／模块','构件','宽 mm','高 mm','深 mm','预览饰面','组件 ID','备注'];
-    const note='按当前草稿的三维模型列出构件，尺寸为构件局部包络。预览颜色用于核对搭配。异形件、开孔、切分网格与未建模五金需另核对；下单和开料使用厂家确认的清单。';
+    const warnings=rows.filter(row=>row[7]?.includes('铰链示意')).length;
+    const note='按当前草稿的三维模型列出构件，尺寸为构件局部包络。预览颜色用于核对搭配。仅筛查已建模侧铰链固定座、缓冲器与层板的闭合包络，接触不计。未标记不代表五金净空已确认。异形件、开孔、切分网格与未建模五金需另核对；下单和开料使用厂家确认的清单。';
     const dialog=document.createElement('dialog');
     dialog.className='builder-inventory';
     dialog.setAttribute('aria-labelledby','builder-inventory-title');
     dialog.innerHTML=`<div class="builder-inventory-heading"><h3 id="builder-inventory-title">构件清单</h3><button type="button" class="btn" autofocus>关闭</button></div>
-     <p>${esc(draft.name)} · ${rows.length} 条模型记录</p><p class="cab-hint">${note}</p>
-     ${rows.length?`<div class="builder-inventory-table" tabindex="0" role="region" aria-label="构件尺寸表"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>
-     ${rows.map(row=>`<tr>${row.map(value=>`<td>${esc(String(value))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p>添加柜箱或构件后即可核对尺寸。</p>'}
-     <div class="builder-inventory-actions"><button type="button" class="btn primary" ${rows.length?'':'disabled'}>导出 CSV</button></div>`;
+     <div data-inventory-content></div>
+     <div class="builder-inventory-actions"><button type="button" class="btn primary">导出 CSV</button></div>`;
+    const content=dialog.querySelector('[data-inventory-content]'),save=dialog.querySelector('.builder-inventory-actions button');
+    const gaps=clearanceReport(draft);
+    const reports=[{name:'构件清单',rows,headers,note},{name:'隔间净尺寸',...gaps}];
+    function show(index){
+     const report=reports[index];
+     dialog.querySelector('h3').textContent=report.name;
+     content.innerHTML=`<p>${esc(draft.name)} · ${report.rows.length} 条模型记录</p>
+      ${!index&&warnings?`<p class="project-error" data-hinge-warning>有 ${warnings} 条层板记录需复核铰链位置，详见备注。</p>`:''}
+      <p class="cab-hint">${report.note}</p>
+      ${report.rows.length?`<div class="builder-inventory-table" tabindex="0" role="region" aria-label="${report.name}"><table><thead><tr>${report.headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>
+      ${report.rows.map(row=>`<tr ${!index&&row[7]?.includes('铰链示意')?'class="builder-hinge-risk"':''}>${row.map(value=>`<td>${esc(String(value))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p>添加柜箱或构件后即可核对尺寸。</p>'}`;
+     save.disabled=!report.rows.length;
+     save.onclick=()=>download(draft.name.replace(/[\\/:*?"<>|]/g,'_')+'-'+report.name+'.csv',
+      new Blob([FurnishProject.csv([['柜体',draft.name],['说明',report.note],[],report.headers,...report.rows])],{type:'text/csv;charset=utf-8'}));
+    }
+    if(gaps.rows.length){
+     const toggle=document.createElement('button');toggle.type='button';toggle.className='btn';
+     let index=0;toggle.textContent=reports[1].name;toggle.dataset.inventorySwitch='';
+     toggle.onclick=()=>{toggle.textContent=reports[index].name;index=1-index;show(index);};
+     save.before(toggle);
+    }
+    show(0);
     dialog.querySelector('.builder-inventory-heading button').onclick=()=>dialog.close();
-    dialog.querySelector('.builder-inventory-actions button').onclick=()=>download(draft.name.replace(/[\\/:*?"<>|]/g,'_')+'-构件清单.csv',
-     new Blob([FurnishProject.csv([['柜体',draft.name],['说明',note],[],headers,...rows])],{type:'text/csv;charset=utf-8'}));
     showCabinetDialog(button,dialog);
    }catch(e){error(e.message);}
   };
  }
- function workspaceTools(){return `<div class="builder-toolbar"><span data-builder-size></span><button type="button" class="btn" data-builder-undo>撤销</button><button type="button" class="btn" data-builder-redo>重做</button><button type="button" class="btn" data-builder-view>三维检查</button><button type="button" class="btn" data-builder-fit title="恢复默认机位和缩放">适应画布</button><button type="button" class="btn" data-builder-inventory>构件清单</button><button type="button" class="btn" data-builder-compare>效果比较</button></div><section class="builder-equalize" aria-label="均分尺寸"><div class="builder-equalize-actions"><b>均分</b><button type="button" class="btn" data-builder-equal-bays>左右分格</button><button type="button" class="btn" data-builder-equal-boxes>柜箱等宽</button><button type="button" class="btn" data-builder-equal>活动层板</button><button type="button" class="btn" data-builder-equal-fixed>固定层板</button><label>柜箱范围<select data-builder-equal-scope><option value="row">当前横排</option><option value="all">整组柜箱</option><option value="selected">指定柜箱</option></select></label></div><div data-builder-equal-selection hidden></div><p data-builder-equal-context></p></section><details class="builder-display"><summary>显示与编辑选项</summary><div class="builder-display-controls">${cabinetViewTools('builder',{expand:false})}<label>门板显示<select data-builder-doors><option value="auto">自动</option><option value="normal">正常显示</option><option value="hidden">隐藏门板</option><option value="ghost">半透明门板</option></select></label><label><input data-builder-dimensions type="checkbox" checked>尺寸标注</label><label><input data-builder-snap type="checkbox" checked>吸附</label><button type="button" class="btn" data-builder-open-all>全部打开</button><button type="button" class="btn" data-builder-close-all>全部关闭</button><button type="button" class="btn" data-builder-space>草稿空间核对</button></div><p data-builder-space-result role="status"></p></details>`;}
+ function workspaceTools(){return `<div class="builder-toolbar"><span data-builder-size></span><button type="button" class="btn" data-builder-undo>撤销</button><button type="button" class="btn" data-builder-redo>重做</button><button type="button" class="btn" data-builder-view>三维检查</button><button type="button" class="btn" data-builder-dual disabled aria-pressed="false" title="正视编辑与三维选件联动">双视图</button><button type="button" class="btn" data-builder-fit title="恢复默认机位和缩放">适应画布</button><button type="button" class="btn" data-builder-inventory>构件清单</button><button type="button" class="btn" data-builder-compare>效果比较</button></div><section class="builder-equalize" aria-label="均分尺寸"><div class="builder-equalize-actions"><b>均分</b><button type="button" class="btn" data-builder-equal-bays>左右分格</button><button type="button" class="btn" data-builder-equal-boxes>柜箱等宽</button><button type="button" class="btn" data-builder-equal>活动层板</button><button type="button" class="btn" data-builder-equal-fixed>固定层板</button><label>柜箱范围<select data-builder-equal-scope><option value="row">当前横排</option><option value="all">整组柜箱</option><option value="selected">指定柜箱</option></select></label></div><div data-builder-equal-selection hidden></div><p data-builder-equal-context></p></section><details class="builder-display"><summary>显示与编辑选项</summary><div class="builder-display-controls">${cabinetViewTools('builder',{expand:false})}<label>门板显示<select data-builder-doors><option value="auto">自动</option><option value="normal">正常显示</option><option value="hidden">隐藏门板</option><option value="ghost">半透明门板</option></select></label><label><input data-builder-dimensions type="checkbox" checked>尺寸标注</label><label><input data-builder-snap type="checkbox" checked>吸附</label><button type="button" class="btn" data-builder-open-all>全部打开</button><button type="button" class="btn" data-builder-close-all>全部关闭</button><button type="button" class="btn" data-builder-space>草稿空间核对</button></div><p data-builder-space-result role="status"></p></details>`;}
  function surfaceOptions(value){
   return FurnishProducts.cabinetAppearance.options.map(({id,name})=>
    `<option value="${id}" ${value===id?'selected':''}>${esc(name)}</option>`).join('');
@@ -267,13 +366,21 @@
   const node=panel('锁定净高并均分余量',`<p>从下往上，填写要固定的净高，留空自动均分。仅本次调整生效。</p>
    <label>柜箱外高 mm<input type="number" data-run-height value="${box.h}"></label>`+
    run.map((g,i)=>`<label>第 ${i+1} 格 · 现高 ${+g.height.toFixed(2)} mm<input type="number" data-run-gap step="any" placeholder="自动"></label>`).join('')+
-   '<button class="btn" type="button" data-run-apply>应用分配</button>');
-  node.querySelector('[data-run-apply]').onclick=()=>{
+   '<output aria-live="polite"></output><button class="btn" type="button" data-run-apply>应用分配</button>');
+  const output=node.querySelector('output'),apply=node.querySelector('[data-run-apply]');
+  function calculate(){
+   const locks=[...node.querySelectorAll('[data-run-gap]')].map(el=>el.value||el.validity.badInput?el.valueAsNumber:null);
+   return B.distributeShelves(draft,pick,node.querySelector('[data-run-height]').valueAsNumber,locks);
+  }
+  node.oninput=()=>{
    try{
-    const locks=[...node.querySelectorAll('[data-run-gap]')].map(el=>el.value||el.validity.badInput?el.valueAsNumber:null);
-    record(B.distributeShelves(draft,pick,node.querySelector('[data-run-height]').valueAsNumber,locks));
-   }catch(e){error(e.message);}
+    const result=B.shelfRun(calculate(),pick);
+    output.textContent='调整后净高（从下往上） '+result.map(g=>+g.height.toFixed(2)).join(' / ')+' mm';
+    output.classList.remove('project-error');
+   }catch(e){output.textContent=e.message;output.classList.add('project-error');}
   };
+  apply.onclick=()=>{try{record(calculate());}catch(e){error(e.message);}};
+
  }
  function componentInspector({host,draft,selected,record,error,choose,arm,savePreset,preview,setFront,status,disabledBoxFields={},selectionKey=JSON.stringify(selected)}){
   const B=FurnishCabinetBuilder,copy=structuredClone,nameOf=kind=>B.palette.find(p=>p.kind===kind)?.name??kind;
@@ -397,7 +504,7 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
   const select=(key,label,value,items)=>`<label>${label}<select data-builder-value="${key}">${items.map(([v,text])=>`<option value="${v}" ${v===value?'selected':''}>${text}</option>`).join('')}</select></label>`;
   function record(value,pick=selected){q('[data-builder-space-result]')?.replaceChildren();B.validate(value,{draft:true});if(JSON.stringify(value)===JSON.stringify(draft)&&JSON.stringify(pick)===JSON.stringify(selected))return;history.push({draft:copy(draft),selected:copy(selected)});if(history.length>100)history.shift();future.length=0;draft=value;selected=pick;render();}
   function choose(pick){error('');selected=pick;renderInspector();renderTree();renderEqualize();syncView();preview?.selectPart(selected);if(pick?.leafId)q('[data-door-leaf="'+pick.leafId+'"]')?.scrollIntoView({block:'nearest'});}
-  function library(){const host=q('[data-builder-library]'),items=libraryItems((store.custom||[]).concat(pending)).filter(p=>p.payload.kind!=='corner90');host.innerHTML=items.map((p,i)=>`<button type="button" class="builder-card" draggable="true" data-builder-card="${i}" title="拖入柜箱，或选中后点击安装位置"><span aria-hidden="true">${p.icon}</span><b>${esc(p.name)}</b><small>${p.kind==='saved'?'我的组件':'拖入安装'}</small></button>`).join('');host.querySelectorAll('[data-builder-card]').forEach(button=>{const payload=items[Number(button.dataset.builderCard)].payload;button.onclick=()=>{armed=copy(payload);if(!draft.cabinet.boxes.length&&payload.kind==='box'){const r=B.addBox(draft,{params:payload.params});record(r.furniture,r.selected);armed=null;}else{setFront();status('已选 '+button.querySelector('b').textContent+'，点击柜腔或拖入安装');}};button.ondragend=()=>{armed=null;placing.clear();syncView();};button.ondragstart=e=>{armed=copy(payload);setFront();e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-furnish-component',JSON.stringify(payload));};});}
+  function library(){const host=q('[data-builder-library]'),items=libraryItems((store.custom||[]).concat(pending)).filter(p=>p.payload.kind!=='corner90');host.innerHTML=items.map((p,i)=>`<button type="button" class="builder-card" draggable="true" data-builder-card="${i}" data-card-kind="${p.kind}" data-catalog-id="${esc(p.catalogId??'')}" title="拖入柜箱，或选中后点击安装位置"><span aria-hidden="true">${p.icon}</span><b>${esc(p.name)}</b><small>${p.kind==='saved'?'我的组件':'拖入安装'}</small></button>`).join('');host.dispatchEvent(new Event('library-refresh'));host.querySelectorAll('[data-builder-card]').forEach(button=>{const payload=items[Number(button.dataset.builderCard)].payload;button.onclick=()=>{armed=copy(payload);if(!draft.cabinet.boxes.length&&payload.kind==='box'){const r=B.addBox(draft,{params:payload.params});record(r.furniture,r.selected);armed=null;}else{setFront();status('已选 '+button.querySelector('b').textContent+'，点击柜腔或拖入安装');}};button.ondragend=()=>{armed=null;placing.clear();syncView();};button.ondragstart=e=>{armed=copy(payload);setFront();e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-furnish-component',JSON.stringify(payload));};});}
   function renderTree(){componentTree({host:q('[data-builder-tree]'),draft,selected,choose,onDragEnd:()=>{armed=null;placing.clear();syncView();},onMove:(pick,e)=>{armed={move:pick};setFront();e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-furnish-component',JSON.stringify(armed));}});refreshNavigation(q(''));}
   function syncView(){const part=selected&&B.selection(draft,selected).component,doors=previewDoors({armed,front,mode:doorMode.value,component:part});preview?.setView({...view,front,doors});}
   function adjust(pick,value,phase,options={}){try{if(phase==='start'){gesture={draft:copy(draft),selected:copy(selected)};return draft;}if(phase==='cancel'){if(gesture)draft=gesture.draft;gesture=null;render();return draft;}if(phase==='end'){if(gesture&&JSON.stringify(gesture.draft)!==JSON.stringify(draft)){history.push(gesture);if(history.length>100)history.shift();future.length=0;}gesture=null;render();return draft;}const source=gesture?.draft??draft,next=B.adjustComponent(source,pick,value,options);if(phase==='single')record(next,pick);else{draft=next;selected=pick;render();}return draft;}catch(e){error(e.message);return false;}}
@@ -420,7 +527,7 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
   function candidate(payload,point){if(payload.move)return B.move(draft,payload.move,point);if(payload.kind==='assembly')return B.insert(draft,payload.params,point);return B.drop(draft,payload.kind,point,payload.params);}
   const placing=placement({getArmed:()=>armed,setArmed:value=>armed=value,getPreview:()=>preview,candidate,accept:r=>{record(r.furniture,r.selected);syncView();},status,describe:r=>{const target=B.selection(r.furniture,r.selected);return `可安装：${target.component?nameOf(target.component.kind):'柜箱'} · 柜箱 ${r.furniture.cabinet.boxes.findIndex(b=>b.id===r.selected.boxId)+1}`;}});
   function switchHistory(from,to){if(!from.length)return;to.push({draft:copy(draft),selected:copy(selected)});const value=from.pop();draft=value.draft;selected=value.selected;render();}
-  function key(event){if(!q('')||event.target.closest?.('.builder-inventory'))return;if(event.key==='Escape'&&preview?.cancelDrag?.()){event.preventDefault();event.stopImmediatePropagation();return;}if(event.target.matches('input,select,textarea')){if(event.key==='Enter'){event.preventDefault();event.stopPropagation();event.target.dispatchEvent(new Event('change',{bubbles:true}));}return;}if(event.target.tagName==='CANVAS'&&event.key==='Delete'){event.preventDefault();event.stopPropagation();q('[data-builder-remove]')?.click();return;}if(event.target.tagName==='CANVAS'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='d'){event.preventDefault();event.stopPropagation();q('[data-builder-copy]')?.click();return;}if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();event.key.toLowerCase()==='y'||event.shiftKey?switchHistory(future,history):switchHistory(history,future);}if(event.key==='Escape'){armed=null;placing.clear();status('已取消放置');}}
+  function key(event){if(!q('')||event.target.closest?.('.builder-inventory'))return;if(event.key==='Escape'&&armed){event.preventDefault();event.stopImmediatePropagation();armed=null;placing.clear();syncView();status('已取消放置');return;}if(event.key==='Escape'&&preview?.cancelDrag?.()){event.preventDefault();event.stopImmediatePropagation();return;}if(event.target.matches('input,select,textarea')){if(event.key==='Enter'){event.preventDefault();event.stopPropagation();event.target.dispatchEvent(new Event('change',{bubbles:true}));}return;}if(event.target.tagName==='CANVAS'&&event.key==='Delete'){event.preventDefault();event.stopPropagation();q('[data-builder-remove]')?.click();return;}if(event.target.tagName==='CANVAS'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='d'){event.preventDefault();event.stopPropagation();q('[data-builder-copy]')?.click();return;}if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();event.key.toLowerCase()==='y'||event.shiftKey?switchHistory(future,history):switchHistory(history,future);}if(event.key==='Escape'){armed=null;placing.clear();status('已取消放置');}}
   openDialog({title:'乐高式柜体搭建',wide:true,onClose:()=>{dead=true;if(!shell?.querySelector('.cabinet-design'))shell?.classList.remove('builder-dialog','builder-fullscreen');fullButton?.remove();preview?.dispose();document.removeEventListener('keydown',key,true);options.onClose?.();},body:`<div id="cab-builder"><aside class="builder-library"><h3>组件库</h3><p>拖入安装，或选中组件后点击位置。</p><button type="button" class="btn builder-starter-button" data-builder-starters>按用途选搭配</button><div data-builder-library></div></aside><main class="builder-workspace">${workspaceTools()}<div data-builder-preview></div><p data-builder-drop-status role="status">先拖入一个空柜箱，向左右拼接、向上下叠放。</p><p data-builder-error role="alert" class="project-error"></p></main><aside class="builder-details"><section class="builder-structure"><h3>柜体结构</h3><div data-builder-tree></div></section><div class="builder-properties"><h3>整组设置</h3><label>名称<input data-builder-name value="${esc(draft.name)}" maxlength="80"></label><label>柜底离地 mm<input data-builder-bottom type="number" min="0" max="20000" value="${draft.mountHeight??0}"></label><label>柜体默认颜色<input data-builder-color type="color" value="${draft.color}"></label><details class="builder-overall-size"><summary data-builder-overall-summary>整组尺寸与固定端</summary><div class="form"><label>整组宽 mm<input data-builder-overall="w" type="number" min="150" max="6000" step="any"></label><label>整组深 mm<input data-builder-overall="d" type="number" min="150" max="1200" step="any"></label><label>整组高 mm<input data-builder-overall="h" type="number" min="200" max="3200" step="any"></label></div><label>数值改尺寸时固定<select data-builder-anchor>${Object.entries(FurnishDesign.resizeAnchorChoices(draft)).map(([key,label])=>'<option value="'+key+'">'+tr(...label)+'</option>').join('')}</select></label><p>按原柜箱比例调整整组，板厚、踢脚、顶封板及拼缝保持；单箱尺寸在结构列表中选择柜箱编辑。</p></details><div data-builder-inspector></div><section class="builder-reuse"><h3>保存复用</h3><label>组件／整组名称<input data-builder-preset-name value="我的柜体组件" maxlength="80"></label><button type="button" class="btn" data-builder-save-all>保存整组到组件库</button><p>组件随本次柜体保存进入家具库，可跨柜体拖用，也随项目导出。</p></section></div></aside></div>`,actions:[{label:'取消'},{label:'保存柜体搭建',cls:'primary',fn:()=>{try{draft={...draft,name:q('[data-builder-name]').value.trim(),mountHeight:Number(q('[data-builder-bottom]').value)};if(!draft.name||draft.name.length>80)throw Error('请填写柜体名称');B.validate(draft);if(PLAN.id!==planId)throw Error('当前方案已变化，请重新打开');if(original&&!options.original){const current=getF(id);if(!current||JSON.stringify(current)!==before||furnitureLocked(current))throw Error('柜体已变化，请重新打开');}FurnishProject.validateWork({furniture:[draft]});if(options.onSave)options.onSave(copy(draft),copy(pending));else mutate(()=>{if(original)Object.assign(getF(id),copy(draft));else{if(state.furniture.length>=2000)throw Error('方案家具数量已满');state.furniture.push(copy(draft));}(store.custom||=[]).push(...pending);});if(pending.length&&!options.onSave){save();buildCats();buildLib();}return true;}catch(e){error(e.message);return false;}}}],onOpen:()=>{
    const root=q('');mountShell(root,{library:root.querySelector('.builder-library'),workspace:root.querySelector('.builder-workspace'),structure:root.querySelector('.builder-structure'),properties:root.querySelector('.builder-properties')});shell=root.closest('.dlg-box');shell?.classList.add('builder-dialog','builder-fullscreen');fullButton=root.closest('.dlg-box').querySelector('[data-cabinet-fullscreen]');render();
    if(options.showOverallSize){const size=q('.builder-overall-size');size.closest('.builder-overall').open=true;size.open=true;size.querySelector('summary').scrollIntoView({block:'nearest'});}

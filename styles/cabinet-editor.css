@@ -531,3 +531,18 @@
 .cabinet-design .builder-group summary{cursor:pointer;font-weight:600;color:#784626}
 .cabinet-design .builder-group :is(label,button,p){margin-top:7px}
 .cabinet-design .builder-group label:has([data-target]){display:flex;align-items:center;gap:5px}
+.cabinet-design .builder-companion,.cabinet-design .builder-paired[data-builder-preview]{position:relative;flex:1 1 0!important;min-height:0!important;overflow:hidden;touch-action:none}
+.cabinet-design .builder-companion{border-top:3px solid #fff;background:#eeeae3}
+.cabinet-design .builder-companion::after{content:'三维 · 点击选件';position:absolute;top:8px;left:10px;padding:4px 8px;font-size:12px;color:#514739;background:#fffefaeb;border-radius:5px;pointer-events:none}
+.cabinet-design [data-builder-dual][aria-pressed=true]{background:#854414;color:white}
+.builder-inventory .builder-hinge-risk td{background:#ffede0;color:#8d370e}
+.cabinet-design .builder-companion .cab-drag-readout{display:none}
+.cabinet-design .builder-group output:not(:empty){display:block;margin:8px 0;line-height:1.5}
+.builder-inventory-actions:has([data-inventory-switch]){gap:8px}
+.cabinet-design .builder-card-row{position:relative}
+.cabinet-design .builder-card-row:has(.editor-unmatched){display:none}
+.cabinet-design .builder-recent{display:flex;flex-direction:column}
+:is(#cab-builder,#cab-assembly) .builder-card-row .builder-card{padding-right:30px}
+.cabinet-design .builder-star{position:absolute;right:3px;top:5px;width:26px;height:28px;padding:0;font-size:17px;background:transparent;border:0;color:#887967;cursor:pointer}
+.cabinet-design .builder-star:hover,.cabinet-design .builder-star[aria-pressed=true]{color:#af5016}
+.cabinet-design .cab-dimension.cab-alignment{background:#e1f5eb;color:#106549;border-color:#399873}
