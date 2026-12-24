@@ -14,7 +14,7 @@ async function check(context,url,output){
  const shot=name=>page.screenshot({path:path.join(output,name+'.png')});
  const click=selector=>page.locator(selector).first().click();
  await shot('toolbar');
- await click('#vSite');
+ await require('./helpers/workspace-menu.cjs')(page)('site','experience');
  const drawing=page.waitForEvent('download');await click('.site-rooms [data-room]');await click('[data-plan]');
  assert(fs.readFileSync(await (await drawing).path(),'utf8').includes('viewBox'));
  await page.selectOption('.site-dialog select','');
@@ -66,7 +66,7 @@ async function check(context,url,output){
  await page.evaluate(()=>{undo();if(state.siteBook.records.length)throw Error('undo');redo();});
  const pose=()=>page.evaluate(async()=>JSON.stringify((await View3D.captureInspectionView()).pose));
  const before=await pose();
- await click('#vTour');await page.waitForSelector('#showcase[data-ready]');
+ await require('./helpers/workspace-menu.cjs')(page)('tour','experience');await page.waitForSelector('#showcase[data-ready]');
  await page.uncheck('[data-ease]');await click('[data-next="1"]');await click('[data-star]');
  await page.waitForTimeout(450);await shot('tour');
  const gallery=page.waitForEvent('download');await page.getByText('导出收藏',{exact:true}).click();

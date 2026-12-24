@@ -87,7 +87,7 @@ async function main(){
    assert.equal(data.doorPair[0][0],data.doorPair[1][0]);
    assert.equal(Number(data.doorPair[1].slice(1))-Number(data.doorPair[0].slice(1)),1);
   }
-  await page.locator('#electrical-list:visible,[data-work-tool="points"]:visible').first().click();
+  await require('./helpers/workspace-menu.cjs')(page)('points');
   const dock=page.locator('#electrical-list-rows'),scope=dock.locator('[data-electrical-scope]');
   const groups=dock.locator('[data-electrical-area]'),current=groups.filter({has:page.locator(`[data-electrical-id="${data.switchId}"]`)});
   await scope.selectOption('all');
@@ -554,7 +554,7 @@ async function main(){
    mutate(()=>state.furniture.push(...FurnishElectrical.migratePointNames([source,wired,smart,unknown])));
    return {source:source.id,wired:wired.id,smart:smart.id,unknown:unknown.id};
   },data);
-  if(await page.locator('#electrical-list').getAttribute('aria-expanded')!=='true')await page.locator('#electrical-list:visible,[data-work-tool="points"]:visible').first().click();
+  if(await page.locator('#electrical-list').getAttribute('aria-expanded')!=='true')await require('./helpers/workspace-menu.cjs')(page)('points');
   await scope.selectOption(data.room);
   const sourceRow=dock.locator(`[data-electrical-id="${labelFixture.source}"]`).locator('..');
   const tag=id=>sourceRow.locator(`[data-electrical-jump="${id}"]`);

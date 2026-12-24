@@ -16,13 +16,17 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
  // Hash the complete serialized design in the renderer. Large plans can be tens of MB per snapshot.
  const snapshot=()=>p.evaluate(async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(snap())))).join('.'));
  const same=async(expected,label)=>assert.equal(await snapshot(),expected,label);
- const ready=async()=>{await p.waitForFunction(()=>!repositoryBooting&&!switching,null,{timeout:60000});await click('[data-project-stage="design"]');await design('canvas');};
+ const canvas=async()=>{
+  await design('canvas');
+  if(await visible('#workspace-tools'))await p.keyboard.press('Escape');
+ };
+ const ready=async()=>{await p.waitForFunction(()=>!repositoryBooting&&!switching,null,{timeout:60000});await click('[data-project-stage="design"]');await canvas();};
  const save=async()=>{await p.evaluate(async()=>{await FurnishRepository.flush();});await p.waitForFunction(()=>!savePending);};
  const reload=async()=>{await save();await p.reload({waitUntil:'domcontentloaded',timeout:60000});await ready();};
  const check=async(name,fn,write=true)=>{
   if(process.env.FURNISH_EDIT_CASES&&!process.env.FURNISH_EDIT_CASES.split(',').includes(name))return;
   try{
-   await design('canvas');
+   await canvas();
    const before=await snapshot(),depth=await p.evaluate(()=>undoStack.length);
    await fn();
    await p.locator('#dlg').waitFor({state:'hidden'});
@@ -30,7 +34,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
    assert.equal(after!==before,write,name+' mutation');
    assert.equal(await p.evaluate(()=>undoStack.length),depth+Number(write),'undo count');
    if(write){
-    await design('experience');await design('canvas');
+    await design('experience');await canvas();
     await click('#undo');await same(before,'undo');
     await click('#redo');await same(after,'redo');
     await save();
@@ -117,11 +121,11 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
    await click('[data-water-new]');await click('#panel [data-append]');await click('#panel [data-append]');
    await fill('#panel [data-point="1"][data-axis="x"]',800);
   }
-  await fill(input,'巡检'+id);await design('canvas');assert.equal(await field(input).inputValue(),'巡检'+id);
+  await fill(input,'巡检'+id);await canvas();assert.equal(await field(input).inputValue(),'巡检'+id);
   await click('[data-project-stage="delivery"]');assert.equal(await p.getAttribute('[data-project-stage="design"]','aria-current'),'step');
   const before=await snapshot();
   await click('#undo');await same(before,'draft undo');assert.equal(await field(input).inputValue(),'巡检'+id);
-  await capture(id);await click(wire?'#wiring-form [type="submit"]':'#panel [data-save]');await design('canvas');
+  await capture(id);await click(wire?'#wiring-form [type="submit"]':'#panel [data-save]');await canvas();
  });
  await check('network',async()=>{
   await design('services');await tool('network');
@@ -142,7 +146,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await capture('lights');await click('[data-apply-lamps]:enabled');
  });
  await check('purchase',async()=>{
-  await design('budget');await click('[data-budget-view="purchases"]');await fill('#purchase-note','巡检备注');
+  await design('budget');await tool('budget');await click('[data-budget-view="purchases"]');await fill('#purchase-note','巡检备注');
   await p.fill('#purchase-search','没有匹配项XYZ');await p.fill('#purchase-search','');
   assert.equal(await field('#purchase-note').inputValue(),'巡检备注');
   await click('[data-purchase-select="1"]');assert.notEqual(await field('#purchase-note').inputValue(),'巡检备注');
@@ -150,19 +154,19 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   assert.equal(await field('#purchase-note').inputValue(),'巡检备注');await capture('purchase');await click('#purchase-apply');await close();
  });
  await check('order',async()=>{
-  await design('budget');await click('[data-budget-view="orders"]');await click('#purchase-new');
+  await design('budget');await tool('budget');await click('[data-budget-view="orders"]');await click('#purchase-new');
   await fill('#order-number','CHECK-01');await fill('#order-vendor','验收');
   await fill('[data-line-unitPrice]',45);await click('[data-budget-view="budget"]');await click('[data-budget-view="orders"]');
   assert.equal(await field('#order-number').inputValue(),'CHECK-01');
   await click('#order-save');assert.equal(await field('#order-error').innerText(),'');await capture('order');await close();
  });
  await check('budget',async()=>{
-  await design('budget');await click('[data-budget-view="purchases"]');
+  await design('budget');await tool('budget');await click('[data-budget-view="purchases"]');
   for(let i=0;i<await p.locator('[data-purchase-select]').count()&&!await visible('#purchase-add-budget');i++)await p.locator('[data-purchase-select]').nth(i).click();
   await click('#purchase-add-budget');await fill('#cost-price',237);await click('#cost-add');await capture('budget');await close();
  });
  await check('price-return',async()=>{
-  await design('budget');await click('#cost-new');await fill('#cost-name','待确认工序');await fill('#cost-price',129);
+  await design('budget');await tool('budget');await click('#cost-new');await fill('#cost-name','待确认工序');await fill('#cost-price',129);
   await click('[data-budget-view="orders"]');await click('[data-budget-view="budget"]');
   assert.equal(await field('#cost-name').inputValue(),'待确认工序');
   await click('.budget-navigation [data-price-details]');await click('[data-price-filter="missing"]');await capture('prices');
@@ -175,7 +179,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await close();
  },false);
  await check('specs',async()=>{
-  await design('budget');await click('.budget-navigation [data-material-specs]');
+  await design('budget');await tool('budget');await click('.budget-navigation [data-material-specs]');
   await fill('#material-length',600);await fill('#material-width',600);await fill('#material-price',153);
   await p.selectOption('#material-select',{index:1});await p.selectOption('#material-select',{index:0});
   assert.equal(await field('#material-price').inputValue(),'153');
@@ -225,7 +229,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await p.evaluate(()=>setView('2d'));
  },false);
  await check('material',async()=>{
-  await design('finishes');await tool('style');await click('[data-style-preview]');
+  await design('materials');await tool('style');await click('[data-style-preview]');
   await capture('material','[data-material-apply]:enabled');await click('[data-material-apply]');
   await p.evaluate(()=>setView('2d'));
  });

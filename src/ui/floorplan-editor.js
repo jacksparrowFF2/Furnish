@@ -5,10 +5,6 @@
   const text=(zh,en)=>tr(zh,en);
 
 
-  const button=document.createElement('button');
-  button.id='tracePlan'; button.className='btn outline'; button.dataset.en='Edit floor plan'; button.textContent='编辑户型';
-  $('header .brand').before(button);
-  button.onclick=()=>openEditor();
   let editing=false,switchPreparation;
   function mountInspector(content){
     const app=$('.app'),aside=$('aside.right'),previousInert=aside.inert,previousScroll=aside.scrollTop;
@@ -1882,16 +1878,27 @@
       const action=options.actions.find(a=>a.fn);q('#wp-apply').hidden=!action;q('#wp-apply').onclick=()=>{if(action.fn()!==false){const w=draft.walls.find(w=>w.id===selectedWall);if(w)wallProperties(w);}};
       q('#wp-close').onclick=()=>{selectedWall=null;selectedWalls=[];render();};
     }
-    function wallProperties(w){selectedWall=w.id;if(!selectedWalls.includes(w.id))selectedWalls=[w.id];render();
+    function wallProperties(w,details=false){selectedWall=w.id;if(!selectedWalls.includes(w.id))selectedWalls=[w.id];render();
       const length=Math.hypot(w.a[0]-w.b[0],w.a[1]-w.b[1])*draft.scale;
-      if(changesStep){
+      if(changesStep&&!details){
         const kinds={n:text('非承重','Partition'),b:text('承重','Bearing'),e:text('外墙','Exterior'),low:text('矮墙','Low wall')};
-        showWallPanel({body:`<p>${text('拆改阶段仅查看墙体属性。','Wall properties are read-only during renovation.')}</p>
+        showWallPanel({body:`${phase==='design'&&w.kind==='n'?`<button class="btn" id="wp-details">${text('编辑非承重墙属性','Edit partition')}</button>`:''}
           <dl class="trace-wall-summary">
             <div><dt>${text('墙类型','Wall type')}</dt><dd>${kinds[w.kind]}</dd></div>
             <div><dt>${text('长度','Length')}</dt><dd data-wall-summary-length>${length.toFixed(2)} mm</dd></div>
             <div><dt>${text('墙厚','Thickness')}</dt><dd>${w.thickness} mm</dd></div>
           </dl>`,actions:[]});
+        const details=q('#wp-details');
+        if(details){
+          details.onclick=()=>wallProperties(w,true);
+          const distance=document.createElement('button');
+          distance.className='btn';distance.id='wall-net-edit';
+          distance.textContent=text('编辑墙间净距','Edit net wall distance');
+          details.after(distance);
+          distance.onclick=()=>FurnishWorkflowTools.netDistance({draft,phase,baseline},w.id,next=>{
+            checkpoint();draft=next;wallProperties(draft.walls.find(item=>item.id===w.id));
+          });
+        }
         return;
       }
       const readOnly=phase==='design'&&['b','e'].includes(w.kind),h=w.a[1]===w.b[1];

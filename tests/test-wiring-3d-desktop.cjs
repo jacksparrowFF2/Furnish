@@ -97,17 +97,17 @@ async function main(){
   const toggle=page.locator('[data-work-tool="wiring"]');
   await page.evaluate(()=>drawer('panel',false));
   await page.locator('[data-work-tool="points"]').click();
-  await toggle.click();
+  await require('./helpers/workspace-menu.cjs')(page)('wiring');
   await page.locator('#wiring-scene-mode').waitFor();
   assert.equal(await toggle.getAttribute('aria-pressed'),'true');
   assert(await page.locator('#electrical-list-dock').isHidden());
   await page.screenshot({path:path.join(job.dir,'wiring-toolbar.png')});
-  await toggle.click();
+  await require('./helpers/workspace-menu.cjs')(page)('wiring');
   assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(await page.locator('#tgPanel').getAttribute('aria-expanded'),'false');
   await page.locator('#tgPanel').click();
   assert.equal(await page.evaluate(()=>FurnishWiringUI.sceneOverlay().paths.length),0);
-  await toggle.click();
+  await require('./helpers/workspace-menu.cjs')(page)('wiring');
   assert.equal(await toggle.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>testElectricalGroup?.children.filter(o=>o.isInstancedMesh).length===2);
   const assertRendered=()=>page.evaluate(()=>{
@@ -154,7 +154,8 @@ async function main(){
   await page.waitForFunction(()=>!is3D()&&!switching);
   await page.locator('[data-wire-edit="test-network"]').click();
   await page.locator('[data-wire-index="1"][data-wire-axis="z"]').fill('2000');
-  await toggle.click();
+  await page.locator('[data-project-action="design-services"]').click();
+  assert(await page.locator('#workspace-tools').isHidden(),'draft blocks switching before the tool menu opens');
   assert.equal(await page.locator('[data-wire-index="1"][data-wire-axis="z"]').inputValue(),'2000');
   await toView('3d');
   assert(await page.evaluate(()=>FurnishWiringUI.sceneOverlay().paths.some(p=>p.editing)));
@@ -236,7 +237,7 @@ async function main(){
    return result.applied&&result.persisted;
   });
   assert(connected);
-  await toggle.click();
+  await require('./helpers/workspace-menu.cjs')(page)('wiring');
   await page.locator('[data-wire-edit="test-network"]').click();
   await page.locator('[data-wire-jack]').selectOption('3');
   await page.locator('#wiring-form button[type="submit"]').click();

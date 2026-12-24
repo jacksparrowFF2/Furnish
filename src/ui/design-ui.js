@@ -668,7 +668,7 @@
     const resume={kind:item.kind,id:item.id,index,scroll:$('#dlgBody').scrollTop};
     const back=()=>{if(isCurrent()&&$('#dlg').hidden)openImpactReview(resume);};
     closeDialog();
-    if(item.change==='removed'||['wall','beam'].includes(item.kind)&&!state.architecture){
+    if(item.change==='removed'||item.kind==='wall'||item.kind==='beam'&&!state.architecture){
      const preview=planThumb(PLAN,item.poly);
      openDialog({workspace:'design-impact',title:label(item),body:`<p>${detail(item)}</p><div class="survey-location-preview" role="img" aria-label="${tr('平面图中高亮的位置','Highlighted location on the plan')}">${preview}</div>`,
       actions:[{label:tr('返回清单','Back to checklist')}],onClose:back});
@@ -680,12 +680,12 @@
      else if(!roomUses({roomId:item.id,onClose:back}))back();
      return;
     }
-    if(item.kind==='wall'||item.draftId){
+    if(item.draftId){
      const viewport={...view},scene=is3D()?await View3D.captureInspectionView():null;
      if(!isCurrent()||!$('#dlg').hidden)return;
      if(is3D()&&!scene){back();toast(tr('请先暂停漫游并等机位稳定。','Pause walking and wait for the camera to settle.'));return;}
      const restoreView=()=>{if(scene&&is3D())View3D.restoreInspectionView(scene);else if(!is3D()){Object.assign(view,viewport);applyView();}};
-     const options=item.kind==='wall'?{focusWall:item.id}:{reviewOpening:item.draftId};
+     const options={reviewOpening:item.draftId};
      if(!FurnishEditor.open(false,{...options,onClose:()=>{if(isCurrent())restoreView();back();}}))back();
      return;
     }

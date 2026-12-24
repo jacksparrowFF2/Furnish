@@ -45,7 +45,9 @@ module.exports=async(page,V)=>{
  await picker.selectOption('raster-daylight');
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),preferenceKey),'raster-daylight');
  assert.equal(await page.locator('#progressive-controls').getAttribute('data-state'),'raster-daylight');
- assert(await page.locator('#vLightingPreview').isVisible());
+ await page.locator('[data-project-action="design-experience"]').click();
+ assert(await page.locator('[data-work-tool="hd"]').isVisible());
+ await page.keyboard.press('Escape');
  assert.deepEqual(errors,[]);
  return ['Two main-canvas modes, live switching and stored preferences','Legacy progressive preferences open real-time daylight','Independent HD preview remains available'];
 };

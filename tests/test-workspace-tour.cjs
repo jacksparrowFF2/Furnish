@@ -36,7 +36,7 @@ async function main(exercise){
   await page.setViewportSize({width:1500,height:960});
   page.setDefaultTimeout(10000);
   const click=async s=>page.locator(s).first().click();
-  const tool=k=>click('[data-work-tool="'+k+'"]');
+  const tool=require('./helpers/workspace-menu.cjs')(page);
   const action=k=>click('#project-stage-actions [data-project-action="'+k+'"]');
   const design=k=>action('design-'+k);
   const close=async()=>{if(await page.isVisible('#dlgClose'))await click('#dlgClose');};
@@ -91,7 +91,7 @@ async function main(exercise){
   await tool('points');await capture('points','aside.lib #electrical-list-dock');
   assert.equal(await page.isVisible('#lib'),false);
   await click('#tgLib');await capture('points-collapsed','#view-workspace #electrical-list-dock');
-  assert(await page.isVisible('#electrical-list'));
+  assert(await page.isVisible('#electrical-list-close'));
   await click('#tgLib');await page.locator('aside.lib #electrical-list-dock').waitFor();
   await click('#electrical-list-close');
   for(const k of ['lighting','wiring','water']){await tool(k);await capture(k);}
@@ -109,14 +109,14 @@ async function main(exercise){
   await capture('lights-results','[data-apply-lamps]');await close();
   await design('experience');await capture('experience');
   for(const k of ['design-stay','path','capture'])await editor(k);
-  await design('space');await capture('review','[data-index-issue]');
+  await design('space');await tool('space');await capture('review','[data-index-issue]');
   await editor('design-living');
   for(const k of ['products','pricing']){await tool(k);await capture(k);await close();}
-  await design('budget');await capture('budget','#cost-editor');
+  await design('budget');await tool('budget');await capture('budget','#cost-editor');
   for(const k of ['orders','purchases']){await click('[data-budget-view="'+k+'"]');await capture(k);}
   await close();
   for(const toolId of ['prices','materials']){
-   await page.evaluate(id=>FurnishTaskNavigation.commands().find(c=>c.zh===(id==='prices'?'计价依据':'材料规格与损耗')).run(),toolId);
+   await tool(toolId);
    await capture(toolId,'#dlg');await close();
   }
   await design('compare');await capture('compare','#cmp-result');await close();
@@ -132,7 +132,7 @@ async function main(exercise){
    if(sel==='#showcase')await page.locator('#showcase[data-ready]').waitFor({timeout:60000});
    await capture(k,sel);await click(sel+' '+exit);
   }
-  await design('finishes');await tool('style');await capture('style','#material-panel');await click('[data-material-close]');
+  await design('materials');await tool('style');await capture('style','#material-panel');await click('[data-material-close]');
   await page.evaluate(()=>setView('2d'));
   assert.ok(await page.evaluate(v=>snap()===v,initial),'navigating changed design');
   assert.deepEqual(entries.filter(e=>e.overflow.length),[]);

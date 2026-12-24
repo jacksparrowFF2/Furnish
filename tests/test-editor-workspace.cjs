@@ -16,7 +16,7 @@ async function main(){
    page.setDefaultTimeout(5000);
    const click=selector=>page.locator(selector).first().click();
    const action=id=>click('[data-project-action="'+id+'"]');
-   const tool=id=>click('[data-work-tool="'+id+'"]');
+   const tool=require('./helpers/workspace-menu.cjs')(page);
    const shot=async label=>{await page.waitForTimeout(250);await page.screenshot({path:path.join(job.dir,mode+'-'+label+'.png')});};
    const snapshot=()=>page.evaluate(()=>snap());
    try{
@@ -59,7 +59,7 @@ async function main(){
     assert.equal(await page.inputValue('#cost-price'),'200');
     await click('#dlgClose');await click('#undo');
     assert.equal(await snapshot(),before);
-    await action('design-space');
+    await action('design-space');await tool('space');
     await page.locator('[data-index-issue]').first().waitFor();
     assert.equal(await page.locator('#panel .space-card').count(),1);
     await click('[data-space-filter="all"]');

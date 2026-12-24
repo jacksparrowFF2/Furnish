@@ -2,9 +2,10 @@
 (function(){
 'use strict';
 const sections=[
+ ['design-finishes','硬装','Finishes'],
  ['design-canvas','家具布置','Furniture'],
- ['design-finishes','硬装与材质','Finishes'],
  ['design-services','水电与灯光','Utilities & lights'],
+ ['design-materials','材质','Materials'],
  ['design-experience','入住体验','Experience'],
  ['design-budget','预算与采购','Budget & orders'],
  ['design-space','校核','Review'],
@@ -39,6 +40,7 @@ function cabinets(){
 }
 const groups={
  'design-canvas':[
+  ['library','添加家具','Add furniture',click('#catalog-add-tab')],
   ['wardrobe','衣柜问卷','Wardrobe planner',()=>FurnishWardrobePlannerUI.open()],
   ['cabinets','定制柜体','Cabinets',cabinets]
  ],
@@ -49,15 +51,20 @@ const groups={
   ['presets','铺贴预设库','Tile presets',async()=>{if(is3D())await setView('2d');if(!is3D())FurnishTilePresetUI.open('floor');}],
   ['ceiling','查看吊顶图层','Ceiling',mode('ceiling')],
   ['ceiling-studio','区域与截面编辑','Ceiling studio',()=>FurnishCeilingDesign.open()],
-  ['style','风格与材质','Materials',()=>FurnishMaterialUI.openStyle()],
-  ['demolition','拆改工具','Demolition',click('[data-tool="demolish"]')],
-  ['design-impact','查看拆改影响','Renovation impact',()=>FurnishDesignUI.openImpactReview()]
+ ],
+ 'design-materials':[
+  ['style','整体风格','Overall style',()=>FurnishMaterialUI.openStyle()],
+  ['floors','地面材质','Floor materials',()=>FurnishMaterialUI.openGroup('floor')],
+  ['walls','墙面材质','Wall materials',()=>FurnishMaterialUI.openGroup('wall')],
+  ['doors','室内门饰面','Door finishes',()=>FurnishMaterialUI.openGroup('door')],
+  ['facing','柜体饰面','Cabinet finishes',()=>FurnishMaterialUI.openGroup('cabinet')],
+  ['soft','家具软装','Furniture finishes',()=>FurnishMaterialUI.openGroup('furniture')]
  ],
  'design-services':[
   ['electrical','插座与开关','Outlets & switches',mode('electrical')],
   ['points','插座清单','Outlet list',()=>{
    if(!FurnishElectricalUI.active()||ui.planMode==='lighting'||FurnishWiringUI.active()||FurnishWaterUI.active())FurnishElectricalUI.setMode('electrical');
-   $('#electrical-list').click();sync();
+   drawer('lib',true);if($('#electrical-list-dock').hidden)$('#electrical-list').click();sync();
   }],
   ['lighting','灯光控制','Lighting controls',mode('lighting')],
   ['lights','智能排灯','Auto lighting',()=>FurnishLivingUI.open({tab:2})],
@@ -86,6 +93,7 @@ const groups={
  ],
  'design-space':[
   ['space','空间核对详情','Space checks',()=>FurnishWorkflowTools.openSpace()],
+  ['design-impact','拆改影响复核','Renovation impact',()=>FurnishDesignUI.openImpactReview()],
   ['design-living','全屋体检','Living review',()=>FurnishLivingUI.open()],
   ['products','家具与产品资料','Product details',check('products')],
   ['pricing','预算与报价','Price review',check('pricing')]
@@ -93,7 +101,7 @@ const groups={
 };
 // Groups set presentation order only. All commands, including direct search, share the same actions.
 const headings={
- level:['完成面与铺贴','Finishes & tiling'],ceiling:['吊顶','Ceiling'],style:['材质与结构','Materials & structure'],
+ level:['完成面与铺贴','Finishes & tiling'],ceiling:['吊顶','Ceiling'],
  electrical:['点位与照明','Points & lighting'],wiring:['管线与网络','Utilities & network'],
  'design-stay':['入住模拟','Occupancy'],tour:['空间查看','Views'],sun:['光照与表现','Lighting & rendering'],
  'design-living':['专项检查','Reviews']
@@ -194,7 +202,7 @@ function syncPointList(nav){
  }
 }
 function sync(action){
- const nav=$('#workspace-tools'),bar=$('#project-stage-actions');
+ const nav=$('#workspace-tools'),index=$('#workspace-index'),bar=$('#project-stage-actions');
  if(!nav||!bar)return;
  const design=stage()==='design';
  const context=$('#workspace-context'),dialog=$('#dlg.stage-workspace:not([hidden])');
@@ -205,8 +213,8 @@ function sync(action){
   back.textContent=dialog?tr('关闭当前工作区','Close workspace'):tr('返回设计','Back to design');
   back.onclick=()=>dialog?closeDialog():FurnishDesignUI.showStage('design');
  }
- nav.hidden=!design;
- if(!design){syncPointList(nav);bar.removeAttribute('data-module');return;}
+ index.hidden=!design;
+ if(!design){dismiss();syncPointList(index);bar.removeAttribute('data-module');return;}
  roomPicker();
  if(previousMode!==ui.planMode){
   previousMode=ui.planMode;
@@ -217,25 +225,30 @@ function sync(action){
  bar.dataset.module=selected;
  for(const b of bar.querySelectorAll('[data-project-action]')){
   const on=b.dataset.projectAction===selected;
+  if(groups[b.dataset.projectAction]){
+   b.setAttribute('aria-controls',nav.id);
+   b.setAttribute('aria-expanded',String(!nav.hidden&&b.dataset.projectAction===current));
+  }
   b.classList.toggle('module-selected',on);
   b.setAttribute('aria-pressed',String(on));
  }
  const section=sections.find(s=>s[0]===current),key=text(section)+!!state.architecture?.baseline;
  if(lastKey!==key){
   lastKey=key;
-  nav.dataset.section=current;
+  nav.dataset.section=index.dataset.section=current;
   dispatchEvent(new Event("workspace-section"));
   renderTools(nav);
-  const title=$('aside.lib .sidebar-heading b');
-  if(title)title.textContent=text(section);
  }
- if(current==='design-space')reviewIndex(nav);
+ const title=$('aside.lib .sidebar-heading b');
+ if(title)title.textContent=current==='design-space'?tr('核对清单','Issues'):current==='design-services'&&ui.planMode==='electrical'?tr('点位','Points'):tr('家具库','Furniture');
+ if(current==='design-space')reviewIndex(index);
+ else index.replaceChildren();
  const points=nav.querySelector('[data-work-tool="points"]');
  if(points)points.setAttribute('aria-expanded',String(!$('#electrical-list-dock').hidden));
- nav.querySelector('[data-work-tool="space"]')?.toggleAttribute('hidden',!!$('#panel .space-cards')&&!$('aside.right').inert);
+
  const active=FurnishWaterUI.active()?'water':FurnishWiringUI.active()?'wiring':ui.planMode;
- nav.dataset.mode=active;
- syncPointList(nav);
+ index.dataset.mode=active;
+ syncPointList(index);
  for(const b of nav.querySelectorAll('[data-work-tool]')){
   if(['electrical','lighting','ceiling','water','wiring'].includes(b.dataset.workTool))b.setAttribute('aria-pressed',String(b.dataset.workTool===active));
  }
@@ -254,26 +267,50 @@ function ready(){
  if(!$('#dlg').hidden)closeDialog({returnToPrevious:false});
  return $('#dlg').hidden;
 }
-function selectSection(id){
- if(!ready())return;
+function trigger(id=current){
+ return document.querySelector('#project-stage-actions [data-project-action="'+id+'"]');
+}
+function dismiss(restore=false){
+ const nav=$('#workspace-tools');
+ if(!nav||nav.hidden)return;
+ nav.hidden=true;
+ const button=trigger(nav.dataset.section);
+ button?.setAttribute('aria-expanded','false');
+ if(restore)button?.focus({preventScroll:true});
+}
+function activate(id){
+ if(!ready())return false;
  if(id!=='design-finishes')window.FurnishTilePresetUI?.close();
- if(id==='design-budget')return FurnishWorkspace.open('budget');
- if(id==='design-compare')return FurnishWorkspace.open('compare');
+ if(id!=='design-materials'&&FurnishMaterialUI.active())FurnishMaterialUI.close();
  if(id!=='design-services'&&!$('#electrical-list-dock').hidden)$('#electrical-list-close').click();
- if((id!=='design-services'||ui.planMode==='ceiling')&&ui.planMode!=='furniture')FurnishElectricalUI.setMode('furniture');
+ const owner=ui.planMode==='ceiling'?'design-finishes':'design-services';
+ if(ui.planMode!=='furniture'&&id!==owner)FurnishElectricalUI.setMode('furniture');
  if(id!=='design-space'&&ui.tab==='space'){ui.tab='overview';renderPanel();}
  current=id;
- drawer('lib',true);
- $('aside.lib').scrollTop=0;
- if(id==='design-space')FurnishWorkflowTools.openSpace();
+ if(id!=='design-space')drawer('lib',id==='design-canvas'||id==='design-services'&&ui.planMode==='electrical');
  sync();
+ return true;
+}
+function selectSection(id){
+ const nav=$('#workspace-tools');
+ const same=!nav.hidden&&nav.dataset.section===id;
+ dismiss();
+ if(same)return;
+ if(id==='design-compare'){if(ready())FurnishWorkspace.open('compare');return;}
+ if(!groups[id]||!activate(id))return;
+ const anchor=trigger(id),rect=anchor.getBoundingClientRect();
+ nav.hidden=false;
+ anchor.setAttribute('aria-expanded','true');
+ Object.assign(nav.style,{top:rect.bottom+6+'px',left:Math.max(8,Math.min(rect.left,innerWidth-nav.offsetWidth-8))+'px',maxHeight:innerHeight-rect.bottom-16+'px'});
+ nav.querySelector('button')?.focus({preventScroll:true});
 }
 async function run(id){
  for(const [section,rows] of Object.entries(groups)){
   const tool=rows.find(row=>row[0]===id);
   if(!tool)continue;
-  if(current!==section&&section!=='design-budget')selectSection(section);
-  if(!ready())return;
+  dismiss(true);
+  if(current===section?!ready():!activate(section))return;
+  if(['library','cabinets','space','electrical'].includes(id))drawer('lib',true);
   if(id!=='presets')window.FurnishTilePresetUI?.close();
   try{await tool[3]();FurnishDesignUI.syncStageAction();}catch(e){toast(e.message);}
   return;
@@ -295,15 +332,35 @@ document.addEventListener('DOMContentLoaded',()=>{
  });
  const nav=document.createElement('nav');
  nav.id='workspace-tools';nav.setAttribute('aria-label',tr('专业工具','Workspace tools'));
- $('aside.lib .sidebar-heading').after(nav);
+ nav.hidden=true;document.body.append(nav);
+ const index=document.createElement('div');index.id='workspace-index';
+ $('aside.lib .sidebar-heading').after(index);
+ const outside=e=>{
+  if(!nav.hidden&&!nav.contains(e.target)&&!e.target.closest('#project-stage-actions [data-project-action]'))dismiss();
+ };
+ document.addEventListener('pointerdown',outside,true);
+ document.addEventListener('focusin',outside);
+ addEventListener('resize',()=>dismiss());
+ document.addEventListener('keydown',e=>{
+  if(nav.hidden)return;
+  const buttons=[...nav.querySelectorAll('button')];
+  if(e.key==='Escape'){dismiss(true);}
+  else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+   const offset=e.key==='ArrowDown'?1:-1;
+   buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(buttons.indexOf(e.target)+offset+buttons.length)%buttons.length].focus();
+  }else return;
+  e.preventDefault();e.stopPropagation();
+ },true);
  nav.onclick=e=>{
   const b=e.target.closest('[data-work-tool]');
   if(b)return run(b.dataset.workTool);
+ };
+ index.onclick=e=>{
   const row=e.target.closest('[data-index-issue]');
   if(!row||FurnishWorkflowTools.reviewProgress().issues!==issueList)return;
   const issue=issueList[Number(row.dataset.indexIssue)];
   if(!issue||!ready())return;
-  for(const button of nav.querySelectorAll('[data-index-issue]'))button.setAttribute('aria-pressed',String(row===button));
+  for(const button of index.querySelectorAll('[data-index-issue]'))button.setAttribute('aria-pressed',String(row===button));
   selectedIssue=issue;
   FurnishWorkspace.locateIssue(issue);
   FurnishWorkflowTools.openSpace();

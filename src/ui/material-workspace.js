@@ -639,6 +639,14 @@ async function open(target,mode=target?'surface':'style'){
  }
  render();View3D.sync();
 }
+async function openGroup(group){
+ await open(null,'surface');
+ if(!active())return;
+ const selected=ui.sel?.kind==='furn'&&selItems().length===1?furnitureTarget(selItems()[0]):null;
+ if(selected&&category(selected)===group)choose(selected);
+ else if(session.target&&category(session.target)!==group){session.target=null;render();View3D.sync();}
+ browse(group);
+}
 async function openStyle(id){
  await open();
  if(active()&&S.find(id)&&session.scheme?.id!==id)selectStyle(id);
@@ -770,5 +778,5 @@ panel.querySelector('[data-material-current-collapse]').onclick=()=>{if(active()
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active()&&!document.querySelector('dialog[open]')){e.stopImmediatePropagation();close();button.focus();}},true);
 const target=()=>active()&&session.mode==='surface'?session.target:null;
 const doorPose=()=>target()?.kind==='door'?{id:session.target.id,open:!!session.doorOpen}:null;
-window.FurnishMaterialUI={open,openStyle,openTiles,close,active,dirty,lighting,choose:t=>{if(session?.mode!=='tiles')choose(t);},drop,work,afterRender,furnitureTarget,refreshCurrent,targetKey:key,target,doorPose,automationSurfaces,configureSurfaces};
+window.FurnishMaterialUI={open,openGroup,openStyle,openTiles,close,active,dirty,lighting,choose:t=>{if(session?.mode!=='tiles')choose(t);},drop,work,afterRender,furnitureTarget,refreshCurrent,targetKey:key,target,doorPose,automationSurfaces,configureSurfaces};
 })();

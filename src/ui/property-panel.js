@@ -162,7 +162,7 @@ function renderFab(){
   const fab = $('#fab'), ids = selIds(), f = ids.length === 1 && getF(ids[0]), r = ui.sel?.kind === 'room' && selectedRooms().length===1 && ROOMS.find(r => r.id === ui.sel.id);
   closeFabEditor(false);
   const electrical=globalThis.FurnishElectricalUI?.active();
-  if(electrical&&(!is3D()||!FurnishElectrical.panel(f)||!FurnishObservationLayers.visible(f))){fab.classList.remove('show');fab.innerHTML='';return;}
+  if(electrical&&(!FurnishElectrical.panel(f)||!FurnishObservationLayers.visible(f)||FurnishWiringUI.active()||FurnishWaterUI.active())){fab.classList.remove('show');fab.innerHTML='';return;}
   fab.removeAttribute('style');
   fab.setAttribute('role','toolbar');fab.setAttribute('aria-label',tr('选中对象快捷调整','Selection quick adjustments'));
   const moveButton=(disabled=false)=>`<button type="button" class="btn ${ui.sceneMove?'on':''}" data-scene-move aria-pressed="${!!ui.sceneMove}" ${disabled?'disabled':''}>${ui.sceneMove?tr('结束移动','Finish moving'):tr('移动','Move')}</button>`;
@@ -177,7 +177,10 @@ function renderFab(){
   const boxTools=is3D()?'':`<button class="btn" data-draw-boundary ${boxDisabled}>${hasBox?(items.length>1?tr('统一重画框','Redraw shared box'):tr('重画边界框','Redraw box')):tr('绘制边界框','Draw box')}</button>`+
     (hasBox?`<button class="btn" data-clear-boundary ${boxDisabled} title="${tr('删除边界框，恢复最近参照','Remove box and use nearest references')}">${items.length>1?tr('清除所选框','Clear boxes'):tr('清除框','Clear box')}</button>`:'');
   fab.innerHTML = electrical
-    ? `<div class="fab-actions">${moveButton(furnitureLocked(f)||!!furnitureError(f))}</div>`
+    ? is3D()?`<div class="fab-actions">${moveButton(FurnishElectricalUI.physicalLocked(f))}</div>`:`<div class="fab-actions">
+       <button class="btn" data-point-replace ${FurnishElectricalUI.physicalLocked(f)?'disabled':''}>${tr('原位替换','Replace')}</button>
+       <button class="btn" data-act="dup" ${FurnishElectricalUI.physicalLocked(f)?'disabled':''}>${tr('连排复制','Copy nearby')}</button>
+       <button class="btn" data-point-position>${tr('位置与高度','Position & height')}</button></div>`
     : ids.length
     ? `<div class="fab-primary"><span class="name"${f ? ` title="${esc(nm(propertyFurnitureName(f)))}"` : ''}>${f ? esc(nm(FurnishProducts.kind(f))) : tr(`已选 ${ids.length} 件`, `${ids.length} selected`)}</span>`
       + (f?`<button class="btn fab-size" data-fab-edit="size" aria-haspopup="dialog" aria-expanded="false" ${furnitureLocked(f)||furnitureError(f)||f.paperArray?'disabled':''} title="${f.paperArray?tr('通过纸品阵列参数调整整体尺寸','Adjust overall size through paper array settings'):furnitureUsesDetailedDesign(f)?tr('打开柜体详细设计','Open cabinet designer'):tr('调整占地尺寸','Edit footprint size')}"><b>${Number(FurnishProducts.dimensions(f).w.toFixed(2))} × ${Number(FurnishProducts.dimensions(f).d.toFixed(2))}${FurnishProducts.definition(f)?.wallRecess?' × '+Number(FurnishProducts.height(f).toFixed(2)):''}</b><small>mm · ${furnitureUsesDetailedDesign(f)?tr('详细设计','Design'):tr('尺寸','Size')}</small></button>`:'')
@@ -188,7 +191,7 @@ function renderFab(){
       + b('lock', selItems().every(x => furnitureLocked(x)) ? 'lock' : 'unlock', tr('锁定 / 解锁', 'Lock / unlock')) + b('dup', 'copy', tr('复制一份', 'Duplicate')) + b('del', 'trash', tr('删除', 'Delete'), 'danger')
       + (f?`<button class="btn" data-replace-furniture ${furnitureLocked(f)?'disabled':''}>${tr('替换','Replace')}</button>`:'')
       + `<button class="btn" data-act="prop" aria-controls="panel">${tr('属性','Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`
-    : `<div class="fab-primary"><span class="name">${esc(nm(state.rooms[r.id].name))}</span>${r.counted!==false?'<button class="btn" data-tiling-open aria-haspopup="dialog">铺砖</button>':''}</div><div class="fab-actions"><button class="btn" data-act="roomFurn">${tr('选中房间内家具','Select its furniture')}</button><button class="btn narrow-only" data-act="prop">${tr('地面 / 属性','Floor / Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`;
+    : `<div class="fab-primary"><span class="name">${esc(nm(state.rooms[r.id].name))}</span>${r.counted!==false?'<button class="btn" data-tiling-open data-tiling-room="${esc(r.id)}" aria-haspopup="dialog">铺砖</button>':''}</div><div class="fab-actions"><button class="btn" data-act="roomFurn">${tr('选中房间内家具','Select its furniture')}</button><button class="btn narrow-only" data-act="prop">${tr('地面 / 属性','Floor / Properties')}</button><button class="btn" data-act="done">${tr('完成','Done')}</button></div>`;
   fab.classList.add('show');
   if(boxTools&&items.length&&!electrical){
     const bubble=document.createElement('div');
@@ -199,6 +202,10 @@ function renderFab(){
     bubble.querySelector('[data-draw-boundary]').onclick=drawClearanceBox;
     bubble.querySelector('[data-clear-boundary]')?.addEventListener('click',()=>saveClearanceBox(null));
     fab.before(bubble);
+  }
+  if(electrical&&!is3D()){
+    fab.querySelector('[data-point-replace]').onclick=()=>{openSelectionProperties();$('#electrical-form [data-electrical-replace]')?.click();};
+    fab.querySelector('[data-point-position]').onclick=()=>{openSelectionProperties();$('#electrical-form [name=cx]')?.focus();};
   }
   const move=fab.querySelector('[data-scene-move]');if(move)move.onclick=()=>{ui.sceneMove=!ui.sceneMove;window.View3D?.sync();renderFab();};
   fab.querySelectorAll('[data-fab-edit]').forEach(b=>b.onclick=()=>openFabEditor(b.dataset.fabEdit));
@@ -302,7 +309,7 @@ function openFabEditor(kind){
   const first=panel.querySelector(kind==='size'?'input':'[data-distance-edit]:not(:disabled)')||panel.querySelector('button');first.focus({preventScroll:true});if(kind==='size')first.select();
 }
 
-// Keep the bar anchored to the menu, independent of selection and plan framing.
+// Coalesce selection, pan and zoom updates before projecting the toolbar.
 function queueFabPosition(){
   if(fabPositionFrame)return;
   fabPositionFrame=requestAnimationFrame(()=>{fabPositionFrame=0;positionFab();});
@@ -333,6 +340,19 @@ function positionBoundaryBubble(stage){
   bubble.style.setProperty('--tip',Math.max(14,Math.min(width-14,center-left))+'px');
   bubble.style.visibility='visible';
 }
+function quickActionBounds(){
+  if(!ui.sel||is3D()||narrow()||ui.tool!=='select')return;
+  const id=CSS.escape(ui.sel.id);
+  if(ui.sel.kind==='room')return svg.querySelector(`[data-room="${id}"]`)?.getBoundingClientRect();
+  if(ui.sel.kind==='ceiling')return svg.querySelector(`[data-ceiling-target="${id}"]`)?.getBoundingClientRect();
+  if(ui.sel.kind!=='furn'||selIds().length!==1)return;
+  const f=getF(ui.sel.id);
+  if(!f||!FurnishElectrical.panel(f)&&!furnitureUsesDetailedDesign(f))return;
+  const box=FurnishSnapping.rotateClearanceBox(groupBox([f]),drawingRotation()),matrix=svg.getScreenCTM();
+  if(!matrix)return;
+  const a=new DOMPoint(box[0],box[1]).matrixTransform(matrix),b=new DOMPoint(box[2],box[3]).matrixTransform(matrix);
+  return {left:a.x,right:b.x,top:a.y,bottom:b.y};
+}
 function positionFab(){
   const fab=$('#fab'),stage=$('#stage');if(!fab?.classList.contains('show'))return;
   const bounds=stage.getBoundingClientRect(),rail=$('.canvas-rail');
@@ -345,6 +365,20 @@ function positionFab(){
   const stackBottom=bottom+fab.offsetHeight+12;
   stage.style.setProperty('--fab-stack-bottom',stackBottom+'px');
   const editor=$('#fab-editor');
+  const rect=!editor&&quickActionBounds();
+  fab.removeAttribute('data-near');
+  if(rect&&rect.right>bounds.left&&rect.left<bounds.right&&rect.bottom>bounds.top&&rect.top<railTop){
+    const width=fab.offsetWidth,height=fab.offsetHeight;
+    const left=Math.max(bounds.left+12,Math.min((rect.left+rect.right-width)/2,bounds.right-width-12));
+    const avoid=[...document.querySelectorAll('#boundary-bubble,.space-status,.drawing-compass,#gSel [data-handle],#gSel [data-distance-edit]')]
+      .map(el=>el.getBoundingClientRect()).filter(r=>r.left<left+width&&r.right>left&&r.height);
+    const top=[rect.bottom+22,rect.top-height-22].find(y=>y>=bounds.top+10&&y+height<railTop-10&&
+      !avoid.some(r=>r.top<y+height+6&&r.bottom>y-6));
+    if(top!==undefined){
+      fab.dataset.near='';
+      fab.style.left=left-bounds.left+width/2+'px';fab.style.bottom=stageBottom-top-height+'px';
+    }
+  }
   if(editor){
     const status=$('.space-status')?.getBoundingClientRect();
     const editorLeft=bounds.left+(bounds.width-editor.offsetWidth)/2;
@@ -383,7 +417,7 @@ function bindRoomPanel(){
   globalThis.FurnishFloorFinishUI?.bind();
   globalThis.FurnishRoomMeasure?.bind();
   const id = ui.sel.id;
-  const zones=$('#room-zones');if(zones)zones.onclick=()=>{FurnishEditor.open();document.querySelector('[data-trace-mode="zone"]')?.click();};
+  const zones=$('#room-zones');if(zones)zones.onclick=()=>{FurnishDesignUI.showStage('rooms');};
   $('#rName').onchange = e => mutate(() => state.rooms[id].name = e.target.value.trim() || state.rooms[id].name);
   $('#rUse').onchange = e => mutate(() => state.rooms[id].use = e.target.value);
   const ceiling=$('#rCeilingHeight');if(ceiling)ceiling.onchange=e=>{try{const value=e.target.value.trim(),height=value===''?undefined:FurnishProject.ceilingHeight({ceilingHeight:Number(value)});mutate(()=>{if(height===undefined)delete state.rooms[id].ceilingHeight;else state.rooms[id].ceilingHeight=Math.round(height);});}catch(err){toast(err.message);renderPanel();}};

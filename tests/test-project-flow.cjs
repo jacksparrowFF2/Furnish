@@ -47,7 +47,10 @@ async function stage(page,id){
  const atHome=id==='source'&&!(await page.locator('#project-home').isVisible());
  if(atHome||await button.getAttribute('aria-current')!=='step')await button.click();
 }
-const action=(page,id)=>page.locator(`[data-project-action="${id}"]`).click();
+const action=async(page,id)=>{
+ await page.locator(`[data-project-action="${id}"]`).click();
+ if(['design-budget','design-space'].includes(id))await require('./helpers/workspace-menu.cjs')(page)(id.slice(7));
+};
 async function chooseProjectFile(page,file){
  const chooser=page.waitForEvent('filechooser');
  await action(page,'source-import');
@@ -97,7 +100,7 @@ async function toolbar(page,job,mode){
  const wasPanelOpen=await panel.getAttribute('aria-expanded')==='true';
  if(!wasPanelOpen)await panel.click();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-electrical-toolbar.png')});
- await page.locator('[data-work-tool="points"]').click();
+ await require('./helpers/workspace-menu.cjs')(page)('points');
  await page.locator('#electrical-list-dock').waitFor();
  await page.locator('#electrical-list-close').click();
  await page.locator('#project-stage-actions [data-project-action="design-canvas"]').click();
@@ -1743,7 +1746,7 @@ function impactFixture(job){
 async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  const list=page.locator('#renovation-impact-list'),close=()=>page.locator('#dlgClose').click();
  const row=(kind,id)=>list.locator(`[data-kind="${kind}"][data-object-id="${id}"]`);
- const open=async()=>{await stage(page,'design');await action(page,'design-finishes');await action(page,'design-impact');await list.waitFor();};
+ const open=async()=>{await stage(page,'design');await page.locator('[data-project-action="design-space"]').click();await action(page,'design-impact');await list.waitFor();};
  await stage(page,'source');
  await chooseFile(file);
  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
@@ -1888,17 +1891,28 @@ async function walkImpact(page,job,mode,{file,wall},download,chooseFile){
  await close();await page.locator('[data-view="2d"]').click();
  await page.waitForFunction(()=>!is3D()&&!switching);
  await page.evaluate(wall=>{select({kind:'wall',id:'w'+PLAN.wallRefs.indexOf(wall)});openSelectionProperties();},wall);
- await page.locator('#wall-thickness').fill('240');await page.locator('#wall-apply').click();
- await open();await row('wall',wall).click();
- assert.equal(await page.locator('#wp-thickness').inputValue(),'240.00');
+ assert.equal(await page.locator('#wall-apply,#wall-batch-apply,[data-tool="demolish"]').count(),0);
+ await stage(page,'changes');
+ const partition=page.locator(`#trace-canvas rect[data-w="${wall}"]`);
+ const selectPartition=async()=>{
+  await partition.waitFor();const box=await partition.boundingBox();
+  await partition.click({position:{x:box.width*.2,y:box.height*.2}});
+ };
+ await selectPartition();await page.locator('#wall-net-edit').click();
+ await page.locator('#net-reference').waitFor();
+ await page.locator('#dlgClose').click();
+ await page.locator('#wp-details').click();
  await page.locator('#wp-thickness').fill('220');await page.locator('#wp-apply').click();
- await page.locator('#trace-finish').click();await list.waitFor();
+ await page.locator('#trace-finish').click();await page.locator('#trace-close').click();
+ await open();await row('wall',wall).click();await page.locator('.survey-location-preview').waitFor();
+ await page.getByRole('button',{name:'返回清单',exact:true}).click();await list.waitFor();
  assert.equal(await page.evaluate(id=>state.architecture.draft.walls.find(w=>w.id===id).thickness,wall),220);
  await row('opening','partition-door').click();
  await page.locator('.trace-opening-review #trace-properties').waitFor();
  assert.equal(await page.locator('.trace-opening-review [data-o="partition-door"][stroke="#ef5a24"]').count(),1);
  await page.locator('#op-cancel').click();await list.waitFor();await close();
- await page.evaluate(id=>FurnishWorkspace.demolish('w'+PLAN.wallRefs.indexOf(id)),wall);
+ await stage(page,'changes');await selectPartition();await page.keyboard.press('Delete');
+ await page.locator('#trace-demolition-apply').click();await page.locator('#trace-finish').click();await page.locator('#trace-close').click();
  await open();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-impact-checklist.png')});
  await row('opening','partition-door').click();

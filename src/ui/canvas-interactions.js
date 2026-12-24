@@ -51,7 +51,7 @@ function applyCanvasView({navigation=false}={}){
   const panOnly=navigation&&sameRotation&&lastCanvasScale===view.s;
   applyCanvasViewport({navigation});
   if(panOnly){
-    if(typeof queueFabPosition==='function'&&ui.sel?.kind==='furn')queueFabPosition();
+    if(typeof queueFabPosition==='function'&&ui.sel)queueFabPosition();
     // The SVG already translates plan-space overlays. Only the controls that
     // avoid screen-space elements need to be laid out again.
     if(ui.planMode==='lighting')FurnishElectricalUI.draw();
@@ -369,6 +369,8 @@ function endDrag(cancel){
   if (cancel && d.before){ state=JSON.parse(d.before); store.work[PLAN.id]=state; ui.guides=null; renderAll(); return; }
   if (d.kind === 'note'){ if (d.moved){ try{commit(d.before,true);}catch(error){toast(error.message);} renderAll(); } return; }
   if(d.kind==='kitchen-divider'&&!d.moved){ui.guides=null;editKitchenDivider(d.divider);return;}
+  // Keep the target alive through click/dblclick when a handle was only tapped.
+  if(!d.moved&&['size','assembly-size','kitchen-run','kitchen-extension'].includes(d.kind))return;
   if((['kitchen-run','kitchen-extension','kitchen-divider','assembly-size'].includes(d.kind)||d.kind==='size'&&(d.edge||d.resizeError))&&snap()===d.before){ui.guides=null;renderAll();if(d.resizeError)toast(d.resizeError);return;}
   if (d.moved){
     if (!['kitchen-run','kitchen-extension','kitchen-divider','assembly-size'].includes(d.kind)&&!d.edge&&!(d.kind==='size'&&(FurnishProducts.slidingResizeFrame(getF(d.id))||globalThis.FurnishCabinet?.supported(getF(d.id))))&&(!d.ids || d.ids.length === 1)){   // 整组变换保留相对位置；普通单件拖完继续推离墙体
@@ -568,8 +570,6 @@ svg.addEventListener('pointerdown', e => {
     if(h.dataset.handle==='kitchen-divider')h.focus?.({preventScroll:true});
     const f=getF(selIds()[0]);
     drag = {kind:furnitureLocked(f)?'locked':h.dataset.handle, axis:h.dataset.axis||'both', sideX:Number(h.dataset.resizeX)||1,sideY:Number(h.dataset.resizeY)||1, edge:h.dataset.kitchenEdge, assemblyModule:h.dataset.assemblyModule,assemblyEdge:h.dataset.assemblyEdge,run:Number(h.dataset.kitchenRun), field:h.dataset.kitchenExtension, divider:h.dataset.kitchenDivider, startPoint:{x:p.x,y:p.y}, id:f.id, original:{...f}, ...base, before:snap()};
-  } else if (ui.tool === 'demolish' && t.closest('[data-wall]')){
-    toggleWall(t.closest('[data-wall]').dataset.wall); return;
   } else if (picking && nEl){
     const n = getNote(nEl.dataset.note); select({kind:'note', id:n.id});
     drag = {kind:'note', id:n.id, ...base, ox:p.x-n.x, oy:p.y-n.y, before:snap()};
@@ -649,8 +649,24 @@ svg.addEventListener('dblclick', e => {
   else if (ui.tool === 'select'){
     // Pointer capture sends the double-click to the SVG root.
     const target=e.target===svg?document.elementFromPoint(e.clientX,e.clientY):e.target;
-    const id=planFurnitureHit(target,e);
-    if(id&&!enterFurnitureGroup(id))rotateSel(90);
+    // The first click may put a resize handle under the second click.
+    const handle=target?.closest('[data-handle]');
+    const selected=handle&&selIds().length===1&&getF(ui.sel.id);
+    const id=selected&&furnitureUsesDetailedDesign(selected)?selected.id:planFurnitureHit(target,e);
+    if(FurnishElectricalUI.active()||$('.app').classList.contains('canvas-inspector'))return;
+    if(id){
+      if(enterFurnitureGroup(id))return;
+      if(furnitureUsesDetailedDesign(getF(id))){
+        if(selIds().length===1&&ui.sel.id===id)$('#fab [data-fab-edit="size"]')?.click();
+        return;
+      }
+      rotateSel(90);
+      return;
+    }
+    const room=target?.closest('[data-room]')?.dataset.room;
+    if(room&&ui.sel?.kind==='room'&&ui.sel.id===room&&selectedRooms().length===1&&ROOMS.some(r=>r.id===room&&r.counted!==false)){
+      FurnishTileWorkspace.open({kind:'floor',roomId:room});
+    }
   }
 });
 svg.addEventListener('contextmenu', e => {

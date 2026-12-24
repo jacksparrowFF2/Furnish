@@ -209,7 +209,7 @@ function zoomSel(){
   const items = selItems();
   if (items.length){
     positionFab();
-    const bounds=svg.getBoundingClientRect(),controls=[...document.querySelectorAll('#fab.show,.canvas-rail,.space-status')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect()).filter(r=>r.right>bounds.left&&r.left<bounds.right&&r.top>bounds.top);
+    const bounds=svg.getBoundingClientRect(),controls=[...document.querySelectorAll('#fab.show:not([data-near]),.canvas-rail,.space-status')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect()).filter(r=>r.right>bounds.left&&r.left<bounds.right&&r.top>bounds.top);
     const bottom=Math.min(bounds.bottom,...controls.map(r=>r.top-18));
     return zoomToBox(groupBox(items),700,bottom-bounds.top);
   }
@@ -307,16 +307,6 @@ function addItem(it, x, y){
   pushRecent(it);
   toast(tr(`已添加「${name}」${w}×${d}`, `Added "${nm(name)}" ${w}×${d}`), {label:tr('撤销', 'Undo'), fn:undo});
 }
-function toggleWall(id){
-  if(state.architecture)return window.FurnishWorkspace.demolish(id);
-  const w = WALLS[+id.slice(1)];
-  if (w[4]==='b') return toast(tr('承重墙（黑色）不可拆除', 'Load-bearing walls (black) cannot be removed'));
-  if (w[4]==='e') return toast(tr('外墙属于建筑外围护结构，不建议拆除', 'Exterior walls are part of the building envelope and should not be removed'));
-  const on = state.demolished.includes(id);
-  mutate(() => state.demolished = on ? state.demolished.filter(x => x!==id) : [...state.demolished, id]);
-  toast(on ? tr('已恢复墙体', 'Wall restored') : tr(`已标记拆除 ${Math.max(w[2]-w[0], w[3]-w[1])} mm 墙体`, `Marked ${Math.max(w[2]-w[0], w[3]-w[1])} mm of wall for removal`));
-}
-
 function setTool(t){
   ui.tool = t; ui.mA = null; ui.mCur = null; ui.mSnap=null;
   svg.setAttribute('class', 'tool-' + t);
@@ -331,7 +321,6 @@ function syncModeHint(){
       : tr('拖出矩形框选家具 · Shift 追加 · 拖动已选家具可整组移动 · Esc 退出', 'Drag a box to select · Shift adds · drag a selected item to move the group · Esc exits'),
     measure:COARSE ? tr('拖动或点两点 · 自动吸附墙面／家具边界 · 切回选择，点测量线可删除', 'Drag or tap two points · snaps to walls and furniture · switch to Select and tap a measurement to delete')
       : tr('点两点或拖动 · 自动吸附墙面／家具边界 · Shift 水平/垂直 · V 选择测量线后 Delete 删除', 'Click twice or drag · snaps to walls and furniture · Shift locks axes · V then select a measurement and Delete'),
-    note:tr('点击平面图任意位置添加文字标注 · 点已有标注可编辑 · 选择工具下可拖动', 'Click anywhere on the plan to add a note · click a note to edit it · drag notes with the Select tool'),
-    demolish:tr('点击灰色非承重墙标记拆除，再次点击恢复 · 黑色承重墙不可拆', 'Click a grey non-bearing wall to remove it, click again to restore · black bearing walls cannot be removed')};
+    note:tr('点击平面图任意位置添加文字标注 · 点已有标注可编辑 · 选择工具下可拖动', 'Click anywhere on the plan to add a note · click a note to edit it · drag notes with the Select tool')};
   const h = $('#modehint'); h.textContent = hints[ui.tool]; h.classList.toggle('show', !!hints[ui.tool]);
 }

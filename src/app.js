@@ -462,7 +462,6 @@ function cmdSource(){
     A('cursor', '全选家具', 'Select all furniture', selectAll, 'Ctrl A'),
     A('marquee', '框选工具', 'Box select tool', () => setTool('marquee'), 'B'),
     A('ruler', '测量工具', 'Measure tool', () => setTool('measure'), 'M'),
-    A('wall', '拆改墙体', 'Demolish walls', () => setTool('demolish'), 'X'),
     A('note', '文字标注', 'Text note tool', () => setTool('note'), 'N'),
     A(curTheme() === 'dark' ? 'sun' : 'moon', curTheme() === 'dark' ? '切换为亮色主题' : '切换为暗色主题', curTheme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', () => setTheme(curTheme() === 'dark' ? 'light' : 'dark')),
     A('eye', ui.layers.furn ? '隐藏家具图层' : '显示家具图层', ui.layers.furn ? 'Hide furniture layer' : 'Show furniture layer', () => setLayer('furn', !ui.layers.furn)),
@@ -588,7 +587,6 @@ document.addEventListener('keydown', e => {
   else if (k === 'v') setTool('select');
   else if (k === 'b') setTool('marquee');
   else if (k === 'm') setTool('measure');
-  else if (k === 'x') setTool('demolish');
   else if (k === 'f') fitView();
   else if (k === 'z') zoomSel();
   else if (k === 'r') rotateSel(e.shiftKey ? -90 : 90);
@@ -740,15 +738,14 @@ $('#dlgBody').addEventListener('keydown', e => {
   $('#dlgActions .primary')?.click();
 });
 
-// 重置中心：按需恢复家具 / 房间 / 墙体 / 门窗 / 测量 / 视图，一步撤销
+// 重置中心：按需恢复家具 / 房间 / 门窗 / 测量 / 视图，一步撤销
 function openReset(){
   const o = (k, zh, en, szh, sen, on) => `<label class="opt"><input type="checkbox" data-r="${k}" ${on ? 'checked' : ''}><span><b>${tr(zh, en)}</b><small>${tr(szh, sen)}</small></span></label>`;
-  const nDem = state.demolished.length, nOpen = Object.keys(state.open.d || {}).length + Object.keys(state.open.w || {}).length + Object.keys(state.open.s || {}).length;
+  const nOpen = Object.keys(state.open.d || {}).length + Object.keys(state.open.w || {}).length + Object.keys(state.open.s || {}).length;
   const nRoom = ROOMS.filter(r => state.rooms[r.id].name !== r.name || state.rooms[r.id].mat !== r.mat).length;
   openDialog({title:tr('重置', 'Reset'), body:`<p>${tr(`户型「${nm(PLAN.name)}」：勾选要恢复的内容。操作可用「撤销」找回。`, `Plan "${nm(PLAN.name)}": choose what to restore. You can Undo afterwards.`)}</p><div class="opts">
       ${o('furn', '家具布置', 'Furniture layout', `恢复为该户型的默认布置（当前 ${state.furniture.length} 件）`, `Restore the default layout (currently ${state.furniture.length} items)`, true)}
       ${o('rooms', '房间名称与地面材料', 'Room names & flooring', `${nRoom} 个房间有改动`, `${nRoom} room(s) changed`, nRoom > 0)}
-      ${o('walls', '拆改的墙体', 'Demolished walls', `${nDem} 段墙体已标记拆除`, `${nDem} wall segment(s) marked for removal`, nDem > 0)}
       ${o('open', '门窗调整', 'Door & window changes', `${nOpen} 处开启方向 / 窗台高改动`, `${nOpen} swing / sill change(s)`, nOpen > 0)}
       ${o('meas', '测量线与文字标注', 'Measurements & notes', `${state.measures.length} 条测量 · ${(state.notes || []).length} 条标注`, `${state.measures.length} measure(s) · ${(state.notes || []).length} note(s)`, false)}
       ${o('view', '视图与显示设置', 'View & display settings', '适应窗口；恢复默认图层、编辑辅助与移动步长', 'Fit to window; default layers, aids and grid step', true)}
@@ -757,13 +754,12 @@ function openReset(){
       {label:tr('清除本机全部数据…', 'Erase all local data…'), cls:'danger left', fn:wipeAll},
       {label:tr('取消', 'Cancel')},
       {label:tr('恢复所选', 'Restore selected'), cls:'primary', fn:() => {
-        const on = k => $(`#dlgBody [data-r="${k}"]`).checked, any = ['furn','rooms','walls','open','meas'].some(on);
+        const on = k => $(`#dlgBody [data-r="${k}"]`).checked, any = ['furn','rooms','open','meas'].some(on);
         if (!any && !on('view')){ toast(tr('请至少勾选一项', 'Select at least one item')); return false; }
         if (any){
           snapshot(true,state,'重置前');const before = snap(), d = freshWork(PLAN);
           if (on('furn')){ state.furniture = d.furniture; delete state.style; }
           if (on('rooms')) state.rooms = d.rooms;
-          if (on('walls')) state.demolished = [];
           if (on('open')) state.open = {};
           if (on('meas')){ state.measures = []; state.notes = []; }
           ui.sel = null; commit(before); renderAll();
@@ -793,7 +789,7 @@ function updateNavigationInput(e){
 function openHelp(){
   const g = (title, rows) => `<h4>${title}</h4>` + rows.map(([k, zh, en]) => `<div><span>${tr(zh, en)}</span><kbd>${k}</kbd></div>`).join('');
   openDialog({title:tr('快捷键与操作', 'Shortcuts & Controls'), wide:true, body:`${navigationInput('navigation-input')}<p class="muted">${tr('鼠标滚轮缩放，触摸板双指滑动平移、捏合缩放。3D 鸟瞰朝指针下的表面缩放。按中键拖动可围绕指向的位置旋转，Shift+中键拖动可平移。也可拖动空白处旋转，按住空格拖动平移。操作设备可在顶部「显示」菜单切换，仅保存在本机。','Mouse wheel zooms. On a touchpad, two-finger scrolling pans and pinching zooms. In 3D orbit view, zoom follows the surface under the pointer. Middle-drag orbits around that point. Shift+middle-drag pans. You can also drag empty space to orbit or Space-drag to pan. Change the input device in the View menu. This setting is stored on this device.')}</p><div class="keys">
-    ${g(tr('工具与视图', 'Tools & view'), [['V','选择 / 移动','Select / move'],['Alt','拖动家具时临时关闭吸附','Temporarily disable snapping while moving furniture'],['Shift','拖动家具时锁定水平／垂直方向','Lock horizontal/vertical movement while dragging furniture'],['B','框选','Box select'],['M','测量（Shift 水平/垂直）','Measure (Shift = straight)'],['X','拆改非承重墙','Demolish walls'],['N','文字标注','Text note'],['Ctrl+K','命令面板：搜索一切','Command palette'],
+    ${g(tr('工具与视图', 'Tools & view'), [['V','选择 / 移动','Select / move'],['Alt','拖动家具时临时关闭吸附','Temporarily disable snapping while moving furniture'],['Shift','拖动家具时锁定水平／垂直方向','Lock horizontal/vertical movement while dragging furniture'],['B','框选','Box select'],['M','测量（Shift 水平/垂直）','Measure (Shift = straight)'],['N','文字标注','Text note'],['Ctrl+K','命令面板：搜索一切','Command palette'],
       ['T','切换 2D / 3D','Toggle 2D / 3D'],['F','2D 适应窗口 / 3D 聚焦选中','Fit 2D to window / focus 3D selection'],['Z','缩放到所选','Zoom to selection'],['+ / −','放大 / 缩小','Zoom in / out'],
       [tr('空格+拖动','Space+drag'),'平移画面（也可用中键）','Pan (or middle mouse)'],['[ / ]','收起 / 展开左右面板','Toggle side panels'],['Shift+F','全屏','Fullscreen'],['Esc','取消选择 / 退出工具','Deselect / exit tool']])}
     ${g(tr('编辑', 'Editing'), [['Ctrl+S','保存当前方案','Save current workspace'],['Ctrl+Z','撤销','Undo'],['Ctrl+Shift+Z','重做','Redo'],['Ctrl+C / X / V','复制 / 剪切 / 粘贴到指针处','Copy / cut / paste at pointer'],['Ctrl+D','创建副本','Duplicate'],['Ctrl+G / Ctrl+Shift+G','打组 / 解组','Group / ungroup'],

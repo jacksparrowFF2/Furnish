@@ -55,7 +55,7 @@ async function check(context,url,output){
  assert.equal(await page.locator('#viewport-gtao').getAttribute('aria-pressed'),'false');
  await page.evaluate(()=>document.querySelector('#showMenu').open=false);
  for(const mode of ['grey','shell']){
-  await page.click('#vShowcase');
+  await require('./helpers/workspace-menu.cjs')(page)('model','experience');
   const view=page.locator('#showcase');
   await page.waitForSelector('#showcase[data-ready=model]');
   const shot=async()=>view.locator('canvas').evaluate(c=>c.toDataURL());

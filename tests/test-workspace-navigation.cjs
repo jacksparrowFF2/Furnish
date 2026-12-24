@@ -16,7 +16,7 @@ async function main(){
    page.setDefaultTimeout(5000);
    const click=selector=>page.locator(selector).first().click();
    const action=id=>click('[data-project-action="'+id+'"]');
-   const tool=id=>click('[data-work-tool="'+id+'"]');
+   const tool=require('./helpers/workspace-menu.cjs')(page);
    const shot=async label=>{await page.waitForTimeout(250);await page.screenshot({path:path.join(job.dir,mode+'-'+label+'.png')});};
    const snapshot=()=>page.evaluate(()=>snap());
    try{
@@ -40,11 +40,18 @@ async function main(){
     await page.locator('.property-jumps').getByText('资料',{exact:true}).click();
     assert.ok(await page.locator('[data-property-fold="identity"]').evaluate(el=>el.open));
     await page.evaluate(()=>select(null));
-    for(const id of ['canvas','finishes','services','experience','space']){
+    assert.deepEqual(await page.locator('#project-stage-actions [data-project-action]').allTextContents(),['硬装','家具布置','水电与灯光','材质','入住体验','预算与采购','校核','比较方案']);
+    assert.equal(await page.locator('aside.lib [data-work-tool],[data-tool="demolish"]').count(),0);
+    await page.locator('[data-project-action="design-finishes"]').press('Enter');
+    await page.keyboard.press('End');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.workTool),'ceiling-studio');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.projectAction),'design-finishes');
+    for(const id of ['finishes','canvas','services','materials','experience','budget','space']){
      await action('design-'+id);
      assert.ok(await page.locator('#workspace-tools[data-section="design-'+id+'"] button:visible').first().isVisible(),id);
     }
-    await shot('review');
+    await tool('space');await shot('review');
     await page.locator('[data-index-issue]').first().click();
     assert.ok(await page.evaluate(()=>!!ui.sel));
     await tool('products');await click('#dlgClose');
@@ -58,7 +65,7 @@ async function main(){
     await page.waitForSelector('#presentation-preview img');
     await click('#dlgClose');
     await action('design-canvas');
-    await action('design-budget');await click('[data-budget-view="orders"]');await click('#dlgClose');
+    await action('design-budget');await tool('budget');await click('[data-budget-view="orders"]');await click('#dlgClose');
     await click('[data-project-stage="delivery"]');
     await shot('delivery');
     await click('#contractor-thumbs');

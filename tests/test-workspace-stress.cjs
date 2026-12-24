@@ -54,7 +54,7 @@ run(async({app,page,job,design,action,tool,click,close})=>{
     await click('[data-project-stage="design"]');
     await design('finishes');await tool('tile');await close();
     assert(await page.evaluate(()=>!$('#dlgActions').onclick&&!$('#dlgActions').childElementCount),'hidden editor retained its actions');
-    await design('budget');await click('[data-budget-view="orders"]');await close();
+    await design('budget');await tool('budget');await click('[data-budget-view="orders"]');await close();
     if(slides){
      await click('[data-project-stage="delivery"]');await action('delivery-presentation');await click('#presentation-overview');
     }else{await design('experience');await tool('sun');}

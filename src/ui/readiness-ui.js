@@ -26,7 +26,7 @@
   }
   if(item.action==='manual'){FurnishPresentationUI.editIssue(item.id,back);return;}
   if(item.action==='structure'){
-   closeDialog();if(!FurnishEditor.open(false,{onClose:back}))back();
+   closeDialog();FurnishDesignUI.showStage('changes');
    return;
   }
   const restore={returnLabel};
