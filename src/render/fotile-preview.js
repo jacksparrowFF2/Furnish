@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const hob=document.body.dataset.appliance==='hob';
-const f=hob?{type:'stove_fotile_th36b',w:750,d:440,h:138,counterElevation:80}:{type:'rangehood_fotile_jcd10ta',w:900,d:350,h:520,mountHeight:0,hoodPanelOpen:false};
+const ducted=document.body.dataset.appliance==='hood-03';
+const f=ducted?{type:'rangehood_fotile_03_jcd10ta',w:900,d:355,h:515,mountHeight:0,hoodPanelOpen:false}:hob?{type:'stove_fotile_th36b',w:750,d:440,h:138,counterElevation:80}:{type:'rangehood_fotile_jcd10ta',w:900,d:350,h:520,mountHeight:0,hoodPanelOpen:false};
 const scene=new THREE.Scene();scene.background=new THREE.Color('#e9e6e0');
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(devicePixelRatio);document.body.appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.01,30),controls=new OrbitControls(camera,renderer.domElement);
@@ -20,8 +21,8 @@ if(!hob){
 }
 let model=FurnishFotileModel.build(THREE,f,options);scene.add(model);
 function view(kind){
- const target=hob?[0,.08,0]:[0,.26,0];
- const position=kind==='front'?(hob?[0,.55,1.2]:[0,.45,1.8]):kind==='top'?[0,1.5,.05]:(hob?[.75,.70,1.05]:[1.05,.75,1.45]);
+ const target=ducted?[0,.60,0]:hob?[0,.08,0]:[0,.26,0];
+ const position=ducted?(kind==='front'?[0,.72,2.55]:[1.48,1.30,2.04]):kind==='front'?(hob?[0,.55,1.2]:[0,.45,1.8]):kind==='top'?[0,1.5,.05]:(hob?[.75,.70,1.05]:[1.05,.75,1.45]);
  camera.position.set(...position);controls.target.set(...target);controls.update();
 }
 document.querySelector('#angle').onclick=()=>view('angle');document.querySelector('#front').onclick=()=>view('front');

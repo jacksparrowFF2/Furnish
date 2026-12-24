@@ -78,10 +78,7 @@ for part in spec['parts']:
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent/'lib'))
 from blender_asset_preflight import from_args as declared_preflight
 from appliance_materials import configure
-if profile=='hood':
-    configure(materials, 'hood')
-    # JCD10TA only. Keep the envelope and motion hierarchy intact.
-    cover = bpy.data.objects['chimney-cover']
+def finish_cover(cover):
     bpy.ops.object.select_all(action='DESELECT')
     cover.select_set(True)
     bpy.context.view_layer.objects.active = cover
@@ -100,7 +97,24 @@ if profile=='hood':
     # Bake only this mesh so the saved source and static export agree.
     for modifier in (bevel, normals):
         bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+if profile=='hood':
+    configure(materials, 'hood')
+    finish_cover(bpy.data.objects['chimney-cover'])
 else:
+    # The 03 has four separate walls. Its duct retains its own foil material.
+    fan = materials['steel'].copy()
+    fan.name = 'fan-metal'
+    from appliance_materials import PROFILES
+    finish = PROFILES['hood'][1]['steel']
+    shader = next(n for n in fan.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    shader.inputs['Roughness'].default_value = finish['roughness']
+    shader.inputs['Metallic'].default_value = finish['metallic']
+    for part in spec['parts']:
+        if part.get('section') == 'fan':
+            wall = bpy.data.objects[part['name']]
+            wall.data.materials[0] = fan
+            finish_cover(wall)
     for name,roughness,metallic in [('black',.40,0),('glass',.14,0),('steel',.34,.82)]:
         node=next(n for n in materials[name].node_tree.nodes if n.type=='BSDF_PRINCIPLED')
         node.inputs['Roughness'].default_value=roughness

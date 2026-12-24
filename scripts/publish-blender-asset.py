@@ -267,15 +267,18 @@ def publish(source, target, profile='se2', spec=None):
         if max(abs(min(values)-limits[0]), abs(max(values)-limits[1])) > 1e-6:
             raise ValueError('Reference dimensions/origin changed; review product rules first')
     payload = {'format':1,'version':3 if profile=='sofa-bed' else (4 if physical else 2) if profile=='washer-tg10k60w' else (2 if physical else 1),'sourceSha256':hashlib.sha256(raw).hexdigest(),'parts':parts}
-    if profile == 'hood':
-        cover = next(part for part in parts if part['name'] == 'chimney-cover')
-        # The archived flat box retains its original asset version.
-        if len(cover['positions']) != 12 * 9:
-            finish = cover['material']
-            if (len(cover['positions']) != 188 * 9 or abs(finish['roughness'] - .35) > 1e-5
-                    or finish['metalness'] != 1 or finish['color'] != '#aeb2b5'):
-                raise ValueError('Unexpected JCD10TA cover bevel or finish')
-            payload['version'] = 3
+    if profile in ('hood', 'hood-03'):
+        names = {'chimney-cover'} if profile == 'hood' else {
+            item['name'] for item in spec['parts'] if item.get('section') == 'fan'}
+        covers = [part for part in parts if part['name'] in names]
+        # Archived flat boxes retain their original version. Reject mixed finishes.
+        if any(len(part['positions']) != 12 * 9 for part in covers):
+            for cover in covers:
+                finish = cover['material']
+                if (len(cover['positions']) != 188 * 9 or abs(finish['roughness'] - .35) > 1e-5
+                        or finish['metalness'] != 1 or finish['color'] != '#aeb2b5'):
+                    raise ValueError('Unexpected JCD10TA cover bevel or finish: '+cover['name'])
+            payload['version'] = 3 if profile == 'hood' else 2
     if supply and 'assetVersion' in supply:
         payload['version'] = supply['assetVersion']
     if countertop:
