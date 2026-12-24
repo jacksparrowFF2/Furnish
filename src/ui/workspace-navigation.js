@@ -296,7 +296,9 @@ function activate(id){
  if(ui.planMode!=='furniture'&&id!==owner)FurnishElectricalUI.setMode('furniture');
  if(id!=='design-space'&&ui.tab==='space'){ui.tab='overview';renderPanel();}
  current=id;
- if(id!=='design-space')drawer('lib',id==='design-canvas'||id==='design-services'&&ui.planMode==='electrical');
+ // Keep the original 3D viewport aspect when opening and leaving a scene tool.
+ const preserveViewport=id==='design-space'||id==='design-experience'&&is3D();
+ if(!preserveViewport)drawer('lib',id==='design-canvas'||id==='design-services'&&ui.planMode==='electrical');
  sync();
  return true;
 }
