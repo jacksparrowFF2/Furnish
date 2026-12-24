@@ -181,10 +181,10 @@ function check(plan,furniture,options){
  };
  const endpoints=[clear(from,from),clear(to,to)];
  const path=endpoints.every(Boolean)?(clear(from,to)?[from,to]:sampledPath(from,to,step,box,clear)):null;
- const common={unit:'mm',requestedWidth:options.width,envelopeDiameter:diameter,resolution:step,endpoints,
+ const common={unit:'mm',pending,requestedWidth:options.width,envelopeDiameter:diameter,resolution:step,endpoints,
   ...(options.removeFurnitureId?{removedFromScenario:options.removeFurnitureId}:{}),...(options.usePositions?{usePositions:options.usePositions}:{}),
   limit:'路径使用恒定绝对标高和水平圆包络。矩形搬运货件以外接圆核对；窄处可另做转体、抬升及现场试搬。'};
- if(!path)return {...common,status:'no-path-found',path:[],pending,unmodeled:unmodeled.map(({kind,id})=>({kind,id})),limit:common.limit+' 未找到路径需结合网格分辨率和未建模项复核。'};
+ if(!path)return {...common,status:'no-path-found',path:[],unmodeled:unmodeled.map(({kind,id})=>({kind,id})),limit:common.limit+' 未找到路径需结合网格分辨率和未建模项复核。'};
  let length=0,bottleneck=null;
  const checks=new Map();
  for(let i=1;i<path.length;i++){
@@ -201,6 +201,17 @@ function check(plan,furniture,options){
  }
  return {...common,status:checks.size?'needs-review':'path-found',path,length,bottleneck,unmodeled:[...checks.values()]};
 }
-const api={check};
+// Reuse the same finite-height obstacles for many operation points in one review.
+function standingSpace(plan,furniture,options){
+ const {entries,contains,pending,unmodeled}=environment(plan,furniture,options),near=obstacleIndex(entries);
+ return {pending,unmodeled,probe(point,radius){
+  if(!contains(point))return {kind:'outside'};
+  const range=expand(bounds(point,point),radius);
+  for(const entry of near(range))
+   if(overlaps(range,entry.box)&&distance(point,point,entry)<radius-EPS)return {kind:entry.kind,id:entry.id};
+  return null;
+ }};
+}
+const api={check,standingSpace};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishRoute=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
