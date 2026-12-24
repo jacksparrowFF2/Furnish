@@ -2,25 +2,12 @@
 // Geometry and persistence use production modules, including rejected drags.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const C=require('../src/core/floorplan-core.js'),P=require('../src/core/project-core.js'),plans=require('../src/data/plans.js');
-const nodes=new Map();let overlay=null;
-class Element{
- constructor(){this.dataset={};this.style={};this.classList={toggle(){}};this.events={};this.value='';this.hidden=false;}
- set innerHTML(html){this.html=html;for(const tag of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)){const n=nodes.get('#'+tag[1])||new Element();n.value=tag[0].match(/\bvalue="([^"]*)"/)?.[1]??n.value;nodes.set('#'+tag[1],n);}for(const select of html.matchAll(/<select[^>]+id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g))nodes.get('#'+select[1]).value=select[2].match(/value="([^"]+)"/)?.[1]||'';}
- get innerHTML(){return this.html||'';}
- querySelector(s){if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s);}
- querySelectorAll(){return [];}
- addEventListener(k,fn){(this.events[k]??=[]).push(fn);}
- setAttribute(){} after(){} focus(){} remove(){overlay=null;} setPointerCapture(){}
- getScreenCTM(){return {inverse(){return {};}};}
- createSVGPoint(){return {x:0,y:0,matrixTransform(){return {x:this.x,y:this.y};}};}
-}
-const document={createElement:()=>new Element(),querySelector:()=>overlay,addEventListener(){},removeEventListener(){},body:{append(el){overlay=el;}}};
-const $=s=>{if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s);};$('#dlg').hidden=true;
+const {globals,$}=require('./helpers/floorplan-editor.cjs');
 const d=C.fromPlan(plans.find(p=>p.id==='p10'),'custom_drag').draft,plan=C.build(d);let commits=0;
-const context=require('./helpers/layer-context.cjs').createContext({document,$,window:{},FurnishDraft:C,FurnishProject:P,tr:s=>s,esc:s=>s,PLAN:plan,ROOMS:plan.rooms,state:{architecture:{draft:d,phase:'survey'},rooms:{},furniture:[],open:{}},store:{work:{},customPlans:[]},PLANS:[plan],uid:()=> 'test',undoStack:[],redoStack:[],snap:()=>'',commit(){commits++;},renderAll(){},fitView(){},buildPlanList(){},toast(){},save(){},snapshot(){},confirm:()=>true});
+const context=require('./helpers/layer-context.cjs').createContext({...globals,FurnishDraft:C,FurnishProject:P,tr:s=>s,esc:s=>s,PLAN:plan,ROOMS:plan.rooms,state:{architecture:{draft:d,phase:'survey'},rooms:{},furniture:[],open:{}},store:{designs:[],work:{},customPlans:[]},PLANS:[plan],uid:()=> 'test',undoStack:[],redoStack:[],snap:()=>'',commit(){commits++;},renderAll(){},fitView(){},buildPlanList(){},toast(){},save(){},snapshot(){},confirm:()=>true});
 vm.runInContext(fs.readFileSync(require.resolve('../src/ui/floorplan-editor.js'),'utf8'),context);
 context.window.FurnishEditor.open();
-const canvas=$('#trace-canvas'),event=(type,x,y,dataset={})=>{for(const fn of canvas.events[type]||[])fn({type,button:0,clientX:x,clientY:y,pointerId:1,target:{dataset},preventDefault(){}});};
+const canvas=$('#trace-canvas'),event=(type,x,y,dataset={})=>{for(const fn of canvas.events[type]||[])fn({type,button:0,clientX:x,clientY:y,pointerId:1,target:{closest:()=>null,dataset},preventDefault(){}});};
 const id='preset_window0',o=d.openings.find(o=>o.id===id),w=d.walls.find(w=>w.id===o.wall),x=w.a[0]+(w.b[0]-w.a[0])*o.t,y=w.a[1];
 const gap=Math.round(C.openingReferences(d,id)[0].distance);event('pointerdown',x,y,{o:id});assert.equal($('#op-width').value,'1700');
 event('pointermove',x+20,y);event('pointerup',x+20,y);assert.equal(Number($('#op-position').value),gap-200);assert.equal($('#trace-undo').disabled,false);
