@@ -29,7 +29,7 @@ PROFILES = {
         'black': dict(roughness=.36, metallic=0, coat=.3, coat_roughness=.22),
         'glass': dict(roughness=.075, metallic=0, coat=.9, coat_roughness=.045),
         'iron': dict(roughness=.48, metallic=.85),
-        'steel': dict(roughness=.29, metallic=1),
+        'steel': dict(roughness=.35, metallic=1),
         'gold': dict(roughness=.23, metallic=1),
     }),
 }

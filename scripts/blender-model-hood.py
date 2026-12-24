@@ -80,6 +80,26 @@ from blender_asset_preflight import from_args as declared_preflight
 from appliance_materials import configure
 if profile=='hood':
     configure(materials, 'hood')
+    # JCD10TA only. Keep the envelope and motion hierarchy intact.
+    cover = bpy.data.objects['chimney-cover']
+    bpy.ops.object.select_all(action='DESELECT')
+    cover.select_set(True)
+    bpy.context.view_layer.objects.active = cover
+    for face in cover.data.polygons:
+        face.use_smooth = True
+    bevel = cover.modifiers.new('Cover edge', 'BEVEL')
+    bevel.width = .0003
+    bevel.segments = 3
+    bevel.limit_method = 'ANGLE'
+    bevel.angle_limit = math.radians(35)
+    bevel.miter_outer = 'MITER_ARC'
+    bevel.harden_normals = True
+    normals = cover.modifiers.new('Cover normals', 'WEIGHTED_NORMAL')
+    normals.mode = 'FACE_AREA'
+    normals.keep_sharp = True
+    # Bake only this mesh so the saved source and static export agree.
+    for modifier in (bevel, normals):
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
 else:
     for name,roughness,metallic in [('black',.40,0),('glass',.14,0),('steel',.34,.82)]:
         node=next(n for n in materials[name].node_tree.nodes if n.type=='BSDF_PRINCIPLED')

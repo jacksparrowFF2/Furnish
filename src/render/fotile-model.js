@@ -72,6 +72,6 @@ function buildLegacy(THREE,f){
  // Installation translation lives on a wrapper so app transforms can set X/Z safely.
  const result=new THREE.Group();result.add(g);if(cover)result.add(cover);result.userData.fotile=true;return result;
 }
-function build(THREE,f){if(products().definition(f)?.hoodMotion){const asset=root.FurnishHoodAssetModel||(typeof require==='function'?require('./hood-asset-model.js'):null);if(!asset)throw Error('Hood Blender model not loaded');return asset.build(THREE,f);}return buildLegacy(THREE,f);}
+function build(THREE,f,{coverMaterial}={}){if(products().definition(f)?.hoodMotion){const asset=root.FurnishHoodAssetModel||(typeof require==='function'?require('./hood-asset-model.js'):null);if(!asset)throw Error('Hood Blender model not loaded');return asset.build(THREE,f,{coverMaterial});}return buildLegacy(THREE,f);}
 const api={supported,build,buildLegacy};if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishFotileModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
