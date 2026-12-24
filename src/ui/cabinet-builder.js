@@ -218,6 +218,63 @@
   node.innerHTML=`<legend>整组踢脚外观</legend><label><input type="checkbox" data-plinth-unified ${value?'checked':''}>统一各段踢脚</label><label>颜色<input type="color" data-plinth-color value="${value?.color??'#303438'}" ${value?'':'disabled'}></label><label>饰面<select data-plinth-surface ${value?'':'disabled'}>${surfaceOptions(value?.surface??'solid')}</select></label><p>统一时替换各段踢脚的单独外观；柜门、柜身与支撑位置保持。</p>`;
   for(const input of node.querySelectorAll('input,select'))input.onchange=()=>{try{record(rule.withPlinth(f,node.querySelector('[data-plinth-unified]').checked?{color:node.querySelector('[data-plinth-color]').value,surface:node.querySelector('[data-plinth-surface]').value}:undefined));}catch(e){error(e.message);}};
  }
+ function groupTools(host,draft,pick,record,error){
+  const B=FurnishCabinetBuilder,{box,component}=B.selection(draft,pick);
+  if(!component||pick.board)return;
+  const anchor=host.querySelector('h3');
+  function panel(title,markup){
+   const node=document.createElement('details');
+   node.className='builder-group';
+   node.innerHTML='<summary>'+title+'</summary>'+markup;
+   anchor.after(node);
+   return node;
+  }
+  if(FurnishProducts.cabinetAppearance.componentKinds.includes(component.kind)){
+   const targets=draft.cabinet.boxes.flatMap((b,index)=>b.components.filter(c=>c.kind===component.kind)
+    .map((c,i)=>({boxId:b.id,componentId:c.id,label:'柜箱 '+(index+1)+' · '+(B.palette.find(v=>v.kind===c.kind)?.name??c.kind)+' '+(i+1)})));
+   if(targets.length>1){
+    const node=panel('批量编辑同类部件',targets.map((t,i)=>
+     `<label><input type="checkbox" data-target="${i}" ${t.boxId===box.id&&t.componentId===component.id?'checked':''}>${esc(t.label)}</label>`).join('')+
+     `<button class="btn" type="button" data-batch-all>全选</button>
+      <label>修改项目<select data-batch-field><option value="color">颜色</option>${['shelf','panel'].includes(component.kind)?'<option value="depth">实体深度 mm</option><option value="front">前沿退让 mm</option>':''}</select></label>
+      <input aria-label="批量设置值" type="color" value="${esc(component.color??draft.color??'#f3f1ec')}">
+      <button class="btn" type="button" data-batch-apply>应用到勾选项</button>`);
+    const inputs=[...node.querySelectorAll('[data-target]')],field=node.querySelector('select'),value=node.querySelector('[aria-label]');
+    node.querySelector('[data-batch-all]').onclick=()=>{const on=inputs.some(el=>!el.checked);for(const el of inputs)el.checked=on;};
+    field.onchange=()=>{
+     value.type=field.value==='color'?'color':'number';
+     if(value.type==='number'){const info=B.shelfInfo(draft,pick);value.value=field.value==='depth'?info.depth:info.insets.front;}
+     else value.value=component.color??draft.color??'#f3f1ec';
+    };
+    node.querySelector('[data-batch-apply]').onclick=()=>{
+     try{
+      const list=inputs.filter(el=>el.checked);
+      if(!list.length||!value.value)throw Error('请勾选部件并填写数值');
+      let next=draft;
+      for(const el of list){
+       const target=targets[el.dataset.target];
+       try{next=field.value==='color'?B.update(next,target,{color:value.value}):B.editBoardShape(next,target,{[field.value]:value.valueAsNumber});}
+       catch(e){throw Error(target.label+'：'+e.message);}
+      }
+      record(next);
+     }catch(e){error(e.message);}
+    };
+   }
+  }
+  if(component.kind!=='shelf')return;
+  const run=B.shelfRun(draft,pick);
+  if(run.length<2)return;
+  const node=panel('锁定净高并均分余量',`<p>从下往上，填写要固定的净高，留空自动均分。仅本次调整生效。</p>
+   <label>柜箱外高 mm<input type="number" data-run-height value="${box.h}"></label>`+
+   run.map((g,i)=>`<label>第 ${i+1} 格 · 现高 ${+g.height.toFixed(2)} mm<input type="number" data-run-gap step="any" placeholder="自动"></label>`).join('')+
+   '<button class="btn" type="button" data-run-apply>应用分配</button>');
+  node.querySelector('[data-run-apply]').onclick=()=>{
+   try{
+    const locks=[...node.querySelectorAll('[data-run-gap]')].map(el=>el.value||el.validity.badInput?el.valueAsNumber:null);
+    record(B.distributeShelves(draft,pick,node.querySelector('[data-run-height]').valueAsNumber,locks));
+   }catch(e){error(e.message);}
+  };
+ }
  function componentInspector({host,draft,selected,record,error,choose,arm,savePreset,preview,setFront,status,disabledBoxFields={},selectionKey=JSON.stringify(selected)}){
   const B=FurnishCabinetBuilder,copy=structuredClone,nameOf=kind=>B.palette.find(p=>p.kind===kind)?.name??kind;
   const number=(key,label,value,min=0,max=6000)=>`<label>${label}<input data-builder-value="${key}" type="number" step="any" min="${min}" max="${max}" value="${Number(value.toFixed(3))}"></label>`;
@@ -272,6 +329,7 @@
    if(b&&!p)html+=`<label><input data-builder-value="top" type="checkbox" ${b.top!==false?'checked':''}>保留固定顶板</label>`;
    if(p){const rows=FurnishCabinetMotion.boards(draft,{includeStatic:true}).filter(v=>v.metadata.cabinetBuilder?.boxId===b.id&&v.metadata.cabinetBuilder?.componentId===p.id&&(!selected.board||v.metadata.cabinetSection===selected.board));if(rows.length){const points=rows.flatMap(v=>v.poly),fmt=v=>Number(v.toFixed(2)),w=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0])),d=Math.max(...points.map(p=>p[1]))-Math.min(...points.map(p=>p[1])),h=Math.max(...rows.map(v=>v.top))-Math.min(...rows.map(v=>v.bottom));html+=`<p class="builder-measure">闭合实体：宽 ${fmt(w)} × 深 ${fmt(d)} × 高 ${fmt(h)} mm</p>`;}}
    focusInspector(host,selectionKey);host.innerHTML=html+(b?'<div class="builder-selection-actions"><button type="button" class="btn" data-builder-copy>复制后放置</button><button type="button" class="btn" data-builder-remove>删除选中</button><button type="button" class="btn" data-builder-save-part>保存选中为组件</button></div>':'');
+   if(p)groupTools(host,draft,selected,record,error);
    const resetDrawer=host.querySelector('[data-builder-reset-drawer-appearance]');if(resetDrawer)resetDrawer.onclick=()=>{try{record(B.update(draft,selected,{color:undefined,finish:undefined,surface:undefined}));}catch(e){error(e.message);}};
    host.querySelector('[data-builder-drawer-surface]')?.addEventListener('change',e=>{try{const value=e.target.value;record(B.update(draft,selected,{surface:value==='body-wood'?undefined:value||undefined,finish:value==='body-wood'?'wood':undefined}));}catch(e){error(e.message);}});
    host.querySelector('[data-builder-drawer-all-extension]')?.addEventListener('change',e=>{try{const input=e.target,value=input.value.trim()?Number(input.value):NaN;record(B.update(draft,selected,{open:value>0,extension:value/100}));}catch(e){error(e.message);}});

@@ -527,3 +527,7 @@
 .cabinet-design [data-builder-tree] section:has(.builder-fold){position:relative}
 :is(#cab-builder,#cab-assembly) [data-builder-tree] button.builder-fold{position:absolute;top:0;left:0;width:23px;margin:0;padding:6px 0;background:transparent;color:#805338;text-align:center}
 :is(#cab-builder,#cab-assembly) [data-builder-tree] .builder-fold+.builder-tree-box{padding-left:24px}
+.cabinet-design .builder-group{border-bottom:1px solid #e6dfd4;padding:7px 0;font-size:13px}
+.cabinet-design .builder-group summary{cursor:pointer;font-weight:600;color:#784626}
+.cabinet-design .builder-group :is(label,button,p){margin-top:7px}
+.cabinet-design .builder-group label:has([data-target]){display:flex;align-items:center;gap:5px}

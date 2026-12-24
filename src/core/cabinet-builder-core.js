@@ -559,6 +559,46 @@
  function equalBoxWidths(f,s,{scope='row',boxIds=[]}={}){const ids=equalBoxTargets(f,s,scope,boxIds);if(ids.length<2)throw Error(scope==='selected'?'请至少勾选两个柜箱':scope==='row'?'当前横排不足两个横向连接的柜箱':'整组不足两个柜箱');const width=f.cabinet.boxes.filter(b=>ids.includes(b.id)).reduce((n,b)=>n+b.w,0)/ids.length;if(f.cabinet.boxes.filter(b=>ids.includes(b.id)).every(b=>Math.abs(b.w-width)<1e-7))return validate(f);return edit(f,c=>{for(const b of c.boxes)if(ids.includes(b.id))b.w=width;});}
  const horizontalKey=s=>s?.componentId+':'+(s?.board??'');
  function equalLayerPicks(f,s,mode='adjustable'){if(!['adjustable','fixed','all'].includes(mode))throw Error('层板均分类型无效');const {box:b,component:p}=selection(f,s);if(!b)return [];const bay=p?.bay??s?.bay??'left';return horizontalPicks(f).filter(pick=>{const v=selection(f,pick).component;return pick.boxId===b.id&&v.bay===bay&&(mode==='all'||(horizontalSelection(f,pick).role==='adjustable')===(mode==='adjustable'));});}
+ // Only redistribute a continuous run of adjustable shelves. Fixed boards,
+ // drawers and other measured boundaries stay outside the run.
+ function shelfRun(f,pick){
+  const {box,component}=selection(f,pick);
+  if(component?.kind!=='shelf')return [];
+  const spaces=measurements(f).find(r=>r.boxId===box.id&&r.bay===component.bay)?.spaces??[];
+  let first=spaces.findIndex(v=>v.upperShelf===component.id);
+  if(first<0)return [];
+  let last=first;
+  const joined=i=>spaces[i]?.upperShelf&&spaces[i].upperShelf===spaces[i+1]?.lowerShelf;
+  while(joined(first-1))first--;
+  while(joined(last))last++;
+  return spaces.slice(first,last+1);
+ }
+ function distributeShelves(f,pick,height,locks){
+  const {box}=selection(f,pick);
+  const next=height===box.h?copy(f):update(f,{boxId:box.id},{h:height});
+  const run=shelfRun(next,pick),before=shelfRun(f,pick);
+  if(f.locked||run.length<2||run.length!==locks.length||run.length!==before.length||
+     run.some((g,i)=>g.upperShelf!==before[i].upperShelf||g.lowerShelf!==before[i].lowerShelf))
+   throw Error('可调层板范围已改变，请重新选择');
+  const free=locks.filter(v=>v===null).length;
+  if(!free)throw Error('至少留一格自动分配');
+  const gap=locks.reduce((n,v,i)=>n+run[i].height-(v??0),0)/free;
+  const heights=locks.map(v=>v??gap);
+  if(heights.some(v=>!Number.isFinite(v)||v<rules().editing.minGap-1e-6))throw Error('剩余净高不足，请降低固定值或增加柜高');
+  const b=selection(next,pick).box,y=layout(next).find(r=>r.box.id===b.id).y;
+  let bottom=run[0].bottom;
+  for(const [i,g] of run.slice(0,-1).entries()){
+   const shelf=b.components.find(p=>p.id===g.upperShelf);
+   bottom+=heights[i];
+   shelf.at=(bottom-y-baseHeight(b)-b.thickness)/innerHeight(b);
+   bottom+=b.thickness;
+  }
+  delete next.cabinet.reusable;
+  const result=validate(fit(next)),actual=shelfRun(result,pick);
+  if(actual.length!==run.length||actual.some((g,i)=>g.upperShelf!==run[i].upperShelf||Math.abs(g.height-heights[i])>.001))
+   throw Error('实际净高受其他构件影响，无法按指定尺寸分配');
+  return result;
+ }
  function equalLayers(f,s,mode='adjustable'){
   const {box:b,component:p}=selection(f,s);if(!b)throw Error('请先选择柜箱或隔间');const bayId=p?.bay??s?.bay??'left',picks=equalLayerPicks(f,s,mode);if(!picks.length)throw Error(mode==='fixed'?'当前隔间没有固定层板或开放区边界板':mode==='all'?'当前隔间没有层板':'当前隔间没有活动层板');
   const row=measurementRows(f).find(v=>v.box.id===b.id),bay=bays(b).find(v=>v.id===bayId),keys=new Set(picks.map(horizontalKey)),members=picks.map(pick=>({pick,part:row.records.find(v=>horizontalKey(v.metadata.cabinetBuilder)===horizontalKey(pick))}));if(members.some(v=>!v.part))throw Error('层板生产实体不存在');
@@ -601,5 +641,5 @@
    return slices.map((parts,leaf)=>({kind:'cabinetdoor',foldDoor:true,column,section:'foldDoor',boxId:row.box.id,componentId:p.id,leaf,poly:hull(parts.flatMap(v=>v.poly)),ranges,slices:parts}));
   }));foldZoneCache.set(key,result);if(foldZoneCache.size>8)foldZoneCache.delete(foldZoneCache.keys().next().value);return result;
  }
- const api={planExtensions,carcassFronts,linearTravel,foldPose,foldParts,foldZones,boxLimits,drawerAppearance,drawerColor,drawerFaceStyle,isPlinth,plinthColor,serviceChanges,ventHoles,boardPieces,detailParts,serviceConfig,transfer,drawerStates,updateDrawer,shelfCollisionIgnored,setShelfCollisionIgnored,shelfRemovable,markShelfRemovable,componentSizeInfo,componentEditInfo,adjustComponent,editComponentSize,componentGuides,drawerInfo,moveDrawer,horizontalShape,shelfShape,horizontalSelection,horizontalPicks,boardParams,editBoardShape,measurements,shelfInfo,moveShelf,editShelfClearance,dividerInfo,moveDivider,resizeBay,equalBays,equalBoxWidths,equalBoxTargets,equalLayerPicks,equalLayers,equalizeInfo,equalShelves,setOpening,hasZones,zoneBounds,zoneParts,shellOptions,linearParts,linearZones,defaultPart,is,palette,doorComponent,starters:starters.map(({id,name,description})=>({id,name,description})),starter,empty,create,box,bays,layout,dimensions,trimParts,railParts,fronts,derived,validate,fit,resize,baseHeight,bodyHeight,innerHeight,frontDepth,addBox,add,update,connect,remove,drop,selection,move,insert,motion,motionState,updateSegment,updateLeaf,splitSegment,removeSegment,setDoorOpening,convertDoor,frontRange,spatial,specification,preset,upgrade};root.FurnishCabinetBuilder=api;if(typeof module==='object'&&module.exports)module.exports=api;
+ const api={shelfRun,distributeShelves,planExtensions,carcassFronts,linearTravel,foldPose,foldParts,foldZones,boxLimits,drawerAppearance,drawerColor,drawerFaceStyle,isPlinth,plinthColor,serviceChanges,ventHoles,boardPieces,detailParts,serviceConfig,transfer,drawerStates,updateDrawer,shelfCollisionIgnored,setShelfCollisionIgnored,shelfRemovable,markShelfRemovable,componentSizeInfo,componentEditInfo,adjustComponent,editComponentSize,componentGuides,drawerInfo,moveDrawer,horizontalShape,shelfShape,horizontalSelection,horizontalPicks,boardParams,editBoardShape,measurements,shelfInfo,moveShelf,editShelfClearance,dividerInfo,moveDivider,resizeBay,equalBays,equalBoxWidths,equalBoxTargets,equalLayerPicks,equalLayers,equalizeInfo,equalShelves,setOpening,hasZones,zoneBounds,zoneParts,shellOptions,linearParts,linearZones,defaultPart,is,palette,doorComponent,starters:starters.map(({id,name,description})=>({id,name,description})),starter,empty,create,box,bays,layout,dimensions,trimParts,railParts,fronts,derived,validate,fit,resize,baseHeight,bodyHeight,innerHeight,frontDepth,addBox,add,update,connect,remove,drop,selection,move,insert,motion,motionState,updateSegment,updateLeaf,splitSegment,removeSegment,setDoorOpening,convertDoor,frontRange,spatial,specification,preset,upgrade};root.FurnishCabinetBuilder=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
