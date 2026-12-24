@@ -204,14 +204,17 @@ function check(plan,furniture,options){
 // Reuse the same finite-height obstacles for many operation points in one review.
 function standingSpace(plan,furniture,options){
  const {entries,contains,pending,unmodeled}=environment(plan,furniture,options),near=obstacleIndex(entries);
- return {pending,unmodeled,probe(point,radius){
-  if(!contains(point))return {kind:'outside'};
-  const range=expand(bounds(point,point),radius);
+ return {pending,unmodeled,probe(point,radius,to=point){
+  if(!contains(point)||!contains(to))return {kind:'outside'};
+  const range=expand(bounds(point,to),radius);
   for(const entry of near(range))
-   if(overlaps(range,entry.box)&&distance(point,point,entry)<radius-EPS)return {kind:entry.kind,id:entry.id};
+   if(overlaps(range,entry.box)&&distance(point,to,entry)<radius-EPS)return {kind:entry.kind,id:entry.id};
   return null;
  }};
 }
-const api={check,standingSpace};
+function discHits(point,radius,poly){
+ return distance(point,point,{poly,edges:edges(poly)})<radius-EPS;
+}
+const api={check,standingSpace,discHits};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishRoute=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -559,3 +559,26 @@ main.drawer-panel #fab-editor{visibility:hidden}
 .ut-panel td input {width:70px}
 .ut-panel summary {cursor:pointer}
 .ut-panel #ut-error:empty {display:none}
+
+#stay {position:fixed;inset:auto;box-sizing:border-box;max-width:none;max-height:none;padding:0;margin:0;border:0;background:transparent;color:white;overflow:hidden;box-shadow:0 0 0 200vmax #1322218c;font-size:13px}
+#stay::backdrop {background:transparent}
+#stay-camera {position:absolute;inset:0;cursor:grab;outline:none;touch-action:none}
+#stay-camera:active {cursor:grabbing}
+#stay :is(button,select) {font:inherit;max-width:210px;padding:7px 10px;border:1px solid #ffffff3d;border-radius:8px;background:#384641;color:white;cursor:pointer}
+#stay button:hover {background:#49655d}
+#stay button:disabled {opacity:.56;cursor:not-allowed}
+#stay :is(.stay-tools,.stay-goal,.stay-bottom) {position:absolute;left:50%;transform:translateX(-50%);border:1px solid #ffffff2e;background:#192824ee;box-shadow:0 5px 18px #0002;border-radius:14px;padding:9px 13px;max-width:96%;width:max-content}
+#stay :is(.stay-tools,.stay-goal,.stay-footer,#stay-actions) {display:flex;align-items:center;gap:9px}
+#stay .stay-tools {top:12px}
+#stay .stay-goal {top:74px}
+#stay #stay-finish {background:#ae481d}
+#stay .stay-bottom {bottom:18px;display:grid;gap:8px;text-align:center}
+#stay .stay-footer {justify-content:center;color:#c8d9d4;font-size:12px}
+#stay #stay-message {color:#ffd594}
+#stay #stay-actions {justify-content:center;flex-wrap:wrap}
+#stay :is(#stay-actions,#stay-message):empty {display:none}
+#stay #stay-actions button {background:#146c5d}
+#stay #stay-target {max-width:600px;max-height:52px;overflow:auto}
+#stay .stay-cross {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:9px;width:9px;border:2px solid white;border-radius:50%;background:#165e54;box-shadow:0 0 4px #112b24;pointer-events:none}
+body:has(#stay[open]) #stage > :not(#view3d),
+body:has(#stay[open]) #view3d > :not(canvas) { visibility:hidden!important }

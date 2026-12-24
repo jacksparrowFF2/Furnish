@@ -7,17 +7,17 @@ function map(polys,content,cls=''){
  const [x,y,X,Y]=G.bbox(polys.flat()),pad=Math.max(X-x,Y-y)*.04;
  return `<svg class="${cls}" viewBox="${x-pad} ${y-pad} ${X-x+2*pad} ${Y-y+2*pad}">${polys.map(p=>`<polygon points="${p.join(' ')}" fill="white" stroke="#708680" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join('')}${content}</svg>`;
 }
-function open(){
+function open({findings=[],profile={}}={}){
  const plan=FurnishProject.effectivePlan(PLAN,state),rooms=plan.rooms.filter(r=>r.counted!==false),before=snap(),planId=PLAN.id;
  const catalog=FurnishCatalogData.library.flatMap(c=>c.items).filter(it=>FurnishProducts.definition(it[0])?.downlight);
  const q=id=>$('#lr-'+id),value=id=>Number(q(id).value);
  let report,person,results;
  const floors=Object.values(plan.floorFinish?.areas||{}).map(r=>r.finishedZ).filter(Number.isFinite);
- const bottom=floors.length?Math.max(...floors):0;
+ const bottom=profile.bottom??(floors.length?Math.max(...floors):0);
  const tabs=['全屋体检','生活动线','智能排灯'];
  openDialog({title:'方案体检与排灯',wide:true,actions:[{label:'关闭'}],body:`<div class="living-review">
   <div class="actions">${tabs.map((title,i)=>`<button class="btn" id="lr-tab${i}">${title}</button>`).join('')}</div>
-  <div id="lr-profile" class="lr-fields">${number('width','通行宽度 mm',550,200,1200)}${number('height','身高 mm',1700,500,2400)}${number('reach','平面触及 mm',650,200,1500)}${number('bottom','通行底标高 mm',bottom,-2000,2000)}<button class="btn" id="lr-refresh">重新体检</button></div>
+  <div id="lr-profile" class="lr-fields">${number('width','通行宽度 mm',profile.width??550,200,1200)}${number('height','身高 mm',profile.height??1700,500,2400)}${number('reach','平面触及 mm',profile.reach??650,200,1500)}${number('bottom','通行底标高 mm',bottom,-2000,2000)}<button class="btn" id="lr-refresh">重新体检</button></div>
   <div id="lr-error" role="alert" class="project-error"></div>
   <div id="lr-0"></div>
   <div id="lr-1" hidden></div>
@@ -55,10 +55,12 @@ function open(){
   person={width:value('width'),height:value('height'),reach:value('reach'),bottom:value('bottom')};
   report=L.review(plan,state,person);
   const rows=report.rows.concat(FurnishProject.review(plan,state).filter(v=>!v.ignored).map(v=>({...v,level:v.pending?'待确认':v.kind==='passage'?'风险':'冲突',group:'空间'})));
+  rows.unshift(...findings.map(r=>({...r,level:'待确认',group:'模拟入住',name:getF(r.id)?.name||'体验站位'})));
   const levels=['冲突','风险','待确认'];
   rows.sort((a,b)=>levels.indexOf(a.level)-levels.indexOf(b.level));
   const groups=['全部类别',...new Set(rows.map(r=>r.group))];
   const locations=rows.map(r=>{
+   if(r.group==='模拟入住'&&r.at)return {room:rooms.find(v=>G.inPoly(...r.at,v.poly)),label:'体验站位 '+r.at.map(Math.round).join(' / ')+' mm'};
    const f=getF(r.id),room=f?rooms.find(v=>G.inPoly(f.cx,f.cy,v.poly)):rooms.find(v=>v.id===r.id);
    return {room,label:[room?.name,f&&('X '+Math.round(f.cx)+' / Y '+Math.round(f.cy))].filter(Boolean).join(' · ')};
   });
@@ -69,11 +71,18 @@ function open(){
    const area=rooms[value('area')-1],group=groups[value('filter')],level=levels[value('level')-1];
    q('list').innerHTML=rows.map((r,i)=>{
     if(area&&locations[i].room!==area||value('filter')&&group!==r.group||level&&level!==r.level)return '';
-    return `<div class="lr-row"><span class="lr-tag" data-level="${r.level}">${r.level}</span><div><b>${r.group} · ${esc(r.name||r.id||'建筑')}</b> <span class="muted">${esc(locations[i].label)}</span><small>${esc(r.message)}</small></div>${getF(r.id)||r.doorIndex!==undefined||r.kind==='passage'?`<button class="btn" data-locate="${i}">定位</button>`:''}</div>`;
+    return `<div class="lr-row"><span class="lr-tag" data-level="${r.level}">${r.level}</span><div><b>${r.group} · ${esc(r.name||r.id||'建筑')}</b> <span class="muted">${esc(locations[i].label)}</span><small>${esc(r.message)}</small></div>${r.at||getF(r.id)||r.doorIndex!==undefined||r.kind==='passage'?`<button class="btn" data-locate="${i}">定位</button>`:''}</div>`;
    }).join('')||'当前筛选没有事项';
   }
   q('list').onclick=safeLocate;
-  function safeLocate(e){const b=e.target.closest('[data-locate]');if(b)safe(()=>FurnishWorkspace.locateIssue(rows[b.dataset.locate]))();}
+  function safeLocate(e){const b=e.target.closest('[data-locate]');if(b)safe(()=>{
+   const issue=rows[b.dataset.locate];
+   if(issue.group==='模拟入住'&&issue.at&&!getF(issue.id)){
+    const [x,y]=issue.at;
+    zoomToBox([x-500,y-500,x+500,y+500],400);
+   }
+   FurnishWorkspace.locateIssue(issue);
+  })();}
   q('area').onchange=q('filter').onchange=q('level').onchange=filter;filter();
   routes();
  }

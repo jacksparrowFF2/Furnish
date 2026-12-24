@@ -97,8 +97,8 @@ function review(plan,work,person=profiles.person){
  }
  return {points,rows,controls,pending:space.pending,unmodeled:space.unmodeled};
 }
-function route(plan,work,from,to,profile){
- return Route.check(plan,work.furniture,{from,to,width:profile.width,height:profile.height,bottom:profile.bottom??from.bottom??0,resolution:50});
+function route(plan,work,from,to,profile,doorStates){
+ return Route.check(plan,work.furniture,{from,to,doorStates,width:profile.width,height:profile.height,bottom:profile.bottom??from.bottom??0,resolution:50});
 }
 function scenarios(points){
  return scenes.map(([name,a,b])=>({name,from:points.find(p=>p.kind===a),to:points.find(p=>p.kind===b),robot:a==='扫地机'}));

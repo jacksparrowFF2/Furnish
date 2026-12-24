@@ -744,6 +744,8 @@
 <script src="src/ui/living-review.js"></script>
 <script src="src/core/utility-planning.js"></script>
 <script src="src/ui/utility-planning.js"></script>
+<script src="src/core/occupancy.js"></script>
+<script src="src/ui/occupancy.js"></script>
 <script src="src/ui/workflow-tools.js"></script>
 <script src="src/ui/material-workspace.js"></script>
 <script src="src/ui/project-intake.js"></script>
@@ -809,6 +811,7 @@ window.View3D = {
   indoorDaylightStatus:() => impl?.indoorDaylightStatus(),
   automationCamera:options => impl?.automationCamera(options),
   visit:options=>impl?.openShowcase(options), materialImage:()=>impl?.captureViewportImage(),
+  beginOccupancy:session=>impl?.beginOccupancy(session),
   captureInspectionView:() => impl?.captureInspectionView(),
   restoreInspectionView:view => impl?.restoreInspectionView(view),
   resetPreviewObservation:() => impl?.resetPreviewObservation(),
@@ -862,6 +865,7 @@ const framingScale = () => Math.tan(Math.PI/8)/Math.tan(camera.fov*Math.PI/360);
 const wx = x => (x - OX) / 1000, wz = y => (y - OY) / 1000, M = v => v / 1000;
 const SW = () => stage.clientWidth, SH = () => stage.clientHeight;
 const opt = {...FurnishDesign.sceneSettings(), mode:'orbit'};
+let rehearsal=null;
 const orbitMinDistance=.15,panelFocusDistance=.36,panelFallbackDistance=1.5;
 
 let inited = false, active = false, raf = 0, anim = false, fly = null;
@@ -1899,7 +1903,7 @@ function queueCeilingWash(){
     ceilingDisplay.clear();interiorDaylight?.reset();
     step.value();FurnishCeilingModel.setLights(archUp,opt.lamps);
     const materialWork=globalThis.FurnishMaterialUI?.work(state)||state;
-    const furnitureWork=globalThis.FurnishWardrobePlannerUI?.previewWork()||globalThis.FurnishCatalog?.previewWork()||materialWork;
+    const furnitureWork=rehearsal?.work||globalThis.FurnishWardrobePlannerUI?.previewWork()||globalThis.FurnishCatalog?.previewWork()||materialWork;
     interiorDaylight?.begin(opt.cut===2.8?floorScenePlan:null,archFloor,archUp,furnG,furnitureWork.furniture);
     if(indoorDaylight?.active()){
       indoorDaylight.refreshMaterials([archFloor,archUp,furnG]);
@@ -2396,6 +2400,8 @@ function sync(force){
   H=FurnishProject.ceilingHeight(state)/1000;
   const settings=FurnishDesign.sceneSettings(state.scene3d);
   if(demo)Object.assign(settings,{furn:true,clearances:false,wallNumbers:false});
+  if(rehearsal)Object.assign(settings,{night:rehearsal.night,lamps:rehearsal.lamps,nightLights:rehearsal.nightLights,
+    hour:rehearsal.night?23:12,furn:true,clearances:false,wallNumbers:false,labels:false});
   const lighting=globalThis.FurnishMaterialUI?.lighting(),lightingChanged=lighting!==materialLighting;
   materialLighting=lighting;
   const preview=opt.sunPreview;
@@ -2419,7 +2425,7 @@ function sync(force){
   }
   if(displayChanged||materialLookChanged||lightingChanged)applyLight();
   const materialWork=globalThis.FurnishMaterialUI?.work(state)||state;
-  const furnitureWork=globalThis.FurnishWardrobePlannerUI?.previewWork()||globalThis.FurnishCatalog?.previewWork()||materialWork;
+  const furnitureWork=rehearsal?.work||globalThis.FurnishWardrobePlannerUI?.previewWork()||globalThis.FurnishCatalog?.previewWork()||materialWork;
   const a = JSON.stringify([materialWork.styleAppearance,materialWork.rooms, state.demolished, state.open, PLAN.beams, opt.cut,H, PLAN.markers,state.furniture.filter(f=>(FurnishDesign.products().definition(f)?.downlight||FurnishDesign.products().definition(f)?.ceilingPanel)&&!f.obj).map(f=>[f.id,f.type,f.cx,f.cy,f.w,f.d,f.h,f.rot,f.flip,f.mountHeight]),state.furnitureDatum,state.wallFinishes,state.floorFinishes,state.wallTiling,state.ceilings,materialWork.tileGrout,typeof FurnishWallFinish==='undefined'?[]:FurnishWallFinish.serviceOpenings(PLAN,state),typeof FurnishElectricalBox==='undefined'?[]:FurnishElectricalBox.cuts(FurnishProject.effectivePlan(PLAN,state),state.furniture)]), f = JSON.stringify([furnitureWork.furniture.map(furnitureSceneKey),PLAN.markers,furnitureWork.rooms,H,state.wallFinishes,state.floorFinishes,state.furnitureDatum]), l = JSON.stringify([state.rooms, opt.cut,H,PLAN.beams,state.wallFinishes,state.floorFinishes,state.wallTiling]);
   const geometryChanged=force||a!==sigArch||f!==sigFurn;
   if(geometryChanged||displayChanged)materialEntries=null;
@@ -3344,8 +3350,8 @@ function toggleSlidingDoor(hit){
   else if(f&&FurnishProducts.supports(f,'slidingOpen'))applyProductMotion(()=>{f.slidingOpen=!hit.door.open;});
   else hit.door.open=!hit.door.open;
 }
-function blocked(x, z, r = .22){
-  for (const [x0, z0, x1, z1] of colliders) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return true;
+function blocked(x, z, r = .22, movingOnly=false){
+  if(!movingOnly)for (const [x0, z0, x1, z1] of colliders) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return true;
   for(const d of [...slidingDoors,...(furnG.visible?furnG.children.map(g=>g.userData.slidingDoor).filter(Boolean):[])]){
     d.group.updateWorldMatrix(true,true);
     if(d.group.getWorldPosition(new THREE.Vector3()).y>.5)continue;
@@ -3360,6 +3366,65 @@ function blocked(x, z, r = .22){
     if (Math.hypot(x - (px + t*(ex-px)), z - (pz + t*(ez-pz))) < r*.8) return true;
   }
   return false;
+}
+// Rehearsal owns no editor state. The normal walk and the production renderer
+// share the same camera, hit test and animated door meshes.
+function beginOccupancy(session){
+ if(!active||anim||fly||rehearsal||opt.mode!=='orbit'||wallView?.face)throw Error('请先回到稳定的三维鸟瞰视图');
+ const pose=curPose(),rotation=camera.quaternion.clone(),enabled=orbit.enabled;
+ const keys=DOORS.map((_,i)=>FurnishStyles.doorKey(PLAN,i));
+ const original=keys.map(key=>doors.find(d=>d.key===key)?.open??true);
+ const slides=slidingDoors.map(d=>d.open);
+ const oldFocus=observationTarget?.slice(),oldCut=observationCutaway;
+ session.setDoors(original);
+ function position(target){
+  const p=session.seat||session.position;
+  camera.position.set(wx(p.x),M(session.person.bottom+(p.eye??session.person.eye)),wz(p.y));
+  if(target)camera.lookAt(wx(target.x),M(target.z??camera.position.y*1000),wz(target.y));
+  camera.updateMatrixWorld();invalidate();
+ }
+ function aim(){
+  camera.updateMatrixWorld();
+  const hit=pick();
+  if(!hit||!Number.isFinite(hit.dist))return null;
+  const at=ray.ray.at(hit.dist,new THREE.Vector3()),p=camera.position;
+  const distance=Math.round(Math.hypot(p.x-at.x,p.z-at.z)*1000);
+  const index=hit.door?keys.indexOf(hit.door.key):-1;
+  return {id:hit.fid,index,slide:index<0?slidingDoors.indexOf(hit.door):-1,part:hit.cabinetPart,
+    distance,z:Math.round(at.y*1000-session.person.bottom)};
+ }
+ function refresh(){
+  sync();invalidate(true);
+ }
+ function door(hit){
+  if(hit.index>=0){
+   const next=session.toggleDoor(hit.index);
+   for(const d of doors)if(d.key===keys[hit.index])d.open=next;
+  }else if(hit.slide>=0){
+   const d=slidingDoors[hit.slide];d.open=!d.open;
+  }
+  invalidate(true);
+ }
+ function stop(){
+  if(rehearsal!==session)return;
+  rehearsal=null;
+  opt.mode='orbit';orbit.enabled=enabled;
+  for(const d of doors){const i=keys.indexOf(d.key);if(i>=0)d.open=original[i];}
+  slidingDoors.forEach((d,i)=>{if(i<slides.length)d.open=slides[i];});
+  updateProjection();sync();setPose(pose);camera.quaternion.copy(rotation);camera.updateMatrixWorld();
+  showLabels(opt.labels);archUp.traverse(o=>{if(o.userData.walkOnly)o.visible=false;});
+  if(oldFocus)restoreInspectionView({pose,rotation,mode:'orbit',focusIds:oldFocus,cutaway:oldCut});
+  invalidate(true);
+ }
+ try{
+  rehearsal=session;clearObservation();cancelOrbitMouseDrag();orbit.enabled=false;opt.mode='walk';
+  updateProjection();refresh();showLabels(false);
+  archUp.traverse(o=>{if(o.userData.walkOnly)o.visible=true;});
+  return {position,aim,refresh,door,stop,look:lookBy,
+   heading(){const v=camera.getWorldDirection(new THREE.Vector3());return Math.atan2(v.z,v.x);},
+   bounds:()=>renderer.domElement.getBoundingClientRect(),
+   hitsLeaf:(x,y)=>blocked(wx(x),wz(y),session.person.width/2000,true)};
+ }catch(e){stop();throw e;}
 }
 function floorEye(x,z){const values=FurnishFloorFinish.at(floorScenePlan||FurnishProject.effectivePlan(PLAN,state),[x*1000+OX,z*1000+OY]).map(a=>a.finishedZ).filter(Number.isFinite);return values.length?Math.max(...values)/1000:0;}
 function stepWalk(dt){
@@ -3379,7 +3444,7 @@ function stepWalk(dt){
   if (!blocked(p.x, p.z + mv.z)) p.z += mv.z;
 }
 addEventListener('keydown', e => {
-  if (!active || e.target.matches('input,select,textarea')) return;
+  if (!active || rehearsal || e.target.matches('input,select,textarea')) return;
   keys[e.code] = true;
   if (opt.mode === 'walk' && e.code === 'KeyE'){
     const hit=pick();
@@ -3645,7 +3710,7 @@ function renderScene(onlySun=false,interactive=false){
   }
   sinkServices.group.visible=!demo&&opt.furn&&!materialLook&&!globalThis.FurnishTilePresetUI?.inspecting();
   if(sinkServices.group.visible)sinkServices.update();
-  const preview=!demo&&FurnishElectricalUI.lightPreview();
+  const preview=rehearsal?(rehearsal.lights.size?rehearsal.lights:null):!demo&&FurnishElectricalUI.lightPreview();
   if(preview)return FurnishDownlightModel.withPreviewLights(furnG,preview,()=>drawRasterScene(false,interactive));
   const members=!demo&&(interactive||onlySun)&&!materialLook&&!globalThis.FurnishCatalog?.active()&&editingGroupMembers();
   return drawRasterScene(onlySun,interactive,camera,orbit.target,members);
@@ -3779,7 +3844,7 @@ function blenderScene(options={}, {observationCeilings=false,includeLighting=fal
   return includeLighting?encoded.then(data=>({...data,lighting})):encoded;
  }finally{display?.clear();applyObservationLayers();}
 }
-function blenderSyncSignature(){if(globalThis.FurnishCatalog?.active()||globalThis.FurnishMaterialUI?.dirty()||globalThis.FurnishMaterialUI?.lighting()||globalThis.FurnishMaterialUI?.doorPose())return null;if(!inited||!active||anim||fly||selectionTransform?.dragging())return null;sync();return JSON.stringify([PLAN.id,sigArch,sigFurn,state.objectLayers?.assignments,state.objectLayers?.layers?.map(l=>[l.id,l.visible]),opt.furn,opt.lamps,sceneSun().night&&(opt.nightLights??opt.lamps)]);}
+function blenderSyncSignature(){if(rehearsal)return null;if(globalThis.FurnishCatalog?.active()||globalThis.FurnishMaterialUI?.dirty()||globalThis.FurnishMaterialUI?.lighting()||globalThis.FurnishMaterialUI?.doorPose())return null;if(!inited||!active||anim||fly||selectionTransform?.dragging())return null;sync();return JSON.stringify([PLAN.id,sigArch,sigFurn,state.objectLayers?.assignments,state.objectLayers?.layers?.map(l=>[l.id,l.visible]),opt.furn,opt.lamps,sceneSun().night&&(opt.nightLights??opt.lamps)]);}
 let highQualityState='',highQualityRevision=0;
 function highQualitySignature(){
  if(opt.sunPreview)return null;
@@ -3791,7 +3856,7 @@ function highQualitySignature(){
 const swingTarget=d=>(d.previewOpen??d.open)?d.a1:d.a0;
 function productionMotionPending(){return doors.some(d=>d.cur!==swingTarget(d))||[...slidingDoors,...furnG.children.map(g=>g.userData.slidingDoor).filter(Boolean)].some(d=>d.cur!==(d.open?1:0))||furnG.children.map(g=>g.userData.curtain).filter(Boolean).some(d=>d.cur!==(d.target??(d.open?1:0)));}
 function progressiveState(){
- if(wallView?.face)return null;
+ if(rehearsal||wallView?.face)return null;
  const signature=highQualitySignature();if(!signature||productionMotionPending())return null;
  const parts=JSON.parse(signature),cameraState={matrixWorld:camera.matrixWorld.elements.slice(),projectionMatrix:camera.projectionMatrix.elements.slice(),near:camera.near,far:camera.far,aspect:camera.aspect};
  return {sceneKey:JSON.stringify([...parts.slice(0,-2),ceilingDisplay.progressiveKey(archUp,camera,ui.ceilingMode)]),viewKey:FurnishProgressivePolicy.cameraKey(cameraState),camera:cameraState,editing:!!globalThis.FurnishMaterialUI?.active()||FurnishElectricalUI.active()||!!selHelper||!!sceneIssue||!!sceneMeasure?.active()||!!globalThis.FurnishTilePresetUI?.inspecting()};
@@ -3943,7 +4008,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {beginOccupancy,openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
 }
 </script>
 </body>
