@@ -22,9 +22,18 @@ const mode=id=>async()=>{
  }
 };
 const scene=id=>async()=>{
- const work=state;
+ const work=state,section=current;
  await setView('3d');
- if(is3D()&&state===work&&$('#dlg').hidden&&stage()==='design')$('#'+id)?.click();
+ // Collapsing the library changes the 3D camera projection. Let the resize
+ // observer consume the last layout frame before capturing the scene.
+ if(id==='vLightingPreview'||id==='vBlender'){
+  const layout=$('.app').getAnimations().filter(a=>a.transitionProperty==='grid-template-columns');
+  if(layout.length){
+   await Promise.allSettled(layout.map(a=>a.finished));
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }
+ }
+ if(current===section&&is3D()&&state===work&&$('#dlg').hidden&&stage()==='design')$('#'+id)?.click();
 };
 const check=scope=>()=>FurnishReadiness.open({scope,workspace:'design-space'});
 function cabinets(){

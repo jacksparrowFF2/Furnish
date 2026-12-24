@@ -44,7 +44,7 @@ module.exports=async(p,V)=>{
  await p.context().addInitScript(()=>{Object.defineProperty(navigator,'gpu',{get:()=>undefined,configurable:true});});
  await require('./workspace-menu.cjs')(p)('hd','experience');await p.waitForFunction(()=>/未完成/.test(document.querySelector('#lighting-status')?.textContent||''),null,{timeout:60000});assert.equal(await p.locator('#view3d canvas').count(),1);
  await p.setViewportSize({width:390,height:844});await V.screenshot('narrow');assert(await p.locator('#lighting-preview').evaluate(el=>el.getBoundingClientRect().width<=innerWidth));await p.locator('#lighting-close').click();
- await p.locator('.rail-tool-menu > summary').click();await p.locator('#vBlender').click();assert(await p.locator('#blender-source').isVisible());await p.locator('#blender-dock-close').click();
+ await require('./workspace-menu.cjs')(p)('render','experience');await p.locator('#blender-source').waitFor({state:'visible'});assert(await p.locator('#blender-source').isVisible());await p.locator('#blender-dock-close').click();
  assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
  return ['real packaged EXE, production 1601 GLB and same camera, actual WebGPU 128 samples + OIDN PNG, all source lights independent of raster cap, transient GPU disposal, off-light invalidation, explicit cancellation, unsupported-device fallback, narrow UI and preserved Cycles entry; source file hash checked by harness'];
 };
