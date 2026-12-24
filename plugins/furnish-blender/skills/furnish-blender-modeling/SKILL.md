@@ -27,6 +27,10 @@ Model recognition points and layered openings first. Preserve stable named parts
 
 Furnish dimensions are mm, Blender mesh boundaries are m. Preserve +Z front conventions and the project's actual export transforms. Bottom mountHeight is independent of body height and is applied once. Product dimensions, mounting datum and operation clearance remain separate.
 
+## Specialist checks for fixed products
+
+For fixed-product modeling, visual refinement and GLB review, follow [六项 Blender 专项检查](references/blender-specialists.md). When installed, prefer the relevant specialist at each stage. Keep the original Furnish route available offline and record skipped checks. Never apply presets across an entire asset by default.
+
 ## Production verification
 
 Use `furnish_model action=profiles` to select the actual supported profile; `action=verify profile=<id>` runs the existing isolated pipeline asynchronously. It includes applicable author preflight/negative cases, independent publication, real production spatial/state checks, HTTP and offline file export, Blender readback, three camera renders and saved-engine reopen. Parametric profiles retain their route. It does not publish into the working checkout or rewrite the current plan.
