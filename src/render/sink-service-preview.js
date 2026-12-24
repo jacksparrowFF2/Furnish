@@ -226,8 +226,8 @@ function create(T){
    const y=rule.inset+i*(height-2*rule.inset)/(count-1);
    const x=sign*(t-1),cx=sign*22;
    const base=(u,v,w)=>[origin.x+x+sign*u,origin.y+y+v,origin.z-t+w];
-   box(fixed,'Mounting plate',[5,48,45],base(2.5,0,-37));
-   box(fixed,'Soft close body',[17,18,59],base(13,0,-32),0x929ba3);
+   box(fixed,'Mounting plate',[5,48,45],base(2.5,0,-37)).userData.hingeFixed=true;
+   box(fixed,'Soft close body',[17,18,59],base(13,0,-32),0x929ba3).userData.hingeFixed=true;
    for(const dy of [-16,16])rod(fixed,'Plate screw',base(5,dy,-37),base(7,dy,-37),7);
    rod(leaf,'35 mm cup',[cx,y,-t-3],[cx,y,-t+12.8],35);
    box(leaf,'Cup flange',[23,56,3],[cx,y,-t-1.5]);
