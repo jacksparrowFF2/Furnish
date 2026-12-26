@@ -19,3 +19,13 @@ Electron 的 `profile-2d-memory` 与 `profile-runtime-memory` 分别在 `2d-memo
 只检查根目录及一级分组下有归属记录的成功批次，处理延后清理或清理异常的登记项。旧原生启动测试曾强制保留整个现场，仅逐批复核并有与 token 相符的 .furnish-reviewed-copies 及成功报告时例外处理。新批次尊重显式保留。失败、占用、锁定、.keep、无法确认来源或占用时保留。设置 FURNISH_KEEP_TEST_WORKSPACES=1 可停用此次历史清理。
 
 只逐文件删除与原件 SHA-256 一致的登记源码及资产副本、登记 profile 下已知缓存文件。保留方案与备份、持久存储、签名包、日志、报告、截图、变更文件及未知内容。处理后以 .furnish-pruned 标记，避免重复处理。清理期间避免并发手动编辑测试目录。专项测试见 `node tests/test-macos-verification-cleanup.cjs`。
+
+## 测试快照无损归档
+
+新建批次通过 `job.workspace('workspace', …)` 初始化空的项目目录、登记 `workspace/src` 并成功结束后，`finish(true)` 自动压缩隔离副本中的大快照。延后清理的批次由一键更新完成占用检查后处理。失败、中断、恢复旧批次、显式保留和未登记工作区不参与。需要原路径继续调试时，运行前设置 `FURNISH_KEEP_TEST_WORKSPACES=1`。
+
+范围限于测试批次的 `workspace/projects` 内 1–256 MiB 的 Furnish 工作区或项目 JSON，包括 `workspace.furnish.json`、时间戳与 UUID 命名的备份和各 case 的 `current.furnish.json`。不读取外部项目登记来定位快照。已有同名归档、多硬链接、链接路径、固定保留、后续改动或压缩无收益时保留原件。截图、报告、日志、历史压缩包和浏览器持久存储不参与归档。
+
+归档与原件同目录。优先使用 Zstandard，旧 Node 采用 gzip。独占创建、刷盘并从磁盘解压逐字节对照，复核归属与文件状态后才移除未压缩副本。批次的 `.furnish-test-run.json` 或更新的 `verification-cleanup.json` 在 `snapshots` 中记录相对路径、SHA-256 和大小。需要恢复时在该测试目录用 `zstd -dk 文件名.zst` 或 `gzip -dk 文件名.gz`，用 `shasum -a 256 文件名` 对照回执，不覆盖已存在的文件。
+
+专项检查运行 `node tests/test-test-snapshots.cjs`。归档仍占空间，测试证据与失败现场也会继续增长，不按日期淘汰。

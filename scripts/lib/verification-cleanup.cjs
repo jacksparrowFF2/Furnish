@@ -86,7 +86,8 @@ function cleanVerification({root,preview=true,busy=protectedPaths,env=process.en
    if(stat(done))return;
 
    const files=candidates(dir,state,root);
-   if(!files.size)return;
+   const archive=state.snapshotWorkspace===true&&state.deferred===true&&!state.kept;
+   if(!files.size&&!archive)return;
    check(!busy(root,os.homedir())(dir),'in use');
    if(!preview){
     safe(dir);
@@ -103,6 +104,12 @@ function cleanVerification({root,preview=true,busy=protectedPaths,env=process.en
     check(stamp(stat(target))===item.id,'file changed');
     if(!preview)fs.unlinkSync(target);
     report.bytes+=item.bytes;report.files++;
+   }
+   if(archive){
+    const guardSnapshot=()=>sha(file)===before&&(preview?!stat(guard):held&&read(guard).token===token);
+    const records=[];
+    const summary=require('./test-snapshots.cjs').compact(dir,state,{preview,guard:guardSnapshot,record:item=>records.push(item)});
+    (report.snapshots??=[]).push({name,...summary,records});
    }
    if(!preview)fs.writeFileSync(done,state.token,{flag:'wx'});
    report.runs.push({name,files:files.size});

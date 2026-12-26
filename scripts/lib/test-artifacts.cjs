@@ -36,6 +36,7 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
  }
  function workspace(name,source,{directories=['src','styles','assets','vendor','templates','scripts'],files=['index.html'],privateProjects=true,missingOnly=false}={}){
   const target=inside(dir,path.join(dir,name));fs.mkdirSync(target,{recursive:true});
+  if(!existing&&name==='workspace'&&!fs.existsSync(path.join(target,'projects')))state.snapshotWorkspace=true;
   const models=require('../project-models.cjs');
   const entries=new Set([...directories,...files]);
   if(entries.has('src')&&privateProjects){
@@ -87,6 +88,12 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
     if(state.removeEntire){fs.rmSync(dir,{recursive:true,force:true});return state;}
     for(const target of [...targets,...generatedFiles])fs.rmSync(target,{recursive:true,force:true});
     state.cleaned=true;
+    if(passed===true&&state.snapshotWorkspace){
+     const guard=()=>JSON.parse(fs.readFileSync(lockFile)).token===token&&JSON.parse(fs.readFileSync(file)).token===token;
+     const records=[];
+     state.snapshots={records};
+     state.snapshots.summary=require('./test-snapshots.cjs').compact(dir,state,{preview:false,guard,record:item=>records.push(item)});
+    }
    }
    save();
   }catch(e){state.cleanupError=e.message;if(owned)try{save();}catch{}console.error('Test cleanup preserved remaining files: '+dir+' ('+e.message+')');}
