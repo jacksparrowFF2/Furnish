@@ -68,7 +68,7 @@ async function main(args=process.argv.slice(2)){
  finally{await server.close();fs.writeFileSync(path.join(run,'results.json'),JSON.stringify({selected,results,notRun:selected.slice(results.length)},null,2));console.log('Results: '+path.join(run,'results.json'));}
  if(results.length!==selected.length||results.some(r=>r.status==='FAIL'))throw Error('Browser verification failed; inspect the case log.');
  passed=true;
- }catch(e){fs.writeFileSync(path.join(run,'failure.json'),JSON.stringify({error:e.message,stack:e.stack,selected,results},null,2));throw e;}finally{job.finish(passed);}
+ }catch(e){fs.writeFileSync(path.join(run,'failure.json'),JSON.stringify({error:e.message,stack:e.stack,selected,results},null,2));throw e;}finally{const cleanup=job.finish(passed);if(passed&&cleanup.cleaned)require('./lib/resolved-tests.cjs').afterPass(job.dir);}
 }
 if(require.main===module)main().catch(e=>{console.error(e.stack||e);process.exitCode=1;});
 module.exports={main,cases,plan,failed};

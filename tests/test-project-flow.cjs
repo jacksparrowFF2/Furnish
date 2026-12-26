@@ -2255,7 +2255,10 @@ async function main(){
  }finally{
   if(browser)await browser.close();
   if(desktop)await desktop.close();
-  job.finish(passed);
+  const resolved=require('../scripts/lib/resolved-tests.cjs');
+  try{resolved.flowRecord(job.dir,__filename);}catch(e){console.warn('Retain workflow captures:',e.message);}
+  const cleanup=job.finish(passed);
+  if(passed&&cleanup.cleaned)resolved.afterPass(job.dir);
   console.log('RESULTS '+job.dir);
  }
 }

@@ -47,3 +47,15 @@ macOS 新建的受管批次成功结束后，对直接登记的 `profile` 和 `p
 本机历史整理将部分成功批次的 `test-data.tar.gz`、`test-data-maintenance.tar.gz`、`test-backups-cleanup-20261126.tar.gz` 转成同名 `.tar.zst`，保留原始 tar 字节。旧报告仍记载迁移前文件名。用 `zstd --long=28 -dc 文件.tar.zst | shasum -a 256` 对照 `verification.noindex/compact-review/tar*.jsonl` 中的 `tarSHA256`，再单独解包到空目录。该目录还保管本次历史浏览器归档、快照与写时复制的清单，随证据保留。历史转存不在普通测试时重跑。
 
 运行 `npm run storage:report` 查看按路径和扩展名分组的占用。保留的独有图片、失败现场、恢复数据和归档仍会增长。不要按体积或日期整批删除。
+
+## 复验通过后的失败现场
+
+模型整链路、浏览器用例和项目流程在新批次成功收尾后，调用 `scripts/lib/resolved-tests.cjs` 检查同组已结束的失败批次。只处理有归属标记、常规收尾已完成且失败结束早于本次开始的批次。复验不得缺项。无法核实正式路径、占用、锁和归属时保留。可用 `.keep` 或 `FURNISH_KEEP_TEST_WORKSPACES=1` 保留调试现场。不会按时间或体积淘汰旧目录。
+
+- 模型要求设备、Blender 身份、型号、路线、类型和夹具哈希一致，两次源输入均未在各自运行期间变化，失败阶段在新报告中明确通过。仅清理生成登记里哈希相符的文档、参考图和 PDF 副本。保留模型源、场景、阶段日志、渲染对照和报告。已清理的旧批次不可继续用 `--resume`，请新开验证。
+- 浏览器要求旧批次选中的用例全部在同一次新验证中通过。预览准备或监听失败还须有新预览日志。仅移除登记过的未改动 `preview.html`，保留失败截图和诊断。
+- 项目流程记录脚本、旧项目夹具和截图的 SHA-256。脚本和输入一致、后续整流程通过且同名截图字节一致时，可移除失败批次里的重复画面。受 Git 跟踪的文件引用该批次或现场有 Markdown 记录时跳过。保留独有截图和通过批次的原图。没有截图登记的旧批次不自动处理。
+
+在已处理批次内查看 `.furnish-resolved.json`，按 `success` 找到同组复验批次，按 `files` 查对应相对路径。原失败状态保持不变。测试见 `node tests/test-resolved-tests.cjs`。
+
+本机专项复核记录在 `verification.noindex/resolution-review/`。其中 `screens.jsonl` 按原路径指向保留的同名截图，两个路径均以验证根目录为基准。历史渲染测试包的映射和原始 tar 哈希见 `raster.json`、`tar.jsonl`，转存后按上节的 Zstandard 方法恢复。保留这些索引。
