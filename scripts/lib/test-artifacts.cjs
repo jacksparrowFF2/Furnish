@@ -76,7 +76,10 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
    owned=true;
    state.status=passed===true?'passed':'failed';state.finished=new Date().toISOString();
    state.kept=(state.removeEntire&&passed!==true)||!managed||env.FURNISH_KEEP_TEST_WORKSPACES==='1'||fs.existsSync(path.join(dir,'.keep'));
-   if(deferCleanup)state.deferred=true;
+   if(deferCleanup){
+    state.deferred=true;
+    if(!existing&&passed===true&&!state.kept)state.archiveProfiles=true;
+   }
    if(!state.kept&&!state.deferred){
     noLinks(dir);
     // A registered browser profile may contain the only copy of unsaved edits.
@@ -88,8 +91,16 @@ function openRun(directory,{root=verificationRoot,removeEntire=false,env=process
     if(state.removeEntire){fs.rmSync(dir,{recursive:true,force:true});return state;}
     for(const target of [...targets,...generatedFiles])fs.rmSync(target,{recursive:true,force:true});
     state.cleaned=true;
+    const guard=()=>JSON.parse(fs.readFileSync(lockFile)).token===token&&JSON.parse(fs.readFileSync(file)).token===token;
+    if(passed===true&&!existing){
+     try{
+      const shared=require('./test-evidence.cjs').shareScreens(dir,guard);
+      if(shared.files)state.sharedScreens=shared;
+     }catch(e){state.screenSharingSkipped=e.message;}
+     const profiles=require('./test-profiles.cjs').packProfiles(dir,state,{guard});
+     if(profiles.length)state.profileArchives=profiles;
+    }
     if(passed===true&&state.snapshotWorkspace){
-     const guard=()=>JSON.parse(fs.readFileSync(lockFile)).token===token&&JSON.parse(fs.readFileSync(file)).token===token;
      const records=[];
      state.snapshots={records};
      state.snapshots.summary=require('./test-snapshots.cjs').compact(dir,state,{preview:false,guard,record:item=>records.push(item)});

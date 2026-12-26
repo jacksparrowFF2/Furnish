@@ -6,14 +6,15 @@ const {create:openWorkspace}=require('./workspace-files.cjs');
 const {desktopExecutable}=require('./launch-desktop.cjs');
 const {verificationDirectory}=require('./lib/test-artifacts.cjs');
 
-function measure(file,depth=0){
+function measure(file,depth=0,visit){
  const stat=fs.lstatSync(file,{throwIfNoEntry:false});
  if(!stat)return {file,missing:true,bytes:0,children:[]};
  if(stat.isSymbolicLink())return {file,linked:true,bytes:0,children:[]};
  let bytes=stat.isFile()?stat.size:0;
+ if(stat.isFile()&&visit)visit(file,bytes);
  const children=[];
  if(stat.isDirectory())for(const name of fs.readdirSync(file)){
-  const child=measure(path.join(file,name),depth-1);
+  const child=measure(path.join(file,name),depth-1,visit);
   bytes+=child.bytes;
   if(depth>0)children.push(child);
  }
@@ -23,7 +24,18 @@ function measure(file,depth=0){
 function inventory(root){
  root=fs.realpathSync(root);
  const project=openWorkspace(root).info({inspect:false});
- const checkout=measure(root,3);
+ const categories=new Map(),prefix=path.join(root,verificationDirectory)+path.sep;
+ const checkout=measure(root,3,(file,bytes)=>{
+  if(!file.startsWith(prefix))return;
+  const rel=file.slice(prefix.length).split(path.sep).join('/');
+  const type=/\.(png|jpg|jpeg|webp)$/i.test(rel)?'截图和图片':
+   /(^|\/)profile(-[\w-]+)?\.tar\.gz$/.test(rel)?'浏览器完整归档':
+   /(^|\/)profile(-[\w-]+)?\//.test(rel)?'浏览器目录':
+   /\.tar\.(gz|zst)$/.test(rel)?'其他测试包归档':
+   /\.furnish\.json$/.test(rel)?'未压缩方案':
+   /\.(gz|zst|zip)$/.test(rel)?'压缩快照及其他压缩文件':'其他文件';
+  categories.set(type,(categories.get(type)||0)+bytes);
+ });
  const entries=new Map();
  function index(entry){entries.set(entry.file,entry);entry.children.forEach(index);}
  index(checkout);
@@ -50,7 +62,7 @@ function inventory(root){
  const largest=groups.flatMap(group=>group.children.filter(entry=>!entry.missing&&!entry.linked))
   .sort((a,b)=>b.bytes-a.bytes).slice(0,15).map(entry=>({...entry,locked:fs.existsSync(path.join(entry.file,'.furnish-test-lock.json'))}));
  const mixed=['output','.local'].map(file=>({file,entries:at(file).children}));
- return {checkout,sections,project,projectRoot,desktop,largest,groups,mixed};
+ return {categories,checkout,sections,project,projectRoot,desktop,largest,groups,mixed};
 }
 
 function size(bytes){
@@ -82,6 +94,9 @@ function markdown(report){
   `目录 \`${cell(project.directory)}\`，${projectRoot.missing?'目录未找到':label(projectRoot)}。历史备份、恢复副本和手工资料随该目录盘点。`,
   '', ...table,...sorted(projectRoot.children).map(entry=>line(entry,project.directory)),
   '', '## 仓库一级目录','',...table,...sorted(checkout.children).map(entry=>line(entry,base)),
+  '', '## 开发中间数据分类','', '按路径和扩展名分类，包含失败或锁定的批次。APFS 共享副本按每个文件计入，不能据此判断可删除量。','',
+  '| 内容 | 逻辑大小 |','| --- | ---: |',
+  ...[...report.categories].sort((a,b)=>b[1]-a[1]).map(([kind,bytes])=>'| '+kind+' | '+size(bytes)+' |'),
   '', '## 验证分组','',...table,...groups.map(entry=>line(entry,base)),
   '', '## 验证目录中最大的二级条目','',
   '| 目录或文件 | 文件大小合计 | 批次锁 |','| --- | ---: | --- |',

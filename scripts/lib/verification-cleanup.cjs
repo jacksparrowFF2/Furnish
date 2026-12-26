@@ -112,7 +112,9 @@ function cleanVerification({root,preview=true,busy=protectedPaths,env=process.en
    const app=startupCopy(dir,state);
    const files=candidates(dir,state,root);
    const archive=state.snapshotWorkspace===true&&state.deferred===true&&!state.kept;
-   if(!files.size&&!archive&&!app)return;
+   const archiveProfiles=state.deferred===true&&state.archiveProfiles===true&&!state.kept&&
+    state.disposable.some(n=>/^profile(?:-[\w-]+)?$/.test(n)&&stat(path.join(dir,n))?.isDirectory());
+   if(!files.size&&!archive&&!app&&!archiveProfiles)return;
    check(!busy(root,os.homedir(),{requireRunning:!(only&&app)})(dir),'in use');
    if(!preview){
     safe(dir);
@@ -142,6 +144,13 @@ function cleanVerification({root,preview=true,busy=protectedPaths,env=process.en
     check(!busy(root,os.homedir(),{requireRunning:!only})(dir),'test copy is now in use');
     fs.unlinkSync(app.link);
     fs.rmSync(app.bundle,{recursive:true});
+   }
+   if(!preview&&archiveProfiles){
+    const profiles=require('./test-profiles.cjs').packProfiles(dir,state,{
+     guard:()=>held&&read(guard).token===token&&sha(file)===before,
+     busy:()=>busy(root,os.homedir(),{requireRunning:!(only&&app)})(dir)
+    });
+    if(profiles.length)(report.profileArchives??=[]).push({name,profiles});
    }
    if(!preview)fs.writeFileSync(done,state.token,{flag:'wx'});
    report.runs.push({name,files:files.size,...(app?{bundle:app.bundle}:{})});

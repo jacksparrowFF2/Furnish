@@ -5,7 +5,7 @@ const stat=file=>fs.lstatSync(file,{throwIfNoEntry:false});
 const stamp=s=>s&&[s.dev,s.ino,s.size,s.ctimeMs,s.nlink].join('/');
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const backup=/^\d{13}-[0-9a-f-]{36}\.furnish\.json$/;
-const min=1024*1024,max=256*min;
+const min=1024*1024,max=384*min;
 // Only test workspace snapshots. Never traverse project registration or profile paths.
 function compact(dir,state,{preview,guard,record=()=>{}}){
  const result={files:0,bytes:0,stored:0};
@@ -33,7 +33,7 @@ function compact(dir,state,{preview,guard,record=()=>{}}){
   if(!preview){
    const modern=!!z.zstdCompressSync;
    const out=file+(modern?'.zst':'.gz');
-   const packed=modern?z.zstdCompressSync(data,{params:{[z.constants.ZSTD_c_compressionLevel]:1}}):z.gzipSync(data,{level:1});
+   const packed=modern?z.zstdCompressSync(data,{params:{[z.constants.ZSTD_c_compressionLevel]:3}}):z.gzipSync(data,{level:1});
    if(packed.length>=data.length)return;
    check();
    const fd=fs.openSync(out,'wx',0o600);

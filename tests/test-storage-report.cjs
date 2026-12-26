@@ -32,6 +32,14 @@ try{
   assert.equal(local.largest[0].file,run);
   assert.equal(local.largest[0].bytes,2048+'interrupted'.length);
   assert(local.largest[0].locked);
+  write(path.join(run,'profile-test.tar.gz'),'archive');
+  write(path.join(run,'capture.png'),'image');
+  write(path.join(run,'test-data.tar.zst'),'zstd');
+  const split=inventory(root).categories;
+  assert.equal(split.get('浏览器完整归档'),7);
+  assert.equal(split.get('截图和图片'),5);
+  assert.equal(split.get('其他测试包归档'),4);
+  assert.equal([...split.values()].reduce((s,v)=>s+v,0),local.largest[0].bytes+16);
   const config=path.join(root,'.local/storage.json');
   write(config,JSON.stringify({version:1,directory:project}));
   const configured=inventory(root);
