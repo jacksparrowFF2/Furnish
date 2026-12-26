@@ -1,9 +1,12 @@
 """Import the archived official VIHALS GLB, retain texture/UV, fit layout envelope.
 Endpoint roles retain official geometry. Folding axes are layout estimates.
 """
-import bpy,bmesh,pathlib,sys,json,hashlib
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[0] / 'lib'))
+from project_inputs import project_dir
+import bpy, bmesh, json, hashlib
 out=pathlib.Path(sys.argv[sys.argv.index('--')+1]).resolve();out.mkdir(parents=True,exist_ok=True)
-source=pathlib.Path(__file__).resolve().parent.parent/'projects/1601/assets/models/chair-vihals/references/official-90592738.glb'
+source=project_dir()/'assets/models/chair-vihals/references/official-90592738.glb'
 if hashlib.sha256(source.read_bytes()).hexdigest()!='79ce0e59c4c8690faf767d0d175c9613277eccced149e0f81577bc7423858b71':raise ValueError('Official source changed; re-review the source part mapping')
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 bpy.context.scene.unit_settings.system='METRIC'

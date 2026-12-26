@@ -14,7 +14,7 @@ function execute(exe,args,cwd,log,env=process.env,timeout=10*60*1000){return new
  const timer=setTimeout(()=>{error=Error('Timed out; see '+log);child.kill();},timeout);child.stdout.on('data',b=>{stdout+=b;stream.write(b);});child.stderr.pipe(stream,{end:false});child.on('error',e=>{error=e;});child.on('close',code=>{clearTimeout(timer);stream.end();error||code!==0?reject(error||Error('Exit '+code+'; see '+log)):resolve(stdout);});
  });}
 async function blenderCheck(blender,script,args,result,cwd,log){
- let failure;const child=execute(blender,['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',script,'--',...args],cwd,log).catch(e=>{failure=e;}),deadline=Date.now()+120000;
+ let failure;const child=execute(blender,['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',script,'--',...args],cwd,log,{...process.env,FURNISH_NODE:process.execPath}).catch(e=>{failure=e;}),deadline=Date.now()+120000;
  while(!fs.existsSync(result)){if(failure)throw failure;if(Date.now()>deadline)throw Error('Missing Blender result; see '+log);await new Promise(r=>setTimeout(r,250));}
  await child;if(failure)throw failure;const data=JSON.parse(fs.readFileSync(result));if(!data.passed)throw Error('Blender check failed: '+result);return data;
 }

@@ -1,10 +1,11 @@
 /* Same packaged application, isolated 1601 copy, cache and port. */
 'use strict';
+const {input:verificationInput}=require('../lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),http=require('node:http'),assert=require('node:assert/strict');
 const {_electron,chromium}=require('playwright'),{pathToFileURL}=require('node:url'),root=path.resolve(__dirname,'../..'),Artifacts=require('../lib/test-artifacts.cjs'),{runtimeFiles}=require('../package-desktop.cjs');
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
- const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),before=hash(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'electrical-'}),run=job.dir;let app,browser,passed=false;const checks=[],errors=[];
+ const source=process.env.FURNISH_TEST_PROJECT||verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root),before=hash(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'electrical-'}),run=job.dir;let app,browser,passed=false;const checks=[],errors=[];
  try{
   const isolated=job.workspace('workspace',root,{directories:['src','styles','vendor'],files:['index.html','manifest.webmanifest']});job.copy(source,'workspace/projects/workspace.furnish.json',{disposable:false});for(const name of runtimeFiles)job.copy(path.join(root,'scripts',name),path.join('workspace/scripts',name));job.discard('profile');
   const server=http.createServer();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});const port=server.address().port;await new Promise(r=>server.close(r));

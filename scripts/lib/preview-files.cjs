@@ -18,7 +18,9 @@ function writeModelPreview(root,file,html){
   fs.copyFileSync(source,path.join(output,name));
   return 'src="model-assets/'+name+'"';
  });
- fs.writeFileSync(file,preview);
+ const relative=path.relative(path.dirname(file),root);
+ const prefix=path.isAbsolute(relative)?pathToFileURL(root).href:relative.split(path.sep).map(encodeURIComponent).join('/');
+ fs.writeFileSync(file,preview.replace(/(src|href)="\.\.\/\.\.\/(src|vendor|assets)\//g,(_,attr,dir)=>attr+'="'+prefix+'/'+dir+'/'));
 }
 function previewFiles(directory){
  if(!fs.existsSync(directory))return [];

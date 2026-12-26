@@ -1,10 +1,11 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const M=require('../src/render/pet-supply-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js'),C=require('../src/core/cabinet-core.js');
 const near=(a,b)=>assert(Math.abs(a-b)<.01,`${a} != ${b}`);
 (async()=>{const T=await import(JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
 for(const [profile,type,size,count,version]of [['pet-bowl','pet_bowl_petstar_180',[180,65,180],4,'v1'],['litter-bag','cat_litter_yanxuan_25kg',[250,80,220],6,'v7']]){
- const A=require('../projects/1601/assets/runtime/'+profile+'-blender-asset.js'),glb=fs.readFileSync(require.resolve('../projects/1601/assets/models/'+profile+'/'+version+'/'+profile+'-v1.glb'));assert.equal(A.sourceSha256,crypto.createHash('sha256').update(glb).digest('hex'));assert.equal(A.parts.length,count);assert.equal(new Set(A.parts.map(p=>p.identity)).size,count);
+ const A=require(verificationInput('projects/1601/assets/runtime/'+profile+'-blender-asset.js')),glb=fs.readFileSync(require.resolve(verificationInput('projects/1601/assets/models/'+profile+'/'+version+'/'+profile+'-v1.glb')));assert.equal(A.sourceSha256,crypto.createHash('sha256').update(glb).digest('hex'));assert.equal(A.parts.length,count);assert.equal(new Set(A.parts.map(p=>p.identity)).size,count);
  const entry=require('../src/data/catalog.js').library.flatMap(c=>c.items).find(i=>i[0]===type);assert(entry);assert.equal(entry[5],undefined,'price stays unknown');
  const f={id:profile,type,color:entry[4],name:entry[1],w:size[0],h:size[1],d:size[2],cx:0,cy:0,rot:0,mountHeight:75};
  for(const edited of [{},{w:size[0]*1.2,d:size[2]*.9,h:size[1]*1.4}]){const q={...f,...edited},model=M.build(T,q);model.updateMatrixWorld(true);const b=new T.Box3().setFromObject(model);near(b.min.y*1000,75);for(const [axis,k]of [['x','w'],['y','h'],['z','d']])near((b.max[axis]-b.min[axis])*1000,q[k]);assert.equal(G.bodyParts(q).length,count);}

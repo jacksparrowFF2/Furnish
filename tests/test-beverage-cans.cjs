@@ -1,11 +1,12 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const P=require('../src/core/product-rules.js'),D=require('../src/core/design-core.js'),J=require('../src/core/project-core.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),M=require('../src/render/storage-supply-model.js');
 const near=(a,b)=>assert(Math.abs(a-b)<.03,`${a} != ${b}`);
 (async()=>{
  const T=await import(JSON.parse(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);let serial=0;const uid=()=> 'can-'+(++serial);
  for(const volume of [330,500]){
-  const spec=require('../scripts/lib/storage-supply-specs.json')['beverage-can-'+volume],asset=require('../projects/1601/assets/runtime/beverage-can-'+volume+'-blender-asset.js');
+  const spec=require('../scripts/lib/storage-supply-specs.json')['beverage-can-'+volume],asset=require(verificationInput('projects/1601/assets/runtime/beverage-can-'+volume+'-blender-asset.js'));
   const unit={id:'unit',type:spec.type,name:spec.name,w:spec.size[0],d:spec.size[2],h:spec.size[1],cx:1000,cy:2000,rot:0,mountHeight:0,color:spec.color};
   assert(P.supports(unit,'inventoryArray'));assert(P.supports(unit,'pose3D'));assert.equal(P.initial(unit).mountHeight,0);assert.equal(P.inventoryArrayConfig(unit).columns,1);assert(!unit.inventoryArray);
   assert.equal(asset.parts.length,7);assert.equal(J.pack({planId:'single',current:{furniture:[unit]},designs:[],catalog:[]}).version,57);

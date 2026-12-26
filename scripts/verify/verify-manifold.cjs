@@ -1,7 +1,7 @@
 /* Focused isolated HTTP/file verification; does not generate unrelated previews. */
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),V=require('../lib/browser-verification.cjs');
 (async()=>{
- const root=V.isolatedRoot(),out=path.join(root,'docs/validation/manifold-independent-20261023');fs.mkdirSync(out,{recursive:true});
+ const root=V.isolatedRoot(),out=path.join(root,'verification.noindex/reports/manifold-independent-20261023');fs.mkdirSync(out,{recursive:true});
  require('../preview-manifold.cjs');
  const workspace=root; // Reuse the coordinator workspace; each mode has a fresh browser context.
  const server=await V.staticServer(workspace),browser=await V.loadPlaywright().chromium.launch(V.configuration().launchOptions).catch(async e=>{await server.close();throw e;}),results=[];

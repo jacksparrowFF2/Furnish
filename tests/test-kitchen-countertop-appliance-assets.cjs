@@ -1,4 +1,5 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const crypto=require('node:crypto');
@@ -27,10 +28,10 @@ const near=(a,b)=>assert(Math.abs(a-b)<.001,`${a} != ${b}`);
  const catalog=navigation.flatMap(group=>group.items).filter(it=>R.definition(it[0])?.countertop);
  assert.equal(catalog.length,Object.keys(specs).length);
  for(const [index,[id,spec]] of Object.entries(specs).entries()){
-  const asset=globalThis[spec.global]=require('../projects/1601/assets/runtime/'+id+'-blender-asset.js');
+  const asset=globalThis[spec.global]=require(verificationInput('projects/1601/assets/runtime/'+id+'-blender-asset.js'));
   const version=spec.runtimeVersion??1;
   const source=spec.nativeAxes?`${id}/v${version}/${id}-v${version}.glb`:`kitchen-countertop-appliances/${sourceFiles[index]}-refined.glb`;
-  const glb=fs.readFileSync(require.resolve('../projects/1601/assets/models/'+source));
+  const glb=fs.readFileSync(require.resolve(verificationInput('projects/1601/assets/models/'+source)));
   assert.equal(crypto.createHash('sha256').update(glb).digest('hex'),asset.sourceSha256);
   assert.deepEqual(asset.parts.map(p=>p.name).sort(),spec.parts);
   assert.equal(new Set(asset.parts.map(p=>p.identity)).size,spec.parts.length);

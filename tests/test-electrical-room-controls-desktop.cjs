@@ -1,4 +1,5 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {createHash}=require('node:crypto'),net=require('node:net');
 const {_electron}=require('playwright');
@@ -6,7 +7,7 @@ const Artifacts=require('../scripts/lib/test-artifacts.cjs');
 const {runtimeFiles}=require('../scripts/package-desktop.cjs');
 const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
 const root=path.resolve(__dirname,'..');
-const source=process.env.FURNISH_TEST_PROJECT||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json');
+const source=process.env.FURNISH_TEST_PROJECT||verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root);
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 async function loopbackPort(){
  const socket=net.createServer();

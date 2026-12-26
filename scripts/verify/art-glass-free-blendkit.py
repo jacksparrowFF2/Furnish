@@ -1,9 +1,11 @@
 import bpy,json,math,hashlib,importlib.util
 from pathlib import Path
 from mathutils import Vector
-root=Path.cwd();source=root/'.local/art-glass-free-20261104';out=root/'output/art-glass-free-20261104'
+root=Path.cwd();source=root/'.local/art-glass-free-20261104';out=root/'verification.noindex/art-glass-free-20261104';out.mkdir(parents=True,exist_ok=True)
 spec=importlib.util.spec_from_file_location('worker',root/'scripts/blender-render.py');worker=importlib.util.module_from_spec(spec);spec.loader.exec_module(worker)
-bpy.ops.wm.open_mainfile(filepath=str(root/'output/art-glass-20261103/art-glass-samples.blend'))
+sample=Path('art-glass-20261103/art-glass-samples.blend')
+current=root/'verification.noindex'/sample
+bpy.ops.wm.open_mainfile(filepath=str(current if current.is_file() else root/'output'/sample))
 s=bpy.context.scene
 old={k:next(o for o in s.objects if o.type=='MESH' and o.get('furnishId')=='sample-'+v) for k,v in [('fluted','fluted'),('wavy','water-wave')]}
 for o in s.objects:

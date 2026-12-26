@@ -1,5 +1,8 @@
 """Scoped publisher fault tests and production GLB/BLEND label readback."""
-import bpy, pathlib, sys, json, runpy, hashlib, struct, base64
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'lib'))
+from project_inputs import project_dir
+import bpy, json, runpy, hashlib, struct, base64
 from collections import Counter
 args=sys.argv[sys.argv.index('--')+1:];mode=args[0];root=pathlib.Path(__file__).resolve().parents[2]
 def load(file):
@@ -25,7 +28,7 @@ if mode=='negative':
 elif mode=='readback':
  folder=pathlib.Path(args[1]);output=pathlib.Path(args[2]);results=[];files=sorted(folder.rglob('*.glb'))+sorted(folder.rglob('scene.blend'));expected={}
  for volume in [330,500]:
-  script=(root/f'projects/1601/assets/runtime/beverage-can-{volume}-blender-asset.js').read_text(encoding='utf-8');asset=json.loads(script.split('const asset=',1)[1].split(';if(typeof module',1)[0]);raw=base64.b64decode(asset['textures'][0]['rgba']);step=768*4
+  script=(project_dir()/f'assets/runtime/beverage-can-{volume}-blender-asset.js').read_text(encoding='utf-8');asset=json.loads(script.split('const asset=',1)[1].split(';if(typeof module',1)[0]);raw=base64.b64decode(asset['textures'][0]['rgba']);step=768*4
   flipped=b''.join(raw[y*step:(y+1)*step] for y in range(1023,-1,-1));part=next(p for p in asset['parts'] if p['name']=='body');uv=part['uvs']
   # Three's DataTexture array is written into a top-down PNG; Blender's glTF
   # importer also flips V. Verify both transformations, which cancel visually.

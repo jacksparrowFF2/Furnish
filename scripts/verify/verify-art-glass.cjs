@@ -1,12 +1,13 @@
 /* Packaged EXE and offline production-export acceptance, in an isolated copy. */
 'use strict';
+const {input:verificationInput,copyInput}=require('../lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto');
 const {pathToFileURL}=require('node:url'),{_electron,chromium}=require('playwright');
 const root=path.resolve(__dirname,'../..'),run=path.join(root,'verification.noindex/art-glass-verification'),isolated=path.join(run,'workspace'),{runtimeFiles}=require('../package-desktop.cjs');
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
- const source=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),before=hash(source);fs.mkdirSync(isolated,{recursive:true});
- for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
+ const source=verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root),before=hash(source);fs.mkdirSync(isolated,{recursive:true});
+ for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])copyInput(root,isolated,n);
  fs.mkdirSync(path.join(isolated,'scripts'),{recursive:true});for(const n of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',n),path.join(isolated,'scripts',n));
  fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));
  const socket=http.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));

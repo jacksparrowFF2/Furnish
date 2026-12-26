@@ -16,8 +16,7 @@ async function main(){
  if(process.platform!=='darwin')throw Error('This acceptance requires a real macOS desktop');
  const executable=fs.realpathSync(require('./launch-desktop.cjs').desktopExecutable(root)),bundle=path.resolve(path.dirname(executable),'../..');
  if(path.extname(bundle)!=='.app'||!fs.statSync(bundle).isDirectory())throw Error('Expected a macOS .app bundle');
- // Retain this signed runtime and screenshots as evidence; never sweep bundles
- // containing framework symlinks with the generic disposable-file cleaner.
+ // Bind cleanup to the final signed copy, never the executable used as its source.
  const job=A.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'native-startup-',deferCleanup:true});
  let passed=false,desktop;
  try{
@@ -32,13 +31,14 @@ async function main(){
   fs.copyFileSync(path.join(root,'desktop/main.cjs'),path.join(path.dirname(policy),'main.cjs'));
   const signing=require('./macos-signing.cjs');
   const hash=signing.configuredFingerprint()!==undefined?signing.identity():'-';
-  let previous;
+  let previous,bundleStamp;
   console.log(hash==='-'?'Isolated ad-hoc startup test only':'Testing signing continuity');
   function sign(){
    execFileSync('/usr/bin/codesign',['--force','--deep','--sign',hash,'--timestamp=none',app],{stdio:'pipe'});
    const rule=signing.verify(app,hash);
    if(previous)assert.equal(rule,previous);
    previous=rule;
+   bundleStamp=require('./lib/macos-release-cleanup.cjs').inventory(app,{startup:true}).stamp;
   }
   fs.writeFileSync(local,JSON.stringify({root:isolated}));
   sign();
@@ -71,9 +71,17 @@ async function main(){
    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(project)).digest('hex'),before);
    results.push({mode,...state,workspaceId:id,sourceUnchanged:true,rootOverride:false});
   }
-  fs.writeFileSync(path.join(job.dir,'result.json'),JSON.stringify({passed:true,results},null,2));
+  fs.writeFileSync(path.join(job.dir,'result.json'),JSON.stringify({passed:true,results,bundleStamp,token:JSON.parse(fs.readFileSync(path.join(job.dir,A.marker))).token},null,2));
   console.log('PASS native installed, configured, symlink shortcut and portable .app startup without root override; evidence: '+job.dir);
   passed=true;
- }finally{if(desktop)await desktop.close();job.finish(passed);}
+ }finally{
+  if(desktop)await desktop.close();
+  const state=job.finish(passed);
+  if(passed&&state.status==='passed'&&!state.kept){
+   const report=require('./lib/verification-cleanup.cjs').cleanVerification({root,only:job.dir,preview:false});
+   fs.writeFileSync(path.join(job.dir,'cleanup.json'),JSON.stringify(report,null,2));
+   if(!report.runs.some(run=>run.bundle))console.warn('Test bundle retained',report.skipped);
+  }
+ }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

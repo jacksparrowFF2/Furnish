@@ -8,12 +8,14 @@ args = sys.argv[sys.argv.index('--')+1:]
 source, file, output = map(pathlib.Path, args)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'lib'))
 from blender_asset_preflight import check_contract
+from project_inputs import local_input
 contract = json.loads(file.read_text(encoding='utf-8'))
 rejected = []
 
 
 def case(name, corrupt):
-    bpy.ops.wm.open_mainfile(filepath=str(source))
+    with local_input(source) as scene_file:
+        bpy.ops.wm.open_mainfile(filepath=str(scene_file))
     corrupt()
     try:
         check_contract(bpy.context.scene, contract)

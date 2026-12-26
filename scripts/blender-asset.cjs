@@ -6,6 +6,12 @@ const root=path.resolve(__dirname,'..'),supplies=require('./lib/storage-supply-s
 const ceilingLights=require('./lib/mijia-ceiling-light-specs.json');
 const countertopAssets=require('./lib/kitchen-countertop-assets.json');
 async function main(args=process.argv.slice(2)){
+ const author=/^author-([a-z0-9-]+)$/.exec(args[0]||'');
+ if(author&&(!args[1]||args[1].startsWith('--project='))){
+  if(!Object.hasOwn(require('./lib/model-profiles.cjs').assetTypes,author[1]))throw Error('Unknown author profile');
+  const slug=args[1]?.slice('--project='.length);
+  args=[args[0],require('./lib/project-artifacts.cjs').authorDirectory(root,author[1],slug)];
+ }
  if(/^(author|publish)-panel-xiaomi-switch2$/.test(args[0]||''))return require('./panel-xiaomi-switch2.cjs').main([args[0].split('-')[0],args[1]]);
  if(/^(author|publish)-panel-bull-g12$/.test(args[0]||''))return require('./panel-bull-g12.cjs').main([args[0].split('-')[0],args[1]]);
  const garment=/^(author|publish)-(garment-short-down|garment-long-down|garment-autumn-jacket)$/.exec(args[0]||'');
@@ -14,7 +20,7 @@ async function main(args=process.argv.slice(2)){
   if(!args[1]||!blender)throw Error('Garment input and installed Blender required');
   const script=operation==='author'?'blender-model-garment-photos.py':'publish-garment-photos.py';
   const argv=operation==='author'?[profile,input]:[profile,input,projectPaths.projectPath(root,'projects/1601/assets/runtime/'+profile+'-blender-asset.js')];
-  const child=cp.spawnSync(blender,['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',path.join(__dirname,script),'--',...argv],{cwd:root,windowsHide:true,encoding:'utf8',timeout:180000,maxBuffer:5*1024*1024});
+  const child=cp.spawnSync(blender,['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',path.join(__dirname,script),'--',...argv],{cwd:root,env:{...process.env,FURNISH_NODE:process.execPath},windowsHide:true,encoding:'utf8',timeout:180000,maxBuffer:5*1024*1024});
   if(child.error||child.status!==0)throw child.error||Error('Garment '+operation+' failed: '+child.stdout+'\n'+child.stderr);
   const result=path.join(operation==='author'?input:path.dirname(input),operation+'.json');
   console.log(JSON.stringify(JSON.parse(fs.readFileSync(result,'utf8'))));return;
@@ -29,7 +35,11 @@ async function main(args=process.argv.slice(2)){
  if(operation==='author'&&[profile+'-v1.blend',profile+'-v1.glb'].some(name=>fs.existsSync(path.join(source,name))))throw Error('Use a new output directory to preserve existing Blender edits');
  if(operation==='publish'&&(!fs.statSync(source).isFile()||path.extname(source).toLowerCase()!=='.glb'))throw Error('Expected a static '+profile+' GLB');
  const blender=require('./blender-server.cjs').findBlender();if(!blender)throw Error('Blender not found; set FURNISH_BLENDER to the installed executable or Store launcher');
- const jobs=path.join(root,'.local/asset-jobs');fs.mkdirSync(jobs,{recursive:true});const job=fs.mkdtempSync(path.join(jobs,profile+'-')),result=path.join(job,'result.json'),log=fs.createWriteStream(path.join(job,'blender.log'));
+ const artifacts=require('./lib/test-artifacts.cjs');
+ const run=artifacts.createRun({parent:path.join(root,artifacts.verificationDirectory,'asset-jobs'),prefix:profile+'-'});
+ let passed=false;
+ try{
+ const job=run.dir,result=path.join(job,'result.json'),log=fs.createWriteStream(path.join(job,'blender.log'));
  const spec=path.join(job,'spec.json');if(profile==='fridge'){const C=require('../src/core/fridge-core.js'),P=require('../src/core/product-rules.js'),f={type:'fridge_french_drawer',w:833,d:595,h:1910};fs.writeFileSync(spec,JSON.stringify({parts:C.reference(),motions:C.motions(f),size:P.definition(f).fridgeMotion.size}));}
  if(profile==='dishwasher')fs.writeFileSync(spec,JSON.stringify(require('../src/core/dishwasher-fold-core.js').spec()));
  const hood=profile==='hood'||profile==='hood-03';
@@ -46,7 +56,7 @@ async function main(args=process.argv.slice(2)){
   fs.writeFileSync(contract,JSON.stringify({profile,materialSlots:1,parts:asset.parts.map(p=>({name:p.name,identity:p.identity,role:p.role||null})),motions:asset.motions||[]}));
  }
  const script=operation==='author'&&balconyProfile?'blender-model-balcony-appliance.py':operation==='author'&&bedding?'blender-model-y83b33-bedding.py':operation==='author'&&curtainMotor?'blender-model-curtain-mijia-3-pro-motor.py':operation==='author'&&profile===shortRack?'blender-model-drying-rack-hotata-y024.py':operation==='author'&&ceilingLights[profile]?'blender-model-mijia-ceiling.py':['beverage-can-330','beverage-can-500'].includes(profile)?(operation==='author'?'blender-model-beverage-can-printed.py':'publish-beverage-can-printed.py'):profile==='cat-food-2kg'?(operation==='author'?'blender-model-cat-food-2kg.py':'publish-cat-food-2kg.py'):operation==='author'&&supplies[profile]?'blender-model-storage-supply.py':operation==='author'&&['pet-bowl','litter-bag'].includes(profile)?'blender-model-pet-supplies.py':operation==='author'?'blender-model-'+(profile.startsWith('washer')?'washer':hood?'hood':profile==='corner-bookcase-580'?'corner-bookcase':profile)+'.py':profile==='chair-vihals'?'publish-chair-vihals.py':'publish-blender-asset.py';
- const child=cp.spawn(blender,['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',path.join(__dirname,script),'--',source,...(operation==='author'&&(balconyProfile||bedding||curtainMotor||hood||profile===shortRack||ceilingLights[profile]||supplies[profile]||['pet-bowl','litter-bag'].includes(profile))?['--profile',profile]:[]),...(operation==='publish'?[output,'--profile',profile]:[]),...(['chair-vihals','sofa-bed','fridge','dishwasher','hood','hood-03','washer','washer-tg10k60w','side-table','corner-bookcase','corner-bookcase-580'].includes(profile)?['--spec',spec]:[]),...(operation==='author'?['--preflight-contract',contract]:[]),'--result',result],{cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe']});
+ const child=cp.spawn(blender,['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',path.join(__dirname,script),'--',source,...(operation==='author'&&(balconyProfile||bedding||curtainMotor||hood||profile===shortRack||ceilingLights[profile]||supplies[profile]||['pet-bowl','litter-bag'].includes(profile))?['--profile',profile]:[]),...(operation==='publish'?[output,'--profile',profile]:[]),...(['chair-vihals','sofa-bed','fridge','dishwasher','hood','hood-03','washer','washer-tg10k60w','side-table','corner-bookcase','corner-bookcase-580'].includes(profile)?['--spec',spec]:[]),...(operation==='author'?['--preflight-contract',contract]:[]),'--result',result],{cwd:root,env:{...process.env,FURNISH_NODE:process.execPath},windowsHide:true,stdio:['ignore','pipe','pipe']});
  let error;child.on('error',e=>error=e);child.on('exit',code=>{if(code)error=Error('Blender exited with '+code+'; inspect '+job);});child.stdout.pipe(log,{end:false});child.stderr.pipe(log,{end:false});
  // Store launchers exit before Blender; only a unique Python result confirms completion.
  try{
@@ -60,7 +70,9 @@ async function main(args=process.argv.slice(2)){
    delete require.cache[output];const asset=require(output),hash=require('node:crypto').createHash('sha256').update(fs.readFileSync(source)).digest('hex');if(asset.sourceSha256!==hash)throw Error('Published asset does not match input GLB');
   }
   console.log(JSON.stringify({command,input:source,output:operation==='publish'?output:source,...outcome}));
+  passed=true;
  }finally{child.stdout.unpipe(log);child.stderr.unpipe(log);log.end();}
+ }finally{run.finish(passed);}
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
 module.exports={main};

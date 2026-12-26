@@ -1,4 +1,5 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict');
 const P=require('../src/core/product-rules.js');
 const D=require('../src/core/design-core.js');
@@ -19,7 +20,7 @@ assert.ok(Math.abs(shortBounds[2]-shortBounds[0]-2030)<.001);
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.005,`${actual} ≠ ${expected}`);
 const parts=f=>G.bodyParts(f).map(p=>p.vertical);
 const bounds=f=>parts(f).map(({bottom,top})=>[bottom,top]);
-const all=bounds(rack),names=require('../projects/1601/assets/runtime/drying-rack-hotata-y024-blender-asset.js').parts.map(p=>p.name);
+const all=bounds(rack),names=require(verificationInput('projects/1601/assets/runtime/drying-rack-hotata-y024-blender-asset.js')).parts.map(p=>p.name);
 assert.equal(all.length,28);
 assert.equal(names.filter(n=>n.endsWith('-rail')).length,4);
 assert(catalog.navigation().find(x=>x.id==='other').children.find(x=>x.id==='other/drying').items.some(x=>x[0]===rack.type));

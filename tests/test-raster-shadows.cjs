@@ -1,4 +1,5 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -71,7 +72,7 @@ async function checkWebGL(){
    'src/render/bath-heater-model.js','src/render/cove-light-model.js','src/render/raster-shadows.js'];
   await page.route('http://localhost/**',route=>{
    const name=new URL(route.request().url()).pathname.slice(1);
-   if(files.includes(name))return route.fulfill({path:path.join(root,name),contentType:'text/javascript'});
+   if(files.includes(name))return route.fulfill({path:verificationInput(name,root),contentType:'text/javascript'});
    if(name==='three.js')return route.fulfill({body:Buffer.from(three.split(',')[1],'base64'),contentType:'text/javascript'});
    const scripts=files.map(file=>'<script src="/'+file+'"></script>').join('');
    return route.fulfill({contentType:'text/html',body:scripts+'<script type="module">import * as T from "/three.js"; window.T=T;</script>'});

@@ -1,11 +1,12 @@
 /* Packaged EXE; isolated source/cache/port and a copy of the current formal file. */
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{_electron}=require('playwright');
 const root=path.resolve(__dirname,'..'),F=require('../scripts/lib/model-browser-fixture.cjs'),Artifacts=require('../scripts/lib/test-artifacts.cjs');
 const sha=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 (async()=>{
 const executable=require('../scripts/launch-desktop.cjs').desktopExecutable(root);
-const source=process.env.FURNISH_GARMENT_VERIFY_WORKSPACE||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),before=sha(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'garment-'}),run=job.dir;
+const source=process.env.FURNISH_GARMENT_VERIFY_WORKSPACE||verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root),before=sha(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'garment-'}),run=job.dir;
 let desktop,passed=false;try{
  const isolated=job.workspace('workspace',root,{directories:['src','styles','vendor'],files:['index.html','manifest.webmanifest']});fs.mkdirSync(path.join(isolated,'scripts'),{recursive:true});for(const name of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(isolated,'scripts',name));fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));job.discard('cache');
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));

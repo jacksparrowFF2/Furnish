@@ -1,11 +1,12 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const specs=require('../scripts/lib/garment-photo-specs.json'),P=require('../src/core/product-rules.js'),M=require('../src/render/storage-supply-model.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js');
 const near=(a,b)=>assert(Math.abs(a-b)<.03,`${a} != ${b}`);
 (async()=>{
 const T=await import(JSON.parse(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
 for(const [id,s]of Object.entries(specs)){
- const A=require('../projects/1601/assets/runtime/'+id+'-blender-asset.js'),source=path.join(__dirname,'..',require('../scripts/lib/model-profiles.cjs').sourceFiles(id).glb);assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),A.sourceSha256);
+ const A=require(verificationInput('projects/1601/assets/runtime/'+id+'-blender-asset.js')),source=verificationInput(require('../scripts/lib/model-profiles.cjs').sourceFiles(id).glb);assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),A.sourceSha256);
  assert.equal(A.parts.length,2);assert.equal(new Set(A.parts.map(p=>p.identity)).size,2);assert.deepEqual(A.sizeMm,s.size);
  const body=A.parts.find(p=>p.name==='body');
  for(const side of [-1,1]){const u=[],v=[];for(let i=0;i<body.positions.length/3;i++)if(body.normals[i*3+2]*side>.99){u.push(body.uvs[i*2]);v.push(body.uvs[i*2+1]);}assert(Math.max(...u)-Math.min(...u)>.3&&Math.max(...v)-Math.min(...v)>.5,'both broad faces must show the reference photo');}

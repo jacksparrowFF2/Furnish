@@ -1,4 +1,5 @@
 'use strict';
+const {input:verificationInput,copyInput}=require('../scripts/lib/verification-inputs.cjs');
 // Real packaged EXE + real stdio MCP. All edits stay in a private project/profile.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),crypto=require('node:crypto'),http=require('node:http'),{spawn,execFileSync}=require('node:child_process'),readline=require('node:readline'),{pathToFileURL}=require('node:url');
 const {_electron,chromium}=require('playwright'),root=path.resolve(__dirname,'..'),C=require('../src/core/repository-core.js'),Files=require('../scripts/workspace-files.cjs');
@@ -6,8 +7,8 @@ const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).diges
 const freePort=async()=>{const s=http.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const port=s.address().port;await new Promise(r=>s.close(r));return port;};
 (async()=>{
  const run=require('../scripts/lib/test-artifacts.cjs').scratchDirectory(path.join(root,'verification.noindex/mcp-desktop-')),workspace=path.join(run,'workspace');fs.mkdirSync(workspace);
- const originalFile=Files.create(root).info().file,before=hash(originalFile),repoFile=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),repoBefore=hash(repoFile),initial=Files.create(root).read().workspace;
- for(const name of ['src','styles','assets','vendor','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});
+ const originalFile=Files.create(root).info().file,before=hash(originalFile),repoFile=verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root),repoBefore=hash(repoFile),initial=Files.create(root).read().workspace;
+ for(const name of ['src','styles','assets','vendor','projects/1601/assets'])copyInput(root,workspace,name);
  fs.copyFileSync(path.join(root,'index.html'),path.join(workspace,'index.html'));fs.mkdirSync(path.join(workspace,'scripts'));
  for(const name of require('../scripts/package-desktop.cjs').runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(workspace,'scripts',name));
  fs.mkdirSync(path.join(workspace,'projects'),{recursive:true});fs.writeFileSync(path.join(workspace,'projects/workspace.furnish.json'),C.text(initial));

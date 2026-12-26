@@ -1,10 +1,11 @@
 /* Packaged desktop against an existing isolated model-pipeline snapshot. */
 'use strict';
+const {input:verificationInput}=require('../lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{_electron}=require('playwright');
 async function main(workspace){
  const root=path.resolve(__dirname,'../..'),isolated=path.resolve(workspace);assert(isolated.startsWith(path.join(root,'verification.noindex')+path.sep));
  const run=path.join(isolated,'../cat-tower-desktop');fs.mkdirSync(run,{recursive:true});
- const source=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),before=hash();
+ const source=verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root),hash=()=>crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),before=hash();
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
  const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:path.join(run,'cache'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
  const exe=path.join(root,'release/Furnish-win32-x64/Furnish.exe'),desktop=await _electron.launch({executablePath:exe,env,timeout:60000}),errors=[];

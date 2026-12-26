@@ -34,7 +34,7 @@ node scripts/preview-bath-heater-se2.cjs
 node scripts/verify/verify-blender-appliance.cjs
 ```
 
-Blender 发现复用现有 `blender-server.cjs`，必要时用 `FURNISH_BLENDER` 指向本机程序或商店启动别名；浏览器复用项目 `FURNISH_PLAYWRIGHT`、`FURNISH_BROWSER_CHANNEL` 等配置。商店启动器先退出不算成功，CLI 等待本次独有的 Python 结果文件并核对 GLB SHA-256。失败日志保存在忽略的 `.local/asset-jobs/`，发布校验失败不会替换旧运行资产。
+Blender 发现复用现有 `blender-server.cjs`，必要时用 `FURNISH_BLENDER` 指向本机程序或商店启动别名；浏览器复用项目 `FURNISH_PLAYWRIGHT`、`FURNISH_BROWSER_CHANNEL` 等配置。商店启动器先退出不算成功，CLI 等待本次独有的 Python 结果文件并核对 GLB SHA-256。失败日志保存在忽略的 `verification.noindex/asset-jobs/`，发布校验失败不会替换旧运行资产。
 
 打开 `output/bath-heater-se2/preview.html` 可看生产模型，支持发光面、侧面、拖动环绕及窄屏。家具库现有「奥普 SE2 风暖浴霸」自动使用发布资产，无需迁移或重新摆放。
 

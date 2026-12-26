@@ -1,12 +1,13 @@
 /* Read-only 1601 benchmark. Fresh profiles + GET-only static server: never save
  * the real workspace. Optional --baseline-dir supplies pre-change source files. */
 'use strict';
+const {input:verificationInput}=require('../lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{pathToFileURL}=require('node:url');
 const V=require('../lib/browser-verification.cjs'),root=V.projectRoot;
 const hash=v=>crypto.createHash('sha256').update(typeof v==='string'||Buffer.isBuffer(v)?v:JSON.stringify(v)).digest('hex');
 const changed=['src/app.js','src/render/plan-renderer.js','src/ui/canvas-interactions.js','src/core/furniture-solids.js','src/core/snapping.js'];
 const args=process.argv.slice(2),baseline=args.includes('--baseline-dir')?path.resolve(args[args.indexOf('--baseline-dir')+1]):null;
-const out=path.join(root,'docs/validation/performance-2d-20261024');
+const out=path.join(root,'verification.noindex/reports/performance-2d-20261024');
 async function sample(page){return page.evaluate(()=>{
  const initial=snap(),savedView={...view},id=state.furniture.find(f=>f.type==='bed'&&!furnitureLocked(f))?.id||state.furniture.find(f=>!furnitureLocked(f)).id;
  const stats={},wrap=(o,k)=>{const original=o[k];o[k]=function(...args){const t=performance.now();try{return original.apply(this,args);}finally{const v=stats[k]||(stats[k]={calls:0,ms:0});v.calls++;v.ms+=performance.now()-t;}};};
@@ -42,7 +43,7 @@ async function accuracy(page){return page.evaluate(()=>{
  state=JSON.parse(original);renderAll();return {answers,checks:answers.length,roundtrip:true,undoRedo:true};
 });}
 (async()=>{
- fs.mkdirSync(out,{recursive:true});const source=fs.readFileSync(path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json')),workspace=JSON.parse(source).workspace;
+ fs.mkdirSync(out,{recursive:true});const source=fs.readFileSync(verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root)),workspace=JSON.parse(source).workspace;
  const server=await V.staticServer(root),browser=await V.loadPlaywright().chromium.launch({headless:true,channel:process.env.FURNISH_BROWSER_CHANNEL||'chrome'}),results=[];
  const report={workspaceSha256:hash(source),sourceHashes:Object.fromEntries(changed.map(f=>[f,{after:hash(fs.readFileSync(path.join(root,f))),...(baseline?{before:hash(fs.readFileSync(path.join(baseline,f)))}:{})}])),results};
  try{
@@ -67,7 +68,7 @@ async function accuracy(page){return page.evaluate(()=>{
   }
   for(const result of results)assert.equal(result.answerSha256,results[0].answerSha256,'before/after/HTTP/file exact numerical parity');
   if(baseline){const before=results[0].benchmark.rows,after=results.find(r=>r.mode==='after-http').benchmark.rows;report.comparison=before.map(b=>{const a=after.find(v=>v.name===b.name);assert(a.mean<b.mean*.6,'performance improvement: '+b.name);return {name:b.name,beforeMean:b.mean,afterMean:a.mean,speedup:b.mean/a.mean};});}
-  assert.equal(hash(fs.readFileSync(path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'))),report.workspaceSha256,'real workspace unchanged');
+  assert.equal(hash(fs.readFileSync(verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root))),report.workspaceSha256,'real workspace unchanged');
   report.exactNumericalParity=true;report.workspaceUnchanged=true;
  }finally{await browser.close();await server.close();fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(report,null,2));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

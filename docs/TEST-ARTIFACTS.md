@@ -6,7 +6,7 @@
 
 `job.discard('profile')` 或 `profile-<engine>` 只清理明确列出的图形／网络缓存子目录，不删除 Local Storage、IndexedDB、Cookie 或其它配置数据。未登记的缓存不猜测删除。`generated()` 登记的未变更生成文件仅在成功时清理，失败时保留以供排查。整目录临时夹具 `removeEntire` 仍仅在成功时删除。
 
-Electron 的 `profile-2d-memory` 与 `profile-runtime-memory` 分别在 `2d-memory/` 和 `runtime-memory/` 下建立隔离批次，关闭测试应用后清理登记的副本和缓存，保留复制的方案及采样报告。原生启动验收使用 deferCleanup 登记两套测试工作区和各模式 profile，保留签名包和启动证据。通用清理器拒绝处理含符号链接的包。
+Electron 的 `profile-2d-memory` 与 `profile-runtime-memory` 分别在 `2d-memory/` 和 `runtime-memory/` 下建立隔离批次，关闭测试应用后清理登记的副本和缓存，保留复制的方案及采样报告。原生启动验收使用 deferCleanup 登记两套测试工作区和各模式 profile，保留启动报告和截图。通用清理器拒绝处理含符号链接的包。
 
 需要保留完整调试现场时设置 `FURNISH_KEEP_TEST_WORKSPACES=1`，或在该测试目录放置 `.keep`。异常终止、进程仍运行、归属锁不匹配、未知旧目录或含符号链接的目录均保留并记录原因。通用 finish 只处理本次归属明确的目录。
 
@@ -18,7 +18,7 @@ Electron 的 `profile-2d-memory` 与 `profile-runtime-memory` 分别在 `2d-memo
 
 只检查根目录及一级分组下有归属记录的成功批次，处理延后清理或清理异常的登记项。旧原生启动测试曾强制保留整个现场，仅逐批复核并有与 token 相符的 .furnish-reviewed-copies 及成功报告时例外处理。新批次尊重显式保留。失败、占用、锁定、.keep、无法确认来源或占用时保留。设置 FURNISH_KEEP_TEST_WORKSPACES=1 可停用此次历史清理。
 
-只逐文件删除与原件 SHA-256 一致的登记源码及资产副本、登记 profile 下已知缓存文件。保留方案与备份、持久存储、签名包、日志、报告、截图、变更文件及未知内容。处理后以 .furnish-pruned 标记，避免重复处理。清理期间避免并发手动编辑测试目录。专项测试见 `node tests/test-macos-verification-cleanup.cjs`。
+只逐文件删除与原件 SHA-256 一致的登记源码及资产副本、登记 profile 下已知缓存文件。保留方案与备份、持久存储、未登记的签名包、日志、报告、截图、变更文件及未知内容。处理后以 .furnish-pruned 标记，避免重复处理。清理期间避免并发手动编辑测试目录。专项测试见 `node tests/test-macos-verification-cleanup.cjs`。
 
 ## 测试快照无损归档
 
@@ -29,3 +29,9 @@ Electron 的 `profile-2d-memory` 与 `profile-runtime-memory` 分别在 `2d-memo
 归档与原件同目录。优先使用 Zstandard，旧 Node 采用 gzip。独占创建、刷盘并从磁盘解压逐字节对照，复核归属与文件状态后才移除未压缩副本。批次的 `.furnish-test-run.json` 或更新的 `verification-cleanup.json` 在 `snapshots` 中记录相对路径、SHA-256 和大小。需要恢复时在该测试目录用 `zstd -dk 文件名.zst` 或 `gzip -dk 文件名.gz`，用 `shasum -a 256 文件名` 对照回执，不覆盖已存在的文件。
 
 专项检查运行 `node tests/test-test-snapshots.cjs`。归档仍占空间，测试证据与失败现场也会继续增长，不按日期淘汰。
+
+## 原生启动测试包
+
+四种启动模式全部通过并关窗后，专用清理器立即处理当次批次。它核对批次令牌、最终签名后的目录清单、应用路径、四份截图、测试快捷链接和进程占用。通过后仅删除测试副本与该快捷链接，保留 `result.json`、截图及 `cleanup.json`。验收失败、清单变化、外部链接、占用或显式保留时不删除测试包。延后批次在一键更新成功后可再次核对。没有签名后清单的历史包不自动删除。正式应用、发布目录和安装器备份仍遵循各自的保留策略。
+
+回归检查运行 `node tests/test-native-bundle-cleanup.cjs` 和 `node tests/test-macos-verification-cleanup.cjs`。

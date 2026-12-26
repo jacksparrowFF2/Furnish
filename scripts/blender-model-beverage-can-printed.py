@@ -2,7 +2,10 @@
 Geometry is loaded from the retained v1 source; no spatial change is intended.
 The unseen reverse is deliberately unlettered green, not invented packaging.
 """
-import bpy, pathlib, sys, math, json, hashlib
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[0] / 'lib'))
+from project_inputs import project_dir
+import bpy, math, json, hashlib
 from mathutils import Vector
 args=sys.argv[sys.argv.index('--')+1:];out=pathlib.Path(args[0]);profile=args[args.index('--profile')+1]
 root=pathlib.Path(__file__).resolve().parent.parent
@@ -10,9 +13,9 @@ if profile not in ('beverage-can-330','beverage-can-500'):raise ValueError('Only
 out.mkdir(parents=True,exist_ok=True)
 if (out/(profile+'-v1.blend')).exists():raise ValueError('Use a new output directory')
 volume=int(profile.rsplit('-',1)[1]);H=.1152 if volume==330 else .168
-baseline=root/'projects/1601/assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.blend')
+baseline=project_dir()/'assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.blend')
 bpy.ops.wm.open_mainfile(filepath=str(baseline));scene=bpy.context.scene
-reference=root/'projects/1601/assets/models/beverage-cans/references'/('user-4.png' if volume==330 else 'user-3.png')
+reference=project_dir()/'assets/models/beverage-cans/references'/('user-4.png' if volume==330 else 'user-3.png')
 source=bpy.data.images.load(str(reference),check_existing=False);sw,sh=source.size;pixels=list(source.pixels[:])
 body=scene.objects['body'];body.data.materials[0]=body.data.materials[0].copy();material=body.data.materials[0]
 node=material.node_tree.nodes.get('Principled BSDF');node.inputs['Base Color'].default_value=(1,1,1,1);node.inputs['Roughness'].default_value=.42;node.inputs['Metallic'].default_value=.12

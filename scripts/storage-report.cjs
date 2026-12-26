@@ -38,7 +38,8 @@ function inventory(root){
   ['仓库中的项目资产和脚本','按项目保管',projectFolders],
   ['工作区、恢复和导出','按实际保存位置区分正式文件和旧快照',['projects/workspace.furnish.json','.local/furnish-recovery','.local/mcp-exports']],
   ['本机桌面包','核对安装目标及包内资源后迁移',['release','output/desktop']],
-  ['过程验证','换设备运行可跳过，按批保留证据与隔离方案',[verificationDirectory,'docs/validation','tests']],
+  ['开发中间数据','按批检查归属，保留恢复索引、方案和必要证据',[verificationDirectory]],
+  ['回归测试与长期验收','随源码维护，无需带入桌面包',['docs/validation','tests']],
   ['可重装的开发依赖','只有开发或重新打包时需要',['node_modules']],
   ['Git 历史','开发设备通过 Git 获取',['.git']]
  ].map(([title,transfer,files])=>({title,transfer,entries:files.map(at).filter(entry=>!entry.missing)}));

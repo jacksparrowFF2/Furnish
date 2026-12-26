@@ -1,12 +1,13 @@
 'use strict';
+const {input:verificationInput,copyInput}=require('../lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto');
 const {pathToFileURL}=require('node:url'),{_electron,chromium}=require('playwright');
 const root=path.resolve(__dirname,'../..'),run=path.join(root,'verification.noindex/window-lining-verification'),isolated=path.join(run,'workspace'),{runtimeFiles}=require('../package-desktop.cjs');
-const source=path.resolve(process.argv[2]||path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json')),hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const source=path.resolve(process.argv[2]||verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root)),hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
  console.log('START');
  const before=hash(source);fs.mkdirSync(isolated,{recursive:true});
- for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(isolated,name),{recursive:true});
+ for(const name of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])copyInput(root,isolated,name);
  fs.mkdirSync(path.join(isolated,'scripts'),{recursive:true});for(const name of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',name),path.join(isolated,'scripts',name));
  fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));

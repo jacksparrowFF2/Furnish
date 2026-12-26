@@ -1,5 +1,8 @@
 """Reimport production exports, measure rigid travel; reject a false closed pivot."""
-import bpy, sys, pathlib, json, math, importlib.util, hashlib, traceback
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'lib'))
+from project_inputs import project_dir
+import bpy, json, math, importlib.util, hashlib, traceback
 args=sys.argv[sys.argv.index('--')+1:];root=pathlib.Path(args[0]);result=pathlib.Path(args[1]);run=root/'verification.noindex/side-table-validation'
 def read(path):
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False);bpy.ops.import_scene.gltf(filepath=str(path))
@@ -20,7 +23,7 @@ try:
             else:assert all(d.length<2e-6 for d in delta)
         assert moving==10
     # Alter the parent pivot, compensating child locations: the closed surface stays unchanged.
-    read(root/'projects/1601/assets/models/side-table/side-table-v1.glb')
+    read(project_dir()/'assets/models/side-table/side-table-v1.glb')
     hinge=next(o for o in bpy.context.scene.objects if o.get('furnishMotionRole')=='upper');children=list(hinge.children);before={o.name:o.matrix_world.copy() for o in children};hinge.location.x+=.01;bpy.context.view_layer.update()
     for o in children:o.matrix_world=before[o.name]
     bad=run/'bad-pivot.glb';bpy.ops.export_scene.gltf(filepath=str(bad),export_format='GLB',export_extras=True,export_cameras=False,export_lights=False)

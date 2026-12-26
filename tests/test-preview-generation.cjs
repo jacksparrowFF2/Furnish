@@ -1,11 +1,13 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm'),{spawnSync}=require('node:child_process');
-const root=path.resolve(__dirname,'..'),temporaryParent=fs.realpathSync(os.tmpdir());
-const temporary=fs.mkdtempSync(path.join(temporaryParent,'furnish-preview-checkout-'));
+const {copyInput}=require('../scripts/lib/verification-inputs.cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{spawnSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const job=require('../scripts/lib/test-artifacts.cjs').createRun({prefix:'preview-checkout-',removeEntire:true});
+const temporary=job.dir;let passed=false;
 function run(script){const result=spawnSync(process.execPath,[path.join(temporary,'scripts',script)],{cwd:temporary,encoding:'utf8'});if(result.error)throw result.error;assert.equal(result.status,0,result.stderr||result.stdout);}
 try{
  // Copy maintained inputs only. Existing ignored previews must not hide dependencies.
- for(const name of ['scripts','src','styles','assets','templates','projects/1601/assets'])fs.cpSync(path.join(root,name),path.join(temporary,name),{recursive:true});
+ for(const name of ['scripts','src','styles','assets','templates','projects/1601/assets'])copyInput(root,temporary,name);
  fs.copyFileSync(path.join(root,'index.html'),path.join(temporary,'index.html'));
  assert.equal(fs.existsSync(path.join(temporary,'output')),false);
  // This generator used to require an already-generated sibling viewer.
@@ -37,9 +39,5 @@ try{
   assert.ok(!source.includes('switch (f.type)')&&!source.includes('FURNISH_MODEL'),name+' still contains copied application code');
  }
  console.log('PASS clean-checkout generation of 19 previews without index model code, standalone dependency recovery, offline engines, script syntax and local links');
-}finally{
- // Only delete the unique test checkout under the resolved system temp directory.
- assert.ok(path.resolve(temporary).startsWith(temporaryParent+path.sep));
- assert.ok(path.basename(temporary).startsWith('furnish-preview-checkout-'));
- fs.rmSync(temporary,{recursive:true,force:true});
-}
+ passed=true;
+}finally{job.finish(passed);}

@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto');
 const {marker,lock,profileCaches,verificationDirectory,sha}=require('./test-artifacts.cjs');
 const {projectPath}=require('../project-models.cjs');
-const {protectedPaths}=require('./macos-release-cleanup.cjs');
+const {protectedPaths,inventory}=require('./macos-release-cleanup.cjs');
 const stat=file=>fs.lstatSync(file,{throwIfNoEntry:false});
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
 const stamp=s=>[s.dev,s.ino,s.size,s.ctimeMs].join('/');
@@ -65,7 +65,31 @@ function candidates(dir,state,root){
  }
  return files;
 }
-function cleanVerification({root,preview=true,busy=protectedPaths,env=process.env}){
+// Only the four-mode acceptance can mint this receipt. Old signed apps without
+// an inventory are never inferred to be disposable from their directory names.
+function startupCopy(dir,state){
+ if(state.kept||!state.deferred||!state.disposable.includes('bundle space #/src')||!/^native-startup-\w{6}\.noindex$/.test(path.basename(dir))||
+    path.basename(path.dirname(dir))!=='desktop-verification')return null;
+ const file=path.join(dir,'result.json');
+ if(!stat(file)?.isFile())return null;
+ const result=read(file);
+ if(!result.bundleStamp)return null;
+ const bundle=path.join(dir,'bundle space #','Furnish.app'),link=path.join(dir,'Applications','Furnish.app');
+ if(!stat(bundle)&&!stat(link))return null;
+ check(result.passed===true&&result.token===state.token&&result.results?.length===4,'unverified startup');
+ for(const mode of ['installed','configured','shortcut','portable']){
+  const entry=result.results.find(r=>r.mode===mode);
+  check(entry?.sourceUnchanged===true&&entry.profile===path.join(dir,'profile-'+mode)&&
+   entry.appPath===path.join(bundle,'Contents/Resources/app')&&stat(path.join(dir,mode+'.png'))?.isFile(),'missing startup evidence');
+ }
+ safe(path.dirname(link));safe(path.dirname(bundle));safe(bundle);
+ check(stat(link)?.isSymbolicLink()&&fs.readlinkSync(link)===bundle,'changed test shortcut');
+ const tree=inventory(bundle,{startup:true});
+ check(tree.stamp===result.bundleStamp&&tree.map.get('Contents/MacOS/Electron')==='file'&&
+  ![...tree.map.keys()].some(name=>path.basename(name)==='.keep'),'changed test bundle');
+ return {bundle,link,stamp:tree.stamp};
+}
+function cleanVerification({root,preview=true,busy=protectedPaths,env=process.env,only}={}){
  const base=path.join(root,verificationDirectory);
  const report={preview,files:0,bytes:0,runs:[],skipped:[]};
  if(env.FURNISH_KEEP_TEST_WORKSPACES==='1')return {...report,disabled:true};
@@ -85,10 +109,11 @@ function cleanVerification({root,preview=true,busy=protectedPaths,env=process.en
    const done=path.join(dir,'.furnish-pruned');
    if(stat(done))return;
 
+   const app=startupCopy(dir,state);
    const files=candidates(dir,state,root);
    const archive=state.snapshotWorkspace===true&&state.deferred===true&&!state.kept;
-   if(!files.size&&!archive)return;
-   check(!busy(root,os.homedir())(dir),'in use');
+   if(!files.size&&!archive&&!app)return;
+   check(!busy(root,os.homedir(),{requireRunning:!(only&&app)})(dir),'in use');
    if(!preview){
     safe(dir);
     fs.writeFileSync(guard,JSON.stringify({pid:process.pid,token}),{flag:'wx'});
@@ -111,13 +136,25 @@ function cleanVerification({root,preview=true,busy=protectedPaths,env=process.en
     const summary=require('./test-snapshots.cjs').compact(dir,state,{preview,guard:guardSnapshot,record:item=>records.push(item)});
     (report.snapshots??=[]).push({name,...summary,records});
    }
+   if(app&&!preview){
+    safe(base);safe(path.dirname(dir));safe(dir);
+    check(read(guard).token===token&&sha(file)===before&&startupCopy(dir,state)?.stamp===app.stamp,'ownership or bundle changed');
+    check(!busy(root,os.homedir(),{requireRunning:!only})(dir),'test copy is now in use');
+    fs.unlinkSync(app.link);
+    fs.rmSync(app.bundle,{recursive:true});
+   }
    if(!preview)fs.writeFileSync(done,state.token,{flag:'wx'});
-   report.runs.push({name,files:files.size});
+   report.runs.push({name,files:files.size,...(app?{bundle:app.bundle}:{})});
   }catch(e){report.skipped.push({name,reason:e.message});}
   finally{if(held&&stat(guard)?.isFile()&&read(guard).token===token)fs.unlinkSync(guard);}
  }
  try{
   safe(base);
+  if(only){
+   const parent=path.join(base,'desktop-verification');
+   check(path.dirname(only)===parent&&/^native-startup-\w{6}\.noindex$/.test(path.basename(only)),'unexpected startup path');
+   safe(parent);safe(only);visit(only);return report;
+  }
   for(const group of fs.readdirSync(base,{withFileTypes:true})){
    if(!group.isDirectory())continue;
    const parent=path.join(base,group.name);

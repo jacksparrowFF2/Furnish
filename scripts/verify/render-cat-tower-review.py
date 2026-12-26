@@ -1,8 +1,11 @@
 """Fixed source review views; no modifications to the editable product source."""
-import bpy,sys,pathlib,math,json
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'lib'))
+from project_inputs import project_dir
+import bpy, math, json
 from mathutils import Vector
-root=pathlib.Path(__file__).resolve().parents[2];out=root/'docs/validation/cat-tower-visual-20261104';out.mkdir(parents=True,exist_ok=True)
-bpy.ops.wm.open_mainfile(filepath=str(root/'projects/1601/assets/models/cat-tower/v2/cat-tower-v1.blend'))
+root=pathlib.Path(__file__).resolve().parents[2];out=root/'verification.noindex/reports/cat-tower-visual-20261104';out.mkdir(parents=True,exist_ok=True)
+bpy.ops.wm.open_mainfile(filepath=str(project_dir()/'assets/models/cat-tower/v2/cat-tower-v1.blend'))
 s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.samples=24
 s.render.resolution_x=720;s.render.resolution_y=1000;s.render.resolution_percentage=100
 s.world.color=(.65,.65,.65);s.view_settings.view_transform='AgX'

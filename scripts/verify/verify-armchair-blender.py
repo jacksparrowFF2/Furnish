@@ -1,10 +1,13 @@
 """Independent Blender roundtrip of source and final Furnish export, plus rejected publication."""
-import bpy, pathlib, sys, json, math, importlib.util, bmesh
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'lib'))
+from project_inputs import project_dir
+import bpy, json, math, importlib.util, bmesh
 root=pathlib.Path(__file__).resolve().parents[2]
 berlin='--berlin' in sys.argv
 profile='armchair-berlin' if berlin else 'armchair'
-source_file=root/('projects/1601/assets/models/armchair-berlin/v3/armchair-berlin-v1.glb' if berlin else 'projects/1601/assets/models/armchair/v4/armchair-v1.glb')
-run=root/('output/'+profile+'-validation')
+source_file=project_dir()/('assets/models/armchair-berlin/v3/armchair-berlin-v1.glb' if berlin else 'assets/models/armchair/v4/armchair-v1.glb')
+run=root/('verification.noindex/'+profile+'-validation')
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def bounds(points):return [[min(p[k] for p in points),max(p[k] for p in points)] for k in range(3)]

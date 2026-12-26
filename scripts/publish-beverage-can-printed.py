@@ -1,7 +1,10 @@
 """Publish only the two reviewed, photo-labelled cans; retain exact v1 triangles.
 No extension of the general untextured asset publisher's accepted input.
 """
-import bpy, pathlib, sys, json, hashlib, base64, math, struct
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[0] / 'lib'))
+from project_inputs import project_dir
+import bpy, json, hashlib, base64, math, struct
 from collections import Counter
 args=sys.argv[sys.argv.index('--')+1:];source=pathlib.Path(args[0]);target=pathlib.Path(args[1]);profile=args[args.index('--profile')+1];result=pathlib.Path(args[args.index('--result')+1]);root=pathlib.Path(__file__).resolve().parent.parent
 def geometry(o):
@@ -23,7 +26,7 @@ try:
  for mesh in doc.get('meshes',[]):
   for p in mesh['primitives']:
    if p.get('mode',4)!=4 or p.get('targets'):raise ValueError('Only static triangle meshes')
- baseline=load(root/'projects/1601/assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.glb'));baseline_geometry={name:geometry(o) for name,o in baseline.items()}
+ baseline=load(project_dir()/'assets/models/storage-supplies'/profile/'v1'/(profile+'-v1.glb'));baseline_geometry={name:geometry(o) for name,o in baseline.items()}
  objects=load(source)
  sys.path.insert(0,str(root/'scripts/lib'));from blender_asset_preflight import check_contract
  contract={'profile':profile,'materialSlots':1,'parts':[{'name':n,'identity':profile+'-v1:'+n} for n in spec['parts']],'motions':[]};check_contract(bpy.context.scene,contract)

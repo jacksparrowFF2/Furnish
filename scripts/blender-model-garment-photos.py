@@ -2,7 +2,10 @@
 Reference pixels remain untouched. Both faces show the reference photo;
 the reverse is a layout illustration, not a real rear photograph.
 """
-import bpy, bmesh, sys, json, pathlib, math
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[0] / 'lib'))
+from project_inputs import project_dir
+import bpy, bmesh, json, math
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 root=pathlib.Path(__file__).resolve().parent.parent
@@ -10,10 +13,10 @@ specs=json.loads((root/'scripts/lib/garment-photo-specs.json').read_text(encodin
 args=sys.argv[sys.argv.index('--')+1:]; profile=args[0]; out=pathlib.Path(args[1]);out.mkdir(parents=True,exist_ok=True);s=specs[profile]
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 scene=bpy.context.scene;scene.unit_settings.system='METRIC';scene.unit_settings.scale_length=1
-im=bpy.data.images.load(str(root/'projects/1601/assets/models'/profile/'references/front.jpg'));im.pack()
+im=bpy.data.images.load(str(project_dir()/'assets/models'/profile/'references/front.jpg'));im.pack()
 # Analyse the unchanged source image to trace its outer silhouette. Only mesh
 # vertices are produced; no cutout/repainted raster is saved or substituted.
-cutout=root/'projects/1601/assets/models'/profile/'references/cutout-bg0.png'
+cutout=project_dir()/'assets/models'/profile/'references/cutout-bg0.png'
 outline=bpy.data.images.load(str(cutout)) if cutout.exists() else im
 iw,ih=outline.size;px=list(outline.pixels[:]);mask=set()
 for yy in range(ih):

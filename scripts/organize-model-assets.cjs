@@ -21,20 +21,21 @@ function sceneIndex(dest){
  fs.writeFileSync(path.join(dest,'全屋场景与精修','工程入口.html'),view);return {boundProject:bound,sceneCount:scenes.length,filesCopied:false};
 }
 function main(target){
+ const resolve=file=>require('./project-models.cjs').projectPath(root,file);
  if(!target)throw Error('Usage: node scripts/organize-model-assets.cjs <new-empty-directory>');
  const dest=path.resolve(target);if(dest===root||dest.startsWith(path.join(root,'assets')+path.sep)||dest.startsWith(path.join(root,'src')+path.sep))throw Error('Choose a separate library directory');
  if(fs.existsSync(dest)&&fs.readdirSync(dest).length)throw Error('Output must be empty; use a new directory to preserve existing edits');
  const profiles=require('./lib/model-profiles.cjs').profiles(),blender=profiles.filter(p=>p.asset),files=[],models=[],before={};
  function copy(source,to,profile,kind){
-  source=path.resolve(root,source);const digest=hash(source),output=path.join(dest,to);before[source]=digest;
+  source=resolve(source);const digest=hash(source),output=path.join(dest,to);before[source]=digest;
   fs.mkdirSync(path.dirname(output),{recursive:true});fs.copyFileSync(source,output);if(hash(output)!==digest)throw Error('Copy mismatch: '+output);
   const row={profile,kind,source,library:relative(to),sha256:digest,bytes:fs.statSync(source).size};files.push(row);return row;
  }
  fs.mkdirSync(dest,{recursive:true});
  for(const p of blender){
-  const directory=path.join('Blender成品模型',safe(p.fixture.name)+' ['+p.id+']'),base=path.join(root,'projects/1601/assets/models',p.id),runtime=require(path.join(root,p.asset.runtime));
-  if(hash(path.join(root,p.asset.glb))!==runtime.sourceSha256)throw Error('Published source mismatch: '+p.id);
-  const current=new Set([p.asset.blend,p.asset.glb].map(f=>path.resolve(root,f))),row={id:p.id,type:p.type,name:p.fixture.name,directory:relative(directory),parts:p.asset.parts,runtimeVersion:runtime.version,sourceSha256:runtime.sourceSha256,active:[],other:[],documents:[]};
+  const directory=path.join('Blender成品模型',safe(p.fixture.name)+' ['+p.id+']'),base=resolve('projects/1601/assets/models/'+p.id),runtime=require(resolve(p.asset.runtime));
+  if(hash(resolve(p.asset.glb))!==runtime.sourceSha256)throw Error('Published source mismatch: '+p.id);
+  const current=new Set([p.asset.blend,p.asset.glb].map(f=>resolve(f))),row={id:p.id,type:p.type,name:p.fixture.name,directory:relative(directory),parts:p.asset.parts,runtimeVersion:runtime.version,sourceSha256:runtime.sourceSha256,active:[],other:[],documents:[]};
   for(const key of ['blend','glb'])row.active.push(copy(p.asset[key],path.join(directory,'当前发布源',path.basename(p.asset[key])),p.id,'当前发布源'));
   copy(p.asset.runtime,path.join(directory,'离线运行资产',path.basename(p.asset.runtime)),p.id,'离线运行资产');
   function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())walk(f);else if(/\.(blend|glb)$/i.test(f)&&!current.has(f)){const kind=e.name==='material-studio.blend'?'材质精修工程':'其他保留版本';row.other.push(copy(f,path.join(directory,kind,path.relative(base,f)),p.id,kind));}}}walk(base);
@@ -42,7 +43,7 @@ function main(target){
   const renderModule=P.definition(p.fixture)?.solidModel?.module,constructor=renderModule?path.join(root,'src/render',renderModule+'-model.js'):null;
   const author=path.join(root,'scripts','blender-model-'+(p.id.startsWith('washer')?'washer':p.id==='corner-bookcase-580'?'corner-bookcase':p.id)+'.py');
   row.constructor=constructor&&fs.existsSync(constructor)?constructor:null;row.author=fs.existsSync(author)?author:null;
-  const lines=['产品：'+row.name,'标识：'+row.type,'当前运行资产版本：'+runtime.version,'当前源GLB SHA256：'+runtime.sourceSha256,'源位置：'+path.join(root,p.asset.glb),'',
+  const lines=['产品：'+row.name,'标识：'+row.type,'当前运行资产版本：'+runtime.version,'当前源GLB SHA256：'+runtime.sourceSha256,'源位置：'+resolve(p.asset.glb),'',
    '当前发布源为按运行资产来源哈希匹配的BLEND/GLB副本，不按vN目录排序。',
    '“其他保留版本”只表示非当前发布源，不证明无用或均已通过验证。',
    '“材质精修工程”与发布几何源分开；程序节点效果未必能传到GLB。',
@@ -72,7 +73,7 @@ function main(target){
  if(!summary.sourceFilesUnchanged)throw Error('Source changed during copying; keep this snapshot for review and create a new one');
  fs.writeFileSync(path.join(dest,'资产索引.json'),JSON.stringify(summary,null,2));
  const cards=models.map(m=>'<section data-name="'+esc(m.name+' '+m.id)+'"><h2>'+esc(m.name)+'</h2><p>'+esc(m.type)+' · '+m.parts+'件 · 运行资产v'+m.runtimeVersion+'</p><p>'+m.active.map(f=>link(path.join(dest,f.library),path.extname(f.library).slice(1).toUpperCase())).join(' · ')+' · '+link(m.documents[0],'型号文档')+(m.constructor?' · '+link(m.constructor,'生产构造器'):'')+(m.author?' · '+link(m.author,'作者脚本'):'')+'</p><details><summary>其他版本与材质工程（'+m.other.length+'）</summary>'+m.other.map(f=>'<p>'+esc(f.kind)+' · '+link(path.join(dest,f.library),path.relative(path.join(dest,m.directory),path.join(dest,f.library)))+'</p>').join('')+'</details></section>').join('');
- const photo=path.join(root,'projects/1601/assets/models/index.html');
+ const photo=resolve('projects/1601/assets/models/index.html');
  const page='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>建模资产库</title><style>body{font:16px/1.7 system-ui;max-width:1200px;margin:32px auto;padding:0 24px;background:#f4f1ea;color:#302d27}section{background:white;padding:20px 24px;margin:16px 0;border-radius:12px}h2{font-size:20px}input{padding:12px;font:inherit;width:min(90%,500px)}a{color:#386a85}summary{cursor:pointer}td,th{text-align:left;padding:8px;border-bottom:1px solid #ccc}table{width:100%}</style><h1>建模资产库</h1><p>'+models.length+'组Blender成品模型 · '+parametric.length+'组参数化验证配置 · 家具库'+items.length+'条目／'+types.length+'种类型</p><p>此处是整理副本。正式模型仍由Furnish仓库加载；副本修改不会自动发布。当前源按运行资产来源哈希确认，历史／精修工程单独保留。</p><p>'+link(path.join(dest,'资产文件清单.csv'),'文件与哈希清单')+' · '+link(path.join(dest,'家具库条目.csv'),'全部家具库条目')+' · '+link(path.join(dest,'参数化模型','配置索引.json'),'参数化配置')+(fs.existsSync(photo)?' · '+link(photo,'项目输入资料与模型总览'):'')+'</p><input placeholder="搜索产品／型号" oninput="document.querySelectorAll(\'section\').forEach(s=>s.hidden=!s.dataset.name.toLowerCase().includes(this.value.toLowerCase()))">'+cards+'<h2>正式存放位置</h2><table><tr><th>用途</th><th>位置</th></tr>'+[['源工程与交换模型','projects/1601/assets/models'],['离线运行网格','src/data'],['生产模型与产品规则','src/render · src/core'],['资料与验证记录','docs'],['临时生成、验证及测试副本（非正式库）','output · .local']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table></html>';
  fs.writeFileSync(path.join(dest,'资产总览.html'),page.replace('<h2>正式存放位置</h2>','<h2>全屋场景与精修</h2><p>'+link(path.join(dest,'全屋场景与精修','工程入口.html'),'全屋BLEND工程索引（'+summary.scenes.sceneCount+'份）')+'，原位置与当前绑定保留。</p><h2>正式存放位置</h2>'));fs.writeFileSync(path.join(dest,'整理说明.txt'),'\ufeff'+['建模资产库整理副本','源仓库：'+root,'源提交：'+revision,'',models.length+'组Blender模型：当前源BLEND/GLB、离线运行网格、其他保留版本和材质精修工程。',parametric.length+'组参数化配置在索引中；全部家具库另列'+items.length+'条目。','所有复制文件逐项SHA256比对，源文件未移动、重命名、覆盖或删除。','产品参考图使用同级“建模参考图片”入口，避免另复制一套图片。','output/.local中的试验、渲染下载、完整测试副本不批量收入或清理。','Tripo下载请先放单独待审核目录，验证尺寸、材质、身份后再进入正式发布链路。','后续更新：运行本脚本生成新的空目录快照，再比对来源记录；不覆盖已精修的副本。'].join('\r\n'));
  return summary;

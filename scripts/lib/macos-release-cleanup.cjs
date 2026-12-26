@@ -11,7 +11,7 @@ const read=file=>fs.readFileSync(file,'utf8');
 const run=(cmd,args,cwd)=>execFileSync(cmd,args,{cwd,encoding:'utf8',maxBuffer:64*1024*1024});
 const inside=(dir,file)=>file===dir||file.startsWith(dir+path.sep);
 function requireSafe(ok,why){if(!ok)throw Error(why);}
-function protectedPaths(root,home){
+function protectedPaths(root,home,{requireRunning=true}={}){
  const apps=path.join(home,'Applications'),target=path.join(apps,'Furnish.app');
  const config=path.join(root,'.local/desktop-executable.json'),storage=path.join(root,'.local/storage.json');
  const data=stat(storage)?JSON.parse(read(storage)):{};
@@ -25,15 +25,18 @@ function protectedPaths(root,home){
  const dock=decodeURIComponent(run('/usr/bin/defaults',['read','com.apple.dock','persistent-apps']).split('\n').filter(line=>line.includes('_CFURLString"')).join('\n').replace(/%(?![0-9a-f]{2})/gi,'%25'));
  const processes=run('/bin/ps',['-axww','-o','comm=,command=']);
  const files=run('/usr/sbin/lsof',['-nP','-Fn','-u',String(process.getuid())]);
- requireSafe(processes.includes(target+'/Contents/MacOS/Electron')&&files.includes(target+'/Contents/MacOS/Electron'),'未能确认正式进程和打开文件');
+ if(requireRunning)requireSafe(processes.includes(target+'/Contents/MacOS/Electron')&&files.includes(target+'/Contents/MacOS/Electron'),'未能确认正式进程和打开文件');
  return dir=>paths.some(p=>inside(dir,p))||dock.includes(dir)||processes.includes(dir)||files.includes(dir);
 }
-function inventory(dir){
+function inventory(dir,{startup=false}={}){
  const map=new Map(),stamp=createHash('sha256');
  function visit(file,name){
   const s=fs.lstatSync(file,{bigint:true});
   requireSafe(s.dev===device,'跨卷目录');
-  stamp.update(JSON.stringify([name,String(s.ino),String(s.ctimeNs),String(s.size)]));
+  // macOS may attach provenance to the outer .app during first launch.
+  // Keep the full release fingerprint and all child ctimes unchanged.
+  if(startup&&!name)stamp.update(JSON.stringify([String(s.dev),String(s.ino),String(s.mode),String(s.mtimeNs),String(s.size)]));
+  else stamp.update(JSON.stringify([name,String(s.ino),String(s.ctimeNs),String(s.size)]));
   requireSafe(s.isDirectory()||s.isFile()||s.isSymbolicLink(),'非常规文件');
   if(s.isSymbolicLink())requireSafe(inside(dir,fs.realpathSync(file)),'外部链接');
   map.set(name,s.isDirectory()?'dir':s.isFile()?'file':'link');
@@ -176,4 +179,4 @@ function clean({root,home=os.homedir(),history,receipts,preview=true,busy=protec
  }
  return results;
 }
-module.exports={clean,protectedPaths};
+module.exports={clean,protectedPaths,inventory};

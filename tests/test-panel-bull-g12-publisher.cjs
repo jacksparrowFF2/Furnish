@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),job=require('../scripts/lib/test-artifacts.cjs').createRun({parent:path.join(root,'verification.noindex/model-pipeline'),prefix:'panel-publisher-negative-'});let passed=false;
 try{
- const source=path.dirname(path.join(root,require('../scripts/lib/model-profiles.cjs').sourceFiles('panel-bull-g12').glb)),input=path.join(job.dir,'input');job.discard('input');fs.mkdirSync(input);
+ const source=path.dirname(require('../scripts/lib/verification-inputs.cjs').input(require('../scripts/lib/model-profiles.cjs').sourceFiles('panel-bull-g12').glb)),input=path.join(job.dir,'input');job.discard('input');fs.mkdirSync(input);
  const variants=require('../src/core/product-rules.js').panelVariants,keys=Object.keys(variants);for(const key of keys)fs.copyFileSync(path.join(source,key+'.glb'),path.join(input,key+'.glb'));
  const contract=path.join(input,'contract.json');fs.writeFileSync(contract,JSON.stringify(variants));const target=path.join(input,'runtime.js');fs.writeFileSync(target,'previous-valid-runtime');
  const first=path.join(input,keys[0]+'.glb'),original=fs.readFileSync(first),size=original.readUInt32LE(12),json=JSON.parse(original.subarray(20,20+size)),binary=original.subarray(20+size);

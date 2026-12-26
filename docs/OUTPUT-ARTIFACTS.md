@@ -5,7 +5,7 @@
 | 内容 | 维护位置 | 用途 |
 |---|---|---|
 | 桌面发布 | `release/` | 桌面程序包。正式桌面快捷方式可以指向这里的签名包 |
-| 本机生成物 | `output/` | 预览生成器的默认输出、源码分享包及其他按需生成的交付文件 |
+| 本机生成物 | `output/` | 通用独立预览、源码分享包及其他按需生成的交付文件 |
 | 项目模型预览 | 已登记项目的 `assets/previews/` | 按项目留存的独立预览，可引用当前 Furnish 工作目录下的生产构造器 |
 | 测试与验收 | `verification.noindex/` | 桌面、浏览器、模型整链路及性能批次，含日志、截图、自动报告、隔离方案和恢复归档 |
 | 当前方案和本机运行数据 | 应用配置的保存目录、`.local/` | 以应用显示的正式保存位置为准，`projects/workspace.furnish.json` 兼容默认工作区与旧测试 |
@@ -13,13 +13,22 @@
 | 生产模型与作者源 | `src/render/`、`projects/1601/assets/models/` | 生产构造、离线资产关联、可编辑源和型号档案 |
 | 厂家产品图、尺寸图、外观依据 | [参考资料](references/README.md) | 来源资料及归档依据 |
 | 长期验收证据 | [验收证据](validation/README.md) | 有代表性的截图、验证报告和复验结论，随仓库版本维护 |
-| 预览生成器及源模板 | `scripts/preview-*.cjs`、`templates/previews/` | 由生产构造及离线引擎生成预览到 `output/` |
+| 预览生成器及源模板 | `scripts/preview-*.cjs`、`templates/previews/` | 通用预览写入 `output/`，私有预览跟随登记项目 |
 | Furnish 技能 | [技能目录](../skills/README.md) | 方案操作、建模和渲染的版本化源文件 |
+
+## 开发期间的文件
+
+在仓库根目录打开 `verification.noindex/` 可集中查看桌面和浏览器测试、模型管线、`asset-jobs/` 建模日志与 `reports/` 专项报告。历史快照和恢复索引也在这里，不能整目录删除。正式桌面包按运行清单复制文件，不包含该目录、开发脚本库、测试、`output/` 或本机配置。独立预览与分享交付留在 `output/`，安装包留在 `release/`，不随测试清理。
+
+- 已登记的外部项目使用 `assets/previews/generated/<名称>/` 保存私有模型预览。页面相对引用源码并复制需要的运行网格。隔离测试只在批次内生成预览。
+- `node scripts/blender-asset.cjs author-<型号>` 默认按原型号库归属使用登记的 1601 项目。可用 `--project=<slug>` 指定另一个已登记项目的草稿位置。每次新建 `archives/model-work/<型号>/draft-…/`，不覆盖已发布版本。显式给出的输出路径仍优先。草稿位置不改变原有型号的发布归属。
+- 验证输入由项目登记表定位。回读历史场景时，原文件缺失才查登记项目的 `archives/model-work-YYYYMMDD/index.json`。按原路径唯一匹配，校验解压长度与 SHA-256。Blender 需要文件时在验证目录临时展开，结束后移除。原报告不因路径迁移而改写。
+- 对应测试见 `tests/test-project-artifacts.cjs`。自动清理范围见[验证产物目录与自动清理](TEST-ARTIFACTS.md)。
 
 ## 本机盘点与换设备
 
 ```sh
-node scripts/storage-report.cjs
+npm run storage:report
 ```
 
 清单读取实际保存配置和桌面启动目标，并按逻辑大小列出正式项目目录、验证分组与大批次，以及 `release/`、`output/` 和 `.local/` 的内容。可将标准输出重定向到自己的 Markdown 文件。命令只读取路径和文件大小，不读取方案内容、解压备份、启动应用或操作文件。可选的第一个参数是其它 Furnish 工作目录。

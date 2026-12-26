@@ -39,7 +39,7 @@ try{
  assert.equal(workspaceRoot({appRoot:out}),fs.realpathSync(out));
  assert.equal(applicationRoot({packaged:false,sourceRoot:out,platform:'darwin'}),out);
  assert.equal(applicationRoot({packaged:true,executable:path.join(out,'Furnish.exe'),platform:'win32'}),out);
- for(const file of ['projects/workspace.furnish.json','projects/1601/workspace.furnish.json','projects/1601/archives','.local','furnish-desktop.json','node_modules','verification.noindex','docs','tests','projects/1601/assets/models/fan-x231/v2/fan-x231-v1.blend','projects/1601/assets/models/fan-x231/v2/fan-x231-v1.glb'])assert(!fs.existsSync(path.join(out,file)),`Runtime-only bundle omits ${file}`);
+ for(const file of ['projects/workspace.furnish.json','projects/1601/workspace.furnish.json','projects/1601/archives','.local','furnish-desktop.json','node_modules','verification.noindex','output','projects/1601/assets/previews','scripts/lib/project-artifacts.cjs','docs','tests','projects/1601/assets/models/fan-x231/v2/fan-x231-v1.blend','projects/1601/assets/models/fan-x231/v2/fan-x231-v1.glb'])assert(!fs.existsSync(path.join(out,file)),`Runtime-only bundle omits ${file}`);
  const include=['templates/interactive-demo/index.html','scripts/project-models.cjs'];
  if(installedProject)include.push('projects/1601/assets/runtime/fan-x231-blender-asset.js','projects/1601/assets/models/curtain-mijia-3-pro-motor/references/installation.jpg','projects/1601/assets/models/arrow-ae59120-2/asset.json');
  for(const file of include){

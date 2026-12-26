@@ -4,10 +4,10 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {_electron}=require('playwright'),{runtimeFiles}=require('./package-desktop.cjs');
 const root=path.resolve(__dirname,'..'),hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 async function main(){
- const source=path.resolve(process.argv[2]||'projects/workspace.furnish.json'),original=hash(source);
+ const source=path.resolve(process.argv[2]||require('./workspace-files.cjs').create(root).info({inspect:false}).file),original=hash(source);
  const run=path.join(root,'verification.noindex/playwright/wall-beam-caps',new Date().toISOString().replace(/[:.]/g,'-')),isolated=path.join(run,'workspace');
  fs.mkdirSync(isolated,{recursive:true});
- for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])fs.cpSync(path.join(root,n),path.join(isolated,n),{recursive:true});
+ for(const n of ['index.html','manifest.webmanifest','src','styles','vendor','assets','projects/1601/assets'])require('./lib/verification-inputs.cjs').copyInput(root,isolated,n);
  fs.mkdirSync(path.join(isolated,'scripts'));for(const n of runtimeFiles)fs.copyFileSync(path.join(root,'scripts',n),path.join(isolated,'scripts',n));
  fs.mkdirSync(path.join(isolated,'projects'),{recursive:true});fs.copyFileSync(source,path.join(isolated,'projects/workspace.furnish.json'));
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));

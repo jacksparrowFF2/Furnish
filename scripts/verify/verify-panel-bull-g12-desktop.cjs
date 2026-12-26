@@ -1,10 +1,11 @@
 /* Exact packaged EXE, private source/project/profile/port; never edit the user's plan. */
 'use strict';
+const {input:verificationInput}=require('../lib/verification-inputs.cjs');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {_electron}=require('playwright'),root=path.resolve(__dirname,'../..'),Artifacts=require('../lib/test-artifacts.cjs'),{runtimeFiles}=require('../package-desktop.cjs');
 const sha=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 async function main(){
- const source=process.argv[2]||'D:/1601装修/Furnish项目/workspace.furnish.json',executable='D:/1601装修/Furnish程序/Furnish-win32-x64/Furnish.exe',before=sha(source),localSource=path.join(root,'projects/1601/archives/legacy-root-workspace.furnish.json'),localHash=sha(localSource);
+ const source=process.argv[2]||process.env.FURNISH_TEST_PROJECT||verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json'),executable=require('../launch-desktop.cjs').desktopExecutable(root),before=sha(source),localSource=verificationInput('projects/1601/archives/legacy-root-workspace.furnish.json',root),localHash=sha(localSource);
  const job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:'panel-g12-'}),run=job.dir,checks=[];let desktop,passed=false;
  try{
   const isolated=job.workspace('workspace',root,{directories:['src','styles','vendor','assets'],files:['index.html','manifest.webmanifest']});
@@ -32,7 +33,7 @@ async function main(){
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,844));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.locator('#tgPanel').click();if(!await page.locator('#fPanelVariant').isVisible())await page.locator('#tgPanel').click();await page.locator('#fPanelVariant').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(run,'narrow.png')});await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,960));
   checks.push('locked control, 390px layout');
   await page.getByRole('button',{name:'3D 场景',exact:true}).click();await page.waitForFunction(()=>is3D()&&!switching);assert.equal(await page.evaluate(()=>furnitureRenderErrors.size),0);
-  const F=require('../lib/model-browser-fixture.cjs'),bundle=require('../../projects/1601/assets/runtime/panel-bull-g12-blender-asset.js');
+  const F=require('../lib/model-browser-fixture.cjs'),bundle=require(verificationInput('projects/1601/assets/runtime/panel-bull-g12-blender-asset.js'));
   for(const key of ['socket5-ac','switch4-double','nightlight','net6-double']){
    await page.locator('#fPanelVariant').selectOption(key);const exported=await F.capture(page,path.join(run,key+'.glb'));
    assert.equal(exported.parts.length,bundle.variants[key].parts.length);assert(exported.parts.every(p=>p.key.startsWith('explicit:panel-bull-g12:'+key+':')));assert(exported.bounds[0][1]>=1.19&&exported.bounds[1][1]<=1.40);

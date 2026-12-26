@@ -1,9 +1,10 @@
 """Read back every production part. --render reopens the API-downloaded BLEND."""
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'lib'))
+from project_inputs import local_input, read_input
 import bpy
 import json
 import math
-import pathlib
-import sys
 
 args = sys.argv[sys.argv.index('--')+1:]
 run = pathlib.Path(args[0])
@@ -13,12 +14,13 @@ cases = manifest['views'] if render else manifest['exports']
 results = []
 for case in cases:
     if render:
-        bpy.ops.wm.open_mainfile(filepath=str(run/'studio'/case['id']/'scene.blend'))
+        with local_input(run/'studio'/case['id']/'scene.blend') as scene_file:
+            bpy.ops.wm.open_mainfile(filepath=str(scene_file))
         scene = bpy.context.scene
         assert scene.camera and scene.render.engine == 'CYCLES'
         assert scene.render.resolution_x == scene.render.resolution_y == 512
         assert scene.view_settings.view_transform == 'AgX'
-        raw=(run/'studio'/case['id']/'scene.glb').read_bytes()
+        raw=read_input(run/'studio'/case['id']/'scene.glb')
         doc=json.loads(raw[20:20+int.from_bytes(raw[12:16],'little')])
         lighting=doc.get('scenes',[{}])[doc.get('scene',0)].get('extras',{}).get('furnish',{}).get('lighting')
         expected_exposure=math.log2(lighting['exposure']) if lighting else 0
@@ -29,7 +31,8 @@ for case in cases:
             assert abs(background.inputs['Strength'].default_value-1)<1e-7
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.gltf(filepath=str(run/'browser'/case['file']))
+        with local_input(run/'browser'/case['file']) as glb_file:
+            bpy.ops.import_scene.gltf(filepath=str(glb_file))
     expected = case['geometry']['parts']
     owners = {p['id'] for p in expected}
     objects = [o for o in bpy.context.scene.objects if o.get('furnishId') in owners]
@@ -67,4 +70,5 @@ for case in cases:
         assert all(any(abs(a-b) < 1e-5 for b in alphas) for a in part['alphas']), (part['key'], alphas, part['alphas'])
     results.append(dict(case=case.get('id', case.get('mode', '')+'-'+case.get('state', '')), parts=len(actual), boundsAndAlpha=True))
 result = dict(passed=True, profile=manifest['profile'], blender=bpy.app.version_string, source='downloaded-render-blend' if render else 'production-glb', results=results)
-(run/('reopen.json' if render else 'readback.json')).write_text(json.dumps(result, indent=2), encoding='utf-8')
+report = pathlib.Path(args[args.index('--report')+1]) if '--report' in args else run/('reopen.json' if render else 'readback.json')
+report.write_text(json.dumps(result, indent=2), encoding='utf-8')

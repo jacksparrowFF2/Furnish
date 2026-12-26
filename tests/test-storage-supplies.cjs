@@ -1,13 +1,14 @@
 'use strict';
+const {input:verificationInput}=require('../scripts/lib/verification-inputs.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const specs=require('../scripts/lib/storage-supply-specs.json'),M=require('../src/render/storage-supply-model.js'),P=require('../src/core/product-rules.js'),G=require('../src/core/layout-geometry.js'),S=require('../src/core/snapping.js'),J=require('../src/core/project-core.js'),D=require('../src/core/design-core.js'),C=require('../src/core/cabinet-core.js');
 const near=(a,b)=>assert(Math.abs(a-b)<.02,`${a} != ${b}`);
 (async()=>{
  const T=await import(JSON.parse(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports.three);
  for(const [profile,q]of Object.entries(specs)){
-  const A=require('../projects/1601/assets/runtime/'+profile+'-blender-asset.js');assert.deepEqual(A.sizeMm,q.size);assert.deepEqual(A.parts.map(p=>p.name).sort(),[...q.parts].sort());assert.equal(new Set(A.parts.map(p=>p.identity)).size,q.parts.length);
+  const A=require(verificationInput('projects/1601/assets/runtime/'+profile+'-blender-asset.js'));assert.deepEqual(A.sizeMm,q.size);assert.deepEqual(A.parts.map(p=>p.name).sort(),[...q.parts].sort());assert.equal(new Set(A.parts.map(p=>p.identity)).size,q.parts.length);
   const find=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?find(path.join(dir,e.name)):e.name===profile+'-v1.glb'?[path.join(dir,e.name)]:[]);
-  assert(find(path.join(__dirname,'../projects/1601/assets/models/storage-supplies')).some(f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')===A.sourceSha256));
+  assert(find(verificationInput('projects/1601/assets/models/storage-supplies')).some(f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')===A.sourceSha256));
   const entry=require('../src/data/catalog.js').library.flatMap(c=>c.items).find(i=>i[0]===q.type);assert(entry);assert.equal(entry[5],undefined);
   const f={id:profile,type:q.type,name:q.name,w:q.size[0],d:q.size[2],h:q.size[1],cx:0,cy:0,rot:0,mountHeight:0,color:q.color};assert(M.supported(f));assert(P.supports(f,'mountHeight'));assert.equal(P.initial(f).mountHeight,0);
   if(q.unitSize){

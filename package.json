@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "storage:report": "node scripts/storage-report.cjs",
     "check": "node scripts/check.cjs",
     "verify:browser": "node scripts/verify-browser.cjs",
     "desktop": "node scripts/launch-desktop.cjs --npm",

@@ -3,12 +3,12 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const B=require('../blender-server.cjs');
 async function render(root,input,output,device='auto',options={}){
- fs.mkdirSync(output,{recursive:true});B.validateGLB(fs.readFileSync(input));
+ fs.mkdirSync(output,{recursive:true});const bytes=require('../lib/project-artifacts.cjs').readInput(path.resolve(__dirname,'../..'),input);B.validateGLB(bytes);
  const bridge=B.create(root),server=http.createServer((req,res)=>bridge.handle(req,res));
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  try{
   const width=options.width||512,height=options.height||512,query=new URLSearchParams({quality:options.quality||'preview',width,height,device,source:options.source||'basic',camera:options.camera||'source'});
-  const response=await fetch(base+'/api/furnish/blender/jobs?'+query,{method:'POST',headers:{'Content-Type':'model/gltf-binary','X-Furnish-Request':'blender-v1'},body:fs.readFileSync(input)});
+  const response=await fetch(base+'/api/furnish/blender/jobs?'+query,{method:'POST',headers:{'Content-Type':'model/gltf-binary','X-Furnish-Request':'blender-v1'},body:bytes});
   let job=await response.json();assert.equal(response.status,202,JSON.stringify(job));const deadline=Date.now()+8*60*1000;
   while(['starting','importing','rendering','cancelling'].includes(job.state)){
    if(Date.now()>deadline)throw Error('Render API timed out: '+job.id);
