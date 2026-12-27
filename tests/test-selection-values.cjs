@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict'),{edit}=require('../src/core/selection-values.js');
+const points=[300,300,350].map((mountHeight,i)=>({id:'p'+i,name:'插座',type:'panel_bull_g12',panelVariant:'socket5-diagonal',w:86,d:10,h:86,cx:i*120,cy:200,rot:0,mountHeight}));
+const height=raw=>edit(points,{key:'bottom',raw}).map(f=>f.mountHeight);
+assert.deepEqual(height('400'),[400,400,400]);assert.deepEqual(height('+=50'),[350,350,400]);
+assert.throws(()=>height('-=320'),/p0/);
+assert.throws(()=>edit(points,{key:'w',raw:'100'}));
+const blocks=points.map(({id,name,cx,cy,rot})=>({id,name,cx,cy,rot,w:100,d:200,h:300,type:'block'}));
+const size={key:'w',raw:'680',scope:'group'};
+assert.deepEqual(edit(blocks,size).map(f=>[f.cx,f.w]),[[50,200],[290,200],[530,200]]);
+for(const patch of [{flip:true},{rot:37},{locked:true},{groupId:'g'}])assert.throws(()=>edit([blocks[0],{...blocks[1],...patch}],size),/p1/);
+assert.deepEqual(edit(blocks,{scope:'spacing',key:'w',raw:'4'}).map(f=>[f.cx,f.w]),[[0,100],[104,100],[208,100]]);
+assert.deepEqual(edit(blocks,{key:'d',raw:'*=2',proportional:true}).map(f=>f.w),[200,200,200]);
+assert.deepEqual(points.map(f=>f.mountHeight),[300,300,350]);
+console.log('PASS atomic selection values');

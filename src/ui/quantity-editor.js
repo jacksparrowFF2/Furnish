@@ -30,7 +30,7 @@ const FurnishField=(()=>{
   }
   host.append(projection);
  }
- function bind(input,{base,unit='mm',kind='length',candidate,commit,show=preview,format=String}){
+ function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String}){
   if(!input||input.disabled)return;
   const label=input.closest('label'),original=input.value;
   const options={base,unit,min:input.min===''?-Infinity:Number(input.min),max:input.max===''?Infinity:Number(input.max)};
@@ -41,7 +41,7 @@ const FurnishField=(()=>{
   const message=(text='',invalid=false)=>{
    status.textContent=text;status.hidden=!text;input.setAttribute('aria-invalid',String(invalid));
   };
-  const read=()=>FurnishQuantity.parse(input.value,options);
+  const read=()=>expression&&base===undefined&&/^[+*/-]=/.test(input.value.trim())?input.value:FurnishQuantity.parse(input.value,options);
   function update(){
    if(!active||composing||!input.isConnected)return;
    try{const value=read(),items=candidate(value,input.value);show(items);message('→ '+format(value)+' '+unit);}
@@ -53,8 +53,8 @@ const FurnishField=(()=>{
    const raw=input.value;input.value=original;
    if(!save||raw===original||!input.isConnected)return;
    try{
-    const value=FurnishQuantity.parse(raw,options);
-    if(value!==base||base==null)commit(candidate(value,raw),value);
+    const value=expression&&base===undefined?raw:FurnishQuantity.parse(raw,options);
+    if(value!==base||base==null||expression)commit(candidate(value,raw),value);
    }catch(e){toast(e.message);}
   }
   input.onchange=null;
@@ -69,12 +69,12 @@ const FurnishField=(()=>{
    if(composing||e.isComposing)return;
    if(['ArrowUp','ArrowDown'].includes(e.key)){
     e.preventDefault();
-    try{input.value=String(Number((read()+(e.key==='ArrowUp'?1:-1)*FurnishQuantity.step(kind,e)).toFixed(8)));update();}catch{update();}
+    try{const number=read();if(!Number.isFinite(number))return;input.value=String(Number((number+(e.key==='ArrowUp'?1:-1)*FurnishQuantity.step(kind,e)).toFixed(8)));update();}catch{update();}
    }
    if(e.key==='Enter'||e.key==='Tab'){
     const fields=[...document.querySelectorAll('#panel .quantity:enabled')].filter(el=>el.getClientRects().length);
     const next=fields[fields.indexOf(input)+(e.shiftKey?-1:1)];
-    if(e.key==='Tab'&&!next)return;
+    if(e.key==='Tab'&&(!fields.includes(input)||!next))return;
     e.preventDefault();e.stopPropagation();
     if(input.value!==original){update();if(input.getAttribute('aria-invalid')==='true')return;}
     input.blur();

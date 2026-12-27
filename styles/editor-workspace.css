@@ -236,10 +236,11 @@
 @media screen and (min-width:1101px){
  :root[data-theme]{--shell:var(--s-paper);--shell-2:var(--s-panel);--shell-3:var(--s-hover);--shell-line:var(--s-line);--shell-ink:var(--s-ink);--shell-muted:var(--s-muted)}
  body:has(.side-tools){background:var(--s-line)}
- .app.side-tools>header,.app.side-tools>footer{margin-left:-54px}
+ .app.side-tools>header{margin-left:-54px}
  .side-tools :is(.project-bar,footer,#fab,.hud,.scalebar,.modehint,#toast){--accent-ink:var(--s-accent-ink);--accent-soft:var(--s-accent-soft);--overlay:var(--s-panel);--danger:var(--s-danger)}
  .side-tools #fab{border:1px solid var(--s-line);background:var(--s-panel);box-shadow:var(--shadow-sm);padding:4px}
- .side-tools #fab.show:not([data-near]){bottom:58px!important}
+ .side-tools #stage:has(#fab.show) :is(.hud,.scalebar){bottom:14px}
+ .side-tools #stage:has(#fab.show) :is(.drawing-rotate,.space-status){bottom:var(--fab-stack-bottom)}
  .side-tools #fab .btn{min-height:28px}
  .side-tools>.canvas-rail .btn:not(:has(svg)){font-size:11px;white-space:normal}
  .side-tools #catalog-tabs .btn[aria-selected=true]{box-shadow:inset 0 -2px var(--accent)}
@@ -270,8 +271,10 @@ body #viewSeg .btn[data-view][aria-pressed=true]{color:var(--on-action);backgrou
  body.linked #scalebar{display:none}
 }
 #scene-quantity-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;stroke:var(--accent);stroke-width:2px;fill:var(--accent);fill-opacity:.22}
-.side-tools #toast{background:var(--s-ink);color:var(--s-panel)}
-.side-tools #toast button{color:var(--s-panel);text-decoration:underline}
+body:has(.side-tools) #toast{background:var(--s-ink);color:var(--s-panel)}
+body:has(.side-tools #fab.show) #toast{bottom:188px}
+body:has(.side-tools) #toast button{color:var(--s-panel);text-decoration:underline}
+.side-tools .rlabel{background:var(--s-overlay);color:var(--s-ink);--accent-ink:var(--s-accent-ink)}
 #dlgActions:has([data-draft-exit])>[data-i]{display:none}
 [data-draft-exit]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #dlg[data-studio] :is(input[type=number],input[data-builder-overall]),.electrical-panel .wiring-point-fields input{font-variant-numeric:tabular-nums;text-align:right;background:var(--s-soft);border-radius:4px;min-height:28px;appearance:textfield}

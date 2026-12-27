@@ -25,6 +25,7 @@ async function main(){
   assert.deepEqual(errors,[],'desktop boot must have no renderer exceptions');
   const resize=async width=>{await desktop.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setContentSize(w,960),width);await page.waitForFunction(w=>Math.abs(innerWidth-w)<=1,width);await page.waitForTimeout(400);};
   await resize(1440);
+ page.setDefaultTimeout(6000);
  const key=k=>page.keyboard.press(k),loc=s=>page.locator(s),click=s=>loc(s).first().click({timeout:3000});
  const shot=name=>page.screenshot({path:path.join(run,name+'.png'),scale:'css'});
  const point=(x,y)=>page.evaluate(([x,y])=>{const r=svg.getBoundingClientRect();return [r.left+(x-view.x0)*view.s,r.top+(y-view.y0)*view.s]},[x,y]);
@@ -32,6 +33,10 @@ async function main(){
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
  const read=()=>page.evaluate(()=>({x:getF('fixture-sofa').cx,angle:getF('fixture-sofa').rot,count:state.furniture.length,history:undoStack.length,rows:[...document.querySelectorAll('#lib .item')].filter(n=>{const r=n.getBoundingClientRect();return r.height&&r.top>0&&r.bottom<=innerHeight}).length,fields:[...document.querySelectorAll('#panel input:enabled')].map(n=>n.id)}));
+ assert.ok(await page.evaluate(()=>{
+  const rect=id=>document.querySelector(id).getBoundingClientRect();
+  return rect('#space-status').bottom<=rect('#fab').top&&rect('footer').left>=rect('.canvas-rail').right;
+ }),'footer coordinates and space checks must remain unobstructed');
  const start=await read();console.log(start);assert.ok(start.rows>1);
  await click('#catalog-placed-tab');await click('#catalog-add-tab');
  assert.equal((await read()).count,1);
@@ -52,6 +57,18 @@ async function main(){
  assert.equal((await read()).x,1850);
  await key('Escape');await loc('#fX').fill('1800-18*2');await key('Enter');
  assert.equal((await read()).x,1764);await page.evaluate(()=>undo());assert.equal((await read()).x,1850);
+ await loc('#fX').fill('1/0');await key('Enter');
+ assert.equal(await loc('#fX').getAttribute('aria-invalid'),'true');await key('Escape');
+ const dragLabel=async cancel=>{
+  const label=loc('label:has(#fX)');await label.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const rect=await label.boundingBox(),x=rect.x+10,y=rect.y+10;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+40,y,{steps:8});
+  assert.equal(await loc('#fX').inputValue(),'1870');assert.equal((await read()).x,1850);if(cancel)await key('Escape');await page.mouse.up();
+ };
+ await dragLabel(true);assert.equal((await read()).history,start.history);
+ await dragLabel(false);assert.equal((await read()).x,1870);assert.equal((await read()).history,start.history+1);
+ await page.evaluate(()=>undo());
  await loc('#fW').fill('1800-18*2');await key('Tab');
  assert.equal(await page.evaluate(()=>getF('fixture-sofa').w),1764);
  await page.evaluate(()=>undo());
@@ -94,14 +111,44 @@ async function main(){
  assert.equal(await page.evaluate(()=>splitRatio),.5);
  await page.evaluate(()=>{select(null);fitView()});await page.mouse.click(...await point(1850,750));
  assert.equal(await page.evaluate(()=>ui.sel?.id),'fixture-sofa');
- await page.evaluate(()=>select(null));
+ await page.evaluate(async()=>{select(null);await View3D.automationReady()});
+ await page.waitForFunction(()=>View3D.indoorDaylightStatus()?.state!=='preparing',null,{timeout:25000});
  const hit=await page.evaluate(()=>View3D.furnitureScreenPoint(getF('fixture-sofa')));console.log('3D point',hit);
- await page.mouse.click(hit.x,hit.y);await page.waitForTimeout(300);
+ await shot('before-pick');assert.ok(await page.evaluate(({x,y})=>document.elementFromPoint(x,y).matches('#view3d canvas'),hit));
+ await page.mouse.click(hit.x,hit.y);await page.waitForFunction(()=>ui.sel?.id==='fixture-sofa');
  assert.equal(await page.evaluate(()=>ui.sel?.id),'fixture-sofa');
  await loc('#fX').fill('+=100');await loc('#scene-quantity-preview polygon').waitFor({state:'attached',timeout:3000});
  await key('Enter');assert.equal((await read()).x,1950);await page.evaluate(()=>undo());assert.equal((await read()).x,1850);
  await click('#stack-views');await page.waitForTimeout(400);await shot('stacked');
+ const horizontal=await bar.boundingBox();
+ await page.mouse.move(horizontal.x+140,horizontal.y+4);await page.mouse.down();await page.mouse.move(horizontal.x+140,horizontal.y+64);await page.mouse.up();
+ assert.ok(await page.evaluate(()=>splitRatio>.5));await bar.dblclick();assert.equal(await page.evaluate(()=>splitRatio),.5);
  await page.evaluate(async()=>{await setView('2d');fitView()});
+ await page.evaluate(()=>selectIds(['fixture-sofa']));
+ await click('#panel [data-pick-reference]');
+ const wall=await page.evaluate(()=>directionalMeasurements().l.entity.id);
+ await click('#plan [data-wall="w'+wall+'"]');
+ await loc('#gap-popover input').waitFor({timeout:2400});await key('Escape');
+ await click('#panel [data-pick-reference]');await page.mouse.click(...await point(3100,3200));
+ assert.equal(await loc('#gap-popover').count(),0);assert.equal((await read()).x,1850);
+ const [x,y]=await point(1850,750);await page.mouse.move(x,y);await page.mouse.down();
+ await page.mouse.move(x+80,y,{steps:6});await page.keyboard.type('120');await key('Enter');await page.mouse.up();
+ const moved=await page.evaluate(()=>{const f=getF('fixture-sofa');return Math.hypot(f.cx-1850,f.cy-750)});
+ assert.ok(Math.abs(moved-120)<.01,String(moved));await page.evaluate(()=>undo());
+ // The fictional workspace has no project asset manifest.
+ await page.evaluate(data=>{window.FurnishPanelBullG12Asset=data;},require('../src/io/model-assets.js').local('panel-bull-g12-blender-asset.js'));
+ await page.evaluate(()=>{
+  const panels=[300,300,350].map((mountHeight,i)=>({id:'socket'+i,name:'插座',type:'panel_bull_g12',panelVariant:'socket5-diagonal',w:86,d:10,h:86,cx:2500+i*120,cy:2000,rot:0,mountHeight,color:'#ffffff'}));
+  mutate(()=>state.furniture.push(...panels));selectIds(panels.map(f=>f.id));
+ });
+ const heights=()=>page.evaluate(()=>state.furniture.slice(-3).map(f=>f.mountHeight));
+ for(const [raw,expected] of [['400',[400,400,400]],['+=50',[350,350,400]]]){
+  await page.evaluate(()=>selectIds(['socket0','socket1','socket2']));
+  await loc('#batch-bottom').fill(raw,{timeout:2400});await key('Enter');
+  assert.deepEqual(await heights(),expected);await page.evaluate(()=>undo());
+  assert.deepEqual(await heights(),[300,300,350]);
+ }
+ await page.evaluate(()=>undo());
  const routes=[];
  for(const [toggle,button,rows,cancel] of [['wiring','[data-wire-new="power"]','[data-wire-remove]','#wiring-cancel'],['water','[data-water-new="cold"]','[data-remove]','[data-cancel]']]){
   await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);

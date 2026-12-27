@@ -210,7 +210,7 @@
    }}]});
  }
  async function bitmap(source){const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('无法读取当前画布图像'));image.src=source;});const canvas=document.createElement('canvas'),ratio=Math.min(1,1280/image.width,960/image.height);canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);for(const quality of [.86,.72,.55]){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=C.limits.image)return result;}throw Error('当前图片过大，请缩小视口后重新采集');}
- async function capture(kind=is3D()?'3d':'2d'){
+ async function capture(kind=sceneInput()?'3d':'2d'){
   const activePlan=PLAN.id,work=state,sourceKey=C.sourceKey(plan(),state),scene=clone(FurnishDesign.sceneSettings(state.scene3d));let image,camera;
   if(kind==='3d'){await View3D.automationReady();const c=await View3D.automationCamera();if(!c)throw Error('三维视角尚未就绪');camera={mode:c.mode,position:c.position,target:c.target,horizontalFov:c.horizontalFov,focusIds:c.focusIds};image=View3D.image();if(!image)throw Error('请结束临时预览后重新采集');}
   else {const prepared=preparePlanSVG({light:true,visibleLayers:false}),s=prepared.svg,size=FurnishDrawing.rasterSize(prepared.bounds);s.setAttribute('width',size.width);s.setAttribute('height',size.height);image='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(s));}

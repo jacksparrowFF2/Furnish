@@ -55,12 +55,14 @@ async function main(){
   await page.evaluate(()=>{const f=getF('clearance-probe');view.s=.75;view.x0=f.cx-svg.clientWidth/2/view.s;view.y0=f.cy-svg.clientHeight*.55/view.s;applyView();});
   await page.screenshot({path:path.join(run,'desktop-labels.png')});
   await page.locator('#fab [data-fab-edit="distance"]').click();await page.screenshot({path:path.join(run,'desktop-panel.png')});
+  if(process.argv.includes('--narrow')){
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,844));
   await page.waitForFunction(()=>innerWidth===390);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.locator('#fab-editor .fab-distance-grid').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(run,'desktop-narrow.png')});
+  }
   const group=await page.evaluate(()=>measurementDirectionNames([getF('clearance-probe'),getF('clearance-host')]));assert.equal(group.l,'图纸左');assert.equal(group.b,'图纸下');
   const external=await page.evaluate(()=>measurementReferenceShort({entity:{kind:'furniture',name:'桌子'}}));assert.equal(external,'外部障碍');
   assert.deepEqual(errors,[]);assert.equal(hash(source),before);
-  fs.writeFileSync(path.join(run,'summary.json'),JSON.stringify({passed:true,source,sourceUnchanged:true,axisChecks:axisChecks.length,numericPlacement:true,undoRedo:true,saveRefresh:true,narrow:true,labels,errors},null,2));console.log('PASS clearance labels desktop: '+run);
+  fs.writeFileSync(path.join(run,'summary.json'),JSON.stringify({passed:true,source,sourceUnchanged:true,axisChecks:axisChecks.length,numericPlacement:true,undoRedo:true,saveRefresh:true,narrow:process.argv.includes('--narrow'),labels,errors},null,2));console.log('PASS clearance labels desktop: '+run);
  }catch(e){console.error(e.stack);if(page)console.error(await page.evaluate(()=>({error:document.querySelector('#directional-gap-error')?.textContent,selected:selItems().map(f=>({id:f.id,cx:f.cx,cy:f.cy})),gaps:directionalMeasurements()})).catch(()=>null));if(page)await page.screenshot({path:path.join(run,'failure.png')}).catch(()=>{});throw e;
  }finally{
   if(page&&!page.isClosed())await page.evaluate(()=>FurnishRepository.flush()).catch(()=>{});

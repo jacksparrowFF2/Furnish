@@ -82,7 +82,7 @@ function movable(items){
   const blocked=new Set(items.filter(f=>furnitureLocked(f)&&f.groupId).map(f=>f.groupId));
   const n = items.filter(f => furnitureLocked(f)||blocked.has(f.groupId)).length;
   if (n) toast(tr(`${n} 件家具已锁定，未作修改（L 解锁）`, `${n} locked item(s) left unchanged (L to unlock)`));
-  return items.filter(f => !furnitureLocked(f)&&!blocked.has(f.groupId));
+  return n?[]:items;
 }
 
 /* ======================= 编辑操作 ======================= */
@@ -123,15 +123,15 @@ function orderSel(top){
 function resetItemSel(){
   const items=movable(selItems());if(!items.length)return;
   let values;try{values=items.map(f=>{if([2,3].includes(f.cabinet?.version)){const source=FurnishDesign.catalogSource(f,store.custom||[]);if(source?.cabinet?.version!==f.cabinet.version)return null;const value=FurnishDesign.resizeAnchorPosition(f,{...f,w:source.w,d:source.d,h:source.h,color:source.color,cabinet:structuredClone(source.cabinet)});FurnishCabinet.validate(value);return {f,value};}const it=libItem(f);return it?{f,value:{...FurnishDesign.resizeFurniture({...f,cabinet:undefined},{w:it[2],d:it[3],...(FurnishCabinet.supported(f)?{h:it[6]||FurnishCabinet.height({...f,h:undefined})}:it[6]!==undefined?{h:it[6]}:{})}),color:it[4],...(FurnishCabinet.supported(f)?{cabinet:it[9]?FurnishCabinet.preset(it[9]).cabinet:FurnishCabinet.config({...f,cabinet:undefined,w:it[2],d:it[3],h:it[6]})}:{}),...(FurnishProducts.supports(f,'curtainStyle')?{curtainStyle:it[8]||'double'}:{})}}:null;}).filter(Boolean);}catch(e){return toast(e.message);}
-  if(!values.length)return toast(tr('找不到明确的原始规格，请在家具资料中手动编辑。','Original specifications unavailable; edit the product manually.'));
+  if(values.length!==items.length)return toast(tr('找不到明确的原始规格，请在家具资料中手动编辑。','Original specifications unavailable; edit the product manually.'));
   mutate(()=>values.forEach(({f,value})=>{Object.assign(f,value);if(f.cabinet?.version!==2){const spec=FurnishKitchen.catalogSpec(libItem(f));if(Object.hasOwn(spec,'flip'))f.flip=spec.flip;else delete f.flip;}delete f.price;}));
-  toast(tr('已恢复默认尺寸、颜色与参考价格'+(values.length<items.length?'；来源不明确的家具已跳过。':''),'Default specifications restored; unresolved sources skipped.'));
+  toast(tr('已恢复默认尺寸、颜色与参考价格','Default specifications restored.'));
 }
-// 对齐 / 分布 / 等尺寸（多选）：以外包盒为准，锁定的家具作为参照不动
+// 对齐 / 分布 / 等尺寸（多选）：以外包盒为准，含锁定成员时整组拒绝
 function alignSel(mode){
   if(selItems().some(f=>f.groupId))return toast(tr('请先解组再对齐，避免改变组内相对位置','Ungroup before aligning members'));
   const all = selItems(); if (all.length < 2) return toast(tr('请先选择至少 2 件家具', 'Select at least 2 items first'));
-  const items = movable(all), [x0,y0,x1,y1] = groupBox(all);
+  const items = movable(all), [x0,y0,x1,y1] = groupBox(all);if(!items.length)return;
   mutate(() => items.forEach(f => { const {hw, hh} = aabb(f);
     if (mode === 'l') f.cx = x0 + hw; if (mode === 'r') f.cx = x1 - hw; if (mode === 'c') f.cx = (x0+x1)/2;
     if (mode === 't') f.cy = y0 + hh; if (mode === 'b') f.cy = y1 - hh; if (mode === 'm') f.cy = (y0+y1)/2;
@@ -150,6 +150,8 @@ function distributeSel(axis){
 function matchSizeSel(){
   const main = getF(ui.sel?.id), items = movable(selItems()).filter(f => f !== main);
   if (!main || !items.length) return;
+  const fixed=items.find(f=>!FurnishProducts.editableFootprint(f));
+  if(fixed)return toast(fixed.name+tr(' · 请按型号单独调整',' · Requires dedicated sizing controls'));
   let values;try{values=items.map(f=>FurnishDesign.resizeFurniture(f,{w:main.w,d:main.d}));}catch(e){return toast(e.message);}
   mutate(() => items.forEach((f,i) => Object.assign(f,values[i])));
   toast(tr(`已统一为 ${main.w} × ${main.d}`, `Matched to ${main.w} × ${main.d}`));

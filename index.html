@@ -709,6 +709,7 @@
 <script src="src/ui/history-sharing.js"></script>
 <script src="src/ui/furniture-actions.js"></script>
 <script src="src/core/layout-geometry.js"></script>
+<script src="src/core/selection-values.js"></script>
 <script src="src/core/contractor-drawings.js"></script>
 <script src="src/core/furniture-management-core.js"></script>
 <script src="src/core/snapping.js"></script>
@@ -3167,7 +3168,7 @@ function groundAt(x, y){
 }
 function furnitureScreenPoint(f,z=0){
  if(!active||!camera)return null;
- const at=new THREE.Vector3(wx(f.cx),M(FurnishProducts.floorBase(FurnishProject.effectivePlan(PLAN,state),f,state.furniture).z+z),wz(f.cy)).project(camera),r=renderer.domElement.getBoundingClientRect();
+ const at=new THREE.Vector3(wx(f.cx),M(FurnishProducts.floorBase(FurnishProject.effectivePlan(PLAN,state),f,state.furniture).z+z),wz(f.cy)).project(displayCamera()),r=renderer.domElement.getBoundingClientRect();
  return at.z>=-1&&at.z<=1?{x:r.left+(at.x+1)*r.width/2,y:r.top+(1-at.y)*r.height/2}:null;
 }
 function updateSel(){

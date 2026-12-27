@@ -293,23 +293,52 @@ function editKitchenGap(key){
  const apply=()=>{try{if(PLAN.id!==planId||snap()!==before)throw Error('方案已变化，请重新打开间距输入');const input=$('#kitchen-gap-input');if(!input.value.trim())throw Error('请输入预留间距');const next=FurnishSnapping.setKitchenGap(getF(hostId),key,row.reference.id,FurnishQuantity.parse(input.value,{base:row.gap,min:0,max:20000}),{furniture:state.furniture,scale});if(JSON.stringify(next)!==JSON.stringify(getF(hostId)))mutate(()=>Object.assign(getF(hostId),next));return true;}catch(e){$('#kitchen-gap-error').textContent=e.message;return false;}};
  openDialog({floating:true,title:'厨房边界预留间距',body:`<p><b>${esc(K.runName(f,row.run))}${row.kind==='outer'?'外边':'末端边'}</b> → ${esc(row.reference.name||'参考家具')}</p><label>预留间距 mm<input id="kitchen-gap-input" type="text" min="0" max="20000" step="any" value="${Math.max(0,row.gap)}"></label><p class="muted">只调整${target}，固定对侧和内侧；中间模块宽度、其他排柜深和薄柜尺寸保持，参考家具固定。输入 0 可贴边。</p><p id="kitchen-gap-error" class="project-error" role="alert"></p>`,actions:[{label:'取消'},{label:'应用间距',cls:'primary',fn:apply}],onOpen:()=>{const input=$('#kitchen-gap-input');input.select();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#dlgActions .primary')?.click();}};}});
 }
+// Only drive a measured, still-valid reference. A saved free measurement
+// has coordinates only and cannot supply an object identity.
+function pickGapReference(){
+ const ids=selIds(),owner=state,version=snap(),abort=new AbortController();
+ const finish=()=>{abort.abort();syncModeHint();};
+ const hint=$('#modehint');hint.textContent=tr('点选四向最近的墙、窗或家具 · Esc 取消','Pick a nearest wall, window or item · Esc cancels');hint.classList.add('show');
+ const listener={capture:true,signal:abort.signal};
+ window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish();}
+ },listener);
+ window.addEventListener('pointerdown',e=>{
+  finish();if(!svg.contains(e.target)||e.button)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(owner!==state||version!==snap()||ids.join()!==selIds().join())return toast(tr('选择已变，请重新指定','Selection changed. Pick again.'));
+  const data=e.target.closest('[data-wall],[data-win],[data-fid]')?.dataset;
+  const matches=Object.entries(directionalMeasurements()).filter(([,m])=>{
+   if(!data||!m)return false;
+   const {kind,id}=m.entity||{};
+   return kind==='furniture'?data.fid===id:kind==='wall'&&(
+    data.wall==='w'+id||data.win!==undefined&&Number(data.win)+measurementScene().solidWallCount===id);
+  });
+  if(matches.length!==1)return toast(tr('无法唯一确定方向，请点选具体净距标注','No unique direction. Select a clearance label.'));
+  const [dir]=matches[0];
+  editDirectionalDistance(dir,e.target);
+ },listener);
+}
 function editDirectionalDistance(direction,anchor=svg.querySelector(`#gSel [data-distance-edit="${direction}"]`)){
   if(ui.sel?.memberOf&&selIds().length===1&&FurnishDesign.expandGroups(state.furniture,selIds()).length>1)return toast(tr('请先按 Esc 返回整组，再调整四向净距','Select the whole group before adjusting clearances'));
   const items=selItems(),ids=items.map(f=>f.id),current=items.length&&directionalMeasurements(items)[direction];if(!current)return;
   const plan=FurnishProject.effectivePlan(PLAN,state),drawing=drawingRotation(),options={...clearanceOptions(items),visibleFurniture:ui.layers.furn};
+  const refKey=m=>JSON.stringify([m?.entity.kind,m?.entity.id,m?.entity.boardKey,m?.entity.moduleKey,m?.a,m?.b]);
+  const measured=refKey(current);
   try{FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,current.distance,options);}catch(e){toast(e.message);return;}
   const before=snap(),planId=PLAN.id,labels=measurementDirectionNames(items),target=measurementReferenceName(current);
   const candidate=value=>{
-    if(PLAN.id!==planId||snap()!==before||selIds().join()!==ids.join()||drawingRotation()!==drawing||ui.layers.furn!==options.visibleFurniture)throw Error(tr('方案已变化，请关闭后重新选择距离','The design changed; close and select the distance again'));
+    if(PLAN.id!==planId||snap()!==before||refKey(directionalMeasurements()[direction])!==measured||selIds().join()!==ids.join()||drawingRotation()!==drawing||ui.layers.furn!==options.visibleFurniture)throw Error(tr('方案已变化，请关闭后重新选择距离','The design changed; close and select the distance again'));
     return FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,value,options);
   };
   function commitGap(moved){
     if(moved.some(next=>Math.hypot(next.cx-getF(next.id).cx,next.cy-getF(next.id).cy)>1e-7))mutate(()=>moved.forEach(next=>Object.assign(getF(next.id),{cx:next.cx,cy:next.cy,...(next.counterLink?{counterLink:next.counterLink}:{})})));
   }
+  const name=items.length===1?nm(items[0].name):tr(`整组 ${items.length} 件`,`${items.length} selected items`),linkedSink=items.length===1&&items[0].counterLink&&FurnishProducts.definition(items[0])?.linkedSurfaceOffset;
   if(anchor?.getClientRects().length){
     document.getElementById('gap-popover')?.remove();
     const pop=document.createElement('div');pop.id='gap-popover';
-    pop.innerHTML=`<b>${esc(labels[direction])} → ${esc(target)}</b><label>mm<input type="number" id="directional-gap-input" min="0" max="20000" value="${Number(current.distance.toFixed(3))}"></label>`;
+    pop.innerHTML=`<b>${esc(name)} · ${esc(labels[direction])} → ${esc(target)}</b><label>mm<input type="number" id="directional-gap-input" min="0" max="20000" value="${Number(current.distance.toFixed(3))}"></label>`;
     document.body.append(pop);
     const r=anchor.getBoundingClientRect(),input=pop.querySelector('input');
     pop.style.left=Math.max(6,Math.min(innerWidth-pop.offsetWidth-6,r.left))+'px';
@@ -321,7 +350,6 @@ function editDirectionalDistance(direction,anchor=svg.querySelector(`#gSel [data
     commitGap(candidate(FurnishQuantity.parse($('#directional-gap-input').value,{base:current.distance,min:0,max:20000})));
     return true;
   }catch(e){$('#directional-gap-error').textContent=e.message;return false;}};
-  const name=items.length===1?nm(items[0].name):tr(`整组 ${items.length} 件`,`${items.length} selected items`),linkedSink=items.length===1&&items[0].counterLink&&FurnishProducts.definition(items[0])?.linkedSurfaceOffset;
   openDialog({floating:true,title:options.fromCenter?tr('编辑灯心距离','Edit center distance'):tr('编辑四向净距','Edit directional clearance'),body:`<p><b>${esc(name)}</b> · ${labels[direction]} → ${esc(target)}</p><label>${options.fromCenter?tr('灯心距离 (mm)','Center distance (mm)'):tr('目标净距 (mm)','Target clearance (mm)')}<input id="directional-gap-input" type="number" min="0" max="20000" step="any" value="${Math.round(current.distance*1000)/1000}"></label><p class="muted">${options.fromCenter?tr('从灯心量起。移动后灯具需留在边界内，并避开实体。','Measured from the light center. Keep the fixture inside the boundary and clear of obstacles.'):linkedSink?tr('在关联模块及台面内调整水槽，保留关联并随橱柜移动、旋转和镜像。超出边界时不应用；保存的测量线保持原位置。','Repositions the sink within its linked module and worktop, retaining the link through cabinet movement, rotation and mirroring. Out-of-bounds edits are rejected; saved measurements stay fixed.'):tr('固定参考实体，所有选中成员沿此方向移动相同距离，保持相对位置。输入 0 可贴边；保存的测量线保持原位置。','Keeps the reference fixed and translates all selected items equally, preserving relative positions. Use 0 for contact. Saved measurements stay fixed.')}</p><p id="directional-gap-error" class="project-error" role="alert"></p>`,actions:[{label:tr('取消','Cancel')},{label:tr('应用距离','Apply distance'),cls:'primary',fn:apply}],onOpen:()=>{const input=$('#directional-gap-input');input.select();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#dlgActions .primary')?.click();}};}});
 }
 function saveDirectionalMeasurements(direction){
@@ -352,7 +380,35 @@ function flushCanvasPointer(cancel=false){
   const event=canvasPointerEvent;canvasPointerEvent=null;
   if(event&&!cancel)processCanvasPointerMove(event);
 }
+// Lock the direction once the first digit is typed. Keep using endDrag so
+// layer checks, history and cancellation remain identical to a pointer drag.
+function typeTravel(e){
+ if(!drag?.moved||drag.kind!=='move'||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.closest?.('input,textarea,select'))return;
+ if(!drag.travel&&!/^[0-9.]$/.test(e.key))return;
+ if(e.key==='Escape')return;
+ if(e.key==='Enter'){
+  e.preventDefault();e.stopImmediatePropagation();if(drag.travel.valid)endDrag(false);return;
+ }
+ if(!/^[0-9.cm+*/()-]$/.test(e.key)&&e.key!=='Backspace')return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const f=getF(drag.id),[x,y]=drag.start[drag.id],dx=f.cx-x,dy=f.cy-y,length=Math.hypot(dx,dy);
+ if(!drag.travel&&!length)return;
+ const step=drag.travel??={x:dx/length,y:dy/length,raw:''};
+ step.raw=e.key==='Backspace'?step.raw.slice(0,-1):(step.raw+e.key).slice(0,160);
+ const hint=$('#modehint');hint.classList.add('show');
+ try{
+  const value=FurnishQuantity.parse(step.raw,{min:0,max:20000});
+  const px=x+step.x*value,py=y+step.y*value;
+  if(px<BOUNDS.x||px>BOUNDS.x+BOUNDS.w||py<BOUNDS.y||py>BOUNDS.y+BOUNDS.h)throw Error('超出画布');
+  for(const id of drag.ids){
+   const item=getF(id);item.cx=drag.start[id][0]+step.x*value;item.cy=drag.start[id][1]+step.y*value;
+  }
+  ui.guides=null;renderFurn();renderFurnitureMovement();step.valid=true;
+  hint.textContent=step.raw+' → '+Number(value.toFixed(3))+' mm · Enter 确认 · Esc 取消';
+ }catch(error){step.valid=false;hint.textContent=step.raw+' · '+error.message+' · Esc 取消';}
+}
 function endDrag(cancel){
+  if(drag?.travel){cancel||=!drag.travel.valid;syncModeHint();}
   flushCanvasPointer(cancel);
   clearTimeout(lpT);
   const d = drag; drag = null; svg.classList.remove('panning');
@@ -390,7 +446,11 @@ function endDrag(cancel){
   if (d.moved){
     if (!['kitchen-run','kitchen-extension','kitchen-divider','assembly-size'].includes(d.kind)&&!d.edge&&!(d.kind==='size'&&(FurnishProducts.slidingResizeFrame(getF(d.id))||globalThis.FurnishCabinet?.supported(getF(d.id))))&&(!d.ids || d.ids.length === 1)){   // 整组变换保留相对位置；普通单件拖完继续推离墙体
       const f = getF(d.id);
-      if (f){ const ox = f.cx, oy = f.cy; pushOut(f,d.kind==='move'?d.axis:undefined); if (Math.hypot(f.cx-ox, f.cy-oy) > 60) toast(tr('已自动避开墙体', 'Moved off the wall automatically')); }
+      if (f){ const ox = f.cx, oy = f.cy; pushOut(f,d.kind==='move'?d.axis:undefined); if(d.travel&&Math.hypot(f.cx-ox,f.cy-oy)>.001){
+        state=JSON.parse(d.before);store.work[PLAN.id]=state;ui.guides=null;renderAll();
+        return toast(tr('指定的位移与墙体冲突，已取消','Travel conflicts with a wall. Move cancelled.'));
+      }
+      if (Math.hypot(f.cx-ox, f.cy-oy) > 60) toast(tr('已自动避开墙体', 'Moved off the wall automatically')); }
     }
     if(d.kind==='move'&&d.ids.length===1){const f=getF(d.id);if(f&&!f.obj&&FurnishProducts.definition(f)?.ceilingPanel){try{Object.assign(f,FurnishCeiling.fitCeilingPanel(FurnishProject.effectivePlan(PLAN,state),f,state.furniture));}catch(error){toast(error.message);}}}
     try{commit(d.before,true,{sceneFirst:true,furnitureEdit:true});}catch(error){toast(error.message);return;}
@@ -406,6 +466,7 @@ function startLongPress(e){
 }
 
 function processCanvasPointerMove(e){
+  if(drag?.travel)return;
   if (touches.has(e.pointerId)) touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (pinch){
     if (touches.size < 2) return;
@@ -523,6 +584,7 @@ function processCanvasPointerMove(e){
 }
 
 function initializeCanvasInteractions(){
+document.addEventListener('keydown',typeTravel,true);
   stageEl=$('#stage');cxEl=$('#cx');cyEl=$('#cy');hoverEl=$('#hover');
 svg.addEventListener('keydown',e=>{const target=e.target.closest('[data-kitchen-gap],[data-distance-edit],[data-kitchen-divider],[data-kitchen-divider-width]');if(ui.tool==='select'&&target&&['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();if(target.dataset.kitchenDividerWidth)editKitchenDivider(target.dataset.kitchenDividerKey,target.dataset.kitchenDividerWidth);else if(target.dataset.kitchenDivider)editKitchenDivider(target.dataset.kitchenDivider);else if(target.dataset.kitchenGap)editKitchenGap(target.dataset.kitchenGap);else editDirectionalDistance(target.dataset.distanceEdit);}});
 // Use painted SVG hits so hidden hobs and empty corners cannot steal a click.

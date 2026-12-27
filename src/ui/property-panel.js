@@ -133,7 +133,7 @@ function renderPanelContent(object=true){
     if(c){const plan=canvasEffectivePlan(),items=(plan.ceilings?.items||[]).filter(v=>c.regionId?v.regionId===c.regionId:v.id===c.id),poly=r?.polygon||(c.kind==='flat'?c.polygon:FurnishCeiling.footprint(c)),m=FurnishCeiling.heightMeasurements(plan,poly,items.map(v=>v.kind==='flat'?v.height:v.height-Math.max(...FurnishCeiling.sectionPoints(v.section).map(p=>p.d)))),fmt=v=>v?Number(v.min.toFixed(1))+(v.max-v.min>.1?'～'+Number(v.max.toFixed(1)):'')+' mm':tr('待核对','Unknown'),p=$('#panel');p.innerHTML=`${propertyObjectHeader(tr('吊顶','Ceiling'),r?.name||c.name)}<section><h3>${tr('标高与面积','Elevation and area')}</h3><dl class="property-facts"><div><dt>${tr('底部距地砖完成面','Above finished floor')}</dt><dd>${fmt(m.aboveFloor)}</dd></div><div><dt>${tr('底部距房顶','Underside to roof')}</dt><dd>${fmt(m.roofGap)}</dd></div></dl><p>${r?tr('独立吊顶区域','Independent ceiling area')+' · '+Math.abs(FurnishCeiling.area(r.polygon)/1e6).toFixed(2)+' m²':tr('旧吊顶构件','Existing ceiling element')}</p><p class="muted">${tr('从底部「编辑吊顶」调整区域和构造。','Use Edit ceiling in the bottom toolbar to adjust the area and construction.')}</p></section>`;return;}
   }
   const p = $('#panel'), ids = object?selIds():[];if(window.FurnishElectricalUI?.panel(p))return;delete p.dataset.bayId;
-  if (ids.length > 1){ p.innerHTML = multiPanel(selItems()); bindDirectionalMeasurementPanel();bindInventoryArrayPanel(); const laundry=laundryGroupHost(selItems());if(laundry)bindKitchenPanel(laundry);return; }
+  if (ids.length > 1){ p.innerHTML = multiPanel(selItems());bindSelectionValues(selItems()); bindDirectionalMeasurementPanel();bindInventoryArrayPanel(); const laundry=laundryGroupHost(selItems());if(laundry)bindKitchenPanel(laundry);return; }
   if (object && ui.sel?.kind === 'furn'){ const f = getF(ui.sel.id); if (f){ if(furnitureError(f)){renderBrokenFurniturePanel(f,p);return;}try{p.innerHTML = furnPanel(f)+(window.FurnishFloorFinishUI?.furniturePanel(f)||'');bindFurnPanel(f);}catch(e){furnitureRenderErrors.set(f.id,e.message||String(e));renderBrokenFurniturePanel(f,p);}return; } }
   if (object && ui.sel?.kind === 'wall' && window.FurnishWorkspace){ window.FurnishWorkspace.wallPanel(ui.sel.id,p); window.FurnishWorkflowTools?.afterPanel(); return; }
   if (object && ui.sel?.kind === 'room'){const rooms=selectedRooms();if(rooms.length===1&&window.FurnishWorkspace?.bayPanel(ui.sel,p))return;p.innerHTML=rooms.length>1?propertyObjectHeader('',panelSelectionName())+roomAreaPanel(rooms):rooms.length?roomPanel(rooms[0]):'';if(rooms.length===1)bindRoomPanel();p.querySelectorAll('[data-area-room]').forEach(b=>b.onclick=()=>toggleRoom(b.dataset.areaRoom));return; }
@@ -368,7 +368,7 @@ function positionFab(){
   // Focus can scroll the clipped stage. Both bars share its positioning origin.
   const stageBottom=bounds.bottom-stage.scrollTop;
   const railTop=rail&&stage.contains(rail)&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:stageBottom;
-  const bottom=Math.max(18,stageBottom-railTop+12);
+  const bottom=Math.max(stage.closest('.side-tools')?58:18,stageBottom-railTop+12);
   fab.style.left='50%';fab.style.top='auto';fab.style.bottom=bottom+'px';fab.style.transform='translateX(-50%)';
   const stackBottom=bottom+fab.offsetHeight+12;
   stage.style.setProperty('--fab-stack-bottom',stackBottom+'px');
@@ -711,12 +711,13 @@ function directionalMeasurementPanel(f,saveAllId='directional-measure-save',comp
  const heightNote=members.map(item=>furnitureDimensionSummary(item,{verticalOnly:true})).join(''),interiorNote=cabinetInteriorMeasurementNote(f),containedBoundary=Object.values(distances).some(m=>m?.containedBoundary),surfaceBoundary=!!interiorNote||containedBoundary||Object.values(distances).some(m=>m?.surfaceBoundary||m?.wallPriority);
  const {boundary,fromCenter}=clearanceOptions(members);
  const controls=`<div class="actions">
+   ${!compact&&!boundary&&!locked&&planVisible()?`<button class="btn" data-pick-reference>${tr('在图上选参照','Pick reference')}</button>`:''}
    ${FurnishSnapping.lightCenter(members)?`<label><input type="checkbox" data-center-origin ${fromCenter?'checked':''}> ${tr('从灯心量起','From light center')}</label>`:''}
  </div>`;
  const basisNote=boundary?tr('按图纸方向量到已保存的框边。移动物体时框保持原位，框内障碍仍参与移动检查。','Drawing axes to the saved box. The box stays fixed during moves. Obstacles still block movement.'):fromCenter?tr('从灯心沿产品四向量到线上最近参照。取消勾选可查看外沿净距。','From the light center to the first reference along each product axis. Uncheck for edge clearance.'):'';
  if(compact)return `${controls}${heightNote}${interiorNote}${containedBoundary?`<p class="measurement-basis">${tr('包络内边距不代表柜内净空；实体重叠仍需核对，确认实际板件后再定位。','Enclosing distances do not confirm internal clearance; check solids before positioning.')}</p>`:''}<div class="fab-distance-grid">${Object.entries(labels).map(([dir,label])=>{const m=distances[dir],name=measurementReferenceName(m);return `<button class="btn fab-gap-choice" data-distance-row="${dir}" data-distance-edit="${dir}" ${!m||locked?'disabled':''} aria-label="${esc(`${label} ${m?Math.round(m.distance)+' mm':''} · ${name}`)}"><span>${label}<b>${m?Math.round(m.distance)+' mm':'—'}</b></span><small>${esc(name)}</small></button>`;}).join('')}</div><p class="muted small">${locked?tr('选中项含锁定家具，请先解锁。','Selection contains locked furniture; unlock first.'):basisNote||tr('单件按产品前后左右，多选按图纸方向；外沿 → 最近参照，点击数值定位，0 可贴边。','Single items use product axes; groups use drawing axes. Edge → nearest reference; click to position, 0 means contact.')}</p><div class="actions">${Object.entries(labels).map(([dir,label])=>`<button class="btn" data-distance-save="${dir}" ${!distances[dir]||distances[dir].distance<1?'disabled':''}>${label}${tr('留图',' · Keep')}</button>`).join('')}<button class="btn" id="${saveAllId}" ${Object.values(distances).some(m=>m&&m.distance>=1)?'':'disabled'}>${tr('全部留在图纸','Keep all on drawing')}</button></div><p class="muted small">${tr('留图后端点固定，不随家具移动。','Kept endpoints stay fixed when furniture moves.')}</p>`;
  return `<div class="mt directional-measurements"><h4>${members.length>1?tr('整组四向净距（2D）','Group clearance in four directions (2D)'):surfaceBoundary?tr('四向实体边界距离（2D）','Distance to entity boundaries (2D)'):tr('四向最近净距（2D）','Nearest clearance in four directions (2D)')}</h4>
- ${heightNote}${interiorNote}
+ ${controls}${heightNote}${interiorNote}
  <p class="measurement-basis">${tr('单件按产品前后左右（与方向标记一致），多选按图纸方向 · 外沿 → 最近参照','Single items use product axes matching the direction markers; groups use drawing axes · edge → nearest reference')}</p>
  ${containedBoundary?`<p class="measurement-basis">${tr('包络内边距量到包含本物体的外框，不代表柜内净空或安装合格；实体重叠仍需核对。','Enclosing distances measure to the outer boundary, without confirming internal space or installation fit. Check solid overlaps separately.')}</p>`:''}
  ${Object.entries(labels).map(([dir,label])=>{const m=distances[dir],name=measurementReferenceName(m),action=m?`${label} ${Math.round(m.distance)} mm · ${tr('外沿到','Edge to')} ${name}`:'';return `<div class="irow" data-distance-row="${dir}"><span class="nm"><b>${label}</b><br><small>${m?esc(tr('外沿 → ','Edge → ')+name):name}</small></span>${m?`<button class="btn" data-distance-edit="${dir}" aria-label="${esc(action)}" title="${tr('输入目标净距并移动物体','Set target clearance and move item')}" ${locked?'disabled':''}>${Math.round(m.distance)} mm</button>`:'<b>—</b>'}<button class="btn" data-distance-save="${dir}" title="${tr('固定当前测量端点，不随家具移动','Keep fixed endpoints; does not follow furniture')}" ${!m||m.distance<1?'disabled':''}>${tr('留图','Keep')}</button></div>`;}).join('')}
@@ -725,6 +726,7 @@ function directionalMeasurementPanel(f,saveAllId='directional-measure-save',comp
  <details class="muted small"><summary>${tr('测量参照与规则','Measurement references and rules')}</summary><p>${tr('单件按产品方向、多选按图纸方向量到投影相交的最近家具、柜体板件或墙窗。高度明确分离的家具不参与；高度未知保守参与，普通圆形按矩形，厨房按台面轮廓。多选按整组外侧轮廓测量。数字定位保持点击时的参照，0 为贴边。','Measures along product axes for one item, drawing axes for groups, to the nearest projected furniture, board, wall or window. Known separated heights are excluded; unknown heights remain included. Curves use rectangles, kitchens use worktop outlines, and groups use their outer contours. Numeric placement fixes the selected reference; 0 means contact.')}${surfaceBoundary?tr(' 完整承托的水槽／灶具优先量到紧邻实体墙；开放方向量到所在模块边界，旧组合量到台面边界。',' Fully supported sinks/hobs use adjoining solid walls first, otherwise their module edge; legacy assemblies use worktop edges.'):''}</p></details></div>`;
 }
 function bindDirectionalMeasurementPanel(){
+  document.querySelector('#panel [data-pick-reference]')?.addEventListener('click',pickGapReference);
   document.querySelectorAll('#panel [data-distance-edit]').forEach(b=>b.onclick=()=>editDirectionalDistance(b.dataset.distanceEdit,b));
   const distanceSave=$('#directional-measure-save');if(distanceSave)distanceSave.onclick=()=>saveDirectionalMeasurements();
   document.querySelectorAll('#panel [data-distance-save]').forEach(b=>b.onclick=()=>saveDirectionalMeasurements(b.dataset.distanceSave));
@@ -918,14 +920,58 @@ function bindFurnPanel(f){
   }
 
 }
+function bindSelectionValues(items){
+ const container=$('#selection-values'),scope=container.querySelector('select'),fields=container.querySelector('.form');
+ const initial=items.map(f=>JSON.stringify(f)),original=items.map(f=>structuredClone(f));
+ const boxes=groupBox(items),locked=items.find(furnitureLocked);
+ function render(){
+  const mode=scope.value,each=mode==='each',spacing=mode==='spacing';
+  fields.replaceChildren();
+  const help=container.querySelector('p');
+  help.textContent=locked?locked.name+' · '+tr('已锁定，请先解锁','Locked. Unlock first.'):each?
+   tr('各自基准 · += 按原值分别增加','Individual anchors · += adds to each value'):
+   spacing?tr('按图纸包络从左或从上排列，首件固定','Use plan bounds, fixing the leftmost or topmost item'):
+   tr('固定左边或上边，按比例调整位置和对应尺寸','Keep left or top edge, scale positions and sizes along one axis');
+  if(locked)return;
+  const ratio=container.querySelector('input[type=checkbox]');
+  ratio.closest('label').hidden=!each||!items.every(FurnishProducts.editableFootprint);
+  for(const key of each?['w','d','bottom']:['w','d']){
+   const bottom=key==='bottom',width=key==='w';
+   const values=original.map(f=>bottom?FurnishProducts.bottomHeight(f):f[key]);
+   const base=spacing?undefined:each?values.every(v=>v===values[0])?values[0]:undefined:width?boxes[2]-boxes[0]:boxes[3]-boxes[1];
+   const label=document.createElement('label'),input=document.createElement('input');
+   label.textContent=bottom?tr('底部离地','Bottom'):spacing?width?tr('水平','Across'):tr('竖向','Down'):width?tr('宽','Width'):tr('深','Depth');
+   input.id='batch-'+key;input.value=Number.isFinite(base)?String(base):'';
+   input.placeholder=spacing?'mm':tr('混合值','Mixed');label.append(input);fields.append(label);
+   const blocked=items.find(f=>bottom?FurnishProducts.bottomMode(f)!==FurnishProducts.bottomMode(items[0]):!spacing&&!FurnishProducts.editableFootprint(f));
+   if(blocked){
+    label.title=blocked.name+' · '+tr('型号或安装基准不兼容','Incompatible item or mounting reference');
+    input.disabled=true;input.value='';input.placeholder=tr('不可用','Unavailable');continue;
+   }
+   FurnishField.bind(input,{base,expression:true,candidate:(_,raw)=>{
+    if(!items.every((f,i)=>getF(f.id)===f&&JSON.stringify(f)===initial[i]))throw Error('选择已变化');
+    const next=FurnishSelectionValues.edit(original,{scope:mode,key,raw,proportional:ratio.checked,locked:f=>furnitureLocked(getF(f.id))});
+    const byId=new Map(next.map(f=>[f.id,f])),work={...state,furniture:state.furniture.map(f=>byId.get(f.id)||f)};
+    FurnishProject.validateWork(structuredClone(work));FurnishLayers.assertEditable(state,work);
+    return next;
+   },commit:next=>mutate(()=>{for(const f of next)state.furniture[state.furniture.indexOf(getF(f.id))]=f;})});
+  }
+ }
+ scope.onchange=render;render();
+}
 function multiPanel(items){
   const [x0,y0,x1,y1] = groupBox(items), btn = (act, icon, label) => `<button class="btn" data-act="${act}" title="${label}" aria-label="${label}">${ico(icon)}</button>`;
   const plan=canvasEffectivePlan(),vertical=items.map(f=>FurnishDesign.furnitureVerticalBounds(f,plan,state.furniture));
   const height=vertical.every(v=>v&&Number.isFinite(v.bottom)&&Number.isFinite(v.top))?Math.round(Math.max(...vertical.map(v=>v.top))-Math.min(...vertical.map(v=>v.bottom))):tr('待核对','Unknown');
   const cost = items.reduce((a, f) => a + FurnishProject.furnitureAmount(f,priceOf), 0);
-  return `${propertyObjectHeader('',panelSelectionName())}<section><h3>${tr('整体尺寸与估价','Overall size and estimate')}</h3>
+  return `${propertyObjectHeader('',panelSelectionName())}
+    <section id="selection-values"><h3>${items.length} ${tr('件 · 编辑范围','items · Edit scope')} · mm</h3>
+    <select aria-label="编辑范围"><option value="each">${tr('每件家具','Each item')}</option><option value="group">${tr('整组选区尺寸','Selection size')}</option><option value="spacing">${tr('仅调整间距','Spacing only')}</option></select>
+    <p class="muted"></p><label><input type="checkbox"> ${tr('本次保持各自宽深比','Keep each aspect ratio')}</label><div class="form"></div></section>
+    <section><h3>${tr('整体尺寸与估价','Overall size and estimate')}</h3>
     <div class="group-dimensions">${propertyMetrics([[tr('宽','Width'),Math.round(x1-x0),'mm'],[tr('深','Depth'),Math.round(y1-y0),'mm'],[tr('高度','Height'),height,typeof height==='number'?'mm':'']])}</div>
     <div class="total"><span>${tr('参考价合计','Reference total')}</span><b>${yen(cost)}</b></div></section>
+    ${directionalMeasurementPanel(items)}
     ${inventoryArrayPanel(items)}${laundryGroupHost(items)?laundryControls(laundryGroupHost(items)):''}
     <section><h3>${tr('对齐与分布','Align and distribute')}</h3>
     <div class="lbl">${tr('对齐','Align')}</div>

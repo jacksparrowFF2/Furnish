@@ -129,3 +129,15 @@ node tests/test-workspace-history.cjs
 - 每次运行的 stress.jsonl 留在 verification.noindex/desktop-verification/workspace-edit-*.noindex/。start 标识即将执行的步骤，异常中断时结合 crash、进程退出原因与桌面日志检查。ms 是操作到相应界面绘制或保存完成的毫秒数，包含自动化操作时间。保存用时指编辑动作结束后额外等待落盘的时间，撤销和重做响应计至绘制。Tab、GPU 和 Browser 是每 150 毫秒采样的进程工作集峰值，heap、total 是步骤末的 JS 堆使用量及分配量，单位均为 MiB。瞬时峰值可能高于采样值。
 - FURNISH_RETAINED=1 仅在测试进程执行回收并记录 retained、页面节点和事件监听数。区分 JS 堆、渲染进程工作集和系统压力。保留堆可能随自动恢复点增加，工作集高峰本身不能证明内存耗尽。
 - 单独检查小方案与大方案交替、家具顺序变化、禁止跨越的撤销边界、撤销后分支和 150 步淘汰。恢复缓存有变化时继续走原有冲突、归档与回写判断。使用 tests/test-repository-workspace.cjs 复核重复启动和缓存内容与回执不符的情形。
+
+## 2026-12-27 桌面操作复验
+
+|原入口|现入口与条件|键盘和保护|验证入口|
+|---|---|---|---|
+|平面工具、图层和图库|设计工作区左列，家具库与已摆放共用左栏，图层保留独立开关|V、B、M、N 和空格沿用，输入中优先编辑|test-workspace-navigation、test-workspace-ui|
+|点击商品、拖入、命令添加|点击进入预览，拖放按落点添加，替换时沿用目标和产品规则|Esc 取消待放，Shift 连续放置|test-ui-rollout、test-catalog-navigation|
+|双击普通家具、底部改尺寸|双击定位右栏，普通可调宽深和中心坐标可直编，专用设计沿原路径|R 旋转，L 锁定，Enter 提交，Esc 还原|test-ui-rollout、test-cabinet-keyboard|
+|标注和净距浮窗|点标注或右栏数值，亦可先选唯一最近参照。底部保留详细入口|无参照或已锁定时不移动。拖动中键入距离，Esc 取消|test-clearance-labels-desktop、test-ui-rollout|
+|多件操作|右栏依次可选逐件、选区、间距。原对齐和分布保留|混合值用 += 等按原值计算，整批检查后一次撤销|test-selection-values、test-ui-rollout|
+|二维、三维和方案讲解|增加联动，采集默认取最近操作视口|分隔线方向键调节，Home 或双击等分，拖动中 Esc 恢复|test-view-switch-desktop、test-ui-rollout、test-presentation-ui|
+|水电、柜体、材质与核对|沿专业工具入口，坐标表和离开保护按编辑器区分，核对详情打开时底栏保留返回|水电 Esc 保留已画点，柜体未应用修改先决定去留|test-utility-planning-ui、test-material-workspace、test-workspace-ui|

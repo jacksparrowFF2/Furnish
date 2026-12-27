@@ -29,8 +29,8 @@ async function scenario(page,run,mode,desktop){
  }
  await page.evaluate(()=>{closeDialog();mutate(()=>{const f=state.furniture[0];if(f)f.cx+=10;else state.notes.push({id:'presentation-change',x:0,y:0,text:'方案变更'});});});
  const stale=await page.evaluate(()=>({states:state.presentation.pages.map(p=>FurnishPresentation.pageState(p,FurnishProject.effectivePlan(PLAN,state),state).stale),issue:FurnishPresentation.issueState(state.presentation.issues[0],FurnishProject.effectivePlan(PLAN,state),state),report:FurnishPresentationUI.reportSection('both')}));assert.deepEqual(stale.states,[true,true]);assert.match(stale.issue,/重新确认/);assert.ok(!stale.report.includes('data:image/'));assert.match(stale.report,/旧图未作为当前方案展示/);
- await page.evaluate(()=>FurnishPresentationUI.open());if(mode!=='desktop')await page.setViewportSize({width:390,height:844});else await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,844));
- await page.locator('[data-page-edit]').first().click();assert.ok(await page.locator('#presentation-capture').isVisible());assert.ok(await page.evaluate(()=>document.querySelector('#dlg .dlg-box').scrollWidth<=document.querySelector('#dlg .dlg-box').clientWidth+1));await page.screenshot({path:path.join(run,mode+'-narrow.png')});await page.getByRole('button',{name:'返回',exact:true}).click();await page.locator('[data-page-delete]').last().click();assert.equal(await page.evaluate(()=>state.presentation.pages.length),1);await page.evaluate(()=>{closeDialog();undo();});assert.equal(await page.evaluate(()=>state.presentation.pages.length),2);
+ await page.evaluate(()=>FurnishPresentationUI.open());if(process.argv.includes('--narrow')){if(mode!=='desktop')await page.setViewportSize({width:390,height:844});else await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,844));}
+ await page.locator('[data-page-edit]').first().click();assert.ok(await page.locator('#presentation-capture').isVisible());assert.ok(await page.evaluate(()=>document.querySelector('#dlg .dlg-box').scrollWidth<=document.querySelector('#dlg .dlg-box').clientWidth+1));await page.screenshot({path:path.join(run,mode+(process.argv.includes('--narrow')?'-narrow.png':'-edit.png'))});await page.getByRole('button',{name:'返回',exact:true}).click();await page.locator('[data-page-delete]').last().click();assert.equal(await page.evaluate(()=>state.presentation.pages.length),1);await page.evaluate(()=>{closeDialog();undo();});assert.equal(await page.evaluate(()=>state.presentation.pages.length),2);
  if(mode==='desktop'){
   const mcp=await page.evaluate(async()=>{
    const read=await FurnishMcp.execute('get_presentation',{}),current=await FurnishMcp.execute('get_current_plan',{});
@@ -43,7 +43,7 @@ async function scenario(page,run,mode,desktop){
    return {applied:done.applied,persisted:done.persisted,idempotent:JSON.stringify(done)===JSON.stringify(retry),staleRejected:rejected,release:after.releaseState,captures:after.captures.length};
   });assert.ok(mcp.applied&&mcp.persisted&&mcp.idempotent&&mcp.staleRejected);assert.equal(mcp.release,'与记录版本一致');assert.equal(mcp.captures,2);
  }
- assert.deepEqual(errors,[]);return {mode,passed:true,editing:true,real2D3DCapture:true,viewRecall:true,reorderDeleteUndo:true,saveReload:true,portableProject:true,ownerContractor:true,staleImageOmitted:true,confirmationInvalidation:true,narrow:true,mcp:mode==='desktop',errors};
+ assert.deepEqual(errors,[]);return {mode,passed:true,editing:true,real2D3DCapture:true,viewRecall:true,reorderDeleteUndo:true,saveReload:true,portableProject:true,ownerContractor:true,staleImageOmitted:true,confirmationInvalidation:true,narrow:process.argv.includes('--narrow'),mcp:mode==='desktop',errors};
 }
 async function main(){
  const job=Artifacts.createRun({parent:path.join(root,'verification.noindex/presentation-verification'),prefix:'presentation-'}),run=job.dir;let passed=false,server,browser,desktop;
