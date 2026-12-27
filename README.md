@@ -69,6 +69,8 @@ PDF 底图导入和项目正式写盘请使用桌面版或本地服务。安装�
 
 ## 开发与贡献
 
+界面改进参考[桌面交互与界面设计规范](docs/UI-DESIGN-STANDARD.md)和[分阶段改进计划](docs/UI-IMPROVEMENT-PLAN.md)。两份文档区分目标体验与当前已实现能力。
+
 网页入口为 `index.html`，前端使用原生 SVG 绘制平面、Three.js 绘制三维，无需前端构建。浏览器和 Node.js 共用 `src/core/` 中的设计、产品和几何规则。桌面入口在 `desktop/`，维护脚本和回归测试分别在 `scripts/` 和 `tests/`。
 
 使用 Node.js 24 从源码启动 Electron：
