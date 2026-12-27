@@ -37,6 +37,32 @@ module.exports=async(p,V)=>{
  }
  for(const [id,key,raw,expected] of cases){
   await open(id);
+  if(id==='shelf'){
+   const display=el('.builder-display summary'),snap=el('[data-builder-snap]'),doors=el('[data-builder-doors]');
+   await display.click();
+   assert.equal(await snap.getAttribute('role'),'switch');
+   await snap.locator('..').click({position:{x:40,y:12}});
+   assert(!await snap.isChecked());
+   await snap.focus();await p.keyboard.press('Space');assert(await snap.isChecked());
+   await doors.selectOption('ghost');
+   assert.equal(await doors.evaluate(n=>n.offsetHeight),30);
+   assert(await undo.isDisabled());
+   const view=el('[data-builder-view]');
+   await view.click();assert.equal(await view.getAttribute('aria-pressed'),'true');
+   await view.click();assert.equal(await view.getAttribute('aria-pressed'),'false');
+   const removable=field('removable');
+   await removable.focus();await p.keyboard.press('Space');
+   assert(await removable.isChecked());
+   assert(await removable.evaluate(n=>n===document.activeElement),'restore checkbox focus after redraw');
+   await V.screenshot('controls');
+   const theme=await p.evaluate(()=>{const root=document.documentElement,old=root.dataset.theme;root.dataset.theme='dark';return old;});
+   await p.evaluate(()=>Promise.all(document.querySelector('#dlg').getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished.catch(()=>{}))));
+   assert.equal(await el('#editor-strip input').evaluate(n=>getComputedStyle(n).backgroundColor),await doors.evaluate(n=>getComputedStyle(n).backgroundColor));
+   await V.screenshot('controls-dark');
+   await p.evaluate(old=>{if(old)document.documentElement.dataset.theme=old;else delete document.documentElement.dataset.theme;},theme);
+   await undo.click();assert(!await removable.isChecked());
+   await doors.selectOption('auto');await display.click();
+  }
   const before=await saved(id),input=field(key),original=await input.inputValue();
   const summary=el('[data-component-measures]'),old=await summary.count()?await summary.textContent():null;
   await preview(input,raw);

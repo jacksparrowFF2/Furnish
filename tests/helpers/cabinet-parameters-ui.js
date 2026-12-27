@@ -36,6 +36,15 @@ module.exports=async(p,V)=>{
  };
  const corner=k=>'[data-corner-field="'+k+'"]',field=k=>'[data-builder-value="'+k+'"]';
  await open('corner');
+ const part=el('[data-corner-pick]');
+ await part.click();assert.equal(await part.getAttribute('aria-pressed'),'true');
+ const hand=el(corner('hand')+':checked'),initial=await hand.inputValue();
+ await hand.focus();await p.keyboard.press('ArrowRight');
+ assert.notEqual(await hand.inputValue(),initial);
+ assert(await hand.evaluate(n=>n===document.activeElement),'restore radio focus after redraw');
+ await V.screenshot('corner-options');
+ await el('[data-corner-undo]').click();
+ assert.equal(await hand.inputValue(),initial);
  const width=corner('w'),plan=el('[data-corner-plan]');
  await preview(width,'+=5cm');
  assert.match(await plan.textContent(),/A 950/);
