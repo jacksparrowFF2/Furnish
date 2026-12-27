@@ -1326,3 +1326,5 @@ body label.quantity-label:focus-within{border-color:var(--accent)}
 body label.quantity-label input.quantity{background:transparent;border:0;min-width:0;width:100%;height:28px;padding:0;text-align:right;font:12px var(--mono);color:var(--s-ink);box-shadow:none}
 body label.quantity-label small{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;cursor:default;color:var(--accent)}
 body label.quantity-label input[aria-invalid=true]+small{color:var(--s-danger)}
+#gap-popover{position:fixed;z-index:120;width:212px;background:var(--s-panel);color:var(--s-ink);padding:10px;box-shadow:var(--shadow-md);border:1px solid var(--s-line);border-radius:10px;font-size:12px}
+#gap-popover b{display:block;margin-bottom:6px;overflow-wrap:anywhere}

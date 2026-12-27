@@ -481,9 +481,7 @@ function cmdSource(){
   ROOMS.forEach(r => items.push({g:tr('房间', 'Rooms'), icon:'target', zh:`定位房间：${state.rooms[r.id].name}`, en:`Go to room: ${EN(state.rooms[r.id].name)}`,
     run:() => { select({kind:'room', id:r.id}); if (is3D()) window.View3D.flyToRoom(r.id); else zoomToBox(bbox(r.poly), 400); }, key:`${roomAreaText(canvasEffectivePlan(),r.id,true)}`}));
   libAll().forEach(c => c.items.forEach(it => items.push({g:tr('添加家具', 'Add furniture'), icon:'plus', zh:`添加：${it[1]}`, en:`Add: ${EN(it[1])}`, run:() => {
-    const p = ui.sel?.kind === 'room' ? (b => ({x:(b[0]+b[2])/2, y:(b[1]+b[3])/2}))(bbox(ROOMS.find(r => r.id === ui.sel.id).poly))
-      : is3D() ? (r => window.View3D.groundAt(r.left + r.width/2, r.top + r.height/2))($('#stage').getBoundingClientRect()) : null;
-    const center=drawingCenter();addItem(it, p?.x ?? center.x, p?.y ?? center.y); }, key:`${it[2]}×${it[3]}`})));
+    startPlacement(it); }, key:`${it[2]}×${it[3]}`})));
   state.furniture.forEach(f => items.push({g:tr('已摆放', 'Placed'), icon:'target', zh:`定位：${f.name}`, en:`Locate: ${EN(f.name)}`, run:() => focusItem(f.id), key:`${f.w}×${f.d}`}));
   return items;
 }
@@ -923,12 +921,15 @@ function buildLib(){
   $('#catalog-result')?.replaceChildren(document.createTextNode(tr(`${count} 个条目` ,`${count} items`)));
   $('#lib').innerHTML = (html || `<div class="hint catalog-empty"><b>${tr('没有匹配的家具', 'No matching furniture')}</b><p>${tr(libUI.collection==='favorites'?'点击条目上的爱心，收藏常用家具；收藏保存在本机。':libUI.collection==='custom'?'可用右上角“自定义”创建自己的家具，或放宽筛选条件。':'试试其他关键词，或清除分类、用途与尺寸筛选。',libUI.collection==='favorites'?'Use the heart on an item to save it on this device.':libUI.collection==='custom'?'Create an item with Custom, or clear the filters.':'Try other keywords or clear the filters.')}</p><button class="btn outline" data-catalog-reset>${tr('清除筛选','Clear filters')}</button></div>`) +
     `<div class="hint">${tr(
-    panels?'点击添加或拖至画布。安装位置和高度在右侧调整。':window.FurnishCatalog?.active()?'点击家具预览替换；确认前不会修改方案，可切换分类或搜索其他产品。':`家具按真实尺寸（mm）绘制。${COARSE ? '点一下放到画面中央，或按住向右拖到平面图 / 3D 地面上的指定位置（上下滑动为滚动列表）。' : '点击添加到画面中央，或直接拖到平面图 / 3D 地面上。'}添加后可在右侧修改宽深与颜色。`,
-    panels?'Click to add or drag onto the canvas. Adjust placement and height on the right.':`Furniture is drawn at real size (mm). ${COARSE ? 'Tap to place at the center, or hold and drag right onto the plan / 3D floor (swipe up/down to scroll).' : 'Click to add at the center, or drag onto the plan / 3D floor.'} Edit size and color in the right panel afterwards.`)}</div>`;
+    '单击后在画布落位，或直接拖入。Shift 连续放置，Esc 取消。','Click then place, or drag onto the canvas. Shift repeats. Esc cancels.')} </div>`;
   document.querySelectorAll('#lib .item').forEach(el => el.addEventListener('pointerdown', e => {
     if (e.button || e.target.closest('button')) return;
     libDrag = {el, id:e.pointerId, sx:e.clientX, sy:e.clientY, it:itemOf(el), ghost:null};
   }));
+  for(const card of document.querySelectorAll('#lib .item')){
+    card.tabIndex=0;card.setAttribute('role','button');
+    card.onkeydown=e=>{if(e.target===card&&['Enter',' '].includes(e.key)){e.stopPropagation();e.preventDefault();startPlacement(itemOf(card));}};
+  }
   if(window.FurnishCatalog?.active())document.querySelectorAll('#lib .item').forEach(el=>{el.tabIndex=0;el.setAttribute('role','button');el.title='选择此家具预览替换';el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();window.FurnishCatalog.choose(itemOf(el));}};});
   document.querySelectorAll('#lib [data-favorite]').forEach(b=>b.onclick=()=>toggleCatalogFavorite(itemOf(b.closest('.item'))));
   document.querySelectorAll('#lib [data-catalog-details]').forEach(b=>b.onclick=()=>window.FurnishCatalog?.details(itemOf(b.closest('.item'))));
@@ -948,12 +949,58 @@ const itemOf = el => { const [ci, ii] = el.dataset.key.split(':').map(Number); r
 
 // 家具库拖放：用 pointer 事件实现（iPad 上 HTML5 拖放不可靠）。
 // 列表设置了 touch-action:pan-y，竖向滑动交给浏览器滚动（会触发 pointercancel），横向拖动才开始拖放。
+let pendingPlacement=null;
+function cancelPlacement(){
+  if(!pendingPlacement)return;
+  pendingPlacement.ghost.remove();pendingPlacement=null;syncModeHint();
+}
+function startPlacement(it){
+  if(window.FurnishCatalog?.active())return FurnishCatalog.choose(it);
+  cancelPlacement();setTool('select');closeFabEditor(false);
+  const ghost=document.createElement('div');ghost.id='ghost';ghost.hidden=true;
+  ghost.innerHTML=`<svg viewBox="${-it[2]/2} ${-it[3]/2} ${it[2]} ${it[3]}">${catalogPlanSVG(it)}</svg>`;
+  document.body.append(ghost);
+  pendingPlacement={it,ghost,owner:state,mode:ui.planMode};
+  drawer('lib',false);
+  const hint=$('#modehint');hint.textContent=nm(it[1])+tr(' · 点击画布放置 · Shift 连续 · Esc 取消',' · Click to place · Shift repeats · Esc cancels');hint.classList.add('show');
+}
+function placementPoint(e){
+  const {owner,mode}=pendingPlacement;
+  if(owner!==state||mode!==ui.planMode||ui.tool!=='select'||!$('#dlg').hidden){cancelPlacement();return;}
+  return dropPoint(e.clientX,e.clientY);
+}
+window.addEventListener('pointermove',e=>{
+  if(!pendingPlacement)return;
+  const {it,ghost}=pendingPlacement,point=placementPoint(e);
+  ghost.hidden=!point;if(!point)return;
+  const scale=point.s||.05;
+  Object.assign(ghost.style,{width:it[2]*scale+'px',height:it[3]*scale+'px',left:e.clientX+'px',top:e.clientY+'px',opacity:'.6'});
+},true);
+window.addEventListener('pointerdown',e=>{
+  if(!pendingPlacement)return;
+  if(e.button!==0||!e.target.closest?.('#plan,#view3d canvas')){cancelPlacement();return;}
+  e.preventDefault();e.stopImmediatePropagation();
+  if(placementPoint(e))pendingPlacement.pointer=e.pointerId;
+},true);
+window.addEventListener('pointerup',e=>{
+  if(!pendingPlacement||pendingPlacement.pointer!==e.pointerId)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const {it}=pendingPlacement,p=placementPoint(e);cancelPlacement();
+  if(p){addItem(it,p.x,p.y);if(e.shiftKey&&$('#dlg').hidden)startPlacement(it);}
+},true);
+window.addEventListener('pointercancel',cancelPlacement);
+window.addEventListener('blur',cancelPlacement);
+window.addEventListener('keydown',e=>{
+  if(!pendingPlacement||e.isComposing)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancelPlacement();}
+  else if(!['Shift','Alt','Control','Meta'].includes(e.key))cancelPlacement();
+},true);
 let libDrag = null;
 // 屏幕坐标 → 户型坐标（mm）。2D 取平面图坐标，3D 取射线与地面的交点；s = 该处每 mm 的屏幕像素数
 function dropPoint(x, y){
   const r = $('#stage').getBoundingClientRect();
   if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
-  if (document.elementFromPoint(x, y)?.closest('aside.open,#fab,#fab-editor,#fab-dock,#walkOverlay,#joy,#walkExit')) return null;
+  if (!document.elementFromPoint(x,y)?.closest('#plan,#view3d canvas'))return null;
   if (is3D()) return window.View3D?.groundAt(x, y) || null;
   const canvas=svg.getBoundingClientRect();if(x<canvas.left||x>canvas.right||y<canvas.top||y>canvas.bottom)return null;
   const p = toMM({clientX:x, clientY:y}); return {x:p.x, y:p.y, s:view.s};
@@ -988,13 +1035,7 @@ function endLibDrag(e, ok){
     return;
   }
   if (!ok) return;
-  // 轻点：放到选中房间中心，否则放到画面中心（3D 取屏幕中心对应的地面位置）
-  let p = null;
-  if (ui.sel?.kind === 'room'){ const b = bbox(ROOMS.find(r => r.id===ui.sel.id).poly); p = {x:(b[0]+b[2])/2, y:(b[1]+b[3])/2}; }
-  else if (is3D()){ const r = $('#stage').getBoundingClientRect(); p = window.View3D.groundAt(r.left + r.width/2, r.top + r.height/2); }
-  if (!p) p = drawingCenter();
-  addItem(d.it, p.x, p.y);
-  closeDrawers();
+  startPlacement(d.it);
 }
 addEventListener('pointerup', e => endLibDrag(e, true));
 addEventListener('pointercancel', e => endLibDrag(e, false));

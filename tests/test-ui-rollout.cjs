@@ -50,6 +50,21 @@ async function main(){
  assert.equal((await read()).x,1850);
  await key('Escape');await loc('#fX').fill('1800-18*2');await key('Enter');
  assert.equal((await read()).x,1764);await page.evaluate(()=>undo());assert.equal((await read()).x,1850);
+ await loc('#fW').fill('1800-18*2');await key('Tab');
+ assert.equal(await page.evaluate(()=>getF('fixture-sofa').w),1764);
+ await page.evaluate(()=>undo());
+ for(const [dir,value] of [['l',50],['t',30]]){
+  await click('#panel [data-distance-edit="'+dir+'"]');
+  await loc('#gap-popover input').fill(String(value),{timeout:2500});await key('Enter');
+  assert.equal(await page.evaluate(d=>Math.round(directionalMeasurements()[d].distance),dir),value);
+ }
+ await page.evaluate(()=>{undo();undo();drawer('lib',true)});
+ await loc('#libSearch').fill('沙发');await click('#lib .catalog-item-thumb');
+ assert.equal((await read()).count,1);await key('Escape');assert.equal((await read()).count,1);
+ await page.evaluate(()=>drawer('lib',true));await click('#lib .catalog-item-thumb');
+ await page.waitForTimeout(350);
+ const dest=await point(3700,3000);await page.mouse.move(...dest);await shot('ghost');await page.mouse.click(...dest);
+ assert.equal((await read()).count,2);await page.evaluate(()=>undo());assert.equal((await read()).count,1);
  const routes=[];
  for(const [toggle,button,rows,cancel] of [['wiring','[data-wire-new="power"]','[data-wire-remove]','#wiring-cancel'],['water','[data-water-new="cold"]','[data-remove]','[data-cancel]']]){
   await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);

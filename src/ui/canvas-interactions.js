@@ -293,17 +293,32 @@ function editKitchenGap(key){
  const apply=()=>{try{if(PLAN.id!==planId||snap()!==before)throw Error('方案已变化，请重新打开间距输入');const input=$('#kitchen-gap-input');if(!input.value.trim())throw Error('请输入预留间距');const next=FurnishSnapping.setKitchenGap(getF(hostId),key,row.reference.id,Number(input.value),{furniture:state.furniture,scale});if(JSON.stringify(next)!==JSON.stringify(getF(hostId)))mutate(()=>Object.assign(getF(hostId),next));return true;}catch(e){$('#kitchen-gap-error').textContent=e.message;return false;}};
  openDialog({floating:true,title:'厨房边界预留间距',body:`<p><b>${esc(K.runName(f,row.run))}${row.kind==='outer'?'外边':'末端边'}</b> → ${esc(row.reference.name||'参考家具')}</p><label>预留间距 mm<input id="kitchen-gap-input" type="number" min="0" max="20000" step="any" value="${Math.max(0,row.gap)}"></label><p class="muted">只调整${target}，固定对侧和内侧；中间模块宽度、其他排柜深和薄柜尺寸保持，参考家具固定。输入 0 可贴边。</p><p id="kitchen-gap-error" class="project-error" role="alert"></p>`,actions:[{label:'取消'},{label:'应用间距',cls:'primary',fn:apply}],onOpen:()=>{const input=$('#kitchen-gap-input');input.select();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#dlgActions .primary')?.click();}};}});
 }
-function editDirectionalDistance(direction){
+function editDirectionalDistance(direction,anchor=svg.querySelector(`#gSel [data-distance-edit="${direction}"]`)){
   if(ui.sel?.memberOf&&selIds().length===1&&FurnishDesign.expandGroups(state.furniture,selIds()).length>1)return toast(tr('请先按 Esc 返回整组，再调整四向净距','Select the whole group before adjusting clearances'));
   const items=selItems(),ids=items.map(f=>f.id),current=items.length&&directionalMeasurements(items)[direction];if(!current)return;
   const plan=FurnishProject.effectivePlan(PLAN,state),drawing=drawingRotation(),options={...clearanceOptions(items),visibleFurniture:ui.layers.furn};
   try{FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,current.distance,options);}catch(e){toast(e.message);return;}
   const before=snap(),planId=PLAN.id,labels=measurementDirectionNames(items),target=measurementReferenceName(current);
-  const apply=()=>{try{
-    if(PLAN.id!==planId||snap()!==before||drawingRotation()!==drawing||ui.layers.furn!==options.visibleFurniture)throw Error(tr('方案已变化，请关闭后重新选择距离','The design changed; close and select the distance again'));
-    const input=$('#directional-gap-input');if(!input.value.trim())throw Error(tr('请输入目标净距','Enter a target clearance'));
-    const moved=FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,Number(input.value),options);
+  const candidate=value=>{
+    if(PLAN.id!==planId||snap()!==before||selIds().join()!==ids.join()||drawingRotation()!==drawing||ui.layers.furn!==options.visibleFurniture)throw Error(tr('方案已变化，请关闭后重新选择距离','The design changed; close and select the distance again'));
+    return FurnishDesign.placeSelectionAtDirectionalGap(plan,state,ids,direction,value,options);
+  };
+  function commitGap(moved){
     if(moved.some(next=>Math.hypot(next.cx-getF(next.id).cx,next.cy-getF(next.id).cy)>1e-7))mutate(()=>moved.forEach(next=>Object.assign(getF(next.id),{cx:next.cx,cy:next.cy,...(next.counterLink?{counterLink:next.counterLink}:{})})));
+  }
+  if(anchor?.getClientRects().length){
+    document.getElementById('gap-popover')?.remove();
+    const pop=document.createElement('div');pop.id='gap-popover';
+    pop.innerHTML=`<b>${esc(labels[direction])} → ${esc(target)}</b><label>mm<input type="number" id="directional-gap-input" min="0" max="20000" value="${Number(current.distance.toFixed(3))}"></label>`;
+    document.body.append(pop);
+    const r=anchor.getBoundingClientRect(),input=pop.querySelector('input');
+    pop.style.left=Math.max(6,Math.min(innerWidth-pop.offsetWidth-6,r.left))+'px';
+    pop.style.top=(r.bottom+140<innerHeight?r.bottom+6:Math.max(6,r.top-132))+'px';
+    FurnishField.bind(input,{base:current.distance,candidate,commit:commitGap});
+    input.addEventListener('blur',()=>pop.remove());input.focus();return;
+  }
+  const apply=()=>{try{
+    commitGap(candidate(FurnishQuantity.parse($('#directional-gap-input').value,{base:current.distance,min:0,max:20000})));
     return true;
   }catch(e){$('#directional-gap-error').textContent=e.message;return false;}};
   const name=items.length===1?nm(items[0].name):tr(`整组 ${items.length} 件`,`${items.length} selected items`),linkedSink=items.length===1&&items[0].counterLink&&FurnishProducts.definition(items[0])?.linkedSurfaceOffset;
