@@ -30,7 +30,7 @@ const FurnishField=(()=>{
   }
   host.append(projection);
  }
- function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String}){
+ function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,scope="#panel"}){
   if(!input||input.disabled)return;
   const label=input.closest('label'),original=input.value;
   const options={base,unit,min:input.min===''?-Infinity:Number(input.min),max:input.max===''?Infinity:Number(input.max)};
@@ -50,6 +50,7 @@ const FurnishField=(()=>{
   function stop(save){
    if(!active)return;
    clearTimeout(timer);active=false;gesture=null;current=null;clear();message();
+   if(input.isConnected)restore?.();
    const raw=input.value;input.value=original;
    if(!save||raw===original||!input.isConnected)return;
    try{
@@ -72,7 +73,7 @@ const FurnishField=(()=>{
     try{const number=read();if(!Number.isFinite(number))return;input.value=String(Number((number+(e.key==='ArrowUp'?1:-1)*FurnishQuantity.step(kind,e)).toFixed(8)));update();}catch{update();}
    }
    if(e.key==='Enter'||e.key==='Tab'){
-    const fields=[...document.querySelectorAll('#panel .quantity:enabled')].filter(el=>el.getClientRects().length);
+    const fields=[...document.querySelectorAll(scope+' .quantity:enabled')].filter(el=>el.getClientRects().length);
     const next=fields[fields.indexOf(input)+(e.shiftKey?-1:1)];
     if(e.key==='Tab'&&(!fields.includes(input)||!next))return;
     e.preventDefault();e.stopPropagation();
