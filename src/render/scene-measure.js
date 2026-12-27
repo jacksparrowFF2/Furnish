@@ -101,7 +101,7 @@ function create({THREE,stage,canvas,displayCamera,projectPoint,hitAt,available,n
   if(!available()||!document.getElementById('dlg').hidden||e.target.closest('input,select,textarea,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
   const key=e.key.toLowerCase();if(enabled&&key==='shift'){shift=true;status();update();}
   else if(key==='m'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)set(!enabled);}
-  else if(enabled&&['escape','v','delete','backspace'].includes(key)){e.preventDefault();e.stopImmediatePropagation();if(key==='delete'||key==='backspace')clear();else set(false);}
+  else if(enabled&&['escape','v','delete','backspace'].includes(key)){e.preventDefault();e.stopImmediatePropagation();if(key==='delete'||key==='backspace'||key==='escape'&&a&&!b)clear();else set(false);}
  },true);
  window.addEventListener('keyup',e=>{if(e.key==='Shift'){shift=false;if(enabled){status();update();}}},true);
  window.addEventListener('blur',()=>{shift=false;down=null;if(enabled){status();update();}});

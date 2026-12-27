@@ -1,0 +1,56 @@
+/* Production desktop acceptance. All edits run in a private copy and profile. */
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto');
+const {_electron}=require("playwright");
+const {createRun}=require('../scripts/lib/test-artifacts.cjs');
+const root=path.resolve(__dirname,'..');
+const source=path.join(root,'tests/fixtures/fictional-workspace.furnish.json');
+const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+async function main(){
+ const before=hash(source),job=createRun({parent:path.join(root,'verification.noindex/ui-rollout'),prefix:'verification-'}),run=job.dir;
+ let desktop,passed=false;const errors=[];
+ try{
+  const isolated=job.workspace('workspace',root);
+  job.copy(source,'workspace/projects/workspace.furnish.json',{disposable:false});
+  const server=http.createServer();await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(r=>server.close(r));
+  const env={...process.env,FURNISH_DESKTOP_ROOT:isolated,FURNISH_DESKTOP_PROFILE:job.discard('profile'),FURNISH_PORT:String(port),FURNISH_MCP_DISABLE:'1'};delete env.ELECTRON_RUN_AS_NODE;
+  desktop=await _electron.launch({executablePath:require('../scripts/launch-desktop.cjs').desktopExecutable(root),env,timeout:60000});
+  const page=await desktop.firstWindow();page.setDefaultTimeout(25000);page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',async dialog=>{
+   try{if(dialog.type()==='beforeunload')await dialog.accept();else await dialog.dismiss();}
+   catch(error){if(!error.message.includes('No dialog is showing'))errors.push(error.message);}
+  });
+  await page.waitForURL(`http://127.0.0.1:${port}/`);await page.waitForFunction(()=>!repositoryBooting&&!!window.FurnishWorkflowTools);
+  await page.locator('#repository-loading').waitFor({state:'hidden'});
+  assert.deepEqual(errors,[],'desktop boot must have no renderer exceptions');
+  const resize=async width=>{await desktop.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setContentSize(w,960),width);await page.waitForFunction(w=>Math.abs(innerWidth-w)<=1,width);await page.waitForTimeout(400);};
+  await resize(1440);
+ const key=k=>page.keyboard.press(k),loc=s=>page.locator(s),click=s=>loc(s).first().click({timeout:3000});
+ const shot=name=>page.screenshot({path:path.join(run,name+'.png'),scale:'css'});
+ const point=(x,y)=>page.evaluate(([x,y])=>{const r=svg.getBoundingClientRect();return [r.left+(x-view.x0)*view.s,r.top+(y-view.y0)*view.s]},[x,y]);
+ console.log(run);
+ await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
+ await page.waitForTimeout(450);await shot('start');
+ const read=()=>page.evaluate(()=>({x:getF('fixture-sofa').cx,angle:getF('fixture-sofa').rot,count:state.furniture.length,history:undoStack.length,rows:[...document.querySelectorAll('#lib .item')].filter(n=>{const r=n.getBoundingClientRect();return r.height&&r.top>0&&r.bottom<=innerHeight}).length,fields:[...document.querySelectorAll('#panel input:enabled')].map(n=>n.id)}));
+ const start=await read();console.log(start);
+ await loc('#fX').fill('2000',{timeout:3000});await key('Escape');await key('Tab');
+ const cancelled=await read();console.log(cancelled);
+ assert.deepEqual(cancelled,start);
+ await page.mouse.dblclick(...await point(1850,750));const after=await read();console.log(after);
+ await shot('detail');
+ await key('Escape');await page.evaluate(()=>{selectIds(['fixture-sofa']);document.activeElement.blur()});await key('r');assert.equal((await read()).angle,90);await page.evaluate(()=>undo());
+ const routes=[];
+ for(const [toggle,button,rows,cancel] of [['wiring','[data-wire-new="power"]','[data-wire-remove]','#wiring-cancel'],['water','[data-water-new="cold"]','[data-remove]','[data-cancel]']]){
+  await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);
+  await click(button);
+  for(const x of [1500,2500])await page.mouse.click(...await point(x,2300));
+  const count=()=>loc('#panel '+rows).count(),initial=await count();await key('Escape');const kept=await count();await page.mouse.click(...await point(3000,2300));
+  routes.push([initial,kept,await count()]);console.log(routes);
+  if(kept)await click('#panel '+cancel);
+  await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);
+ }
+ assert.deepEqual(cancelled,start);assert.equal(after.angle,0);assert.deepEqual(routes,[[2,2,3],[2,2,3]]);assert.deepEqual(errors,[]);assert.equal(hash(source),before);
+ passed=true;
+ }finally{try{if(desktop)await desktop.close()}finally{job.finish(passed)}}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

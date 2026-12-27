@@ -240,7 +240,7 @@ globalThis.FurnishWiringUI=(()=>{
   const plan=canvasEffectivePlan(),byId=new Map(state.furniture.map(f=>[f.id,f]));
   const rows=routes().map(route=>({route,...geometry(route,plan,byId)}));
   node.innerHTML=`<section class="electrical-panel"><div class="actions"><button class="btn" id="wiring-back">返回插座布置</button><button class="btn primary" id="wiring-edit-2d">返回二维编辑</button></div><h3>三维布线</h3><label>显示方式<select id="wiring-scene-mode"><option value="trace">透视走线</option><option value="conduit" ${conduitView?'selected':''}>实体线管</option></select></label><p class="muted">${conduitView?'实体线管按实际外径显示，橙色标记表示弯管放不下。':'网线被遮挡的部分淡显，短跳线圆角仅用于预览。'}点击线路可单独查看，再点恢复全部。${routeDraft?' 返回二维可继续编辑草稿。':''}</p><p class="wiring-summary">${totals(rows)}</p>${rows.length?`<ul class="wiring-list">${rows.map(({route,length})=>`<li><button class="btn" data-wire-inspect="${esc(route.id)}" aria-pressed="${route.id===inspectedId}"><span><span class="wiring-swatch" data-wire-kind="${route.kind}" aria-hidden="true"></span>${esc(route.name)}</span><small>${diameterText(route)} · ${metres(length)}</small></button></li>`).join('')}</ul>`:''}</section>`;
-  node.querySelector('#wiring-back').onclick=()=>{leave();refresh();};
+  node.querySelector('#wiring-back').onclick=close;
   node.querySelector('#wiring-edit-2d').onclick=()=>setView('2d');
   node.querySelector('#wiring-scene-mode').onchange=e=>{
    conduitView=e.target.value==='conduit';
@@ -253,8 +253,6 @@ globalThis.FurnishWiringUI=(()=>{
    window.View3D.sync();
   };
  }
- document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&active()&&current()&&$('#dlg').hidden){e.stopImmediatePropagation();draft=null;refresh();}
- },true);
+
  return {active,close,hasDraft:()=>!!current(),open,leave,draw,pointer,panel,sceneOverlay,colors};
 })();

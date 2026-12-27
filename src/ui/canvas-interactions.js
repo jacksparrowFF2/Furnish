@@ -660,7 +660,12 @@ svg.addEventListener('dblclick', e => {
         if(selIds().length===1&&ui.sel.id===id)$('#fab [data-fab-edit="size"]')?.click();
         return;
       }
-      rotateSel(90);
+      if(selIds().length!==1||ui.sel.id!==id)return;
+      drawer('panel',true);
+      const field=$('#fX');
+      field?.scrollIntoView({block:'nearest'});
+      if(furnitureLocked(getF(id)))toast(tr('已锁定，请先解锁再调整位置','Locked. Unlock to move.'));
+      else field?.focus({preventScroll:true});
       return;
     }
     const room=target?.closest('[data-room]')?.dataset.room;

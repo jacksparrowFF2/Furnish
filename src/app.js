@@ -555,7 +555,25 @@ $('#emptyHint').addEventListener('click', e => { const b = e.target.closest('[da
 initializeCanvasInteractions();
 
 /* ======================= 键盘 ======================= */
+// Capture before floating editors and route tools. Restore the native edit
+// buffer before blur so a delayed change cannot commit the cancelled text.
+const editStart=new WeakMap();
+window.addEventListener('focusin',({target})=>{
+  if(target.matches?.('#panel input,#fab-editor input,#dlg input,#panel textarea') &&
+     ['number','text','textarea'].includes(target.type))editStart.set(target,target.value);
+},true);
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(e.isComposing||e.keyCode===229){e.stopImmediatePropagation();return;}
+  const input=e.target;
+  if(!editStart.has(input)||input.value===editStart.get(input)&&!input.validity.badInput)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  input.value=editStart.get(input);
+  if(input.closest('.electrical-panel'))input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.blur();
+},true);
 document.addEventListener('keydown', e => {
+  if(e.defaultPrevented||e.isComposing)return;
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){
     e.preventDefault();if(e.repeat)return;
     // Commit an ordinary property input before saving; modal drafts keep their
@@ -596,7 +614,12 @@ document.addEventListener('keydown', e => {
   else if (k === 'h') flipSel();
   else if (k === 'l') lockSel();
   else if (k === 'delete' || k === 'backspace'){ e.preventDefault(); deleteSel(); }
-  else if (k === 'escape'){ if (ui.mA){ ui.mA = null; renderMeasure(); } else { if (ui.tool !== 'select') setTool('select'); if(ui.sel?.memberOf)selectIds([ui.sel.id]);else select(null); } }
+  else if (k === 'escape'){ if(drag)endDrag(true);
+    else if(ui.mA){ui.mA=ui.mCur=ui.mSnap=null;renderMeasure();}
+    else if(ui.tool!=='select')setTool('select');
+    else if(window.FurnishWiringUI?.hasDraft()||window.FurnishWaterUI?.hasDraft()){
+      toast(tr('草稿已保留，可继续取点、保存或放弃','Draft kept. Continue, save or discard.'));
+    }else { if(ui.sel?.memberOf)selectIds([ui.sel.id]);else select(null); } }
   else if (k.startsWith('arrow') && selIds().length){
     e.preventDefault();if(is3D()&&!ui.sceneMove)return; const st = e.shiftKey ? 100 : 10, items = movable(selItems()); if (!items.length) return;
     const dx = k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, dy = k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0;
@@ -799,7 +822,7 @@ function openHelp(){
       ['Ctrl+A','全选家具','Select all'],['Delete','删除','Delete'],['R / Shift+R','旋转 90°','Rotate 90°'],['H','左右镜像','Mirror'],['L','锁定 / 解锁','Lock / unlock'],
       [tr('方向键','Arrows'),'微调 10mm（Shift 100mm）','Nudge 10mm (Shift 100mm)']])}
     ${g(tr('鼠标 / 触屏', 'Mouse / touch'), [[tr('Shift+点击','Shift+click'),'加入 / 移出选择','Add / remove from selection'],[tr('Shift+拖动','Shift+drag'),'在空白处框选','Box select on empty space'],
-      [tr('右键 / 长按','Right-click / long-press'),'操作菜单','Action menu'],[tr('双击家具','Double-click'),'进入组内编辑，未打组时旋转 90°','Edit group members or rotate ungrouped furniture 90°'],[tr('拖顶部圆点','Top dot'),'旋转（Shift 任意角度）','Rotate (Shift = free)'],
+      [tr('右键 / 长按','Right-click / long-press'),'操作菜单','Action menu'],[tr('双击家具','Double-click'),'编辑组内成员、柜体结构或家具属性','Edit members, cabinet structure or properties'],[tr('拖顶部圆点','Top dot'),'旋转（Shift 任意角度）','Rotate (Shift = free)'],
       [tr('拖右侧／下方白色手柄','Right / bottom white handle'),'单独调整宽／深','Resize width / depth'],[tr('拖角落橙色方块','Orange corner square'),'同时调整宽深','Resize both'],[tr('双指','2 fingers'),'缩放 / 平移','Zoom / pan']])}
     ${g(tr('3D 漫游', '3D walk'), [['W A S D','移动','Move'],['Shift','快走','Run'],['E','开关正前方的门','Toggle door ahead'],['Esc','暂停','Pause']])}
   </div>`,onOpen:()=>{$('#dlgBody').scrollTop=0;$('#navigation-input').onchange=updateNavigationInput;}});
