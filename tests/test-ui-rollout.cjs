@@ -39,6 +39,17 @@ async function main(){
  await page.mouse.dblclick(...await point(1850,750));const after=await read();console.log(after);
  await shot('detail');
  await key('Escape');await page.evaluate(()=>{selectIds(['fixture-sofa']);document.activeElement.blur()});await key('r');assert.equal((await read()).angle,90);await page.evaluate(()=>undo());
+ await page.evaluate(()=>{selectIds(['fixture-sofa']);renderAll();setTheme('system')});
+ await page.emulateMedia({colorScheme:'dark'});
+ await page.waitForFunction(()=>curTheme()==='dark');await page.waitForTimeout(450);await shot('dark');
+ await page.evaluate(()=>{dispatchEvent(new Event('beforeprint'));if(curTheme()!=='light')throw Error('print');dispatchEvent(new Event('afterprint'))});
+ assert.equal(await page.evaluate(()=>curTheme()),'dark');
+ await page.evaluate(()=>setTheme('light'));
+ await loc('#fX').fill('1800-18*2');
+ await loc('#quantity-preview').waitFor({state:'attached',timeout:3000});
+ assert.equal((await read()).x,1850);
+ await key('Escape');await loc('#fX').fill('1800-18*2');await key('Enter');
+ assert.equal((await read()).x,1764);await page.evaluate(()=>undo());assert.equal((await read()).x,1850);
  const routes=[];
  for(const [toggle,button,rows,cancel] of [['wiring','[data-wire-new="power"]','[data-wire-remove]','#wiring-cancel'],['water','[data-water-new="cold"]','[data-remove]','[data-cancel]']]){
   await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);

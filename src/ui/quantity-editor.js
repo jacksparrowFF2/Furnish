@@ -1,0 +1,92 @@
+// A preview belongs to the focused field. It is never part of the workspace.
+const FurnishField=(()=>{
+ let current;
+ function clear(){
+  document.querySelector('#quantity-preview')?.remove();
+ }
+ function preview(items){
+  clear();
+  const overlay=document.createElementNS('http://www.w3.org/2000/svg','g');
+  overlay.id='quantity-preview';overlay.dataset.editOverlay='true';
+  overlay.setAttribute('pointer-events','none');
+  overlay.innerHTML=items.map(f=>`<g transform="${furnT(f)}"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" fill="var(--accent)" fill-opacity=".18"/></g>`).join('');
+  $('#gSel').after(overlay);
+ }
+ function bind(input,{base,unit='mm',kind='length',candidate,commit,show=preview,format=String}){
+  if(!input||input.disabled)return;
+  const label=input.closest('label'),original=input.value;
+  const options={base,unit,min:input.min===''?-Infinity:Number(input.min),max:input.max===''?Infinity:Number(input.max)};
+  input.type='text';input.autocomplete='off';input.spellcheck=false;
+  input.classList.add('quantity');label?.classList.add('quantity-label');
+  const status=document.createElement('small');status.setAttribute('role','status');status.hidden=true;input.after(status);
+  let timer,gesture,active=false,composing=false;
+  const message=(text='',invalid=false)=>{
+   status.textContent=text;status.hidden=!text;input.setAttribute('aria-invalid',String(invalid));
+  };
+  const read=()=>FurnishQuantity.parse(input.value,options);
+  function update(){
+   if(!active||composing||!input.isConnected)return;
+   try{const value=read(),items=candidate(value,input.value);show(items);message('→ '+format(value)+' '+unit);}
+   catch(e){message(e.message,true);}
+  }
+  function stop(save){
+   if(!active)return;
+   clearTimeout(timer);active=false;gesture=null;current=null;clear();message();
+   const raw=input.value;input.value=original;
+   if(!save||raw===original||!input.isConnected)return;
+   try{
+    const value=FurnishQuantity.parse(raw,options);
+    if(value!==base||base==null)commit(candidate(value,raw),value);
+   }catch(e){toast(e.message);}
+  }
+  input.onchange=null;
+  input.onfocus=()=>{active=true;current={input,stop};input.select();};
+  input.onblur=()=>stop(!composing&&!gesture);
+  input.onmousedown=e=>{if(document.activeElement!==input){e.preventDefault();input.focus();}};
+  input.ondblclick=()=>input.select();
+  input.oncompositionstart=()=>composing=true;
+  input.oncompositionend=()=>{composing=false;input.oninput();};
+  input.oninput=()=>{clearTimeout(timer);if(!composing)timer=setTimeout(update,200);};
+  input.onkeydown=e=>{
+   if(composing||e.isComposing)return;
+   if(['ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault();
+    try{input.value=String(Number((read()+(e.key==='ArrowUp'?1:-1)*FurnishQuantity.step(kind,e)).toFixed(8)));update();}catch{update();}
+   }
+   if(e.key==='Enter'||e.key==='Tab'){
+    const fields=[...document.querySelectorAll('#panel .quantity:enabled')].filter(el=>el.getClientRects().length);
+    const next=fields[fields.indexOf(input)+(e.shiftKey?-1:1)];
+    if(e.key==='Tab'&&!next)return;
+    e.preventDefault();e.stopPropagation();
+    if(input.value!==original){update();if(input.getAttribute('aria-invalid')==='true')return;}
+    input.blur();
+    if(e.key==='Tab'&&next.id)document.getElementById(next.id)?.focus();
+   }
+  };
+  if(!label||!Number.isFinite(base))return;
+  label.onpointerdown=e=>{
+   if(e.target!==label||e.button!==0)return;
+   e.preventDefault();input.focus();gesture={x:e.clientX,id:e.pointerId};label.setPointerCapture(e.pointerId);
+  };
+  label.onpointermove=e=>{
+   if(gesture?.id!==e.pointerId)return;
+   input.value=String(Number((base+Math.round((e.clientX-gesture.x)/2)*FurnishQuantity.step(kind,e)).toFixed(8)));update();
+  };
+  label.onpointerup=e=>{if(gesture?.id===e.pointerId){gesture=null;input.blur();}};
+  label.onlostpointercapture=label.onpointercancel=()=>{if(gesture){stop(false);input.blur();}};
+ }
+ window.addEventListener('keydown',e=>{
+  if(!current||e.key!=='Escape'||e.isComposing)return;
+  e.preventDefault();e.stopImmediatePropagation();const {input,stop}=current;stop(false);input.blur();
+ },true);
+ function furniture(f,id,base,change,angle=false){
+  bind(document.getElementById(id),{base,kind:angle?'rotation':'length',unit:angle?'°':'mm',
+   candidate:value=>{
+    if(getF(f.id)!==f||furnitureLocked(f))throw Error('对象已更改或锁定');
+    return [change(structuredClone(f),value)];
+   },
+   commit:([next])=>mutate(()=>{state.furniture[state.furniture.indexOf(f)]=next;})
+  });
+ }
+ return {bind,furniture,reset:()=>{if(current?.input.closest('#panel'))current.stop(false);}};
+})();

@@ -1302,3 +1302,27 @@ aside.right{scroll-padding-block-start:104px}
 .wall-view-gaps button:hover,.wall-view-gaps button:focus-visible{background:#07695e;color:white}
 #stage:has(.wall-view-bar:not([hidden])) .scene-light{display:none}
 #stage:has(.wall-view-bar:not([hidden])) .scene-measure-panel{top:72px}
+
+/* Desktop controls share the same surface and interaction colours. */
+:root[data-theme=light]{
+ --s-paper:#f4f5f6;--s-panel:#fff;--s-card:#fff;--s-soft:#f1f2f4;--s-ink:#232427;--s-muted:#646870;--s-line:#e4e5e8;--s-line-soft:#eceef1;
+ --dot:#d9dce1;--accent:#c54a0b;--s-accent-ink:var(--accent);--action-bg:var(--accent);--s-accent-soft:#fff0e6;--s-hover:#e7e9ec;--s-hover-soft:#f4f5f6;--s-danger:#b92b2a;--warn-bg:#ffebec;
+}
+:root[data-theme=dark]{
+ --s-paper:#17181a;--s-panel:#232427;--s-card:#232427;--s-soft:#303236;--s-ink:#f1f1f2;--s-muted:#b1b5bd;--s-line:#3b3d40;--s-line-soft:#35363a;
+ --dot:#383b41;--accent:#ff944f;--s-accent-ink:var(--accent);--action-bg:var(--accent);--on-accent:#241204;--on-action:#241204;--s-accent-soft:#492f21;--s-hover:#414348;--s-hover-soft:#303236;--s-danger:#ff8b81;--warn-bg:#482724;
+}
+:root[data-theme]{--r-sm:4px;--r-md:6px;--r-lg:10px;--glow:none;--island:none;--gap:6px}
+body .btn{border-radius:6px;font-size:12px;box-shadow:none}
+body .btn:focus-visible,body summary:focus-visible,body [tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+body .btn:active:not(:disabled){transform:translateY(1px)}
+body .btn:disabled{cursor:not-allowed;opacity:.52}
+body .btn.primary{background:var(--action-bg);color:var(--on-action)}
+body .btn.danger:is(:hover,:focus-visible){background:var(--warn-bg);color:var(--s-danger)}
+body :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:var(--accent)}
+body .form label.quantity-label,body label.quantity-label{cursor:ew-resize;display:grid;grid-template-columns:auto minmax(42px,1fr);align-items:center;gap:2px;background:var(--s-soft);border:1px solid transparent;padding:0 6px;border-radius:4px;font-size:11px;color:var(--s-muted);touch-action:none}
+body label.quantity-label:hover{border-color:var(--s-muted)}
+body label.quantity-label:focus-within{border-color:var(--accent)}
+body label.quantity-label input.quantity{background:transparent;border:0;min-width:0;width:100%;height:28px;padding:0;text-align:right;font:12px var(--mono);color:var(--s-ink);box-shadow:none}
+body label.quantity-label small{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;cursor:default;color:var(--accent)}
+body label.quantity-label input[aria-invalid=true]+small{color:var(--s-danger)}

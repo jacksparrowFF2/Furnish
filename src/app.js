@@ -621,7 +621,7 @@ document.addEventListener('keydown', e => {
       toast(tr('草稿已保留，可继续取点、保存或放弃','Draft kept. Continue, save or discard.'));
     }else { if(ui.sel?.memberOf)selectIds([ui.sel.id]);else select(null); } }
   else if (k.startsWith('arrow') && selIds().length){
-    e.preventDefault();if(is3D()&&!ui.sceneMove)return; const st = e.shiftKey ? 100 : 10, items = movable(selItems()); if (!items.length) return;
+    e.preventDefault();if(is3D()&&!ui.sceneMove)return; const st = e.altKey ? 1 : e.shiftKey ? 100 : 10, items = movable(selItems()); if (!items.length) return;
     const dx = k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, dy = k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0;
     mutate(() => items.forEach(f => { f.cx += dx; f.cy += dy; }));
   }
@@ -1119,15 +1119,23 @@ function deleteLibraryPlan(id){
 /* ======================= 主题 ======================= */
 const THEME_KEY = 'huxing-theme';
 function curTheme(){ return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; }
-function setTheme(t,{redraw=true}={}){
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+let themePreference='system';
+try{const saved=localStorage.getItem(THEME_KEY);if(['light','dark'].includes(saved))themePreference=saved;}catch{}
+systemTheme.addEventListener('change',()=>{if(themePreference==='system'&&!printTheme)setTheme('system',{persist:false});});
+$('#themeSystem').onclick=()=>setTheme('system');
+function setTheme(preference,{redraw=true,persist=true}={}){
+  const t=preference==='system'?(systemTheme.matches?'dark':'light'):preference;
+  if(persist){themePreference=preference;try{localStorage.setItem(THEME_KEY,preference);}catch{}}
+  $('#themeSystem').setAttribute('aria-pressed',String(themePreference==='system'));
   document.documentElement.dataset.theme = t;
-  try { localStorage.setItem(THEME_KEY, t); } catch(e) {}
+
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t === 'dark' ? '#0c0b09' : '#1b1916';
   PAL = t === 'dark' ? PAL_DARK : PAL_LIGHT;
   const b = $('#themeBtn'), q = $('#themeQuick'), next = t === 'dark' ? tr('亮色', 'Light') : tr('暗色', 'Dark');
   b.innerHTML = ico(t === 'dark' ? 'sun' : 'moon') + next; b.classList.toggle('on', t === 'dark');
   q.innerHTML = ico(t === 'dark' ? 'sun' : 'moon'); q.title = tr(`切换为${next}主题`, `Switch to ${next.toLowerCase()} theme`);
-  if(redraw){buildDefs(); renderAll();window.View3D?.retheme();}
+  if(redraw){buildDefs();withCanvasPlan(()=>{renderGrid();renderRooms();renderFurn();renderWalls();renderLabels();renderDims();renderMeasure();renderNotes();renderSel();});window.View3D?.retheme();}
 }
 $('#themeBtn').onclick = $('#themeQuick').onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
 
@@ -1137,7 +1145,7 @@ initializeHistorySharing();
 let printTheme = null;
 addEventListener('beforeprint', () => {
   printTheme = curTheme();
-  if (printTheme === 'dark') setTheme('light');           // 打印输出固定用浅色
+  if (printTheme === 'dark') setTheme('light',{persist:false});           // 打印输出固定用浅色
   if(is3D())applyView();
   const b = PLAN.bounds;
   svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.w} ${b.h}`);
@@ -1147,7 +1155,7 @@ addEventListener('beforeprint', () => {
     <div class="sub">${new Date().toLocaleString()} · ${tr('原始套内面积','Survey area')} ≈ ${fmt(tot)} m² · ${tr('家具','Items')} ${state.furniture.length}${tr(' 件','')}</div>
     <table>${ROOMS.map(r => `<tr><td style="padding-right:16px">${esc(nm(state.rooms[r.id].name))}${r.counted === false ? ' *' : ''}</td><td style="text-align:right">${roomAreaText(canvasEffectivePlan(),r.id)}</td></tr>`).join('')}</table>`;
 });
-addEventListener('afterprint', () => { if (printTheme === 'dark') setTheme('dark'); printTheme = null; applyView(); });
+addEventListener('afterprint', () => { printTheme=null;setTheme(themePreference,{persist:false}); applyView(); });
 $('#printPlan').onclick = () => window.print();
 
 /* ======================= 家具库：搜索 / 分类 / 最近使用 ======================= */
@@ -1391,7 +1399,7 @@ function setLang(l){
   LANG = l; try { localStorage.setItem(LANG_KEY, l); } catch(e) {}
   applyStaticLang(); syncFullscreen(); syncModeHint(); syncPaneBtns();
   buildCats(); buildLib(); buildPlanList(); renderDesigns(); renderOpenings(); renderAll(); syncSaved();
-  setTheme(curTheme());
+  setTheme(themePreference,{persist:false});
   $('#tip').textContent = TIPS()[viewMode];
   window.View3D?.relang();
 }
@@ -1399,7 +1407,6 @@ function setLang(l){
 $('#langSel').onclick = e => { const l = e.target.closest('[data-lang]')?.dataset.lang; if (l && l !== LANG) setLang(l); };
 
 applyStaticLang(); syncFullscreen();
-setTheme((() => { try { return localStorage.getItem(THEME_KEY); } catch(e) { return null; } })() ||
-  (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),{redraw:false});
+setTheme(themePreference,{redraw:false,persist:false});
 syncLayerBtns();
 $('#tip').textContent = TIPS()['2d'];

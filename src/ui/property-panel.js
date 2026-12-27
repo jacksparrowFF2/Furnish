@@ -11,6 +11,7 @@ function flushSelectionPanel(){
   withCanvasPlan(renderPanelDetails);
 }
 function renderPanel({sceneFirst=false}={}){
+  FurnishField.reset();
   cancelAnimationFrame(selectionPanelFrame);
   clearTimeout(selectionPanelTimer);
   const p=$('#panel');
@@ -758,7 +759,7 @@ function bindFurnPanel(f){
    const height=$('#fH');height.disabled=true;height.title=tr('通过纸品阵列参数调整整体尺寸','Adjust overall size through paper array settings');
   }
   if(f.pose3D)for(const input of document.querySelectorAll('#fMountHeight,#fBottomElevation'))input.value=Number(FurnishProducts.bottomHeight(f).toFixed(2));
-  {const input=$('#fBottomElevation');if(input)input.onchange=()=>{try{const g=getF(f.id);if(furnitureLocked(g))throw Error(tr('家具已锁定','Furniture is locked'));if(!input.value.trim())throw Error(tr('请输入有效高度','Enter a valid height'));const next=FurnishProducts.editBottomHeight(g,Number(input.value));upd(item=>{for(const key of Object.keys(item))if(!(key in next))delete item[key];Object.assign(item,next);});}catch(error){toast(error.message);renderPanel();}};}
+  FurnishField.furniture(f,'fBottomElevation',FurnishProducts.bottomHeight(f),FurnishProducts.editBottomHeight);
 
   {const input=$('#tv-image-file'),choose=$('#tv-image-choose'),reset=$('#tv-image-reset');
    if(choose)choose.onclick=()=>input.click();
@@ -847,7 +848,9 @@ function bindFurnPanel(f){
   num('#fManifoldLoops',(g,v)=>{if(furnitureLocked(g))throw Error('家具已锁定，请先解锁');Object.assign(g,FurnishProducts.editManifold(g,{loops:v}));});
   num('#fManifoldLeft',(g,v)=>{if(furnitureLocked(g))throw Error('家具已锁定，请先解锁');Object.assign(g,FurnishProducts.editManifold(g,{leftLength:v}));});
   num('#fManifoldLower',(g,v)=>{if(furnitureLocked(g))throw Error('家具已锁定，请先解锁');Object.assign(g,FurnishProducts.editManifold(g,{lower:v}));});
-  num('#fX', (g,v) => g.cx = v); num('#fY', (g,v) => g.cy = v); num('#fR', (g,v) => g.rot = norm(v));
+  FurnishField.furniture(f,'fX',f.cx,(g,v)=>({...g,cx:v}));
+  FurnishField.furniture(f,'fY',f.cy,(g,v)=>({...g,cy:v}));
+  FurnishField.furniture(f,'fR',f.rot,(g,v)=>({...g,rot:norm(v)}),true);
   num('#curtain-fullness',(g,v)=>{
    if(furnitureLocked(g))throw Error('家具已锁定，请先解锁');
    const rule=FurnishProducts.fields.curtainFullness;
