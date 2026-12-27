@@ -7,6 +7,7 @@ const FurnishField=(()=>{
  function preview(items){
   clear();
   const overlay=document.createElementNS('http://www.w3.org/2000/svg','g');
+  overlay.setAttribute('transform',`rotate(${drawingRotation()})`);
   overlay.id='quantity-preview';overlay.dataset.editOverlay='true';
   overlay.setAttribute('pointer-events','none');
   overlay.innerHTML=items.map(f=>`<g transform="${furnT(f)}"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" fill="var(--accent)" fill-opacity=".18"/></g>`).join('');

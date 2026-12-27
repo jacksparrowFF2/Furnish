@@ -4,7 +4,7 @@
 const P=FurnishProject,W=FurnishWallDistance,t=(zh,en)=>tr(zh,en);
 function installPaneResize(right=false){
  const field=right?'panelWidth':'libraryWidth',variable=right?'--panel-w':'--lib-w',sign=right?-1:1;
- const defaultWidth=right?316:248,minimum=right?300:248;
+ const defaultWidth=right?282:248,minimum=right?282:248;
  const app=$('.app'),lib=$(right?'aside.right':'aside.lib'),handle=document.createElement('div');
  handle.id=right?'properties-resize':'library-resize';handle.tabIndex=0;handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
  handle.setAttribute('aria-label',right?t('调整属性宽度','Resize properties'):t('调整工具栏宽度','Resize tools'));handle.title=t('拖动调整宽度；方向键微调；双击恢复默认','Drag to resize; arrow keys to adjust; double-click to reset');app.append(handle);
@@ -16,7 +16,7 @@ function installPaneResize(right=false){
   const css=getComputedStyle(app);
   const other=app.classList.contains(right?'hide-lib':'hide-panel')?0:parseFloat(css.getPropertyValue(right?'--lib-w':'--panel-w'));
   const layers=app.classList.contains('layers-open')&&!app.classList.contains('layers-overlay')?260:0;
-  return {min:minimum,max:Math.max(minimum,Math.min(640,app.clientWidth-other-layers-520))};
+  return {min:minimum,max:Math.max(minimum,Math.min(640,app.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-other-layers-520))};
  };
  const set=value=>{const b=bounds(),width=Math.round(Math.max(b.min,Math.min(b.max,value)));app.style.setProperty(variable,width+'px');handle.setAttribute('aria-valuemin',b.min);handle.setAttribute('aria-valuemax',b.max);handle.setAttribute('aria-valuenow',width);return width;};
  const remember=()=>{try{localStorage.setItem(PANES,JSON.stringify(panes));}catch{}};
@@ -282,11 +282,35 @@ function initialize(){
  [...$('#tools').children].slice(3).forEach(b=>{b.classList.add('only2d');toolPop.append(b);});
  const elevationButton=$('#vElevation'),cameraButton=$('#vCamera'),measureButton=$('#vMeasure');cameraButton.classList.add('only3d');measureButton.classList.add('only3d');toolPop.append($('#vIso').parentElement);rail.append($('#modes3d'),elevationButton,measureButton,cameraButton,toolMenu);
  document.body.append(toolPop);
+ const hand=document.createElement('button');
+ hand.className='btn';hand.dataset.tool='pan';hand.title=t('平移 · 空格拖动','Pan · Space drag');
+ hand.innerHTML='<svg class="i" viewBox="0 0 24 24"><path d="M7 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1q-3 0-5-3l-4-6q-1-4 4-1Z"/></svg>';
+ hand.onclick=()=>setTool('pan');$('#tools').firstElementChild.after(hand);
+ function tool(id,icon,title,action){
+  const b=document.createElement('button');b.id=id;b.className='btn';b.title=title;b.innerHTML=ico(icon);b.onclick=action;rail.append(b);return b;
+ }
+ const resource=tool('resource-tool','lib',t('家具库 / 已摆放 ( [ )','Library / Placed ( [ )'),()=>drawer('lib'));
+ resource.setAttribute('aria-pressed',String(!panes.hideLib));
+ tool('fit-tool','fit',t('适配图纸 (F)','Fit plan (F)'),fitView).classList.add('only2d');
+ tool('rail-help','help',t('快捷键 (?)','Shortcuts (?)'),()=>$('#helpBtn').click());
+ for(const b of rail.querySelectorAll('button,summary')){
+  const label=b.title||b.textContent.trim();if(!label)continue;
+  b.title=label;b.setAttribute('aria-label',label);
+ }
+ const wide=matchMedia('screen and (min-width: 1101px)');
+ function dockRail(){
+  const dock=wide.matches&&!!$('#project-stage-actions[data-module]')&&!$('.app').classList.contains('canvas-inspector');
+  $('.app').classList.toggle('side-tools',dock);
+  const parent=dock?$('.app'):$('#stage');if(rail.parentElement!==parent)parent.append(rail);
+ }
+ wide.addEventListener('change',dockRail);
+ new MutationObserver(dockRail).observe($('#project-stage-actions'),{attributes:true,attributeFilter:['data-module']});
+ dockRail();
  // Keep the production scene actions and their view-exit handlers in one place.
  const sceneActions=document.createElement('div');sceneActions.hidden=true;
  document.body.append(sceneActions);
  for(const id of ['vMaterials','vLightingPreview','vTour','vSite','vShowcase','vBlender'])sceneActions.append($('#'+id));
- const placeTools=()=>{toolPop.hidden=!toolMenu.open;toolMenu.firstElementChild.setAttribute('aria-expanded',String(toolMenu.open));if(!toolMenu.open){if(toolPop.contains(document.activeElement))toolMenu.firstElementChild.focus({preventScroll:true});return;}const r=toolMenu.firstElementChild.getBoundingClientRect();Object.assign(toolPop.style,{left:Math.max(12,Math.min(r.right-300,innerWidth-312))+'px',bottom:Math.max(12,innerHeight-r.top+8)+'px',maxHeight:Math.max(100,r.top-20)+'px'});[...toolPop.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled)?.focus({preventScroll:true});};
+ const placeTools=()=>{toolPop.hidden=!toolMenu.open;toolMenu.firstElementChild.setAttribute('aria-expanded',String(toolMenu.open));if(!toolMenu.open){if(toolPop.contains(document.activeElement))toolMenu.firstElementChild.focus({preventScroll:true});return;}const r=toolMenu.firstElementChild.getBoundingClientRect();Object.assign(toolPop.style,{left:rail.parentElement.matches(".app")?r.right+10+"px":Math.max(12,Math.min(r.right-300,innerWidth-312))+'px',bottom:Math.max(12,innerHeight-r.top+8)+'px',maxHeight:Math.max(100,r.top-20)+'px'});[...toolPop.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled)?.focus({preventScroll:true});};
  toolMenu.addEventListener('toggle',placeTools);addEventListener('resize',()=>{toolMenu.open=false;});
  toolPop.addEventListener('click',e=>{if(e.target.closest('button'))toolMenu.open=false;});
  const escapeTools=e=>{if(e.key==='Escape'){e.stopPropagation();toolMenu.open=false;toolMenu.firstElementChild.focus();}};toolMenu.addEventListener('keydown',escapeTools);toolPop.addEventListener('keydown',escapeTools);

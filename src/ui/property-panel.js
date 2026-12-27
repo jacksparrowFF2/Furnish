@@ -56,7 +56,7 @@ function renderPanelDetails(){
   p.querySelectorAll('[data-property-fold]').forEach(el=>{if(folds.has(el.dataset.propertyFold))el.open=folds.get(el.dataset.propertyFold);});
   if(owner&&!sameObject)p.closest('aside').scrollTop=0;
   const name=!object&&ui.sel?panelSelectionName():null;
-  p.insertAdjacentHTML('afterbegin',`<nav class="property-nav" aria-label="${tr('属性与方案范围','Properties scope')}"><div><button class="btn ${object?'on':''}" data-panel-scope="object" aria-pressed="${object}" ${ui.sel?'':'disabled'}>${tr('当前对象','Current object')}</button><button class="btn ${object?'':'on'}" data-panel-scope="design" aria-pressed="${!object}">${tr('整案','Whole design')}</button></div>${object?'':`<small>${esc(nm(PLAN.name))}${ui.sel?` · ${tr('保留选中','Selection retained')} ${esc(name)}`:''}</small>`}</nav>`);
+  p.insertAdjacentHTML('afterbegin',`<nav class="property-nav" aria-label="${tr('属性与方案范围','Properties scope')}"><div><button class="btn ${object?'on':''}" data-panel-scope="object" aria-pressed="${object}" ${ui.sel?'':'disabled'}>${tr('当前对象','Current object')}</button><button class="btn ${ui.panelScope==='design'?'on':''}" data-panel-scope="design" aria-pressed="${ui.panelScope==='design'}">${tr('整案','Whole design')}</button></div>${object?'':`<small>${esc(nm(PLAN.name))}${ui.sel?` · ${tr('保留选中','Selection retained')} ${esc(name)}`:''}</small>`}</nav>`);
   renderPropertyPeek();
   window.FurnishObservationLayers?.afterRender();
   window.FurnishElectricalUI?.selectionChanged();
@@ -144,6 +144,10 @@ function renderPanelContent(object=true){
     const m=state.measures[ui.sel.id];p.innerHTML=`${propertyObjectHeader('',tr('测量线','Measurement'))}<section><h3>${tr('长度与端点','Length and endpoints')}</h3>${propertyMetrics([[tr('长度','Length'),Math.round(Math.hypot(m.b.x-m.a.x,m.b.y-m.a.y)),'mm']])}<dl class="property-facts">${[[tr('起点 X / Y','Start X / Y'),m.a],[tr('终点 X / Y','End X / Y'),m.b]].map(([label,pt])=>`<div><dt>${label}</dt><dd>${Math.round(pt.x)} / ${Math.round(pt.y)} mm</dd></div>`).join('')}</dl><p class="muted">${tr('端点固定。家具或墙体移动后，请重新测量。','Endpoints are fixed. Remeasure after moving furniture or walls.')}</p></section>`;return;
   }
   if(window.FurnishWorkflowTools&&['space','style'].includes(ui.tab)){p.innerHTML=ui.tab==='space'?FurnishWorkflowTools.spacePanel():FurnishWorkflowTools.stylePanel();return;}
+  if(!ui.sel&&ui.panelScope!=='design'&&ui.tab==='overview'&&ui.planMode==='furniture'){
+    p.innerHTML=`<section class="property-group"><h3>${tr('选择对象','Select an item')}</h3><p class="muted">${tr('点选画布上的家具查看尺寸、位置和净距。','Select furniture to see dimensions, position and clearances.')}</p><button class="btn" data-library>${ico('lib')}${tr('打开家具库','Open library')}</button></section>`;
+    p.querySelector('[data-library]').onclick=()=>{drawer('lib',true);$('#catalog-add-tab').click();};return;
+  }
   const lost = state.furniture.filter(isOutside).length, clashN = collisions().length;
   const tab = (k, icon, zh, en, n, warn) => `<button class="tab ${ui.tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${ui.tab===k}">${ico(icon)}${tr(zh, en)}${n != null ? `<span class="n ${warn ? 'warn' : ''}">${n}</span>` : ''}</button>`;
   p.innerHTML = `<div class="tabs" role="group" aria-label="${tr('整案面板','Whole design panels')}">${tab('overview', 'chart', '概览', 'Overview')}${tab('list', 'list', '清单', 'Items', state.furniture.length, lost || clashN)}${tab('quote', 'coin', '报价', 'Quote')}</div>`
@@ -363,7 +367,7 @@ function positionFab(){
   positionBoundaryBubble(bounds);
   // Focus can scroll the clipped stage. Both bars share its positioning origin.
   const stageBottom=bounds.bottom-stage.scrollTop;
-  const railTop=rail&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:stageBottom;
+  const railTop=rail&&stage.contains(rail)&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:stageBottom;
   const bottom=Math.max(18,stageBottom-railTop+12);
   fab.style.left='50%';fab.style.top='auto';fab.style.bottom=bottom+'px';fab.style.transform='translateX(-50%)';
   const stackBottom=bottom+fab.offsetHeight+12;

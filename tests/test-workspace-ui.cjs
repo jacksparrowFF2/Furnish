@@ -65,6 +65,8 @@ async function main(){
   pass('desktop shared and alongside modes, overlay fallback, reload, switch back and keyboard focus');
   await page.locator('#tgPanel').click();await page.waitForTimeout(400);
   assert.ok((await page.locator('#stage').boundingBox()).width>950);
+  assert.ok(await page.locator('#lib.catalog-compact').count());
+  await page.locator('#catalog-density').click();assert.equal(await page.locator('#lib.catalog-compact').count(),0);
   await page.locator('#catalog-density').click();assert.ok(await page.locator('#lib').evaluate(el=>el.classList.contains('catalog-compact')));
   await page.screenshot({animations:'disabled',path:path.join(run,'03-arrange.png')});
   await page.evaluate(()=>FurnishRepository.flush());await page.reload({waitUntil:'domcontentloaded',timeout:60000});await page.waitForFunction(()=>!repositoryBooting);assert.ok(await page.locator('#lib').evaluate(el=>el.classList.contains('catalog-compact')));
@@ -126,12 +128,12 @@ async function main(){
   await page.locator('#tgLayers').click();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark'&&!!document.querySelector('[data-furniture-label] text[stroke="#121110"]'));
   assert.ok(await page.evaluate(()=>!!preparePlanSVG({light:true}).svg.querySelector('[data-furniture-label] text[stroke="#fbf9f4"]')));
-  assert.equal(await page.locator('#layer-sidebar input[type=checkbox]').first().evaluate(el=>getComputedStyle(el).accentColor), 'rgb(255, 154, 110)');
+  assert.equal(await page.locator('#layer-sidebar input[type=checkbox]').first().evaluate(el=>getComputedStyle(el).accentColor), 'rgb(255, 148, 79)');
   await page.screenshot({animations:'disabled',path:path.join(run,'07-dark.png')});
   await page.locator('#layer-sidebar-close').click();pass('dark canvas labels stay legible and light export uses its own palette');
   await require('./helpers/workspace-menu.cjs')(page)('ceiling-studio','finishes');
   assert.equal(await page.locator('[data-design-view="plan"]').getAttribute('aria-pressed'),'true');
-  assert.equal(await page.locator('[data-design-edge-distance]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(34, 31, 27)');
+  assert.equal(await page.locator('[data-design-edge-distance]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(48, 50, 54)');
   await page.screenshot({animations:'disabled',path:path.join(run,'07-dark-ceiling.png')});
   await page.locator('#dlgClose').click();
   await page.locator('#moreMenu>summary').click();await page.locator('#themeQuick').click();

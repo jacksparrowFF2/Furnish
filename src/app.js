@@ -398,6 +398,8 @@ function clearLayout(){
  * 宽屏：侧栏在布局中收起 / 展开（记住选择）；窄屏：侧栏是浮层抽屉，一次只开一个，which = null 表示全部关闭 */
 const PANES = 'huxing-panes';
 const panes = (() => { try { return JSON.parse(localStorage.getItem(PANES)) || {}; } catch(e) { return {}; } })();
+panes.hideLib??=true;
+panes.catalogCompact??=true;
 function drawer(which, open){
   const els = {lib:$('aside.lib'), panel:$('aside.right')}, n = narrow();
   if (!n && which === 'lib' && ui.planMode==='lighting') return;
@@ -435,6 +437,8 @@ function syncPaneBtns(){
   panel.inert = !panelOpen;
   $('#tgLib').classList.toggle('on', libOpen); $('#tgPanel').classList.toggle('on', panelOpen);
   $('#tgLib').setAttribute('aria-expanded',String(libOpen)); $('#tgPanel').setAttribute('aria-expanded',String(panelOpen));
+  const resource=$('#resource-tool');
+  if(resource){resource.disabled=lightingOnly;resource.setAttribute('aria-pressed',String(libOpen));}
   $('#tgLib').disabled = lightingOnly;
   $('#tgLib').title = lightingOnly ? tr('请切换到家具布置或插座与开关使用库','Switch to furniture or outlets to use the library') : libOpen ? tr('收起家具库 ( [ )', 'Hide library ( [ )') : tr('展开家具库 ( [ )', 'Show library ( [ )');
   $('#tgPanel').title = panelOpen ? tr('收起属性面板 ( ] )', 'Hide properties ( ] )') : tr('展开属性面板 ( ] )', 'Show properties ( ] )');

@@ -316,7 +316,7 @@ function setTool(t){
   renderSel();
 }
 function syncModeHint(){
-  const hints = {select:'',
+  const hints = {select:'',pan:tr('拖动画布平移 · Esc 返回选择','Drag to pan · Esc to select'),
     marquee:COARSE ? tr('拖出矩形框选多件家具 · 点家具可直接拖动 · 点「选择」退出', 'Drag a box to select several items · drag an item to move it · tap "Select" to exit')
       : tr('拖出矩形框选家具 · Shift 追加 · 拖动已选家具可整组移动 · Esc 退出', 'Drag a box to select · Shift adds · drag a selected item to move the group · Esc exits'),
     measure:COARSE ? tr('拖动或点两点 · 自动吸附墙面／家具边界 · 切回选择，点测量线可删除', 'Drag or tap two points · snaps to walls and furniture · switch to Select and tap a measurement to delete')

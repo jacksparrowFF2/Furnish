@@ -32,7 +32,9 @@ async function main(){
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
  const read=()=>page.evaluate(()=>({x:getF('fixture-sofa').cx,angle:getF('fixture-sofa').rot,count:state.furniture.length,history:undoStack.length,rows:[...document.querySelectorAll('#lib .item')].filter(n=>{const r=n.getBoundingClientRect();return r.height&&r.top>0&&r.bottom<=innerHeight}).length,fields:[...document.querySelectorAll('#panel input:enabled')].map(n=>n.id)}));
- const start=await read();console.log(start);
+ const start=await read();console.log(start);assert.ok(start.rows>1);
+ await click('#catalog-placed-tab');await click('#catalog-add-tab');
+ assert.equal((await read()).count,1);
  await loc('#fX').fill('2000',{timeout:3000});await key('Escape');await key('Tab');
  const cancelled=await read();console.log(cancelled);
  assert.deepEqual(cancelled,start);

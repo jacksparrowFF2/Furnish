@@ -119,16 +119,16 @@ globalThis.FurnishObservationLayers=(()=>{
   const app=document.querySelector('.app'),css=getComputedStyle(app);
   const lib=app.classList.contains('hide-lib')?0:parseFloat(css.getPropertyValue('--lib-w'))||0;
   const right=app.classList.contains('hide-panel')?0:parseFloat(css.getPropertyValue('--panel-w'))||0;
-  return {min:260,max:Math.max(260,Math.min(720,app.clientWidth-lib-right-(app.classList.contains('layers-overlay')?24:520)))};
+  return {min:260,max:Math.max(260,Math.min(720,app.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-lib-right-(app.classList.contains('layers-overlay')?24:520)))};
  }
- function sidebarWidth(){const value=Number(panes.layerWidth);return Number.isFinite(value)&&value>=260?Math.min(720,value):330;}
+ function sidebarWidth(){const value=Number(panes.layerWidth);return Number.isFinite(value)&&value>=260?Math.min(720,value):298;}
  function setWidth(value){
   document.querySelector('.app').style.setProperty('--layer-sidebar-width',value+'px');
   const handle=document.getElementById('layer-resize');if(handle){const bounds=widthBounds();handle.setAttribute('aria-valuemin',bounds.min);handle.setAttribute('aria-valuemax',bounds.max);handle.setAttribute('aria-valuenow',Math.round(Math.min(bounds.max,Math.max(bounds.min,value))));}
  }
  function fitSidebar(){
   const app=document.querySelector('.app'),css=getComputedStyle(app),lib=app.classList.contains('hide-lib')?0:parseFloat(css.getPropertyValue('--lib-w'))||0,right=app.classList.contains('hide-panel')?0:parseFloat(css.getPropertyValue('--panel-w'))||0;
-  const overlay=!narrow()&&app.classList.contains('layers-open')&&!app.classList.contains('layers-shared')&&app.clientWidth-lib-right-sidebarWidth()<520;
+  const overlay=!narrow()&&app.classList.contains('layers-open')&&!app.classList.contains('layers-shared')&&app.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-lib-right-sidebarWidth()<520;
   if(app.classList.contains('layers-overlay')!==overlay){app.classList.toggle('layers-overlay',overlay);setWidth(parseFloat(css.getPropertyValue('--layer-sidebar-width'))||sidebarWidth());}
  }
  function installResize(panel){
