@@ -935,7 +935,7 @@ function settleMaterialLook(){
 const nightInteraction=()=>bloomNight&&viewportEffectScope()&&!anim&&opt.mode==='orbit'&&
   (viewportPointer?.moving||performance.now()<viewportRestoreAt);
 const daylightGesture=()=>!anim&&!opt.sunPreview&&opt.mode==='orbit'&&viewportPointer?.moving&&
-  (furnitureBodyDragging||opt.lamps&&viewportPointer.orbitDrag);
+  (furnitureBodyDragging||viewportPointer.orbitDrag);
 function syncViewportPixelRatio(){
   const ratio=Math.min(devicePixelRatio,opt.sunPreview ? .75 : nightInteraction() ? 1.25 : 2);
   if(renderer.getPixelRatio()===ratio)return;
@@ -1062,7 +1062,11 @@ function init(){
   FurnishNavigation.bindOrbit(renderer.domElement,()=>wallView?.controls||orbit,{
     surfaceAt:navigationSurface,
     zoomToPointer:()=>!observationTarget&&!materialObservation,
-    onNavigate:()=>{fly=null;},
+    onNavigate:()=>{
+      fly=null;
+      clearTimeout(wheelSettle);
+      wheelSettle=setTimeout(()=>{wheelSettle=0;invalidate();},VIEWPORT_RESOLUTION_SETTLE_MS);
+    },
   });
   orbit.enableDamping = false; orbit.maxPolarAngle = Math.PI*.995; orbit.minDistance = orbitMinDistance; orbit.maxDistance = 45;
   let orbitGesture = false;
@@ -3746,6 +3750,30 @@ function withGroupFocus(members,draw){
     for(const [object,material] of originals)object.material=material;
   }
 }
+// Three renders all opaque geometry a second time for transmissive panes.
+// During navigation only, use a translucent proxy and restore the exact
+// material slots before picking, saving or rendering the settled frame.
+let navigationGlass,wheelSettle=0;
+function withNavigationGlass(draw){
+  const originals=[];
+  const proxy=m=>{
+    if(!(m?.transmission>0&&m.visible)||m.clippingPlanes?.length)return m;
+    return navigationGlass??=new THREE.MeshBasicMaterial({color:0xc9dbdd,transparent:true,opacity:.22,
+      depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true});
+  };
+  try{
+    scene.traverseVisible(o=>{
+      if(!o.isMesh)return;
+      const m=o.material;
+      if(Array.isArray(m)?!m.some(v=>v?.transmission>0):!(m?.transmission>0))return;
+      originals.push([o,m]);
+      o.material=Array.isArray(m)?m.map(proxy):proxy(m);
+    });
+    return draw();
+  }finally{
+    for(const [o,m] of originals)o.material=m;
+  }
+}
 function renderScene(onlySun=false,interactive=false){
   if(wallView?.face){
     const ambient=hemi.intensity;
@@ -3762,8 +3790,11 @@ function renderScene(onlySun=false,interactive=false){
 }
 function drawRasterScene(onlySun,interactive,view=camera,target=orbit.target,members=null){
   if(!onlySun)prepareRasterScene(view);
-  if(members)return withGroupFocus(members,()=>drawPreparedScene(onlySun,interactive,view,target));
-  return drawPreparedScene(onlySun,interactive,view,target);
+  const draw=()=>drawPreparedScene(onlySun,interactive,view,target);
+  const navigate=interactive&&!onlySun&&!materialLook&&!anim&&!opt.sunPreview&&
+    opt.mode==='orbit'&&(daylightGesture()||fly||wheelSettle);
+  const paint=navigate?()=>withNavigationGlass(draw):draw;
+  return members?withGroupFocus(members,paint):paint();
 }
 function drawPreparedScene(onlySun,interactive,view,target){
   const sunScrubbing=!!opt.sunPreview;

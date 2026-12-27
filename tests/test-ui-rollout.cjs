@@ -33,7 +33,37 @@ async function main(){
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
  if(process.argv.includes('--scale')){
+  await page.evaluate(async()=>{
+   drawer('panel',true);
+   await setView('3d');
+   await View3D.automationReady();
+   select({kind:'room',id:ROOMS.find(r=>r.counted!==false&&!r.bayId).id});
+  });
   const pane=loc('#library-resize');
+  for(let i=0;i<3;i++)await pane.press('Shift+ArrowRight');
+  for(const size of ['expanded','maximum','default']){
+   if(size!=='expanded')await pane.press(size==='maximum'?'End':'Home');
+   await page.waitForTimeout(350);
+   const row=await page.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const stage=rect('#stage'),bar=rect('#fab'),status=rect('#space-status');
+    const buttons=['#space-status','#fab [data-tiling-open]','#fab [data-act=roomFurn]','#fab [data-act=done]'];
+    return {width:stage.width,height:bar.height,bottom:stage.bottom-bar.bottom,
+     aligned:Math.abs(status.bottom-bar.bottom)<1&&status.right+8<=bar.left,
+     stacked:status.bottom+8<=bar.top,
+     reachable:buttons.every(s=>{
+      const r=rect(s);
+      return r.left>=stage.left&&r.right<=stage.right&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest(s);
+     })};
+   });
+   console.log('3D room',row);await shot('room-'+size);
+   assert(row.height<=46&&row.bottom===12&&row.reachable);
+   assert(row.width>=620?row.aligned:row.stacked);
+  }
+  await click('#space-status');await loc('#panel [data-space-filter="all"]').waitFor();
+  await click('#fab [data-act=done]');await loc('#fab').waitFor({state:'hidden'});
+  await page.evaluate(async()=>{await setView('2d');drawer('lib',true);drawer('panel',true);selectIds(['fixture-sofa']);fitView();});
+
   const checkScale=async name=>{
    await page.waitForTimeout(350);
    const metrics=await page.evaluate(()=>{

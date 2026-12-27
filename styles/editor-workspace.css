@@ -250,6 +250,26 @@
  .side-tools #stage:has(#fab.show) .scalebar{top:auto}
  .side-tools #stage:has(#fab.show) :is(.drawing-rotate,.space-status){bottom:var(--fab-stack-bottom)}
  .side-tools #fab .btn{min-height:28px}
+ /* A room has only a name and three actions. Keep them together even
+    when both sidebars trigger the compact furniture toolbar layout. */
+ .side-tools #stage #fab:has([data-act=roomFurn]){
+   width:max-content;flex-wrap:nowrap;border-radius:10px;gap:4px
+ }
+ .side-tools #fab:has([data-act=roomFurn]) :is(.fab-primary,.fab-actions){flex:0 1 auto}
+ .side-tools #fab:has([data-act=roomFurn]) .fab-actions{flex-shrink:0}
+ .side-tools #fab:has([data-act=roomFurn]) .btn{min-height:30px;padding:5px 8px;white-space:nowrap}
+ .side-tools #fab:has([data-act=roomFurn]) .name{border-right:1px solid var(--s-line)}
+ body.m3d:not(.linked) .side-tools #stage #fab:has([data-act=roomFurn]){--room-bottom:12px}
+ body.m3d:not(.linked) .side-tools #stage #space-status{min-height:40px;border-radius:10px}
+ body.m3d:not(.linked) .side-tools #stage:not(:has(#fab.show)) #space-status{bottom:12px}
+ @container (min-width:620px){
+   body.m3d:not(.linked) .side-tools #stage #fab:has([data-act=roomFurn]){
+     --room-left:calc(100% - 12px);--room-offset:-100%;max-width:calc(60% - 18px)
+   }
+   body.m3d:not(.linked) .side-tools #stage:has(#fab.show [data-act=roomFurn]) #space-status{
+     bottom:12px;max-width:calc(40% - 18px);white-space:normal;line-height:1.3
+   }
+ }
  .side-tools>.canvas-rail .btn:not(:has(svg)){font-size:11px;white-space:normal}
  .side-tools #catalog-tabs .btn[aria-selected=true]{box-shadow:inset 0 -2px var(--accent)}
  .side-tools #panel .quantity-label{grid-template-columns:auto minmax(48px,1fr)}

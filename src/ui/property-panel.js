@@ -46,6 +46,9 @@ function renderPanelDetails(){
   const owner=object?JSON.stringify([PLAN.id,ui.planMode,ui.sel]):'';
   const sameObject=!!owner&&p.dataset.propertyOwner===owner;
   const folds=sameObject?new Map([...p.querySelectorAll('[data-property-fold]')].map(el=>[el.dataset.propertyFold,el.open])):new Map();
+  // Reset before replacing the panel, so scrolling cannot force layout of
+  // the new controls halfway through the same render.
+  if(owner&&!sameObject)p.closest('aside').scrollTop=0;
   renderPanelContent(object);
   if(p.querySelector('[data-space-filter],.electrical-panel'))window.FurnishDesignUI?.syncStageAction();
   window.FurnishEditorWorkspace?.services(p);
@@ -54,7 +57,6 @@ function renderPanelDetails(){
   p.dataset.propertyOwner=owner;
   p.classList.toggle('object-properties',object);
   p.querySelectorAll('[data-property-fold]').forEach(el=>{if(folds.has(el.dataset.propertyFold))el.open=folds.get(el.dataset.propertyFold);});
-  if(owner&&!sameObject)p.closest('aside').scrollTop=0;
   const name=!object&&ui.sel?panelSelectionName():null;
   p.insertAdjacentHTML('afterbegin',`<nav class="property-nav" aria-label="${tr('属性与方案范围','Properties scope')}"><div><button class="btn ${object?'on':''}" data-panel-scope="object" aria-pressed="${object}" ${ui.sel?'':'disabled'}>${tr('当前对象','Current object')}</button><button class="btn ${ui.panelScope==='design'?'on':''}" data-panel-scope="design" aria-pressed="${ui.panelScope==='design'}">${tr('整案','Whole design')}</button></div>${object?'':`<small>${esc(nm(PLAN.name))}${ui.sel?` · ${tr('保留选中','Selection retained')} ${esc(name)}`:''}</small>`}</nav>`);
   renderPropertyPeek();
@@ -374,8 +376,8 @@ function positionFab(){
   const stageBottom=bounds.bottom-stage.scrollTop;
   const railTop=rail&&stage.contains(rail)&&getComputedStyle(rail).display!=='none'?rail.getBoundingClientRect().top:stageBottom;
   const bottom=Math.max(stage.closest('.side-tools')?58:18,stageBottom-railTop+12);
-  fab.style.left='50%';fab.style.top='auto';fab.style.bottom=bottom+'px';fab.style.transform='translateX(-50%)';
-  const stackBottom=bottom+fab.offsetHeight+12;
+  fab.style.left='var(--room-left, 50%)';fab.style.top='auto';fab.style.bottom='var(--room-bottom, '+bottom+'px)';fab.style.transform='translateX(var(--room-offset, -50%))';
+  const stackBottom=(parseFloat(getComputedStyle(fab).bottom)||bottom)+fab.offsetHeight+12;
   stage.style.setProperty('--fab-stack-bottom',stackBottom+'px');
   const editor=$('#fab-editor');
   const rect=!editor&&quickActionBounds();

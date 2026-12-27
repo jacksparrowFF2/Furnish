@@ -53,7 +53,8 @@ assert(html.includes('renderer.shadowMap.autoUpdate=false;renderer.shadowMap.nee
  assert.equal(draws,1);
  touch('pointerdown');move();viewport.syncViewportPixelRatio();touch('pointerup');
  viewport.bloomNight=false;viewport.syncViewportPixelRatio();assert.equal(ratio,2);
- viewport.opt.lamps=true;
+ for(const lamps of [true,false]){
+ viewport.opt.lamps=lamps;
  touch('pointerdown');move();
  assert(!vm.runInContext('daylightGesture()',viewport));
  vm.runInContext('viewportPointer.orbitDrag=true',viewport);
@@ -63,5 +64,6 @@ assert(html.includes('renderer.shadowMap.autoUpdate=false;renderer.shadowMap.nee
  assert.equal(redraws,beforeRelease+1,'ending a daylight gesture requests a native redraw');
  assert(!vm.runInContext('daylightGesture()',viewport));
  viewport.syncViewportPixelRatio();assert.equal(ratio,2);
+ }
 }
 console.log('PASS production scene loop: camera-only redraws reuse shadows; swing/sliding doors, curtains and explicit scene changes refresh; settled scene stops drawing');
