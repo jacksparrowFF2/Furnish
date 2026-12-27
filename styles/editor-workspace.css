@@ -691,3 +691,32 @@ body:has(.side-tools #fab.show) #toast{bottom:188px}
  & .builder-reuse-form>label{display:grid;gap:4px;font-size:12px}
  & [data-reuse-target]{font-size:12px;overflow-wrap:anywhere}
 }
+
+/* Cabinet feedback stays beside the drawing, including in canvas-only mode. */
+#dlg[data-studio=cabinet] .cabinet-design{
+ & .builder-feedback{position:sticky;bottom:0;z-index:4;min-height:36px;box-sizing:border-box;gap:8px;font-size:12px}
+ & .builder-feedback [role=alert]{flex:1;min-width:0;max-height:6em;overflow:auto;margin:0;padding:0 8px;border-left:2px solid var(--s-danger);color:var(--s-danger);overflow-wrap:anywhere}
+ & .builder-feedback:has([role=alert]:not(:empty)){background:color-mix(in srgb,var(--s-danger) 7%,var(--s-panel))}
+ & .builder-feedback:has([role=alert]:not(:empty)) :is([data-builder-drop-status],[data-undo-removal]),
+ & .builder-feedback:has([role=alert]:empty) :is([data-feedback-locate],[data-feedback-dismiss]),
+ & .builder-feedback [hidden]{display:none!important}
+ & .builder-feedback button.btn{min-height:24px;padding:2px 6px;background:transparent;font-weight:500}
+ & .builder-feedback button.btn:is([data-feedback-locate],[data-undo-removal]){color:var(--s-accent-ink)}
+ & [data-builder-drop-status][data-valid=false]{border-color:var(--s-danger);border-left-width:2px}
+ & [data-feedback-field]{outline:1px solid var(--s-danger);outline-offset:-1px}
+ & .builder-empty{display:none}
+ &[data-empty-cabinet] [data-builder-preview]:not([data-builder-placing=true])>.builder-empty{
+  display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;
+  width:min(380px,94%);text-align:center;pointer-events:none;
+ }
+ & .builder-empty h3{font-size:16px;margin:0}
+ & .builder-empty p{margin:6px 0 14px}
+ & .builder-empty .btn{pointer-events:auto;margin:4px}
+ & .builder-empty .btn:not(.primary){background:var(--s-panel);border-color:var(--s-line)}
+ & dialog.builder-exit-dialog{width:min(440px,calc(100vw - 48px))}
+ & .builder-exit-copy p{color:var(--s-ink);overflow-wrap:anywhere}
+ & .builder-exit-copy p.cab-hint{color:var(--s-muted)}
+ & .builder-exit-actions{justify-content:flex-end;border-top:1px solid var(--s-line);padding:12px 18px;margin:16px -18px 0}
+ & .builder-exit-actions .btn[data-discard]:is(:hover,:focus-visible){color:var(--s-danger);border-color:currentColor}
+ & .builder-exit-actions .btn[data-stay]{margin-right:auto}
+}

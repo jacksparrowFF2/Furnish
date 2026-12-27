@@ -191,7 +191,7 @@ module.exports=async(p,V)=>{
  await el('[data-builder-inventory]').click();
  assert.equal(await el('.builder-hinge-risk').count(),0);
  await el('dialog .builder-inventory-heading button').click();
- await p.getByRole('button',{name:'取消',exact:true}).click();
+ await require('./cancel-cabinet')(p);
  await p.evaluate(f=>{
   mutate(()=>state.furniture=[f]);
   FurnishCabinetBuilderUI.open(f.id);
@@ -232,7 +232,7 @@ module.exports=async(p,V)=>{
  await el('canvas').first().focus();
  await p.keyboard.press('Shift+ArrowDown');
  assert.equal(await el('.cab-alignment').count(),0);
- await p.getByRole('button',{name:'取消',exact:true}).click();
+ await require('./cancel-cabinet')(p);
  assert.deepEqual(errors,[]);
  return {passed:true};
 };

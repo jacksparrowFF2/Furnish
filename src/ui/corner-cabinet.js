@@ -28,14 +28,18 @@
    else el.onchange=()=>attempt(()=>candidate(el.type==='checkbox'?el.checked:el.value));
   }
   for(const el of host.querySelectorAll('[data-corner-removable]'))el.onchange=()=>attempt(()=>X().edit(f,{shelves:f.cabinet.shelves.map(s=>s.id===el.dataset.cornerRemovable?{...s,removable:el.checked}:s)}));
-  for(const el of host.querySelectorAll('[data-corner-remove]'))el.onclick=()=>attempt(()=>X().edit(f,{shelves:f.cabinet.shelves.filter(s=>s.id!==el.dataset.cornerRemove)}));
+  for(const el of host.querySelectorAll('[data-corner-remove]'))el.onclick=()=>{
+   const editor=host.closest('.cabinet-design');
+   try{commit(X().edit(f,{shelves:f.cabinet.shelves.filter(s=>s.id!==el.dataset.cornerRemove)}));FurnishCabinetBuilderUI.removed(editor,'共享层板');}
+   catch(e){error(e.message);}
+  };
   const add=host.querySelector('[data-corner-add]');if(add)add.onclick=()=>attempt(()=>{const g=X().clearances(f).levels.slice().sort((a,b)=>b.height-a.height)[0];if(g.height<2*FurnishProducts.cabinetBuilder.corner90.shelves.minGap+f.cabinet.thickness)throw Error('剩余净高不足以增加层板');let n=1;while(f.cabinet.shelves.some(s=>s.id==='shelf'+n))n++;const shelves=f.cabinet.shelves.concat({id:'shelf'+n,bottom:(g.bottom+g.top-f.cabinet.thickness)/2,removable:false}).sort((a,b)=>a.bottom-b.bottom);return X().edit(f,{shelves});});
  }
  function tree(host,f,choose,selected){host.innerHTML=X().derived(f).cabinet.boxes[0].components.map(p=>`<button type="button" class="btn builder-tree-component" data-corner-pick="${p.id}" aria-pressed="${p.id===selected?.componentId}">${esc(p.name??(p.kind==='shelf'?'共享层板'+(p.removable?' · 可拆卸':''):'双片联动门'))}</button>`).join('');for(const el of host.querySelectorAll('[data-corner-pick]'))el.onclick=()=>choose({boxId:'corner90',componentId:el.dataset.cornerPick});}
  function open(id,options={}){
-  const original=options.original??getF(id);if(!original||furnitureLocked(original))return;const before=JSON.stringify(original),planId=PLAN.id;let draft=structuredClone(options.draft??original),dead=false,views=[],selected=null;const history=[],future=[],q=s=>document.querySelector('#corner-builder '+s),error=m=>{if(q('[data-corner-error]'))q('[data-corner-error]').textContent=m;};
+  const original=options.original??getF(id);if(!original||furnitureLocked(original))return;const before=JSON.stringify(original),planId=PLAN.id;let draft=structuredClone(options.draft??original),dead=false,views=[],selected=null;const history=[],future=[],q=s=>document.querySelector('#corner-builder '+s),error=m=>FurnishCabinetBuilderUI.feedbackError(q(''),m);
   const initial=JSON.stringify(draft),dirty=()=>JSON.stringify(draft)!==initial;
-  const guard=protectEditorDraft(dirty);
+  const guard=FurnishCabinetBuilderUI.cabinetGuard(()=>q(''),dirty);
   const record=f=>{X().validate(f);if(JSON.stringify(f)===JSON.stringify(draft))return;history.push(structuredClone(draft));future.length=0;draft=f;render();};
   function historyKey(event){
    if(event.isComposing||event.target.closest('input,textarea,select')||!(event.ctrlKey||event.metaKey))return;
@@ -45,7 +49,7 @@
    if(event.shiftKey||key==='y')travel(future,history);
    else travel(history,future);
   }
-  function travel(from,to){if(!from.length)return;to.push(structuredClone(draft));draft=from.pop();render();}
+  function travel(from,to){if(!from.length)return;to.push(structuredClone(draft));draft=from.pop();render();FurnishCabinetBuilderUI.feedbackHint(q(''),from===history?'已撤销上一步':'已重做上一步');}
   function choosePart(pick){
    selected=pick;
    for(const button of q('[data-corner-tree]').querySelectorAll('[data-corner-pick]'))
@@ -70,16 +74,19 @@
     <div class="builder-tool-group" role="group" aria-label="草稿历史"><button type="button" class="btn" data-corner-undo>撤销</button><button type="button" class="btn" data-corner-redo>重做</button></div>
     <div class="builder-tool-group" role="group" aria-label="画布视图"><button type="button" class="btn" data-corner-3d aria-pressed="false" title="切换三维检查与正视搭建">三维检查</button><button type="button" class="btn" data-corner-fit>适应画布</button><button type="button" class="btn" data-corner-toggle>开／关门</button></div>
     <div class="builder-tool-group" role="group" aria-label="清单与比较"><button type="button" class="btn" data-builder-inventory>构件清单</button><button type="button" class="btn" data-builder-compare>效果比较</button></div>
-   </div><div class="builder-feedback"><span data-builder-draft role="status"></span><p data-builder-drop-status data-valid="true">按同一外墙角量取两边外长</p></div><div data-corner-plan></div><section class="cab-elevation"><h4>A边正视</h4><div data-corner-view="0" style="height:230px"></div></section><section class="cab-elevation"><h4>B边正视</h4><div data-corner-view="1" style="height:230px"></div></section><p data-corner-error role="alert"></p></main><aside class="builder-details"><section data-corner-structure><h3>整组板件</h3><div data-corner-tree></div></section><div data-corner-properties><div data-corner-fields></div><label>组件名称<input data-corner-name value="${esc(draft.name)}" maxlength="80"></label><button class="btn" data-corner-preset>立即保存为可复用组件</button></div></aside></div>`,actions:[{label:'取消',fn:guard.accept},{label:'保存柜体搭建',cls:'primary',fn:()=>{try{X().validate(draft);if(PLAN.id!==planId||JSON.stringify(getF(id))!==before||furnitureLocked(getF(id)))throw Error('原柜已变化，请重新打开');if(options.onSave)options.onSave(structuredClone(draft));else mutate(()=>Object.assign(getF(id),structuredClone(draft)));guard.accept();return true;}catch(e){error(e.message);return false;}}}],onClose:options.onClose,onDispose:()=>{dead=true;views.forEach(v=>v.dispose());document.querySelector("#dlg .dlg-box").classList.remove("builder-dialog","builder-fullscreen");document.querySelector("[data-cabinet-fullscreen]")?.remove();},onOpen:()=>{
+   </div><div class="builder-feedback"><span data-builder-draft role="status"></span><p data-builder-drop-status data-valid="true">按同一外墙角量取两边外长</p></div><div data-corner-plan></div><section class="cab-elevation"><h4>A边正视</h4><div data-corner-view="0" style="height:230px"></div></section><section class="cab-elevation"><h4>B边正视</h4><div data-corner-view="1" style="height:230px"></div></section><p data-corner-error role="alert"></p></main><aside class="builder-details"><section data-corner-structure><h3>整组板件</h3><div data-corner-tree></div></section><div data-corner-properties><div data-corner-fields></div><label>组件名称<input data-corner-name value="${esc(draft.name)}" maxlength="80"></label><button class="btn" data-corner-preset>立即保存为可复用组件</button></div></aside></div>`,actions:[{label:'取消'},{label:'保存柜体搭建',cls:'primary',fn:()=>{try{const name=q('[data-corner-name]');if(!name.value.trim()){FurnishCabinetBuilderUI.feedbackError(q(''),'请填写柜体名称',name);return false;}X().validate(draft);if(PLAN.id!==planId||JSON.stringify(getF(id))!==before||furnitureLocked(getF(id)))throw Error('原柜已变化，请重新打开');if(options.onSave)options.onSave(structuredClone(draft));else mutate(()=>Object.assign(getF(id),structuredClone(draft)));guard.accept();return true;}catch(e){error(e.message);return false;}}}],onClose:options.onClose,onDispose:()=>{dead=true;views.forEach(v=>v.dispose());document.querySelector("#dlg .dlg-box").classList.remove("builder-dialog","builder-fullscreen");document.querySelector("[data-cabinet-fullscreen]")?.remove();},onOpen:()=>{
    q('').addEventListener('keydown',historyKey);
-   const shell=q('').closest('.dlg-box');shell.classList.add('builder-dialog','builder-fullscreen');FurnishCabinetBuilderUI.mountShell(q(''),{library:q('.builder-library'),workspace:q('.builder-workspace'),structure:q('[data-corner-structure]'),properties:q('[data-corner-properties]')});render();q('[data-corner-undo]').onclick=()=>travel(history,future);q('[data-corner-redo]').onclick=()=>travel(future,history);q('[data-corner-toggle]').onclick=()=>record(X().setOpening(draft,!draft.cabinet.door.open));q('[data-corner-name]').onchange=e=>record(X().edit(draft,{name:e.target.value}));q('[data-corner-fit]').onclick=()=>views.forEach(v=>v.resetView());q('[data-corner-3d]').onclick=()=>{const button=q('[data-corner-3d]'),front=button.getAttribute('aria-pressed')==='true';button.setAttribute('aria-pressed',String(!front));for(const v of views)v.setView({front,dimensions:true});};
+   const shell=q('').closest('.dlg-box');shell.classList.add('builder-dialog','builder-fullscreen');FurnishCabinetBuilderUI.mountShell(q(''),{library:q('.builder-library'),workspace:q('.builder-workspace'),structure:q('[data-corner-structure]'),properties:q('[data-corner-properties]')});render();q('[data-corner-undo]').onclick=()=>travel(history,future);q('[data-corner-redo]').onclick=()=>travel(future,history);q('[data-corner-toggle]').onclick=()=>record(X().setOpening(draft,!draft.cabinet.door.open));q('[data-corner-name]').onchange=e=>{
+    try{const name=e.target.value.trim();if(!name)throw Error('请填写柜体名称');record(X().edit(draft,{name}));}
+    catch(err){FurnishCabinetBuilderUI.feedbackError(q(''),err.message,e.target);}
+   };q('[data-corner-fit]').onclick=()=>views.forEach(v=>v.resetView());q('[data-corner-3d]').onclick=()=>{const button=q('[data-corner-3d]'),front=button.getAttribute('aria-pressed')==='true';button.setAttribute('aria-pressed',String(!front));for(const v of views)v.setView({front,dimensions:true});};
    FurnishCabinetBuilderUI.bindComparison(q('[data-builder-compare]'),()=>draft,()=>views[0],record,error);
    FurnishCabinetBuilderUI.bindInventory(q('[data-builder-inventory]'),()=>draft,()=>views[0],error);
    function saveCorner(_,name){
     if((store.custom||[]).length>=500)throw Error('家具库已满');
     const asset={...X().preset(draft,name),id:'c'+uid()};
     FurnishProject.validateWork({furniture:[{...asset,cx:0,cy:0,rot:0}]});
-    mutate(()=>(store.custom||=[]).push(asset));buildCats();buildLib();toast('已保存为整体转角组件');
+    mutate(()=>(store.custom||=[]).push(asset));buildCats();buildLib();error('');FurnishCabinetBuilderUI.feedbackHint(q(''),'已保存为整体转角组件，放弃草稿也会保留此副本。');
    }
    FurnishCabinetBuilderUI.bindReuse(q(''),{whole:'整体转角柜',immediate:true,save:saveCorner});
    q('[data-corner-preset]').onclick=()=>{try{saveCorner(null,draft.name);}catch(e){error(e.message);}};

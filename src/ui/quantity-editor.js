@@ -30,7 +30,7 @@ const FurnishField=(()=>{
   }
   host.append(projection);
  }
- function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,scope="#panel",parse=FurnishQuantity.parse,staged=false}){
+ function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,onInvalid,scope="#panel",parse=FurnishQuantity.parse,staged=false}){
   if(!input||input.disabled)return;
   const label=input.closest('label');
   let original=input.value;
@@ -69,7 +69,7 @@ const FurnishField=(()=>{
    try{
     const value=expression&&base===undefined?raw:parse(raw,options);
     if(value!==base||base==null||expression)commit(candidate(value,raw),value);
-   }catch(e){toast(e.message);}
+   }catch(e){if(onInvalid)onInvalid(e.message);else toast(e.message);}
   }
   input.onchange=null;
   input.onfocus=()=>{if(staged)original=input.value;active=true;current={input,stop};input.select();};

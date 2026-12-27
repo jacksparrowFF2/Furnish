@@ -24,7 +24,7 @@ module.exports=async(p,V)=>{
  const previewContext=await canvas().evaluateHandle(el=>el.getContext('webgl2')||el.getContext('webgl'));
  try{
   ok(await previewContext.evaluate(gl=>gl&&!gl.isContextLost()),'cabinet editor renders with an active WebGL context');
-  await pick('柜箱 1');await fill('w',700);await p.getByRole('button',{name:'取消',exact:true}).click();
+  await pick('柜箱 1');await fill('w',700);await require('./cancel-cabinet')(p);
   await p.waitForFunction(gl=>gl.isContextLost(),previewContext,{timeout:3000});
   ok(true,'closing the cabinet editor releases its WebGL context');
  }finally{await previewContext.dispose();}
