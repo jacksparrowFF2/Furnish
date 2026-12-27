@@ -126,16 +126,28 @@ async function main(){
  if(process.argv.includes('--scale')){
   await page.evaluate(()=>{select(null);drawer('lib',false);drawer('panel',true);});
   await page.waitForTimeout(350);
+  await click('#space-status');await loc('#panel [data-space-filter="all"]').waitFor();
   const offsets=await page.evaluate(()=>{
    const edge=document.querySelector('#stage').getBoundingClientRect().bottom;
-   return ['#scalebar','#zoomHud','#space-status','.drawing-rotate'].map(selector=>{
+   return ['#scalebar','#space-status','.drawing-rotate','#zoomHud'].map(selector=>{
     const r=document.querySelector(selector).getBoundingClientRect();
-    return [edge-r.bottom,r.height];
+    return [edge-r.bottom,r.height,r.left,r.right];
    });
   });
-  assert.deepEqual(offsets.map(r=>r[0]),[14,14,62,62]);
-  assert(offsets.every(([,height])=>height>0)&&offsets.slice(0,2).every(([,height])=>height<=42));
+  assert.deepEqual(offsets.map(r=>r[0]),[14,14,14,14]);
+  assert(offsets.every(([,height,left],i)=>height===38&&(!i||left>=offsets[i-1][3]+8)));
   await shot('unselected-bottom-controls');
+  const rowBox=await loc('.plan-controls').boundingBox();
+  await page.screenshot({path:path.join(run,'bottom-row.png'),scale:'css',clip:{x:rowBox.x-12,y:rowBox.y-12,width:rowBox.width+24,height:rowBox.height+24}});
+  assert(await page.evaluate(()=>{
+   const row=document.querySelector('.plan-controls');
+   const r=row.getBoundingClientRect();
+   return !row.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))&&
+    [...row.querySelectorAll('button')].every(b=>{
+     const box=b.getBoundingClientRect();
+     return b.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+    });
+  }),'controls should accept clicks and leave the gap open to the plan');
   await page.evaluate(()=>drawer('lib',true));
   await page.evaluate(async()=>{
    drawer('panel',true);
@@ -214,7 +226,8 @@ async function main(){
  const read=()=>page.evaluate(()=>({x:getF('fixture-sofa').cx,angle:getF('fixture-sofa').rot,count:state.furniture.length,history:undoStack.length,rows:[...document.querySelectorAll('#lib .item')].filter(n=>{const r=n.getBoundingClientRect();return r.height&&r.top>0&&r.bottom<=innerHeight}).length,fields:[...document.querySelectorAll('#panel input:enabled')].map(n=>n.id)}));
  assert.ok(await page.evaluate(()=>{
   const rect=id=>document.querySelector(id).getBoundingClientRect();
-  return rect('#space-status').bottom<=rect('#fab').top&&rect('footer').left>=rect('.canvas-rail').right;
+  const status=rect('#space-status'),fab=rect('#fab');
+  return (status.bottom<=fab.top||status.top>=fab.bottom)&&rect('footer').left>=rect('.canvas-rail').right;
  }),'footer coordinates and space checks must remain unobstructed');
  const start=await read();console.log(start);assert.ok(start.rows>1);
  await click('#catalog-placed-tab');await click('[data-current-locate="fixture-sofa"]');

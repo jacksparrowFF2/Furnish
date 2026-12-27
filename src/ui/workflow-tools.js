@@ -500,7 +500,7 @@ function initialize(){
  lightMenu.addEventListener('keydown',e=>{if(e.key==='Escape'&&lightMenu.open){e.stopPropagation();lightMenu.open=false;lightSummary.focus();}});
  document.addEventListener('pointerdown',e=>{if(lightMenu.open&&!lightMenu.contains(e.target))lightMenu.open=false;});
  $('#sunSettings').onclick=()=>{lightMenu.open=false;lightSummary.focus();openSunSettings();};
- const badge=document.createElement('button');badge.id='space-status';badge.className='btn space-status';badge.onclick=openSpace;$('#stage').append(badge);syncBadge();
+ const badge=document.createElement('button');badge.id='space-status';badge.className='btn space-status';badge.onclick=openSpace;$('#scalebar').after(badge);syncBadge();
  const designMenu=$('#design-actions-menu');
  $('#workspace-search').onclick=()=>openCmd();
  $('.design-switcher').addEventListener('click',e=>{

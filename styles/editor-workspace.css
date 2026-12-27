@@ -238,6 +238,7 @@
  .side-tools #plan.tool-pan{cursor:grab}
  .side-tools #plan.tool-pan:active{cursor:grabbing}
 }
+.plan-controls{display:contents}
 @media screen and (min-width:1101px){
  :root[data-theme]{--shell:var(--s-paper);--shell-2:var(--s-panel);--shell-3:var(--s-hover);--shell-line:var(--s-line);--shell-ink:var(--s-ink);--shell-muted:var(--s-muted)}
  body:has(.side-tools){background:var(--s-line)}
@@ -254,6 +255,22 @@
     reduce the canvas to 720px or less. Release the compact top anchor. */
  .side-tools #stage:has(#fab.show) .scalebar{top:auto}
  .side-tools #stage:has(#fab.show) :is(.drawing-rotate,.space-status){bottom:var(--fab-stack-bottom)}
+ /* Keep the middle area available for canvas input. The scale has a
+    variable physical width, so let the review label take the remaining space. */
+ @container (min-width:720px){
+   body:not(.m3d) .side-tools .plan-controls{
+     position:absolute;inset:auto 14px 14px;z-index:5;display:flex;align-items:center;gap:8px;pointer-events:none
+   }
+   body:not(.m3d) .side-tools .plan-controls>*{position:static;flex:none;height:38px}
+   body:not(.m3d) .side-tools .plan-controls>:not(.scalebar){pointer-events:auto}
+   body:not(.m3d) .side-tools .plan-controls .space-status{
+     flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden
+   }
+   body:not(.m3d) .side-tools .plan-controls .drawing-rotate{
+     margin-left:auto;align-items:center;padding:4px;gap:2px;background:var(--s-panel);
+     border:1px solid var(--s-line);border-radius:var(--surface-radius);box-shadow:var(--shadow-md)
+   }
+ }
  .side-tools #fab .btn{min-height:28px}
  /* A room has only a name and three actions. Keep them together even
     when both sidebars trigger the compact furniture toolbar layout. */
