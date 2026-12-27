@@ -32,6 +32,50 @@ async function main(){
  console.log(run);
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
+ if(process.argv.includes('--scale')){
+  const pane=loc('#library-resize');
+  const checkScale=async name=>{
+   await page.waitForTimeout(350);
+   const metrics=await page.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const stage=rect('#stage'),scale=rect('#scalebar'),bar=rect('#sbBar');
+    const overlaps=['.hud','#fab.show','.space-status','#boundary-bubble'].filter(s=>{
+     if(!document.querySelector(s))return false;
+     const r=rect(s);
+     return r.right>scale.left&&r.left<scale.right&&r.top<scale.bottom&&r.bottom>scale.top;
+    });
+    return {width:stage.width,height:scale.height,selected:selIds().length,overlaps,
+     inside:scale.top>=stage.top&&scale.bottom<=stage.bottom&&scale.left>=stage.left&&scale.right<=stage.right,
+     visible:bar.width>0&&bar.height>0&&bar.bottom<=scale.bottom&&scale.bottom-bar.bottom<14};
+   });
+   console.log(name,metrics);await shot(name);
+   assert.ok(metrics.inside&&metrics.visible&&metrics.height<60,name+' scale must wrap its contents');
+   assert.deepEqual(metrics.overlaps,[]);
+   return metrics;
+  };
+  for(let i=0;i<3;i++)await pane.press('Shift+ArrowRight');
+  const single=await checkScale('single-expanded-library');
+  assert.equal(single.selected,1);assert.ok(single.width<=720);
+  await pane.press('Home');
+  await page.evaluate(()=>{
+   const sofa=getF('fixture-sofa');
+   mutate(()=>{state.furniture=Array.from({length:5},(_,i)=>({...sofa,id:'scale-'+i,groupId:'scale-group',cx:1200+i*950,cy:2200,w:800,d:800}));});
+   selectIds(state.furniture.map(f=>f.id));fitView();
+  });
+  const wide=await checkScale('group-wide');assert.ok(wide.width>720);
+  for(let i=0;i<3;i++)await pane.press('Shift+ArrowRight');
+  const compact=await checkScale('group-expanded-library');
+  assert.equal(compact.selected,5);assert.ok(compact.width<=720);
+  for(const width of [720,721]){
+   await resize(1440+width-compact.width);
+   assert.equal((await checkScale('group-'+width)).width,width);
+  }
+  await resize(1440);
+  await pane.press('End');await checkScale('group-max-library');
+  await pane.press('Home');await checkScale('group-restored');
+  await page.evaluate(()=>selectIds([]));await checkScale('no-selection');
+  assert.deepEqual(errors,[]);assert.equal(hash(source),before);passed=true;return;
+ }
  if(!process.argv.includes('--appliances')){
  const read=()=>page.evaluate(()=>({x:getF('fixture-sofa').cx,angle:getF('fixture-sofa').rot,count:state.furniture.length,history:undoStack.length,rows:[...document.querySelectorAll('#lib .item')].filter(n=>{const r=n.getBoundingClientRect();return r.height&&r.top>0&&r.bottom<=innerHeight}).length,fields:[...document.querySelectorAll('#panel input:enabled')].map(n=>n.id)}));
  assert.ok(await page.evaluate(()=>{
@@ -70,6 +114,7 @@ async function main(){
  assert.equal(await loc('#gSel .gap-tag[role=button]').count(),0);await page.evaluate(()=>undo());
  const colour=()=>page.evaluate(()=>getF('fixture-sofa').color);
  const originalColour=await colour(),level=loc('#colour-lightness');
+ await page.bringToFront();
  await level.scrollIntoViewIfNeeded();await shot('ac-colour');
  const slider=await level.boundingBox();
  await page.mouse.move(slider.x+10,slider.y+slider.height/2);await page.mouse.down();
