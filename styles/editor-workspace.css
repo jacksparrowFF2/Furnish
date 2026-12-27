@@ -573,3 +573,59 @@ body:has(.side-tools #fab.show) #toast{bottom:188px}
  & .builder-pane-resizer::after{background:var(--s-line)}
  & .builder-pane-resizer:is(:hover,:focus-visible,[data-dragging=true]){background:var(--s-accent-soft);outline-color:var(--s-accent-ink)}
 }
+
+/* Cabinet drawing surfaces, projected dimensions and selection. */
+#dlg[data-studio] :is(#cab-builder,#cab-assembly,#corner-builder){
+ & :is(.builder-workspace,[data-builder-preview],.builder-companion,.cab-elevation-preview,[data-corner-view]){background:var(--s-paper)}
+ & .builder-toolbar{border-bottom:1px solid var(--s-line);gap:4px 8px}
+ & .builder-tool-group{display:flex;gap:2px;align-items:center}
+ & .builder-tool-group+.builder-tool-group{border-left:1px solid var(--s-line);padding-left:6px}
+ & [data-corner-size]{flex:1}
+ & [data-corner-plan] text{fill:var(--s-ink);paint-order:stroke;stroke:var(--s-panel);stroke-width:12px}
+ & [data-corner-plan] polygon{stroke:var(--s-muted)}
+ & .cab-drawer-edit{z-index:2}
+ & :is(.cab-drawer-height,.cab-drawer-height-input){background:var(--s-panel);color:var(--s-accent-ink);border-color:currentColor}
+ & .cab-drawer-boundary-line{stroke:var(--action-bg)}
+ & [data-builder-size],& [data-corner-size]{font-variant-numeric:tabular-nums;font-size:12px;font-weight:500}
+ & .builder-equalize-actions{gap:4px}
+ & .builder-display{border-block:1px solid var(--s-line);padding:6px 8px}
+ & .builder-display summary{font-weight:500;font-size:12px}
+ & .builder-companion{border-color:var(--s-line)}
+ & .builder-companion::after,& .cab-elevation h4,& .cab-size-summary{
+  background:var(--s-panel);color:var(--s-ink);font-size:12px;padding:5px 8px;margin:0;
+ }
+ & .cab-elevation{border-color:var(--s-line);border-radius:6px}
+ & .builder-workspace canvas:focus-visible{outline:2px solid var(--s-accent-ink);outline-offset:-2px}
+ & .cab-selection-halo{stroke:var(--s-panel);stroke-width:5px}
+ & .cab-selection-outline .cab-selection-edge{stroke:var(--action-bg);stroke-width:2.5px}
+ & .cab-dimensions{z-index:1}
+ & .cab-dimension-lines path:not(.cab-hatch-box-outline,.cab-hatch-opening-outline){stroke:var(--s-muted);opacity:.85}
+ & .cab-dimension{
+  background:var(--s-panel);color:var(--s-ink);font:500 11px/16px var(--mono);
+  font-variant-numeric:tabular-nums;border:1px solid var(--s-line);padding:2px 5px;border-radius:4px;
+ }
+ & .cab-dimension:is(button,[data-builder-box-label]){padding:3px 6px;font-weight:600;min-height:24px}
+ & .cab-dimension[data-builder-dimension]{color:var(--s-accent-ink);border-color:currentColor;cursor:text}
+ & .cab-dimension[data-builder-handle]{cursor:ns-resize}
+ & .cab-dimension.cab-removable-dimension{border-left:3px solid #9060dd}
+ & .cab-dimension.cab-removable-dimension[data-collision-ignored=true]{border-style:dashed}
+ & .cab-dimension.cab-alignment{border-style:dashed;font-weight:600}
+ & button.cab-dimension:is(:hover,:focus-visible){outline:2px solid var(--s-accent-ink);outline-offset:1px;background:var(--s-accent-soft)}
+ & .cab-drag-readout{
+  z-index:2;top:8px;left:8px;padding:5px 8px;max-width:calc(100% - 16px);box-sizing:border-box;
+  border-radius:5px;border-left:3px solid var(--action-bg);background:var(--s-panel);color:var(--s-ink);
+  font-size:12px;line-height:1.5;box-shadow:0 1px 4px #0002;
+ }
+ & .builder-properties label.quantity-label.builder-inline-measure{
+  position:fixed;inset:var(--measure-y) auto auto var(--measure-x);width:var(--measure-width);max-width:none;
+  height:auto;box-sizing:border-box;margin:0;padding:3px 10px;overflow:visible;
+  background:var(--s-panel);color:var(--s-ink);border:1px solid var(--s-accent-ink);border-radius:6px;box-shadow:0 3px 12px #0003;
+ }
+ & .builder-inline-measure [data-quantity-status]{grid-column:1/-1;white-space:normal}
+ & .builder-measure-reference{background:var(--s-accent-soft);color:var(--s-accent-ink);padding:7px;font-size:12px;border-radius:4px;overflow-wrap:anywhere}
+}
+/* In canvas-only mode the popover still belongs to the hidden inspector. */
+#dlg[data-canvas-only] .cabinet-design .builder-details:has(.builder-inline-measure){
+ display:block!important;position:absolute;visibility:hidden;width:1px;height:1px;overflow:hidden;
+}
+#dlg[data-canvas-only] .builder-inline-measure{visibility:visible}

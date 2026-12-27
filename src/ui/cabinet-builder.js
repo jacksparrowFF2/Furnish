@@ -409,6 +409,38 @@
   };
  }
  // Candidate creation uses the same model operations for live preview and commit.
+ // Keep the inspector input (and its validation, preview and undo binding) in place
+ // in the DOM. A manual popover lifts only its label above the scrollable panels.
+ function editCanvasDimension(host,pick,field,anchor){
+  const input=host.querySelector(field==='segmentBoundary'
+   ?'[data-door-segment="'+CSS.escape(pick.segmentId)+'"] [data-door-field=top]'
+   :'[data-builder-value="'+CSS.escape(field)+'"]');
+  if(!input||input.disabled)return;
+  const label=input.closest('label.quantity-label');
+  for(let group=input.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
+  if(anchor&&label?.showPopover){
+   const canvas=host.querySelector('[data-builder-preview]').getBoundingClientRect();
+   const mirror=document.createElement('div');
+   mirror.className='builder-measure-reference';mirror.setAttribute('aria-hidden','true');
+   const name=label.firstChild.textContent;
+   const reflect=()=>{mirror.textContent=name+'  '+input.value;};
+   reflect();label.before(mirror);
+   label.setAttribute('popover','manual');label.classList.add('builder-inline-measure');
+   const width=Math.min(252,canvas.width-16);
+   const left=Math.max(canvas.left+8,Math.min(canvas.right-width-8,anchor.x-width/2));
+   const top=Math.max(canvas.top+8,Math.min(canvas.bottom-90,anchor.y+(anchor.y+112<canvas.bottom?20:-92)));
+   label.style.setProperty('--measure-x',left+'px');label.style.setProperty('--measure-y',top+'px');
+   label.style.setProperty('--measure-width',width+'px');
+   label.showPopover();
+   input.addEventListener('input',reflect);
+   input.addEventListener('blur',()=>{
+    input.removeEventListener('input',reflect);
+    mirror.remove();label.removeAttribute('popover');label.classList.remove('builder-inline-measure');
+    for(const key of ['x','y','width'])label.style.removeProperty('--measure-'+key);
+   },{once:true,capture:true});
+  }else input.scrollIntoView({block:'nearest'});
+  input.focus({preventScroll:true});input.select();
+ }
  function bindQuantity(input,key,candidate,commit,showCandidate,options={}){
   if(input.disabled)return;
   const badge=input.closest('.cabinet-design').querySelector('[data-builder-draft]');
@@ -443,7 +475,7 @@
   const hint=host.querySelector('[data-builder-drop-status]');
   if(hint&&!hint.dataset.valid)hint.textContent=empty?'先拖入一个空柜箱，向左右拼接、向上下叠放。':'选择柜箱或部件调整参数，拖入组件可预览安装位置。';
  }
- function workspaceTools(){return `<div class="builder-toolbar"><span data-builder-size></span><button type="button" class="btn" data-builder-undo>撤销</button><button type="button" class="btn" data-builder-redo>重做</button><button type="button" class="btn" data-builder-view aria-pressed="false" title="切换三维检查与正视搭建">三维检查</button><button type="button" class="btn" data-builder-dual disabled aria-pressed="false" title="正视编辑与三维选件联动">双视图</button><button type="button" class="btn" data-builder-fit title="恢复默认机位和缩放">适应画布</button><button type="button" class="btn" data-builder-inventory>构件清单</button><button type="button" class="btn" data-builder-compare>效果比较</button></div><section class="builder-equalize" aria-label="均分尺寸"><div class="builder-equalize-actions"><b>均分</b><button type="button" class="btn" data-builder-equal-bays>左右分格</button><button type="button" class="btn" data-builder-equal-boxes>柜箱等宽</button><button type="button" class="btn" data-builder-equal>活动层板</button><button type="button" class="btn" data-builder-equal-fixed>固定层板</button><label>柜箱范围<select data-builder-equal-scope><option value="row">当前横排</option><option value="all">整组柜箱</option><option value="selected">指定柜箱</option></select></label></div><div data-builder-equal-selection hidden></div><p data-builder-equal-context></p></section><details class="builder-display"><summary>显示与编辑选项</summary><div class="builder-display-controls">${cabinetViewTools('builder',{expand:false})}<label>门板显示<select data-builder-doors><option value="auto">自动</option><option value="normal">正常显示</option><option value="hidden">隐藏门板</option><option value="ghost">半透明门板</option></select></label><label><input data-builder-dimensions type="checkbox" role="switch" checked>尺寸标注</label><label><input data-builder-snap type="checkbox" role="switch" checked>吸附</label><button type="button" class="btn" data-builder-open-all>全部打开</button><button type="button" class="btn" data-builder-close-all>全部关闭</button><button type="button" class="btn" data-builder-space>草稿空间核对</button></div><p data-builder-space-result role="status"></p></details>`;}
+ function workspaceTools(){return `<div class="builder-toolbar" role="group" aria-label="柜体画布工具"><span data-builder-size></span><div class="builder-tool-group" role="group" aria-label="草稿历史"><button type="button" class="btn" data-builder-undo>撤销</button><button type="button" class="btn" data-builder-redo>重做</button></div><div class="builder-tool-group" role="group" aria-label="画布视图"><button type="button" class="btn" data-builder-view aria-pressed="false" title="切换三维检查与正视搭建">三维检查</button><button type="button" class="btn" data-builder-dual disabled aria-pressed="false" title="正视编辑与三维选件联动">双视图</button><button type="button" class="btn" data-builder-fit title="恢复默认机位和缩放">适应画布</button></div><div class="builder-tool-group" role="group" aria-label="清单与比较"><button type="button" class="btn" data-builder-inventory>构件清单</button><button type="button" class="btn" data-builder-compare>效果比较</button></div></div><section class="builder-equalize" aria-label="均分尺寸"><div class="builder-equalize-actions"><b>均分</b><button type="button" class="btn" data-builder-equal-bays>左右分格</button><button type="button" class="btn" data-builder-equal-boxes>柜箱等宽</button><button type="button" class="btn" data-builder-equal>活动层板</button><button type="button" class="btn" data-builder-equal-fixed>固定层板</button><label>柜箱范围<select data-builder-equal-scope><option value="row">当前横排</option><option value="all">整组柜箱</option><option value="selected">指定柜箱</option></select></label></div><div data-builder-equal-selection hidden></div><p data-builder-equal-context></p></section><details class="builder-display"><summary>显示与编辑选项</summary><div class="builder-display-controls">${cabinetViewTools('builder',{expand:false})}<label>门板显示<select data-builder-doors><option value="auto">自动</option><option value="normal">正常显示</option><option value="hidden">隐藏门板</option><option value="ghost">半透明门板</option></select></label><label><input data-builder-dimensions type="checkbox" role="switch" checked>尺寸标注</label><label><input data-builder-snap type="checkbox" role="switch" checked>吸附</label><button type="button" class="btn" data-builder-open-all>全部打开</button><button type="button" class="btn" data-builder-close-all>全部关闭</button><button type="button" class="btn" data-builder-space>草稿空间核对</button></div><p data-builder-space-result role="status"></p></details>`;}
  function surfaceOptions(value){
   return FurnishProducts.cabinetAppearance.options.map(({id,name})=>
    `<option value="${id}" ${value===id?'selected':''}>${esc(name)}</option>`).join('');
@@ -625,7 +657,7 @@
    else{html=`<h3>${horizontal?'层板':esc(B.isPlinth(p)?'踢脚':p.name??nameOf(p.kind))}</h3>${widths}`;
     if(measures.summary)html+='<p data-component-measures>'+measures.summary+'</p>';
     const bool=(key,label,value)=>`<label><input data-builder-value="${key}" type="checkbox" ${value?'checked':''}>${label}</label>`;
-    if(horizontal){const gap=measures.shelf;html+='<p data-builder-board-role>结构用途：'+horizontal.label+'</p>'+bool('removable','可拆卸（需要时可取下）',B.shelfRemovable(draft,selected))+(B.shelfRemovable(draft,selected)?bool('ignoreCollision','不参与碰撞检测（模拟取下）',B.shelfCollisionIgnored(draft,selected)):'')+'<p class="builder-removable-legend">紫色轮廓表示可拆卸，虚线表示不参与碰撞；蓝色表示当前选中。尺寸标注仍按原安装位置。</p>'+number('shelfPosition','板底距当前柜箱底 mm',gap.position,gap.min,gap.max)+number('lowerGap','下方净高 mm',gap.lower.height,gap.lower.min,gap.lower.max)+number('upperGap','上方净高 mm',gap.upper.height,gap.upper.min,gap.upper.max)+'<p class="builder-field-caption">距柜箱外沿 · mm</p><div class="form">'+number('front','前沿退让',gap.insets.front,gap.insets.minFront,b.d-gap.insets.back-1)+number('back','后沿退让',gap.insets.back,gap.insets.minBack,b.d-gap.insets.front-1)+'</div>'+number('boardDepth','层板实体深 mm',gap.depth,1,b.d-gap.insets.minFront-gap.insets.back)+number('boardWidth','层板实体宽 mm',gap.width,Math.max(1,gap.maxWidth-2*FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap),gap.maxWidth)+number('edgeGap','两侧各留缝 mm',gap.shape.edgeGap,0,FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap)+bool('extendLeft','左端延伸一个板厚',gap.shape.extendLeft)+bool('extendRight','右端延伸一个板厚',gap.shape.extendRight)+bool('face','覆盖门面宽度',gap.shape.face)+'<p data-builder-board-size>'+measures.size+'</p>';if(selected.board)html+='<button type="button" class="btn" data-builder-zone-parent>编辑所属开放区</button>';}
+    if(horizontal){const gap=measures.shelf;html+='<p data-builder-board-role>结构用途：'+horizontal.label+'</p>'+bool('removable','可拆卸（需要时可取下）',B.shelfRemovable(draft,selected))+(B.shelfRemovable(draft,selected)?bool('ignoreCollision','不参与碰撞检测（模拟取下）',B.shelfCollisionIgnored(draft,selected)):'')+'<p class="builder-removable-legend">紫色轮廓表示可拆卸，虚线表示不参与碰撞；橙色轮廓表示当前选中。尺寸标注仍按原安装位置。</p>'+number('shelfPosition','板底距当前柜箱底 mm',gap.position,gap.min,gap.max)+number('lowerGap','下方净高 mm',gap.lower.height,gap.lower.min,gap.lower.max)+number('upperGap','上方净高 mm',gap.upper.height,gap.upper.min,gap.upper.max)+'<p class="builder-field-caption">距柜箱外沿 · mm</p><div class="form">'+number('front','前沿退让',gap.insets.front,gap.insets.minFront,b.d-gap.insets.back-1)+number('back','后沿退让',gap.insets.back,gap.insets.minBack,b.d-gap.insets.front-1)+'</div>'+number('boardDepth','层板实体深 mm',gap.depth,1,b.d-gap.insets.minFront-gap.insets.back)+number('boardWidth','层板实体宽 mm',gap.width,Math.max(1,gap.maxWidth-2*FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap),gap.maxWidth)+number('edgeGap','两侧各留缝 mm',gap.shape.edgeGap,0,FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap)+bool('extendLeft','左端延伸一个板厚',gap.shape.extendLeft)+bool('extendRight','右端延伸一个板厚',gap.shape.extendRight)+bool('face','覆盖门面宽度',gap.shape.face)+'<p data-builder-board-size>'+measures.size+'</p>';if(selected.board)html+='<button type="button" class="btn" data-builder-zone-parent>编辑所属开放区</button>';}
     if(p.kind==='board')html+=`<label>板件名称<input data-builder-value="name" value="${esc(p.name)}"></label>`+['w','h','d','x','y','z'].map((k,i)=>number(k,['实体宽 mm','实体高 mm','实体深 mm','中心左右 mm','中心距柜底 mm','中心前后 mm'][i],p[k],i<3?1:-6000,6000)).join('');if(p.kind==='deviceBay')html+=number('height','设备预留净高 mm',p.height,100,b.h)+number('depth','设备预留净深 mm',p.depth,150,1200)+number('rear','设备位后沿 mm',p.rear,-1200,1200);if(p.profile)html+='<p>保留原板件形状；修改门型、把手、抽屉列数或层板形状时按所选乐高组件重新构造。</p>';if(p.kind==='divider'){
      const v=measures.divider;
      html+=number('leftNet','左侧隔间净宽 mm',v.left,v.left+v.min-v.position,v.left+v.max-v.position)
@@ -803,7 +835,7 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
   function renderTree(){componentTree({host:q('[data-builder-tree]'),draft,selected,choose,onDragEnd:()=>{armed=null;placing.clear();syncView();},onMove:(pick,e)=>{armed={move:pick};setFront();e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-furnish-component',JSON.stringify(armed));}});refreshNavigation(q(''));}
   function syncView(){const part=selected&&B.selection(draft,selected).component,doors=previewDoors({armed,front,mode:doorMode.value,component:part});preview?.setView({...view,front,doors});}
   function adjust(pick,value,phase,options={}){try{if(phase==='start'){gesture={draft:copy(draft),selected:copy(selected)};return draft;}if(phase==='cancel'){if(gesture)draft=gesture.draft;gesture=null;render();return draft;}if(phase==='end'){if(gesture&&JSON.stringify(gesture.draft)!==JSON.stringify(draft)){history.push(gesture);if(history.length>100)history.shift();future.length=0;}gesture=null;render();return draft;}const source=gesture?.draft??draft,next=B.adjustComponent(source,pick,value,options);if(phase==='single')record(next,pick);else{draft=next;selected=pick;render();}return draft;}catch(e){error(e.message);return false;}}
-  function editDimension(pick,field){choose(pick);const input=field==='segmentBoundary'?q('[data-door-segment="'+pick.segmentId+'"] [data-door-field=top]'):q('[data-builder-value="'+field+'"]');input?.scrollIntoView({block:'nearest'});input?.focus({preventScroll:true});input?.select?.();}
+  function editDimension(pick,field,anchor){choose(pick);editCanvasDimension(q(''),pick,field,anchor);}
   function displaySize(value){
    const dimensions=[value.w,value.d,value.h].map(n=>Number(n.toFixed(2))).join(' × ');
    q('[data-builder-size]').textContent=`整组 ${dimensions} mm · ${value.cabinet.boxes.length} 个柜箱`;
@@ -886,5 +918,5 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
    mutate(()=>Object.assign(f,next),{sceneFirst:true,furnitureId:id});
   }catch(e){toast(e.message);}
  }
- root.FurnishCabinetBuilderUI={bindQuantity,draftStatus,refreshNavigation,open,upgrade,toggleScene,mountShell,focusInspector,disclosures,restoreDisclosures,libraryItems,placement,componentInspector,componentTree,workspaceTools,previewDoors,plinthAppearance,bindInventory,bindComparison};
+ root.FurnishCabinetBuilderUI={editCanvasDimension,bindQuantity,draftStatus,refreshNavigation,open,upgrade,toggleScene,mountShell,focusInspector,disclosures,restoreDisclosures,libraryItems,placement,componentInspector,componentTree,workspaceTools,previewDoors,plinthAppearance,bindInventory,bindComparison};
 })(typeof globalThis!=='undefined'?globalThis:this);

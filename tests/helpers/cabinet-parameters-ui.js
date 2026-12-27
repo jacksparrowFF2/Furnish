@@ -36,6 +36,10 @@ module.exports=async(p,V)=>{
  };
  const corner=k=>'[data-corner-field="'+k+'"]',field=k=>'[data-builder-value="'+k+'"]';
  await open('corner');
+ await el('[data-corner-3d]').click();
+ await el('[data-corner-fit]').click();
+ assert.equal(await el('[data-corner-3d]').getAttribute('aria-pressed'),'true');
+ await el('[data-corner-3d]').click();
  await el('.builder-library>button').click();
  assert(await el('[data-corner-fields] h4').evaluate(n=>n===document.activeElement));
  await el('.builder-parameter-pane nav button').click();
