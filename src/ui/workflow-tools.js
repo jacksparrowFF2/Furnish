@@ -274,7 +274,64 @@ function openSunSettings(){
   }}]
  });
 }
-function installRailHints(rail){
+// Resolve the current action at display time. Panels replace their buttons
+// whenever the selection, language or tool changes.
+function iconHint(b){
+ const a=b.getAttribute('aria-label'),title=b.getAttribute('title');
+ const pressed=b.getAttribute('aria-pressed')==='true',expanded=b.getAttribute('aria-expanded')==='true';
+ switch(b.id){
+  case 'project-identity':return [a||title];
+  case 'fullscreen':return [pressed?t('退出全屏','Exit fullscreen'):t('全屏','Fullscreen'),shortcutLabel('Shift+F')];
+  case 'resetBtn':return [t('重置','Reset'),'',title];
+  case 'bar-create-design':return [t('新建方案','New design'),'',t('在当前项目中添加一个方案。','Add a design to this project.')];
+  case 'bar-manage-designs':return [t('管理方案','Manage designs'),'',t('查看和管理当前项目的方案。','Manage designs in this project.')];
+  case 'undo':return [t('撤销','Undo'),shortcutLabel('Ctrl+Z'),b.disabled?t('暂无可撤销的编辑。','Nothing to undo.'):t('撤销上一步编辑。','Undo the last edit.')];
+  case 'redo':return [t('重做','Redo'),shortcutLabel('Ctrl+Shift+Z'),b.disabled?t('暂无可重做的编辑。','Nothing to redo.'):t('恢复刚刚撤销的编辑。','Restore the last undone edit.')];
+  case 'tgLib':return [expanded?t('收起家具库','Hide library'):t('展开家具库','Show library'),'['];
+  case 'tgPanel':return [expanded?t('收起属性面板','Hide properties'):t('展开属性面板','Show properties'),']'];
+  case 'tgLayers':return [expanded?t('收起图层面板','Hide layers'):t('展开图层面板','Show layers'),'',t('控制图层的显示和锁定。','Manage layer visibility and locks.')];
+  case 'drawing-compass':return [t('图纸方向','Drawing orientation'),'',t('设置朝向、指北针和自动尺寸。','Set orientation, north and automatic dimensions.')];
+  case 'drawing-left':return [t('图纸逆时针旋转 90°','Rotate plan left 90°')];
+  case 'drawing-right':return [t('图纸顺时针旋转 90°','Rotate plan right 90°')];
+  case 'zoomIn':return [t('放大图纸','Zoom in'),'+'];
+  case 'zoomOut':return [t('缩小图纸','Zoom out'),'−'];
+  case 'fit':return [t('适应窗口','Fit to window'),'F',t('居中显示整张平面图。','Center the entire plan.')];
+  case 'hudRatio':return [t('切换比例','Change scale'),'',title];
+  case 'stack-views':return [t('切换联动布局','Change split layout'),'',t('切换左右或上下排列。','Switch between side by side and stacked views.')];
+  case 'dlgClose':return [t('关闭窗口','Close dialog'),'Esc'];
+ }
+ if(b.matches('#design-actions-menu>summary'))return [t('方案操作','Design actions'),'',t('新建或管理方案。','Create or manage designs.')];
+ if(b.matches('.builder-star,.builder-fold,[data-dxf-layer-eye]'))return [a||title];
+ if(b.matches('[data-catalog-details]'))return [t('查看规格','View specifications'),'',t('查看这件商品的尺寸和详细信息。','See dimensions and product details.')];
+ if(b.matches('[data-favorite]'))return [pressed?t('取消收藏','Remove favorite'):t('收藏到本机','Save favorite on this device')];
+ if(b.matches('[data-sw]'))return [t('更换颜色','Change color'),'',a||title||b.dataset.sw];
+ if(b.matches('[data-slot]')&&b.closest('#material-panel'))return [t('切换材质方案','Switch material variant')+' '+b.dataset.slot];
+ if(b.matches('[data-kitchen-divider]'))return [a,'',t('点击输入柜宽，或拖动分界线。整排总长不变。','Click to enter widths or drag the divider. The total length stays fixed.')];
+ if(b.matches('[data-transform-axis]'))return [a,'',b.getAttribute('aria-disabled')==='true'?t('此家具须保持原安装姿态。','This item must retain its installation orientation.'):t('拖动手柄，或用上下方向键微调。','Drag the handle or use the up and down arrow keys.')];
+ if(b.closest('.scene-transform-dock')&&b.matches('button')){
+  if(b.hasAttribute('aria-expanded'))return [expanded?t('收起高度详情','Hide height details'):t('显示高度详情','Show height details')];
+  if(title){
+   const axis=b.closest('.scene-transform-dock').dataset.axis?.toUpperCase();
+   if(axis)return [title.endsWith('°')?t('绕 '+axis+' 轴旋转','Rotate about '+axis):t('沿 '+axis+' 轴移动','Move along '+axis),title];
+  }
+ }
+ // Avoid duplicating visible captions. A symbol or an empty SVG button
+ // can use the existing localized title or accessible name.
+ if(/[\p{L}\p{N}]/u.test(b.textContent))return;
+ const label=title||a;
+ if(!label)return;
+ switch(b.dataset.act){
+  case 'rotR':return [t('顺时针旋转 90°','Rotate right 90°'),'R'];
+  case 'rotL':return [t('逆时针旋转 90°','Rotate left 90°')];
+  case 'flip':return [t('镜像','Mirror'),'',t('左右翻转所选家具。','Flip the selection horizontally.')];
+  case 'lock':return [b.querySelector('use[href="#i-lock"]')?t('解锁','Unlock'):t('锁定','Lock'),'L',t('锁定可防止误移动或删除。','Lock to prevent accidental moves or deletion.')];
+  case 'dup':return [t('创建副本','Duplicate'),shortcutLabel('Ctrl+D')];
+  case 'del':return [t('删除选中项','Delete selection'),'Delete'];
+  case 'front':case 'toBack':return [label,'',t('改变平面图的遮挡顺序，不改变离地高度。','Change plan stacking order without changing elevation.')];
+ }
+ return [shortcutLabel(label)];
+}
+function installToolHints(rail){
  // The rail scrolls and moves between the stage and the desktop sidebar.
  // Keep its floating hint outside both clipping and stacking contexts.
  const hint=document.createElement('div');
@@ -300,49 +357,90 @@ function installRailHints(rail){
    default:return [t('更多工具','More tools'),'',document.body.classList.contains('m3d')?t('切换视角、查看材质或预览灯光。','Change views, inspect materials or preview lighting.'):t('在图纸上添加文字标注。','Add text notes to the plan.')];
   }
  }
- let current,timer;
+ const target='button,summary,[data-transform-axis],[data-kitchen-divider]';
+ let current,timer,nativeTitle,temporaryLabel,svgTitle,svgText;
+ const resize=new ResizeObserver(()=>{if(current&&!current.getClientRects().length)hide();});
  function hide(){
   clearTimeout(timer);
-  current?.removeAttribute('aria-describedby');
+  if(!current)return;
+  resize.disconnect();
+  if(svgTitle&&!svgTitle.textContent)svgTitle.textContent=svgText;
+  svgTitle=null;
+  if(temporaryLabel&&current.getAttribute('aria-label')===temporaryLabel)current.removeAttribute('aria-label');
+  const ids=(current.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==hint.id);
+  if(ids.length)current.setAttribute('aria-describedby',ids.join(' '));
+  else current.removeAttribute('aria-describedby');
+  if(current.getAttribute('title')===''){
+   if(nativeTitle===null)current.removeAttribute('title');else current.setAttribute('title',nativeTitle);
+  }
   current=null;hint.hidden=true;
+  if(hint.parentNode!==document.body)document.body.append(hint);
  }
  function show(b,keyboard){
   hide();
-  if(b.disabled||b.closest('details[open]'))return;
+  const inRail=rail.contains(b);
+  if(b.matches('summary')&&b.parentElement.open)return;
+  const data=inRail?content(b):iconHint(b);
+  if(!data?.[0])return;
   current=b;
+  nativeTitle=b.getAttribute('title');
+  if(b.ownerSVGElement){
+   svgTitle=b.querySelector(':scope > title');
+   if(svgTitle){svgText=svgTitle.textContent;svgTitle.textContent='';}
+  }
+  temporaryLabel=nativeTitle&&!b.hasAttribute('aria-label')&&!b.hasAttribute('aria-labelledby')?data[0]:null;
+  if(temporaryLabel)b.setAttribute('aria-label',temporaryLabel);
+  // Suppress inherited titles on product cards as well as native duplicates.
+  if(!inRail)b.setAttribute('title','');
   const display=()=>{
    const rect=b.getBoundingClientRect();
-   if(!rect.width||!rect.height||b.disabled)return hide();
-   const [label,key,detail]=content(b),[title,kbd,text]=hint.children;
-   title.textContent=label;kbd.hidden=!key;kbd.textContent=key;text.textContent=detail;
+   if(!rect.width||!rect.height)return hide();
+   const [label,key,detail]=data,[title,kbd,text]=hint.children;
+   title.textContent=label;kbd.hidden=!key;kbd.textContent=key||'';
+   text.hidden=!detail;text.textContent=detail||'';
+   // A native modal is in the browser top layer, above fixed body children.
+   const host=b.closest('dialog[open]')||document.fullscreenElement||document.body;
+   if(hint.parentElement!==host)host.append(hint);
    hint.hidden=false;
-   const side=rail.parentElement.classList.contains('side-tools');
-   const x=side?rect.right+12:rect.left+(rect.width-hint.offsetWidth)/2;
-   const y=side?rect.top+(rect.height-hint.offsetHeight)/2:rect.top-hint.offsetHeight-10;
-   hint.style.left=Math.max(8,Math.min(x,innerWidth-hint.offsetWidth-8))+'px';
-   hint.style.top=Math.max(8,Math.min(y,innerHeight-hint.offsetHeight-8))+'px';
-   b.setAttribute('aria-describedby',hint.id);
+   const side=inRail&&rail.parentElement.classList.contains('side-tools');
+   const w=hint.offsetWidth,h=hint.offsetHeight;
+   const x=side?rect.right+12:rect.left+(rect.width-w)/2;
+   const y=side?rect.top+(rect.height-h)/2:rect.top>=h+18?rect.top-h-10:rect.bottom+10;
+   hint.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';
+   hint.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+'px';
+   b.setAttribute('aria-describedby',[(b.getAttribute('aria-describedby')||'').trim(),hint.id].filter(Boolean).join(' '));
+   resize.observe(b);
   };
   if(keyboard)display();else timer=setTimeout(display,240);
  }
+ document.addEventListener('pointerover',e=>{
+  if(e.pointerType==='touch'||e.buttons)return;
+  const b=e.target.closest?.(target);
+  if(b&&b!==current&&!b.contains(e.relatedTarget))show(b,false);
+ },true);
+ document.addEventListener('pointerout',e=>{
+  if(current?.contains(e.target)&&!current.contains(e.relatedTarget))hide();
+ },true);
+ document.addEventListener('focusin',e=>{
+  if(e.target.matches?.(target)&&e.target.matches(':focus-visible'))show(e.target,true);
+ },true);
+ document.addEventListener('focusout',e=>{if(e.target===current)hide();},true);
+ for(const event of ['pointerdown','click','scroll','close','fullscreenchange'])document.addEventListener(event,hide,true);
  const buttons=rail.querySelectorAll('button,summary');
  function labels(){
-  hide();
+  if(current&&rail.contains(current))hide();
   rail.setAttribute('aria-label',t('画布工具','Canvas tools'));
   for(const b of buttons)b.setAttribute('aria-label',content(b)[0]);
  }
  for(const b of buttons){
   // The localized tooltip replaces the delayed native title.
   b.removeAttribute('title');b.removeAttribute('data-en-title');
-  b.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'&&!e.buttons)show(b,false);});
-  b.addEventListener('focus',()=>{if(b.matches(':focus-visible'))show(b,true);});
-  for(const event of ['pointerleave','blur','pointerdown','click'])b.addEventListener(event,()=>{if(current===b)hide();});
  }
  labels();
  const observer=new MutationObserver(labels);
- observer.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ new MutationObserver(()=>{hide();labels();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  observer.observe(rail,{subtree:true,attributes:true,attributeFilter:['aria-pressed','disabled']});
- rail.addEventListener('scroll',hide);
+
  addEventListener('resize',hide);addEventListener('blur',hide);
  document.addEventListener('keydown',e=>{if(current&&e.key==='Escape'){if(!hint.hidden)e.stopPropagation();hide();}},true);
 }
@@ -369,7 +467,7 @@ function initialize(){
  clearance.innerHTML='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"/></svg>';
  tool('fit-tool','fit',fitView).classList.add('only2d');
  tool('rail-help','help',()=>$('#helpBtn').click());
- installRailHints(rail);
+ installToolHints(rail);
  const wide=matchMedia('screen and (min-width: 1101px)');
  function dockRail(){
   const dock=wide.matches&&!!$('#project-stage-actions[data-module]')&&!$('.app').classList.contains('canvas-inspector');

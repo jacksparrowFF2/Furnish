@@ -32,6 +32,65 @@ async function main(){
  console.log(run);
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
+ if(process.argv.includes('--icons')){
+  const hint=loc('#canvas-tool-hint');
+  async function check(selector,match,photo){
+   const b=loc(selector).first();
+   await b.scrollIntoViewIfNeeded();await page.waitForTimeout(120);
+   await b.hover();await hint.waitFor({state:'visible',timeout:2000});
+   assert.match(await hint.innerText(),match,selector);
+   assert((await b.getAttribute('aria-describedby')).includes('canvas-tool-hint'));
+   const tip=await hint.boundingBox(),r=await b.boundingBox();
+   assert(tip.x>=0&&tip.y>=0&&tip.x+tip.width<=1440&&tip.y+tip.height<=960,selector);
+   assert(tip.y+tip.height<=r.y||tip.y>=r.y+r.height,selector);
+   if(photo)await shot(photo);
+   await page.mouse.move(740,90);await hint.waitFor({state:'hidden'});
+  }
+  await check('#project-identity',/切换项目/);
+  await check('#bar-create-design',/新建方案/,'new-design');
+  await check('#undo',/撤销/);await check('#redo',/重做/);
+  await check('#tgPanel',/收起属性面板/);await check('#tgLayers',/展开图层面板/);
+  await click('#tgLayers');await check('#layer-sidebar-close',/图层/);await click('#layer-sidebar-close');
+  await check('aside.lib .sidebar-heading button',/关闭家具库/);
+  await check('#lib [data-favorite]',/收藏/,'favorite');
+  await check('#lib [data-catalog-details]',/查看规格/);
+  for(const [id,match] of Object.entries({'drawing-compass':/图纸方向/,'drawing-left':/逆时针/,'drawing-right':/顺时针/,zoomIn:/放大图纸/,zoomOut:/缩小图纸/,fit:/适应窗口/,hudRatio:/切换比例/})){
+   await check('#'+id,match,id==='fit'?'bottom-tools':null);
+  }
+  const action=key=>'#panel .object-tools [data-act="'+key+'"]';
+  for(const [key,match] of Object.entries({rotL:/逆时针/,rotR:/顺时针/,dup:/副本/,del:/删除/,flip:/镜像/,lock:/锁定/})){
+   await check(action(key),match,key==='flip'?'mirror':null);
+  }
+  await click(action('lock'));await check(action('lock'),/解锁/);await click(action('lock'));
+  await page.evaluate(()=>{
+   const sofa=getF('fixture-sofa');
+   mutate(()=>{state.furniture.push(...[1,2].map(i=>({...sofa,id:'align-'+i,cy:sofa.cy+950*i})));});
+   selectIds(state.furniture.map(f=>f.id));
+  });
+  await check('#panel [data-act="al"]',/左对齐/);
+  await check('#panel [data-act="dv"]',/垂直等距/,'align');
+  await click('#bar-create-design');await check('#dlgClose',/关闭窗口/,'close-dialog');await click('#dlgClose');
+  await page.evaluate(()=>{select(null);setLang('en');setTheme('dark',{persist:false});});
+  await check('#tgPanel',/Hide properties/,'english-tools');
+  await page.mouse.move(740,90);
+  await loc('#zoomOut').focus();await key('Tab');await hint.waitFor({state:'visible'});
+  assert.match(await hint.innerText(),/Change scale/);await key('Escape');assert(!await hint.isVisible());
+  await page.evaluate(async()=>{setLang('zh');selectIds(['fixture-sofa']);await setView('3d');await View3D.automationReady();});
+  await click('#fab [data-scene-move]');
+  const axis=loc('[data-transform-axis="z"]');
+  const nativeTitle=await axis.locator('title').textContent();
+  await key('Tab');await axis.focus();await hint.waitFor({state:'visible'});
+  assert.match(await hint.innerText(),/上下方向键/);
+  assert.equal(await axis.locator('title').textContent(),'');
+  await key('Escape');assert.equal(await axis.locator('title').textContent(),nativeTitle);
+  await axis.press('Enter');
+  await check('.scene-transform-dock button',/Z 轴移动/,'axis-hint');
+  await check('.scene-transform-dock button[aria-expanded]',/高度详情/);
+  await loc('[data-transform-axis="rotate"]').press('Enter');
+  await check('.scene-transform-dock button',/轴旋转/,'rotation-hint');
+  assert.deepEqual(errors,[]);assert.equal(hash(source),before);
+  console.log('PASS desktop icon tooltips');passed=true;return;
+ }
  if(process.argv.includes('--rail')){
   const hint=loc('#canvas-tool-hint'),rail='.canvas-rail ';
   const hover=async(selector,title)=>{

@@ -86,7 +86,10 @@ async function main(exercise,{nativeWindow=false}={}){
    await click('[data-assembly-part="gypsum"]');
    await page.evaluate(()=>document.querySelector('[data-assembly-panel="gypsum"] [data-design-part]')?.click());
    if(await page.isVisible('#ceiling-editor')){await capture('section');await close();}
-   await close();
+   // Returning from a part can restore the studio on the next frame.
+   const cancel=page.locator('#dlg [data-design-action="cancel"]');
+   await cancel.click();
+   await page.locator('#dlg').waitFor({state:'hidden'});
   }
   await design('services');await capture('services');await tool('electrical');await capture('electrical');
   await tool('points');await capture('points','aside.lib #electrical-list-dock');
