@@ -40,3 +40,12 @@ assert.equal(context.undoStack.length,150);
 for(let i=0;i<150;i++)context.undo();
 assert.equal(context.state.edit,1);
 console.log('PASS independent large/small history, exact undo/redo, reordering, protected edits and branches');
+
+Object.assign(context,{structuredClone,FurnishLayers:{assertEditable(){}},getF:id=>context.state.furniture.find(f=>f.id===id)});
+context.state={optional:undefined,furniture:[{id:'sofa',cx:5},{id:'other',obj:'v 1 2 3\n'.repeat(140000)}]};
+const beforeMove=JSON.stringify(context.state);
+context.mutate(()=>{context.getF('sofa').cx=15;},{sceneFirst:true,furnitureId:'sofa',appearanceEdit:true});
+const afterMove=JSON.stringify(context.state);
+assert.notEqual(afterMove,beforeMove);
+context.undo();assert.equal(JSON.stringify(context.state),beforeMove);
+context.redo();assert.equal(JSON.stringify(context.state),afterMove);

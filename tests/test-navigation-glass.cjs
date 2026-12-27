@@ -56,3 +56,26 @@ ctx.renderer.render=()=>{throw Error('render failure');};
 assert.throws(()=>paint(),/render failure/);
 assert.equal(detail.visible,true);assert.equal(ctx.sunPreviewDetails.length,0);
 console.log('PASS small navigation details restored for capture, shadows, body drag, idle and exceptions');
+
+// Consecutive wheel events at a fixed pixel share a surface only while it
+// still projects to that pixel. Geometry, clipping and pointer changes re-pick.
+let picks=0,shift=0;
+const anchor=vm.createContext({
+ camera:{updateMatrixWorld(){}},renderer:{domElement:{getBoundingClientRect:()=>({left:0,top:0,width:500,height:400})},shadowMap:{}},
+ daylightGeometryRevision:1,daylightMotion:false,sceneObjectShown:()=>true,observation:{clipped:()=>false},
+ measurementHit(){picks++;return {object:{},point:{clone:()=>({project:()=>({x:shift,y:0,z:.5})})}};}
+});
+vm.runInContext(html.slice(html.indexOf('let wheelAnchor=null'),html.indexOf('function pickMaterial(')),anchor);
+const wheel={type:'wheel',clientX:250,clientY:200};
+const first=anchor.navigationSurface(wheel);
+assert.equal(anchor.navigationSurface(wheel),first);assert.equal(picks,1);
+anchor.daylightGeometryRevision++;anchor.navigationSurface(wheel);assert.equal(picks,2);
+shift=.1;anchor.navigationSurface(wheel);assert.equal(picks,3);
+shift=0;anchor.observation.clipped=()=>true;anchor.navigationSurface(wheel);assert.equal(picks,4);
+anchor.observation.clipped=()=>false;anchor.navigationSurface({...wheel,clientX:255});assert.equal(picks,5);
+anchor.navigationSurface({...wheel,type:'pointerdown'});assert.equal(picks,6);
+ctx.scene.matrixWorldAutoUpdate=true;
+ctx.renderer.render=()=>{assert.equal(ctx.scene.matrixWorldAutoUpdate,false);throw Error('live pass');};
+assert.throws(()=>draw(),/live pass/);
+assert.equal(ctx.scene.matrixWorldAutoUpdate,true);
+console.log('PASS wheel anchor, invalidation and live scene matrix restoration');

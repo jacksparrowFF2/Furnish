@@ -89,7 +89,12 @@ function applySharedWork({plan,work}){
 function initializeHistorySharing(){
   hist=FurnishRecoveryStorage.readCache(()=>localStorage.getItem(HIST_KEY));
   historyPersistence=FurnishRecoveryStorage.create({
-    writeCache:json=>localStorage.setItem(HIST_KEY,json),writeStore:(entries,json)=>window.FurnishStorage.writeHistory(entries,json),
+    writeCache:json=>{
+      // As with the main workspace, don't copy an oversized desktop snapshot
+      // into a 5 MiB cache only to hit quota. IndexedDB still gets the full JSON.
+      if(repositoryClient?.flush&&json.length>=5*1024*1024)return false;
+      localStorage.setItem(HIST_KEY,json);
+    },writeStore:(entries,json)=>window.FurnishStorage.writeHistory(entries,json),
     isCurrent:entries=>!storageWiping&&hist===entries,onChange:error=>historySaveErr=error,
   });
   window.FurnishStorage?.historyReady.then(saved=>{

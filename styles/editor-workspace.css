@@ -244,6 +244,11 @@
  .app.side-tools>header{margin-left:-54px}
  :is(.project-bar,footer,#fab,.hud,.scalebar,.modehint,#hint3d){--accent-ink:var(--s-accent-ink);--accent-soft:var(--s-accent-soft);--overlay:var(--s-panel);--danger:var(--s-danger)}
  .side-tools #fab{border:1px solid var(--s-line);background:var(--s-panel);box-shadow:var(--shadow-sm);padding:4px}
+ /* The desktop rail is vertical. An empty selection needs no reserved
+    toolbar row, even when open drawers trigger compact canvas rules. */
+ body:not(.m3d) .side-tools #stage:not(:has(#fab.show)) :is(.hud,.scalebar){top:auto;bottom:14px}
+ body:not(.m3d) .side-tools #stage:not(:has(#fab.show)) :is(.drawing-rotate,.space-status){bottom:62px}
+ body:not(.m3d) .side-tools #stage:not(:has(#fab.show)) .drawing-rotate{right:14px}
  .side-tools #stage:has(#fab.show) :is(.hud,.scalebar){bottom:14px}
  /* The desktop rail leaves the bottom row free even when sidebars
     reduce the canvas to 720px or less. Release the compact top anchor. */

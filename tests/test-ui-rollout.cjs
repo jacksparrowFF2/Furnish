@@ -33,6 +33,19 @@ async function main(){
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
  if(process.argv.includes('--scale')){
+  await page.evaluate(()=>{select(null);drawer('lib',false);drawer('panel',true);});
+  await page.waitForTimeout(350);
+  const offsets=await page.evaluate(()=>{
+   const edge=document.querySelector('#stage').getBoundingClientRect().bottom;
+   return ['#scalebar','#zoomHud','#space-status','.drawing-rotate'].map(selector=>{
+    const r=document.querySelector(selector).getBoundingClientRect();
+    return [edge-r.bottom,r.height];
+   });
+  });
+  assert.deepEqual(offsets.map(r=>r[0]),[14,14,62,62]);
+  assert(offsets.every(([,height])=>height>0)&&offsets.slice(0,2).every(([,height])=>height<=42));
+  await shot('unselected-bottom-controls');
+  await page.evaluate(()=>drawer('lib',true));
   await page.evaluate(async()=>{
    drawer('panel',true);
    await setView('3d');

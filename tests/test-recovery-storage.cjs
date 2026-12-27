@@ -18,5 +18,9 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
  assert.equal(status.at(-1),false);
  const sync=[];await R.create({writeCache:()=>{throw Error('quota');},writeStore:()=>{throw Error('unavailable');},isCurrent:()=>true,onChange:e=>sync.push(e)}).persist(entries);
  assert.deepEqual(sync,[true,true]);
+ const skipped=[];
+ await R.create({writeCache:()=>false,writeStore:async(value,json)=>assert.deepEqual(JSON.parse(json),entries),
+   isCurrent:()=>true,onChange:failed=>skipped.push(failed)}).persist(entries);
+ assert.deepEqual(skipped,[true,false]);
  console.log('PASS recovery merge, cache fallback, same-array races and invalidation');
 })().catch(e=>{console.error(e);process.exitCode=1;});

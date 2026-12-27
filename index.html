@@ -1056,7 +1056,7 @@ function init(){
   indoorDaylight=FurnishIndoorDaylight.create(THREE,renderer,{invalidate,onChange:applyLight,compileScene:scene,compileCamera:camera,withCompileLights,
     materialForMesh:ceilingDisplay.sourceMaterial,
     linearDisplay:()=>viewportEffects().linearSamples()>0,
-    interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly)});
+    interacting:()=>!!(viewportPointer?.moving||panelBodyDragging||opt.sunPreview||fly||wheelSettle||selectionTransform?.dragging())});
   updateProjection();
   orbit = new OrbitControls(camera, renderer.domElement);
   FurnishNavigation.bindOrbit(renderer.domElement,()=>wallView?.controls||orbit,{
@@ -1065,7 +1065,7 @@ function init(){
     onNavigate:()=>{
       fly=null;
       clearTimeout(wheelSettle);
-      wheelSettle=setTimeout(()=>{wheelSettle=0;invalidate();},VIEWPORT_RESOLUTION_SETTLE_MS);
+      wheelSettle=setTimeout(()=>{wheelSettle=0;wheelAnchor=null;invalidate();},VIEWPORT_RESOLUTION_SETTLE_MS);
     },
   });
   orbit.enableDamping = false; orbit.maxPolarAngle = Math.PI*.995; orbit.minDistance = orbitMinDistance; orbit.maxDistance = 45;
@@ -2967,9 +2967,22 @@ function measurementHit(e,visibleDepth=false){
   return (!visibleDepth||depth>=camera.near&&depth<=camera.far)&&h.object.isMesh&&sceneObjectShown(h.object)&&!observation.clipped(h)&&observation.material(h.object)!==glassMat;
  })||null;
 }
+let wheelAnchor=null;
 function navigationSurface(e){
  camera.updateMatrixWorld();
- return measurementHit(e,true)?.point||null;
+ const wheel=e.type==='wheel';
+ // A burst of wheel events should zoom about one surface, even if another
+ // mesh slides into the near plane. Re-pick when the cursor or scene changes.
+ const old=wheelAnchor;
+ if(wheel&&old&&old.x===e.clientX&&old.y===e.clientY&&old.revision===daylightGeometryRevision&&
+    !daylightMotion&&!renderer.shadowMap.needsUpdate&&sceneObjectShown(old.object)&&!observation.clipped(old)){
+  const r=renderer.domElement.getBoundingClientRect(),p=old.point.clone().project(camera);
+  if(Math.abs((p.x+1)*r.width/2+r.left-e.clientX)<.01&&Math.abs((1-p.y)*r.height/2+r.top-e.clientY)<.01&&
+     p.z>=-1&&p.z<=1)return old.point;
+ }
+ const hit=measurementHit(e,true);
+ wheelAnchor=wheel&&hit&&!daylightMotion?{...hit,x:e.clientX,y:e.clientY,revision:daylightGeometryRevision}:null;
+ return hit?.point||null;
 }
 function pickMaterial(e){
   const hit=measurementHit(e);
@@ -3726,8 +3739,8 @@ function withCompileLights(fixtureBounce,compile){
 }
 function collectSunPreviewDetails(){
   sunPreviewDetails.length=0;
-  const center=new THREE.Vector3();
   camera.updateWorldMatrix(true,false);
+  const view=camera.matrixWorldInverse.elements;
   const pixelsPerRadian=renderer.domElement.height*camera.projectionMatrix.elements[5]/2;
   // A distant close-up detail can cost a draw call even when it covers only
   // a handful of pixels. Leave room and window meshes at their original level.
@@ -3735,9 +3748,13 @@ function collectSunPreviewDetails(){
     if(!mesh.isMesh||mesh.isInstancedMesh||mesh.children.length)return;
     const sphere=mesh.geometry.boundingSphere;
     if(!sphere)return;
-    center.copy(sphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    // Only view-space depth is needed. The world matrix is affine.
+    const m=mesh.matrixWorld.elements,{x,y,z}=sphere.center;
+    const depth=-(view[2]*(m[0]*x+m[4]*y+m[8]*z+m[12])+
+      view[6]*(m[1]*x+m[5]*y+m[9]*z+m[13])+
+      view[10]*(m[2]*x+m[6]*y+m[10]*z+m[14])+view[14]);
     const radius=sphere.radius*mesh.matrixWorld.getMaxScaleOnAxis();
-    if(-center.z>radius&&radius*pixelsPerRadian/(-center.z-radius)<2)sunPreviewDetails.push(mesh);
+    if(depth>radius&&radius*pixelsPerRadian/(depth-radius)<2)sunPreviewDetails.push(mesh);
   });
 }
 // Viewport-only material substitution. Never edit shared production materials.
@@ -3805,7 +3822,12 @@ function drawRasterScene(onlySun,interactive,view=camera,target=orbit.target,mem
   const navigate=interactive&&!onlySun&&!materialLook&&!anim&&!opt.sunPreview&&
     opt.mode==='orbit'&&(daylightGesture()||fly||wheelSettle||selectionTransform?.dragging());
   const paint=navigate?()=>withNavigationGlass(draw):draw;
-  return members?withGroupFocus(members,paint):paint();
+  // limitLights updated the complete scene immediately before this draw.
+  // Reuse those matrices for the live pass, including the shadow cameras.
+  const autoUpdate=scene.matrixWorldAutoUpdate;
+  if(interactive&&!onlySun)scene.matrixWorldAutoUpdate=false;
+  try{return members?withGroupFocus(members,paint):paint();}
+  finally{scene.matrixWorldAutoUpdate=autoUpdate;}
 }
 function drawPreparedScene(onlySun,interactive,view,target){
   const sunScrubbing=!!opt.sunPreview;

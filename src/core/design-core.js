@@ -562,6 +562,11 @@
   // If the record matches, other persisted fields can still have changed.
   const furnitureChanged=furnitureId!==undefined
    &&JSON.stringify(d.work.furniture?.find(f=>f.id===furnitureId))!==JSON.stringify(work.furniture?.find(f=>f.id===furnitureId));
+  // A changed item already proves the snapshot is dirty. Copy the full
+  // work without encoding embedded OBJ strings twice on pointer release.
+  if(furnitureChanged&&typeof structuredClone==='function'){
+   d.work=structuredClone(work);d.ts=now;return;
+  }
   const value=JSON.stringify(work);
   if(furnitureChanged||JSON.stringify(d.work)!==value){d.work=JSON.parse(value);d.ts=now;}
  }

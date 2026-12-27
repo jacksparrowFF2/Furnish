@@ -82,5 +82,20 @@ function setup(options={}){
   erasedQueue.saver.invalidate();await discarded;erasedQueue.saver.flush();assert.equal(erasedQueue.cacheWrites,0);
   const replacedQueue=setup(),obsoleteQueue=replacedQueue.saver.save(replacedQueue.active,{defer:true});
   replacedQueue.active={updatedAt:1};replacedQueue.saver.flush();await obsoleteQueue;assert.equal(replacedQueue.cacheWrites,0);
+  // A suspended frame cannot swallow a manual save or delayed recovery.
+  const frames=new Map();let sequence=0;
+  global.requestAnimationFrame=fn=>{frames.set(++sequence,fn);return sequence;};
+  global.cancelAnimationFrame=id=>frames.delete(id);
+  try{
+    const visible=setup(),job=visible.saver.save(visible.active,{defer:true});
+    visible.saver.save(visible.active,{defer:true});
+    assert.equal(frames.size,1);
+    visible.saver.flush();assert.equal(frames.size,0);assert.equal(visible.cacheWrites,1);
+    visible.tasks[0].resolve();await job;
+    const suspended=setup(),pending=suspended.saver.save(suspended.active,{defer:true});
+    await new Promise(r=>setTimeout(r,550));
+    assert.equal(suspended.cacheWrites,1);assert.equal(frames.size,0);
+    suspended.tasks[0].resolve();await pending;
+  }finally{delete global.requestAnimationFrame;delete global.cancelAnimationFrame;}
   console.log('PASS autosave fallback, snapshots, obsolete callbacks and invalidation');
 })().catch(error=>{console.error(error);process.exitCode=1;});

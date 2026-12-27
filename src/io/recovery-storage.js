@@ -11,7 +11,7 @@
     function invalidate(){generation++;}
     function persist(entries){
       const token=++generation;let cached=true,json;
-      try{json=JSON.stringify(entries);writeCache(json);}catch(e){cached=false;}
+      try{json=JSON.stringify(entries);cached=writeCache(json)!==false;}catch(e){cached=false;}
       const current=()=>token===generation&&isCurrent(entries);
       if(current())onChange(!cached);
       let task;try{task=writeStore(entries,json);}catch(e){task=Promise.reject(e);}

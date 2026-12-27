@@ -245,13 +245,14 @@ function normalizeFurnitureEdit(work,previous,{furnitureEdit=false}={}){
 // Keep large history entries independently restorable, sharing equal serialized fields
 // with the adjacent entry. No references to live objects or chains of dependent deltas.
 function historyFrame(json,neighbor,data){
-  if(json.length<1024*1024)return json;
+  if(json!==null&&json.length<1024*1024)return json;
   const fields=new Map();
   function share(value,prior){
     const text=JSON.stringify(value);
     return prior===text?prior:text;
   }
   for(const [key,value] of Object.entries(data??JSON.parse(json))){
+    if(value===undefined)continue; // Omitted by the JSON workspace format.
     const prior=neighbor?.fields?.get(key);
     // An imported OBJ can be much larger than all the edited furniture combined.
     fields.set(key,key==='furniture'&&Array.isArray(value)
@@ -286,7 +287,11 @@ function commit(before,checkLayers=false,{sceneFirst=false,furnitureId,furniture
   snapshot(false,previous,'编辑前',undefined,{owned:true});
 }
 function mutate(fn,{sceneFirst=false,furnitureId,appearanceEdit=false,preservePanelPosition=false}={}){
-  const before=snap(),previous=JSON.parse(before);
+  // Focused changes compare just one record. Materialize the serialized
+  // undo fields once in historyFrame instead of stringifying the whole
+  // scene and immediately parsing it before the edit.
+  const focused=sceneFirst&&furnitureId!==undefined&&typeof structuredClone==='function';
+  const before=focused?null:snap(),previous=focused?structuredClone(state):JSON.parse(before);
   try{
     fn();
     globalThis.FurnishElectricalUI?.assertEditable(previous,state);

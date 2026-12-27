@@ -8,7 +8,25 @@
     // Motion edits may yield to the scene first. Keep one latest workspace,
     // while normal saves and lifecycle flushes still serialize synchronously.
     let generation = 0, queued = null, timer = null;
-    function cancelQueued(){clearTimeout(timer);timer=null;const job=queued;queued=null;return job;}
+    let frame=null;
+    function cancelTimer(){
+      clearTimeout(timer);timer=null;
+      if(frame!==null)cancelAnimationFrame(frame);
+      frame=null;
+    }
+    function cancelQueued(){cancelTimer();const job=queued;queued=null;return job;}
+    function scheduleFlush(){
+      cancelTimer();
+      if(typeof requestAnimationFrame!=='function'){timer=setTimeout(flush,120);return;}
+      // Start the debounce after the pose frame. A slow commit can otherwise
+      // exhaust the entire delay before the browser has painted anything.
+      timer=setTimeout(flush,500); // RAF can pause in a background window.
+      frame=requestAnimationFrame(()=>{
+        frame=null;
+        clearTimeout(timer);
+        timer=setTimeout(flush,120);
+      });
+    }
     function flush(){const job=cancelQueued();if(!job)return; if(!isCurrent(job.value,job.version)){job.resolve({cached:false,durable:false});return;}const task=save(job.value);task.then(job.resolve);return task;}
     function invalidate(){ generation++;const job=cancelQueued();job?.resolve({cached:false,durable:false}); }
     function save(value,{defer=false}={}){
@@ -17,7 +35,7 @@
         if(!queued){let resolve;const promise=new Promise(r=>resolve=r);queued={promise,resolve};}
         Object.assign(queued,{value,version:value.updatedAt});
         onChange({error:false,pending:true,savedAt:0});
-        clearTimeout(timer);timer=setTimeout(flush,120);return queued.promise;
+        scheduleFlush();return queued.promise;
       }
       const waiting=cancelQueued();
       const token = ++generation, version = value.updatedAt;

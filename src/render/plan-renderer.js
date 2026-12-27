@@ -693,8 +693,9 @@ function refreshAfterScene(){
     deferredRenderTimer=setTimeout(refreshAfterScene,120);
     return;
   }
-  // A visible panel can reuse the collision results from the plan draw.
-  renderAllViews({sceneFirst:is3D()&&!propertyPanelVisible()});
+  // Let input and paint run between rebuilding the plan and the property
+  // checks. A subsequent selection supersedes the queued panel as usual.
+  renderAllViews({sceneFirst:!planVisible()});
 }
 function renderAll({sceneFirst=false,replan=false,fit=false}={}){
   cancelAnimationFrame(deferredRenderFrame);clearTimeout(deferredRenderTimer);
@@ -702,7 +703,12 @@ function renderAll({sceneFirst=false,replan=false,fit=false}={}){
   // one derived UI refresh. Ordinary edits/undo cancel this pending refresh.
   if(sceneFirst&&!replan&&!planVisible()){
     window.View3D?.sync();
-    deferredRenderFrame=requestAnimationFrame(()=>{deferredRenderTimer=setTimeout(refreshAfterScene,120);});
+    // Do not queue the plan scan in the same timer turn as autosave.
+    deferredRenderFrame=requestAnimationFrame(()=>{
+      deferredRenderTimer=setTimeout(()=>{
+        deferredRenderFrame=requestAnimationFrame(refreshAfterScene);
+      },150);
+    });
     return;
   }
   renderAllViews({sceneFirst,replan,fit});
