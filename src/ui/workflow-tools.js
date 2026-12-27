@@ -291,10 +291,14 @@ function initialize(){
  }
  const resource=tool('resource-tool','lib',t('家具库 / 已摆放 ( [ )','Library / Placed ( [ )'),()=>drawer('lib'));
  resource.setAttribute('aria-pressed',String(!panes.hideLib));
+ const clearance=tool('clearance-tool','ruler',t('显示所选净距','Show selected clearances'),()=>setLayer('clear',!ui.layers.clear));
+ clearance.dataset.layer='clear';clearance.setAttribute('aria-pressed',String(ui.layers.clear));
+ clearance.classList.add('only2d');
+ clearance.innerHTML='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"/></svg>';
  tool('fit-tool','fit',t('适配图纸 (F)','Fit plan (F)'),fitView).classList.add('only2d');
  tool('rail-help','help',t('快捷键 (?)','Shortcuts (?)'),()=>$('#helpBtn').click());
  for(const b of rail.querySelectorAll('button,summary')){
-  const label=b.title||b.textContent.trim();if(!label)continue;
+  const label=shortcutLabel(b.title||b.textContent.trim());if(!label)continue;
   b.title=label;b.setAttribute('aria-label',label);
  }
  const wide=matchMedia('screen and (min-width: 1101px)');
@@ -343,7 +347,7 @@ function initialize(){
  function positionMenus(){for(const menu of menus){if(!menu.open)continue;const anchor=menu.firstElementChild.getBoundingClientRect(),pop=menu.querySelector('.menu-pop'),width=Math.min(menu===designMenu?188:menu===pref?280:menu.id==='showMenu'?360:380,innerWidth-24),top=anchor.bottom+8;Object.assign(pop.style,{position:'fixed',width:width+'px',left:Math.max(12,Math.min(anchor.right-width,innerWidth-width-12))+'px',right:'auto',top:top+'px',maxHeight:Math.max(100,innerHeight-top-12)+'px'});}}
  for(const menu of menus){
   menu.addEventListener('toggle',()=>{if(menu.open)for(const other of menus)if(other!==menu)other.open=false;positionMenus();});
-  menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();menu.open=false;menu.firstElementChild.focus();}});
+  menu.addEventListener('keydown',e=>{if(menu.open)navigateMenu(e,menu);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();menu.open=false;menu.firstElementChild.focus();}});
   menu.addEventListener('click',e=>{const button=e.target.closest('button');if(menu.id!=='showMenu'&&button&&!button.closest('#langSel')&&!['themeQuick','fullscreen'].includes(button.id))menu.open=false;});
  }
  addEventListener('resize',positionMenus);

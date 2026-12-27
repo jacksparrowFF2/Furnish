@@ -6,6 +6,10 @@ const NAMES_EN = FurnishI18n.namesEn;
 const tr = (zh,en) => FurnishI18n.translate(LANG,zh,en);
 const nm = text => FurnishI18n.name(LANG,text);
 // 静态文案：元素上写 data-en / data-en-title，中文原文首次切换时存进 dataset
+function shortcutLabel(text){
+  return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?
+    text.replace(/\bCtrl\b[+ ]?/g,'⌘').replace(/\bShift\b\+?/g,'⇧').replace(/\bAlt\b\+?/g,'⌥'):text;
+}
 function applyStaticLang(){
   document.documentElement.lang = {zh:'zh-CN', zht:'zh-TW', en:'en'}[LANG];
   document.title = tr('户型装修设计', 'Floor Plan Designer');
@@ -13,6 +17,11 @@ function applyStaticLang(){
   document.querySelectorAll('[data-en-title]').forEach(el => { el.dataset.zhTitle ??= el.title; el.title = tr(el.dataset.zhTitle, el.dataset.enTitle); });
   document.querySelectorAll('[data-en-aria]').forEach(el => { el.dataset.zhAria ??= el.getAttribute('aria-label'); el.setAttribute('aria-label', tr(el.dataset.zhAria, el.dataset.enAria)); });
   document.querySelectorAll('[data-en-placeholder]').forEach(el => { el.dataset.zhPh ??= el.placeholder; el.placeholder = tr(el.dataset.zhPh, el.dataset.enPlaceholder); });
+  for(const kbd of document.querySelectorAll('header kbd,footer kbd'))kbd.textContent=shortcutLabel(kbd.textContent);
+  for(const b of document.querySelectorAll('header [title],footer [title],.canvas-rail [title]')){
+    b.title=shortcutLabel(b.title);
+    if(b.hasAttribute('aria-label'))b.setAttribute('aria-label',shortcutLabel(b.getAttribute('aria-label')));
+  }
   document.querySelectorAll('#langSel [data-lang]').forEach(b => { const on = b.dataset.lang === LANG; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 
@@ -164,7 +173,8 @@ function syncSaved(){
   if(repositoryClient){
     const status=repositoryClient.status,s=savePending&&!savedAt&&['saved','ready'].includes(status.mode)?{...status,mode:'dirty'}:status,time=s.lastSavedAt?new Date(s.lastSavedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
     el.textContent=s.mode==='updating'?'后台更新中 · 编辑已保留':s.mode==='dirty'?'未保存 · Ctrl+S':s.mode==='pending'?'正在保存…':s.mode==='saved'?'已保存'+(time?' '+time:' · 本地文件'):s.mode==='ready'?'等待编辑 · Ctrl+S':s.mode==='loading'?'正在读取正式文件…':s.mode==='conflict'?'保存冲突 · 查看详情':'保存失败 · Ctrl+S 重试';
-    el.title=s.message+'\nCtrl+S 立即保存；未保存修改最迟 1 分钟自动保存。';el.dataset.mode=s.mode;el.classList.toggle('dirty',s.mode==='dirty');el.classList.toggle('err',['conflict','error'].includes(s.mode));
+    el.textContent=shortcutLabel(el.textContent);
+    el.title=s.message+shortcutLabel('\nCtrl+S 立即保存；未保存修改最迟 1 分钟自动保存。');el.dataset.mode=s.mode;el.classList.toggle('dirty',s.mode==='dirty');el.classList.toggle('err',['conflict','error'].includes(s.mode));
     const note=$('#file-save-status');if(note){note.textContent=el.title;note.style.cssText='white-space:pre-line;overflow-wrap:anywhere';const heading=$('#file-save-summary');if(heading){heading.textContent=el.textContent;heading.classList.toggle('err',['conflict','error'].includes(s.mode));}}return;
   }
   const status=$('#file-save-status');if(status)status.textContent=savePending?tr('正在保存到本机…','Saving locally…'):saveErr?tr('本机保存失败，请备份项目文件','Local save failed; back up the project'):savedAt?tr('本机已自动保存；项目备份可在其他浏览器继续编辑','Saved locally; a project backup can be edited in another browser'):tr('本机自动保存已启用','Local autosave enabled');
@@ -505,7 +515,7 @@ function renderCmd(){
   list = list.slice(0, 80); cmdSel = Math.min(cmdSel, Math.max(0, list.length - 1));
   let g = '', s = '';
   list.forEach((o, n) => { if (o.it.g !== g){ g = o.it.g; s += `<div class="cmd-g">${esc(g)}</div>`; }
-    s += `<button class="cmd-it ${n === cmdSel ? 'on' : ''}" data-ci="${o.i}" data-n="${n}" role="option">${ico(o.it.icon)}<span>${esc(tr(o.it.zh, o.it.en))}</span>${o.it.key ? `<kbd>${esc(o.it.key)}</kbd>` : ''}</button>`; });
+    s += `<button class="cmd-it ${n === cmdSel ? 'on' : ''}" data-ci="${o.i}" data-n="${n}" role="option">${ico(o.it.icon)}<span>${esc(tr(o.it.zh, o.it.en))}</span>${o.it.key ? `<kbd>${shortcutLabel(esc(o.it.key))}</kbd>` : ''}</button>`; });
   $('#cmdList').innerHTML = s || `<div class="cmd-empty">${tr('没有匹配的结果', 'No results')}</div>`;
   $('#cmdList .cmd-it.on')?.scrollIntoView({block:'nearest'});
 }
@@ -646,7 +656,7 @@ function openCtx(x, y, target){
   ui.ctxRoom = target?.closest?.('[data-room]')?.dataset.room || roomAt(ui.ctxAt.x, ui.ctxAt.y)?.id || null;
   if (fEl && !selIds().includes(fEl.dataset.fid)) selectIds([fEl.dataset.fid]);
   const items = fEl ? selItems() : [], n = items.length, locked = n && items.every(f => furnitureLocked(f));
-  const it = (act, icon, zh, en, key = '', o = {}) => `<button role="menuitem" data-act="${act}" ${o.dis ? 'disabled' : ''} class="${o.cls || ''}">${ico(icon)}<span>${tr(zh, en)}</span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
+  const it = (act, icon, zh, en, key = '', o = {}) => `<button role="menuitem" data-act="${act}" ${o.dis ? 'disabled' : ''} class="${o.cls || ''}">${ico(icon)}<span>${tr(zh, en)}</span>${key ? `<kbd>${shortcutLabel(key)}</kbd>` : ''}</button>`;
   const sep = '<div class="sep"></div>';
   let h;
   if (n){
@@ -668,13 +678,34 @@ function openCtx(x, y, target){
   }
   showCtx(x, y, h);
 }
+let contextReturnFocus;
 function showCtx(x, y, h){
+  contextReturnFocus=document.activeElement===document.body?svg:document.activeElement;
   const m = $('#ctx'); m.innerHTML = h; m.hidden = false;
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  m.querySelector('button:enabled')?.focus({preventScroll:true});
 }
-function closeCtx(){ const m = $('#ctx'); if (m && !m.hidden) m.hidden = true; }
+function closeCtx(returnFocus=false){
+  const menu=$('#ctx');if(!menu||menu.hidden)return;
+  menu.hidden=true;
+  if(returnFocus===true)(contextReturnFocus?.isConnected?contextReturnFocus:svg).focus({preventScroll:true});
+  contextReturnFocus=null;
+}
+function navigateMenu(e,root){
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key)||e.target.matches('input,textarea,select'))return;
+  const buttons=[...root.querySelectorAll('button:enabled')].filter(b=>b.getClientRects().length);
+  if(!buttons.length)return;
+  e.preventDefault();e.stopPropagation();
+  const n=buttons.length,i=buttons.indexOf(e.target);
+  buttons[e.key==='Home'?0:e.key==='End'?n-1:e.key==='ArrowDown'?(i+1)%n:i<=0?n-1:i-1].focus();
+}
+$('#ctx').addEventListener('keydown',e=>{
+  if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();closeCtx(true);}
+  else navigateMenu(e,$('#ctx'));
+  e.stopPropagation();
+});
 $('#ctx').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; closeCtx(); runAct(b); });
 $('#ctx').addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#ctx')) closeCtx(); }, true);
@@ -836,7 +867,7 @@ function updateNavigationInput(e){
   document.querySelectorAll('.navigation-input select').forEach(select=>{select.value=FurnishNavigation.getMode();});
 }
 function openHelp(){
-  const g = (title, rows) => `<h4>${title}</h4>` + rows.map(([k, zh, en]) => `<div><span>${tr(zh, en)}</span><kbd>${k}</kbd></div>`).join('');
+  const g = (title, rows) => `<h4>${title}</h4>` + rows.map(([k, zh, en]) => `<div><span>${tr(zh, en)}</span><kbd>${shortcutLabel(k)}</kbd></div>`).join('');
   openDialog({title:tr('快捷键与操作', 'Shortcuts & Controls'), wide:true, body:`${navigationInput('navigation-input')}<p class="muted">${tr('鼠标滚轮缩放，触摸板双指滑动平移、捏合缩放。3D 鸟瞰朝指针下的表面缩放。按中键拖动可围绕指向的位置旋转，Shift+中键拖动可平移。也可拖动空白处旋转，按住空格拖动平移。操作设备可在顶部「显示」菜单切换，仅保存在本机。','Mouse wheel zooms. On a touchpad, two-finger scrolling pans and pinching zooms. In 3D orbit view, zoom follows the surface under the pointer. Middle-drag orbits around that point. Shift+middle-drag pans. You can also drag empty space to orbit or Space-drag to pan. Change the input device in the View menu. This setting is stored on this device.')}</p><div class="keys">
     ${g(tr('工具与视图', 'Tools & view'), [['V','选择 / 移动','Select / move'],['Alt','拖动家具时临时关闭吸附','Temporarily disable snapping while moving furniture'],['Shift','拖动家具时锁定水平／垂直方向','Lock horizontal/vertical movement while dragging furniture'],['B','框选','Box select'],['M','测量（Shift 水平/垂直）','Measure (Shift = straight)'],['N','文字标注','Text note'],['Ctrl+K','命令面板：搜索一切','Command palette'],
       ['T','切换 2D / 3D','Toggle 2D / 3D'],['F','2D 适应窗口 / 3D 聚焦选中','Fit 2D to window / focus 3D selection'],['Z','缩放到所选','Zoom to selection'],['+ / −','放大 / 缩小','Zoom in / out'],
@@ -986,6 +1017,7 @@ function startPlacement(it){
   ghost.innerHTML=`<svg viewBox="${-it[2]/2} ${-it[3]/2} ${it[2]} ${it[3]}">${catalogPlanSVG(it)}</svg>`;
   document.body.append(ghost);
   pendingPlacement={it,ghost,owner:state,mode:ui.planMode};
+  $('#tool-status').textContent=tr('待放置','Placing');
   drawer('lib',false);
   const hint=$('#modehint');hint.textContent=nm(it[1])+tr(' · 点击画布放置 · Shift 连续 · Esc 取消',' · Click to place · Shift repeats · Esc cancels');hint.classList.add('show');
 }
@@ -1189,10 +1221,16 @@ const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 let themePreference='system';
 try{const saved=localStorage.getItem(THEME_KEY);if(['light','dark'].includes(saved))themePreference=saved;}catch{}
 systemTheme.addEventListener('change',()=>{if(themePreference==='system'&&!printTheme)setTheme('system',{persist:false});});
+for(const button of document.querySelectorAll('[data-theme-choice]')){
+  button.onclick=()=>setTheme(button.dataset.themeChoice);
+  // Theme changes are view operations. Keep the pending field and its preview.
+  button.onmousedown=e=>e.preventDefault();
+}
 $('#themeSystem').onclick=()=>setTheme('system');
 function setTheme(preference,{redraw=true,persist=true}={}){
   const t=preference==='system'?(systemTheme.matches?'dark':'light'):preference;
   if(persist){themePreference=preference;try{localStorage.setItem(THEME_KEY,preference);}catch{}}
+  for(const button of document.querySelectorAll('[data-theme-choice]'))button.setAttribute('aria-pressed',String(themePreference===button.dataset.themeChoice));
   $('#themeSystem').setAttribute('aria-pressed',String(themePreference==='system'));
   document.documentElement.dataset.theme = t;
 
@@ -1407,6 +1445,7 @@ function setLayer(k, v){
   else if (!['wallSnap','guides','sceneDragSnap','sceneDragCollision'].includes(k)) renderAll();
 }
 function syncLayerBtns(){
+  const toggle=$('#selection-clearances');if(toggle)toggle.checked=ui.layers.clear;
   document.querySelectorAll('[data-layer]').forEach(b => {
     const on=!!ui.layers[b.dataset.layer];
     b.classList.toggle('on',on);

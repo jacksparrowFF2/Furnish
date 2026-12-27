@@ -619,7 +619,8 @@ for(const type of [...Object.keys(types).filter(t=>types[t].storageBin),'block',
  types.rug.physicalEnvelope=()=>[2,15.5];types.rug.bottomElevation.newBottom=0;
 function freeze(v){if(v&&typeof v==='object'&&!Object.isFrozen(v)){Object.values(v).forEach(freeze);Object.freeze(v);}return v;}
 freeze(fields);freeze(types);freeze(artGlassPatterns);
-const publicWasher=freeze({...laundry,kind:'洗衣机',laundryKind:'washer'});
+// The generic washer is registered after the catalogue elevation pass.
+const publicWasher=freeze({...laundry,kind:'洗衣机',laundryKind:'washer',bottomElevation:types.washer.bottomElevation});
 function definition(f){
  const type=typeof f==='string'?f:f?.type;
  if(type==='washer'&&root.FurnishModelAssets&&!root.FurnishModelAssets.hasProject())return publicWasher;

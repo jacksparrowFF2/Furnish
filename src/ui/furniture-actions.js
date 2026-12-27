@@ -324,5 +324,7 @@ function syncModeHint(){
     measure:COARSE ? tr('拖动或点两点 · 自动吸附墙面／家具边界 · 切回选择，点测量线可删除', 'Drag or tap two points · snaps to walls and furniture · switch to Select and tap a measurement to delete')
       : tr('点两点或拖动 · 自动吸附墙面／家具边界 · Shift 水平/垂直 · V 选择测量线后 Delete 删除', 'Click twice or drag · snaps to walls and furniture · Shift locks axes · V then select a measurement and Delete'),
     note:tr('点击平面图任意位置添加文字标注 · 点已有标注可编辑 · 选择工具下可拖动', 'Click anywhere on the plan to add a note · click a note to edit it · drag notes with the Select tool')};
+  const labels={select:tr('选择','Select'),pan:tr('平移','Pan'),measure:tr('测量','Measure'),marquee:tr('框选','Box select'),note:tr('标注','Note')};
+  const status=$('#tool-status');if(status)status.textContent=labels[ui.tool]||'';
   const h = $('#modehint'); h.textContent = hints[ui.tool]; h.classList.toggle('show', !!hints[ui.tool]);
 }

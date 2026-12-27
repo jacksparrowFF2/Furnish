@@ -127,6 +127,11 @@
       </div>
       <section id="project-flow"></section>
       <div class="project-utilities">
+        <div class="theme-choices" role="group" aria-label="主题" data-en-aria="Theme">
+          <button data-theme-choice="system" class="btn" data-en="System">跟随系统</button>
+          <button data-theme-choice="light" class="btn" data-en="Light">浅色</button>
+          <button data-theme-choice="dark" class="btn" data-en="Dark">深色</button>
+        </div>
         <button type="button" id="workspace-search" class="btn" data-en="Search commands">搜索命令</button>
         <div class="grp" id="langSel" role="group" aria-label="Language / 语言">
           <button class="btn chip" data-lang="zh" title="简体中文">简</button>
@@ -404,7 +409,7 @@
       <div class="material-options"><span>光照试看</span><div data-material-light-options role="group" aria-label="光照试看"></div></div>
       <p data-material-message role="status"></p>
     </section>
-    <svg id="plan" class="tool-select" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
+    <svg id="plan" tabindex="-1" class="tool-select" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
       <defs id="defs"></defs>
       <g id="gGrid"></g>
       <g id="gRooms"></g>
@@ -499,6 +504,7 @@
   <aside class="right"><div id="panel"></div></aside>
 
   <footer>
+    <strong id="tool-status" class="only2d" data-en="Select">选择</strong>
     <span class="only2d">X <b id="cx">—</b></span><span class="only2d">Y <b id="cy">—</b></span>
     <span class="only2d"><span data-en="Scale">当前比例</span> <b id="ratio">—</b></span>
     <span id="hover" class="only2d"></span>

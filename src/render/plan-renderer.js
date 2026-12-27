@@ -421,6 +421,12 @@ function furnitureDirectionsSVG(){
  const items=selItems().filter(f=>!furnitureError(f)&&(!globalThis.FurnishObservationLayers||FurnishObservationLayers.visible(f)));
  return FurnishDrawing.selectionFurnitureDirections(items,{scale:view.s,rotation}).map(group=>`<g data-edit-overlay="furniture-directions" data-direction-id="${esc(group.id)}" ${group.arrayId?`data-direction-array="${esc(group.arrayId)}"`:''} pointer-events="none"><title>${esc(tr('物体方向 · 左右按面对产品正面理解','Product axes · left/right as seen facing the front'))}</title>${group.directions.map(v=>{
   const [x,y]=v.at,color=v.key==='front'?TEAL:PAL.text,width=(LANG==='en'?38:22)*k;
+  // Below the readable label size keep the product axes as ticks. The
+  // front is highlighted, and all four directions retain their full names.
+  const opposite=group.directions.find(other=>other.normal[0]*v.normal[0]+other.normal[1]*v.normal[1]<-.99);
+  if(opposite&&Math.hypot(opposite.at[0]-x,opposite.at[1]-y)<width*1.7){
+    return `<g data-product-direction="${v.key}" aria-label="${names[v.key]}"><title>${names[v.key]}</title><path d="M${v.edge.join(' ')}L${x} ${y}" stroke="${color}" stroke-width="${v.key==='front'?3:1}" vector-effect="non-scaling-stroke"/></g>`;
+  }
   return `<g data-product-direction="${v.key}"><path d="M${v.edge.join(' ')}L${x} ${y}" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/><g transform="translate(${x} ${y}) rotate(${-rotation})"><rect x="${-width/2}" y="${-9*k}" width="${width}" height="${18*k}" rx="${5*k}" fill="${PAL.halo}" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/><text text-anchor="middle" dominant-baseline="central" font-size="${11*k}" font-weight="${v.key==='front'?700:500}" fill="${color}">${names[v.key]}</text></g></g>`;
  }).join('')}</g>`).join('');
 }
@@ -620,7 +626,15 @@ function renderSelectedGeometry(){
   const selection=$('#gSel');selection.innerHTML = waterheaterClearanceSVG()+dishwasherClearanceSVG()+s+furnitureDirectionsSVG()+(window.FurnishElectricalUI?.pairedOverlay()||'');
   // Keep resize/rotation handles above interactive clearance labels. A long
   // label can cross the handle after rotating a narrow or curved product.
-  for(const controls of selection.querySelectorAll('[data-selection-controls]'))selection.appendChild(controls);
+  for(const controls of selection.querySelectorAll('[data-selection-controls]')){
+    // Draw the dashed contour below readings, and keep handles above them.
+    const contour=controls.firstElementChild;
+    if(contour?.hasAttribute('stroke-dasharray')){
+      const base=controls.cloneNode(false);base.removeAttribute('data-selection-controls');
+      base.append(contour);selection.prepend(base);
+    }
+    selection.appendChild(controls);
+  }
   if(typeof queueFabPosition==='function')queueFabPosition();
 }
 // Single products use their own axes; groups use explicitly named drawing axes.
@@ -628,20 +642,21 @@ function clearanceSVG(f, k){
   const labels=measurementDirectionNames(f),{fromCenter}=clearanceOptions(Array.isArray(f)?f:[f]);
   return Object.entries(directionalMeasurements(f)).filter(([,m])=>m&&!state.measures.some(saved=>sameMeasurement(saved.a,saved.b,m))).map(([dir,m])=>{
     const {a,b}=m,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,v=Math.max(m.distance,1),nx=-(b.y-a.y)/v*4*k,ny=(b.x-a.x)/v*4*k;
-    let angle=FurnishDrawing.textAngle(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,drawingRotation()),tx=mx,ty=my-8*k,anchor='middle';
-    // Short gaps cannot contain a board name. Keep that label horizontal and
-    // beside the line, away from the product's own direction badge.
-    if(fromCenter&&m.distance/k>=120){
-      const p=FurnishDrawing.rotate([a.x+(b.x-a.x)*.69,a.y+(b.y-a.y)*.69],drawingRotation());
-      const d=FurnishDrawing.rotate([b.x-a.x,b.y-a.y],drawingRotation());
-      const vertical=Math.abs(d[1])>Math.abs(d[0]);
-      [tx,ty]=FurnishDrawing.rotate([p[0]+(vertical?10*k:0),p[1]-(vertical?0:8*k)],-drawingRotation());
-      if(vertical){angle=-drawingRotation();anchor='start';}
-    }else if(m.distance/k<120){
-      const p=FurnishDrawing.rotate([mx,my],drawingRotation()),d=FurnishDrawing.rotate([b.x-a.x,b.y-a.y],drawingRotation()),vertical=Math.abs(d[1])>Math.abs(d[0]);
-      [tx,ty]=FurnishDrawing.rotate([p[0]+(vertical?16*k:0),p[1]-(vertical?0:16*k)],-drawingRotation());angle=-drawingRotation();anchor=vertical?'start':'middle';
-    }
-    return `<g data-edit-overlay="directional-distance" data-distance-dir="${dir}" pointer-events="none"><path d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x-nx} ${a.y-ny}L${a.x+nx} ${a.y+ny}M${b.x-nx} ${b.y-ny}L${b.x+nx} ${b.y+ny}" fill="none" stroke="${TEAL}" stroke-width="1.5" vector-effect="non-scaling-stroke"/><text ${directionalEditAttributes(dir,f,measurementDirectionLabel(dir,m,f))} x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${12*k}" fill="${TEAL}" transform="rotate(${angle} ${tx} ${ty})" stroke="${PAL.halo}" stroke-width="${3*k}" paint-order="stroke"><title>${esc(measurementDirectionLabel(dir,m,f))} · ${tr('点击输入目标净距并移动物体','Click to enter target clearance and move this item')}</title>${fromCenter?'':esc(labels[dir])+' · '}${esc(measurementReferenceShort(m))} ${Math.round(m.distance)} mm</text></g>`;
+    // Position in screen axes so the value stays horizontal at every drawing
+    // rotation. Short gaps use an offset label rather than covering a handle.
+    const rotation=drawingRotation(),[dx,dy]=FurnishDrawing.rotate([b.x-a.x,b.y-a.y],rotation);
+    const vertical=Math.abs(dy)>Math.abs(dx),short=m.distance/k<(vertical?78:110);
+    const value=String(Math.round(m.distance)),width=(20+8*value.length)*k;
+    const [ox,oy]=FurnishDrawing.rotate(short?(vertical?[width/2+22*k,0]:[0,-21*k]):[0,0],-rotation);
+    const caption=measurementDirectionLabel(dir,m,f);
+    const description=(fromCenter?'':labels[dir]+' · ')+measurementReferenceShort(m)+' '+value+' mm';
+    return `<g data-edit-overlay="directional-distance" data-distance-dir="${dir}" pointer-events="none">
+      <path d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x-nx} ${a.y-ny}L${a.x+nx} ${a.y+ny}M${b.x-nx} ${b.y-ny}L${b.x+nx} ${b.y+ny}" fill="none" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      <g class="gap-tag" transform="translate(${mx+ox} ${my+oy}) rotate(${-rotation})" ${directionalEditAttributes(dir,f,caption)}>
+        <title>${esc(description)} · ${esc(measurementReferenceName(m))}${(Array.isArray(f)?f:[f]).some(furnitureLocked)?'':' · '+tr('点击调整','Click to adjust')}</title>
+        <rect x="${-width/2}" y="${-11*k}" width="${width}" height="${22*k}" rx="${5*k}" fill="var(--s-panel)" stroke="var(--accent)" vector-effect="non-scaling-stroke"/>
+        <text text-anchor="middle" y="${4*k}" font-size="${13*k}" font-weight="600" fill="var(--s-accent-ink)">${value}</text>
+      </g></g>`;
   }).join('');
 }
 

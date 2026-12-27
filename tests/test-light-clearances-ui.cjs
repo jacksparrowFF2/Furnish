@@ -114,9 +114,12 @@ async function runTest(){
   await page.evaluate(()=>repositoryClient.flush());
   await page.screenshot({path:path.join(run.dir,'box.png'),scale:'css'});
   await page.locator('#plan').screenshot({path:path.join(run.dir,'rays.png'),scale:'css'});
+  await click('#panel [data-center-origin]');assert(Math.abs((await gaps()).r.distance-m.r.distance+225)<.01);
+  assert.equal(await page.locator('#fab-editor').count(),0);
+  await click('#panel [data-center-origin]');assert.equal((await gaps()).r.distance,m.r.distance);
   await click('#fab [data-fab-edit="distance"]');
-  await click('[data-center-origin]');assert(Math.abs((await gaps()).r.distance-m.r.distance+225)<.01);
-  await click('[data-center-origin]');
+  await click('#fab-editor [data-center-origin]');assert(Math.abs((await gaps()).r.distance-m.r.distance+225)<.01);
+  await click('#fab-editor [data-center-origin]');
   await click('#fab-editor [data-distance-save="t"]');
   assert.deepEqual(await page.evaluate(()=>state.measures.at(-1)),{a:m.t.a,b:m.t.b});
   if(!await page.locator('#fab-editor').count())await click('#fab [data-fab-edit="distance"]');

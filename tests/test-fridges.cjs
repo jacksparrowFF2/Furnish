@@ -7,7 +7,10 @@ for(const type of ['fridge','fridge_french_drawer']){
  let current={...base,type};const els=Object.fromEntries(['#full-product-details','#fName','#fW','#fD','#fH','#fC'].map(id=>[id,{}])),history=[];
  const ctx=require('./helpers/layer-context.cjs').createContext(Object.assign({FurnishDownlightModel:require("../src/render/downlight-model.js"),FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{window:{},FurnishCabinet:C,FurnishDesign:D,$:id=>els[id],document:{querySelector:()=>null,querySelectorAll:()=>[]},getF:()=>current,mutate:fn=>{history.push({...current});fn();},toast:()=>{},renderPanel:()=>{}}));
  vm.runInContext(fs.readFileSync(require.resolve('../src/ui/property-panel.js'),'utf8'),ctx);ctx.renderPanel=()=>{};ctx.f=current;vm.runInContext('bindFurnPanel(f)',ctx);
- for(const [key,value] of [['W',950],['D',610],['H',2000]])els['#f'+key].onchange({target:{value:String(value)}});
+ // Fridge width/depth are edited by the size form, not phantom #fW/#fD fields.
+ assert.equal(ctx.FurnishProducts.editableFootprint(current),false);
+ for(const [key,value] of [['w',950],['d',610]])ctx.mutate(()=>Object.assign(current,D.resizeFurniture(current,{[key]:value})));
+ els['#fH'].onchange({target:{value:'2000'}});
  assert.deepEqual([current.w,current.d,current.h],[950,610,2000]);assert.equal(history[2].h,undefined);
  for(const value of ['','bad','-1','20001'])els['#fH'].onchange({target:{value}});assert.equal(current.h,2000);
  current.locked=true;els['#fH'].onchange({target:{value:'1900'}});assert.equal(current.h,2000);current.locked=false;

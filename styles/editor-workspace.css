@@ -283,3 +283,65 @@ body:has(.side-tools) #toast button{color:var(--s-panel);text-decoration:underli
 #panel .electrical-panel .wiring-point-fields :is(label,input){min-width:0;width:100%;padding-inline:2px}
 .app:has(#panel .space-cards):not(.hide-panel) #space-status{font-size:0}
 .app:has(#panel .space-cards):not(.hide-panel) #space-status::after{content:attr(title);font-size:11px}
+
+/* Desktop inspector and view preferences share the control kit geometry. */
+.theme-choices,.object-tools{display:none}
+@media screen and (min-width:1360px){
+ .project-utilities .theme-choices{display:flex;background:var(--s-card);padding:3px;border-radius:7px;gap:2px}
+ .project-utilities .theme-choices .btn{font-size:12px;min-height:26px;padding:3px 8px;border:0;border-radius:5px;color:var(--s-muted);background:transparent}
+ .project-utilities .theme-choices .btn:hover{background:var(--s-hover)}
+ .project-utilities .theme-choices [aria-pressed=true].btn{color:var(--s-ink);background:var(--s-panel);box-shadow:0 1px 3px #0002;font-weight:600}
+}
+#panel .gap-readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#panel .gap-readings .irow{background:var(--s-card);border:0;border-radius:4px;padding:0 0 0 7px;gap:1px;margin:0;min-width:0}
+#panel .gap-readings .nm{flex:1;line-height:1.25;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panel .gap-readings .nm small{color:var(--s-muted);font-size:11px}
+#panel .gap-readings .btn{font:12px var(--mono);background:transparent;border:none;min-height:38px;padding:3px 5px;box-shadow:none}
+#panel .gap-readings .btn:hover{background:var(--s-hover);color:var(--s-accent-ink)}
+#panel .clearance-switch{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;margin:7px 0;cursor:pointer}
+#selection-clearances{appearance:none;cursor:pointer;width:32px;height:18px;border-radius:10px;background:var(--s-muted);padding:2px;border:0;margin:0}
+#selection-clearances:checked{background:var(--accent)}
+#selection-clearances:before{content:'';display:block;width:14px;height:14px;background:var(--s-panel);border-radius:50%}
+#selection-clearances:checked:before{transform:translateX(14px)}
+#panel .property-colours .colour-level input{flex:1;min-width:60px;height:22px;padding:0;accent-color:var(--accent)}
+#panel .colour-level output{font:12px var(--mono);min-width:4ch;text-align:right}
+@media screen and (min-width:1101px){
+ .side-tools #panel .object-tools{display:flex;justify-content:space-between;gap:2px;padding:0 12px 6px;border-bottom:1px solid var(--s-line)}
+ .side-tools #panel .object-tools .btn{padding:4px;min-width:28px;min-height:28px;border:0;box-shadow:none;background:transparent}
+ .side-tools #panel .object-tools .btn:is(:hover,:focus-visible){background:var(--s-hover)}
+ .side-tools #panel .object-tools [data-act=del]:is(:hover,:focus-visible){color:var(--s-danger)}
+ .side-tools #panel .object-tools .btn.on{background:var(--s-accent-soft);color:var(--s-accent-ink)}
+ .side-tools:not(.hide-panel):has(#panel .object-tools) #fab .fab-actions [data-act]:is([data-act=rotL],[data-act=rotR],[data-act=flip],[data-act=dup],[data-act=del],[data-act=lock]){display:none}
+ .side-tools #panel .property-object-header{padding:9px 12px 5px;gap:8px}
+ .side-tools #panel .property-object-header h2{font-size:14px}
+ .side-tools #panel .property-object-header .object-details{margin-left:auto;flex:none;font-size:12px;padding:4px 7px;min-height:26px}
+ .side-tools #panel .property-nav{padding:5px 12px}
+ .side-tools #panel .property-nav .btn{min-height:26px;padding:4px 8px}
+ .side-tools #panel .property-group{padding:8px 1px}
+ .side-tools #panel .form{gap:6px}
+ .side-tools #panel .quantity-label{border-radius:4px;font-size:12px}
+ .side-tools #panel .directional-measurements{padding:8px 13px;margin:0;border-top:1px solid var(--s-line)}
+ .side-tools #panel .directional-measurements h4{margin:0 0 4px;font-size:13px}
+ .side-tools #panel .directional-measurements>.actions{margin:0}
+ .side-tools #panel .gap-explanation{margin:5px 0}
+ .side-tools #panel [data-pick-reference]{padding:3px 6px;min-height:25px;font-size:12px}
+ .side-tools #panel .property-jumps{margin:0;padding:8px 12px}
+}
+#plan .gap-tag{text-decoration:none!important;font-variant-numeric:tabular-nums}
+#plan .gap-tag[role=button]:is(:focus-visible,:hover) rect{fill:var(--s-accent-soft);stroke-width:2}
+@media screen and (min-width:1101px){
+ .side-tools #panel .form .quantity-label input.quantity[type=text]:not(:disabled){border:0;box-shadow:none;background:transparent;border-radius:0;height:28px;min-height:28px}
+ .side-tools #panel .form label.quantity-label{border:1px solid transparent;gap:2px;padding:0 6px;background:var(--s-soft)}
+ .side-tools #panel .form label.quantity-label:hover{border-color:var(--s-muted)}
+ .side-tools #panel .form label.quantity-label:focus-within{border-color:var(--accent)}
+ .side-tools #panel [data-furniture-height-fields]:has(#fW) .property-metrics>div{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}
+ .side-tools #panel [data-furniture-height-fields]:has(#fW) .property-metrics{margin:4px 0;border-radius:4px}
+ .side-tools #panel .gap-readings .irow{background:var(--s-soft)}
+ .side-tools #panel .gap-readings .btn{font-weight:500}
+}
+#panel .colour-sample{width:44px;height:32px;flex:none}
+#panel .property-colours label:has(.colour-sample){justify-content:start}
+#panel .property-colours #fC{margin-inline-start:auto}
+#panel .gap-readings .nm small{font-weight:400}
+#panel .gap-readings .nm{min-width:0}
+#tool-status{color:var(--s-ink);font-weight:600}

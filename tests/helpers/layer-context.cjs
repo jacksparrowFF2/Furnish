@@ -10,6 +10,12 @@ function createContext(globals){
  const context=vm.createContext(Object.assign(globals,{FurnishLayers:L}));
  if(!context.observationLayer)context.observationLayer=(g,key)=>{if(key.startsWith('roomCeiling:'))g.userData.layerObject=key;return g;};
  vm.runInContext(helper,context);
+ if(context.window&&context.FurnishDesign&&context.FurnishCabinet&&!context.window.addEventListener&&!context.FurnishField){
+  context.window.addEventListener??=()=>{};
+  context.planVisible??=()=>true;
+  context.FurnishQuantity??=require('../../src/core/quantity.js');
+  vm.runInContext(fs.readFileSync(require.resolve('../../src/ui/quantity-editor.js'),'utf8'),context);
+ }
  if(!context.linkWindowHeightInputs)vm.runInContext(heightBinding,context);
  return context;
 }

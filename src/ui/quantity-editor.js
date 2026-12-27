@@ -98,7 +98,7 @@ const FurnishField=(()=>{
   e.preventDefault();e.stopImmediatePropagation();const {input,stop}=current;stop(false);input.blur();
  },true);
  function furniture(f,id,base,change,angle=false){
-  bind(document.getElementById(id),{base,kind:angle?'rotation':'length',unit:angle?'°':'mm',
+  bind(document.querySelector('#'+id),{base,kind:angle?'rotation':'length',unit:angle?'°':'mm',
    candidate:value=>{
     if(getF(f.id)!==f||furnitureLocked(f))throw Error('对象已更改或锁定');
     return [change(structuredClone(f),value)];

@@ -69,13 +69,13 @@ function propertyShortcuts(card){
     ['[data-furniture-height-fields]','尺寸','Size'],
     ['#fX','位置','Position'],
     ['[data-model-adjustments]','配置','Settings'],
-    ['#resizeAnchor','净距','Clearances'],
+    ['.directional-measurements','净距','Clearances'],
     ['[data-property-fold="appearance"]','外观','Look'],
     ['#fP','单价','Price'],
     ['[data-property-fold="identity"]','资料','Details']
   ];
   for(const [selector,zh,en] of targets){
-    const target=card.querySelector(selector)?.closest('section,details');
+    const target=card.querySelector(selector)?.closest('section,details,.directional-measurements');
     if(!target||target.hidden)continue;
     const button=document.createElement('button');
     button.type='button';button.className='btn';button.textContent=tr(zh,en);
@@ -108,7 +108,12 @@ function propertyShortcuts(card){
   services.type='button';services.className='btn';services.textContent=tr('关联管线','Utilities');
   services.onclick=()=>FurnishUtilityUI.open(false,ui.sel.id);
   nav.append(services);
-  card.querySelector('.property-object-header')?.after(nav);
+  card.append(nav);
+  const header=card.querySelector('.property-object-header');
+  const details=document.createElement('button');
+  details.className='btn object-details';details.textContent=tr('详情','Details');
+  details.onclick=()=>{const target=card.querySelector('[data-property-fold="identity"]');target.open=true;target.querySelector('#fName').focus();};
+  header.append(details);
 }
 function renderPropertyPeek(){
   const f=narrow()&&selIds().length===1&&getF(ui.sel?.id);
@@ -432,6 +437,50 @@ function bindRoomPanel(){
   document.querySelectorAll('#panel [data-mat]').forEach(b => b.onclick = () => mutate(() => state.rooms[id].mat = b.dataset.mat));
 }
 
+function swatchName(c){
+ const names=[['白','White'],['米白','Ivory'],['浅木','Light wood'],['橡木','Oak'],['胡桃','Walnut'],['雾蓝','Mist blue'],['蓝灰','Blue grey'],['淡紫','Lilac'],['鼠尾草','Sage'],['草绿','Leaf'],['暖灰','Warm grey'],['棕灰','Taupe'],['石墨','Graphite'],['炭黑','Charcoal']];
+ return tr(...names[SWATCHES.indexOf(c)])+' '+c;
+}
+// Rescale RGB about HSL lightness. Always use the starting colour, even
+// after scrubbing through black or white. Only the final hex is persisted.
+function bindColourLevel(f,colour){
+ const range=$('#colour-lightness'),out=range.nextElementSibling;
+ const original=colour.value,channels=original.slice(1).match(/../g).map(x=>parseInt(x,16)/255);
+ const light=(Math.min(...channels)+Math.max(...channels))/2;
+ const span=l=>Math.min(l,1-l),initial=Math.round(light*100);
+ const thumb=$('#panel .property-object-header .fthumb svg'),body=thumb.innerHTML;
+ const sample=thumb.cloneNode(true);sample.classList.add('colour-sample');sample.setAttribute('aria-hidden','true');
+ colour.closest('label').prepend(sample);
+ range.value=initial;out.value=initial+'%';
+ let cancelled=false;
+ function reset(){
+  cancelled=true;range.value=initial;out.value=initial+'%';colour.value=original;sample.innerHTML=thumb.innerHTML=body;
+ }
+ range.oninput=()=>{
+  if(cancelled){reset();return;}
+  const value=Number(range.value),l=value/100;
+  colour.value=value===initial?original:'#'+channels.map(c=>{
+   const v=l+(c-light)*span(l)/(span(light)||1);
+   return Math.round(v*255).toString(16).padStart(2,'0');
+  }).join('');
+  out.value=value+'%';
+  const item={...f,color:colour.value};
+  const shape=furnSVG(item.type,item.w,item.d,item.color,item);
+  sample.innerHTML=thumb.innerHTML=item.flip?`<g transform="scale(-1 1)">${shape}</g>`:shape;
+ };
+ range.onpointerdown=()=>{cancelled=false;};
+ range.onpointercancel=reset;
+ range.onkeydown=e=>{
+  if(e.key!=='Escape'){cancelled=false;return;}
+  e.preventDefault();e.stopPropagation();reset();range.blur();
+ };
+ range.onchange=()=>{
+  if(cancelled||!range.isConnected||getF(f.id)!==f||colour.value===original)return;
+  const keyboard=range.matches(':focus-visible');
+  mutate(()=>{f.color=colour.value;},{appearanceEdit:true});
+  if(keyboard)$('#colour-lightness')?.focus({preventScroll:true});
+ };
+}
 const SWATCHES = ['#ffffff','#efe6d8','#e2cfb4','#d6b99a','#a57c56','#c9d6df','#c3cbd6','#d8c7dc','#b7c4b0','#9dbb8c','#cfc6b8','#8a7a5e','#4a4f55','#1f1d1b'];
 function furniturePriceField(f,disabled=false){
   const parts=FurnishProject.curtainPurchaseParts(f);
@@ -490,7 +539,7 @@ function furnitureSizePanel(f,cabinetDesign){
     ${direct?`<div class="form">${['w','d'].map((key,i)=>`<label>${rows[i][0]} mm<input id="f${key.toUpperCase()}" type="number" min="${FurnishProducts.footprintMinimum(f,key)}" max="20000" value="${f[key]}" ${furnitureLocked(f)?'disabled':''}></label>`).join('')}</div>`:''}
     <div data-furniture-dimensions>${propertyMetrics((direct?rows.slice(2):rows).map(([label,v])=>[label,fmtSize(v),Number.isFinite(v)?'mm':'']))}</div>
     <div class="form" data-elevation-fields></div>
-    <p class="muted property-hint">${direct?tr('按下方尺寸基准调整，默认固定中心。','Uses the resize anchor below, center by default.'):cabinetDesign?tr('从底部「详细设计」调整柜体尺寸。','Use Design in the bottom toolbar to adjust cabinet dimensions.'):f.paperArray?tr('通过纸品阵列设置调整整体尺寸。','Use the paper array settings to adjust overall dimensions.'):tr('从底部「尺寸」调整宽深。','Use Size in the bottom toolbar to adjust width and depth.')}</p>
+    <p class="muted property-hint">${direct?tr('固定基准 · ','Anchor · ')+tr(...FurnishDesign.resizeAnchorChoices(f)[f.resizeAnchor||'center']):cabinetDesign?tr('从底部「详细设计」调整柜体尺寸。','Use Design in the bottom toolbar to adjust cabinet dimensions.'):f.paperArray?tr('通过纸品阵列设置调整整体尺寸。','Use the paper array settings to adjust overall dimensions.'):tr('从底部「尺寸」调整宽深。','Use Size in the bottom toolbar to adjust width and depth.')}</p>
     <details class="property-fold" data-property-fold="vertical" ${m.roofGap<0?'open':''}><summary>${tr('完成面与房顶净距','Finished-floor and ceiling clearances')}${m.roofGap<0?` <span class="property-warning">${tr('超出房顶','Above ceiling')}</span>`:''}</summary><dl class="property-facts">${reference.map(([label,v])=>`<div><dt>${label}</dt><dd>${fmtSize(v)}${Number.isFinite(v)?' mm':''}</dd></div>`).join('')}</dl><p class="muted property-hint">${tr('房顶净距按所在房间天花标高计算，负值表示超出。','Ceiling clearance uses the room ceiling elevation. Negative values indicate an overrun.')}</p></details>
   </section>`;
 }
@@ -605,6 +654,14 @@ function furnPanel(f){
    </select></label>`:'';
   return `<div class="furniture-property-card">
     ${propertyObjectHeader(nm(FurnishProducts.kind(f)),nm(propertyFurnitureName(f)),{thumbnail,meta})}
+    <div class="object-tools" role="group" aria-label="${tr('常用操作','Common actions')}">
+      ${btn('rotL','rotL',tr('逆时针旋转 90°','Rotate left 90°'))}
+      ${btn('rotR','rotR',tr('顺时针旋转 90° (R)','Rotate right 90° (R)'))}
+      ${btn('flip','flip',tr('镜像','Mirror'))}
+      ${btn('dup','copy',tr('复制一份','Duplicate'))}
+      ${btn('del','trash',tr('删除','Delete'))}
+      ${btn('lock',lk?'lock':'unlock',lk?tr('解锁 (L)','Unlock (L)'):tr('锁定 (L)','Lock (L)'),!!lk)}
+    </div>
     ${isOutside(f) ? `<div class="alert">${ico('warn')}<span>${tr('这件家具在户型外','This item is outside the plan')}</span><button class="btn" data-act="rescueOne">${tr('移回','Bring back')}</button></div>` : ''}
     ${clashWith.length ? `<div class="alert">${ico('warn')}<span>${tr('与以下家具重叠：','Overlaps: ')}${clashWith.map(g => esc(nm(g.name))).join('、')}</span></div>` : ''}
     ${fridgeConflictDetails.length?`<div class="alert" id="fridge-bay-conflict-details"><span>${fridgeConflictDetails.map(message=>esc(message)).join('<br>')}</span></div>`:''}
@@ -685,10 +742,11 @@ function furnPanel(f){
       <div class="iconrow">${btn('front', 'front', tr('置于顶层','Bring to front'))}${btn('toBack', 'back', tr('置于底层','Send to back'))}</div>
     </section>
     ${directionalMeasurementPanel([f])}
+    ${!cabinetDesign&&!fixedPanelColor?`<details open class="property-group property-fold" data-property-fold="appearance"><summary>${tr('外观颜色','Colour')}</summary><div class="property-colours"><label>${tr('自定义颜色','Custom colour')}<input type="color" id="fC" value="${f.color}"></label><div class="swatches">${SWATCHES.map(c => `<button data-sw="${c}" class="${c === f.color ? 'on' : ''}" style="background:${c}" title="${swatchName(c)}" aria-label="${swatchName(c)}" aria-pressed="${c===f.color}"></button>`).join('')}</div>
+      <label class="colour-level">${tr('明度','Lightness')}<input id="colour-lightness" type="range" min="0" max="100" step="1"><output for="colour-lightness"></output></label></div></details>`:''}
     ${furniturePriceField(f,!!lk)}
     ${heater||dishwasher?`<section class="property-group">${heater}${dishwasher}</section>`:''}
     ${window.FurnishDesignUI?.placementPanel(f,{shownIssues:installation?.checks||[]})||''}
-    ${!cabinetDesign&&!fixedPanelColor?`<details class="property-group property-fold" data-property-fold="appearance"><summary>${tr('外观颜色','Colour')}</summary><div class="property-colours"><label>${tr('自定义颜色','Custom colour')}<input type="color" id="fC" value="${f.color}"></label><div class="swatches">${SWATCHES.map(c => `<button data-sw="${c}" class="${c === f.color ? 'on' : ''}" style="background:${c}" title="${c}" aria-label="${c}" aria-pressed="${c===f.color}"></button>`).join('')}</div></div></details>`:''}
     <details class="property-group property-fold" data-model-notes data-property-fold="model"><summary>${tr('模型与使用说明','Model and usage notes')}</summary></details>
     <details class="property-group property-fold" data-property-fold="identity"><summary>${tr('名称与资料','Name and details')}</summary>
       <div class="form"><label class="full">${tr('显示名称','Display name')}<input id="fName" value="${esc(nm(propertyFurnitureName(f)))}"></label>
@@ -717,15 +775,25 @@ function directionalMeasurementPanel(f,saveAllId='directional-measure-save',comp
  const basisNote=boundary?tr('按图纸方向量到已保存的框边。移动物体时框保持原位，框内障碍仍参与移动检查。','Drawing axes to the saved box. The box stays fixed during moves. Obstacles still block movement.'):fromCenter?tr('从灯心沿产品四向量到线上最近参照。取消勾选可查看外沿净距。','From the light center to the first reference along each product axis. Uncheck for edge clearance.'):'';
  if(compact)return `${controls}${heightNote}${interiorNote}${containedBoundary?`<p class="measurement-basis">${tr('包络内边距不代表柜内净空；实体重叠仍需核对，确认实际板件后再定位。','Enclosing distances do not confirm internal clearance; check solids before positioning.')}</p>`:''}<div class="fab-distance-grid">${Object.entries(labels).map(([dir,label])=>{const m=distances[dir],name=measurementReferenceName(m);return `<button class="btn fab-gap-choice" data-distance-row="${dir}" data-distance-edit="${dir}" ${!m||locked?'disabled':''} aria-label="${esc(`${label} ${m?Math.round(m.distance)+' mm':''} · ${name}`)}"><span>${label}<b>${m?Math.round(m.distance)+' mm':'—'}</b></span><small>${esc(name)}</small></button>`;}).join('')}</div><p class="muted small">${locked?tr('选中项含锁定家具，请先解锁。','Selection contains locked furniture; unlock first.'):basisNote||tr('单件按产品前后左右，多选按图纸方向；外沿 → 最近参照，点击数值定位，0 可贴边。','Single items use product axes; groups use drawing axes. Edge → nearest reference; click to position, 0 means contact.')}</p><div class="actions">${Object.entries(labels).map(([dir,label])=>`<button class="btn" data-distance-save="${dir}" ${!distances[dir]||distances[dir].distance<1?'disabled':''}>${label}${tr('留图',' · Keep')}</button>`).join('')}<button class="btn" id="${saveAllId}" ${Object.values(distances).some(m=>m&&m.distance>=1)?'':'disabled'}>${tr('全部留在图纸','Keep all on drawing')}</button></div><p class="muted small">${tr('留图后端点固定，不随家具移动。','Kept endpoints stay fixed when furniture moves.')}</p>`;
  return `<div class="mt directional-measurements"><h4>${members.length>1?tr('整组四向净距（2D）','Group clearance in four directions (2D)'):surfaceBoundary?tr('四向实体边界距离（2D）','Distance to entity boundaries (2D)'):tr('四向最近净距（2D）','Nearest clearance in four directions (2D)')}</h4>
- ${controls}${heightNote}${interiorNote}
- <p class="measurement-basis">${tr('单件按产品前后左右（与方向标记一致），多选按图纸方向 · 外沿 → 最近参照','Single items use product axes matching the direction markers; groups use drawing axes · edge → nearest reference')}</p>
+ ${controls}
+ <label class="clearance-switch">${tr('平面显示所选净距','Show plan clearances')}<input type="checkbox" role="switch" id="selection-clearances" ${ui.layers.clear?'checked':''}></label>
+ <div class="gap-readings"> ${Object.entries(labels).map(([dir,label])=>{const m=distances[dir],name=measurementReferenceName(m),action=m?`${label} ${Math.round(m.distance)} mm · ${fromCenter?tr('灯心到','Center to'):tr('外沿到','Edge to')} ${name}`:'';return `<div class="irow" data-distance-row="${dir}"><span class="nm" title="${esc(name)}"><b>${label}</b><br><small>${m?esc(measurementReferenceShort(m)):name}</small></span>${m?`<button class="btn" data-distance-edit="${dir}" aria-label="${esc(action)}" title="${tr('输入目标净距并移动物体','Set target clearance and move item')}" ${locked?'disabled':''}>${Math.round(m.distance)} mm</button>`:'<b>—</b>'}</div>`;}).join('')}</div>
+ <details class="gap-explanation" data-property-fold="gap-detail" ${containedBoundary||surfaceBoundary||members.length>1?'open':''}><summary>${tr('净距依据与留图','References and saved lines')}</summary>
+ ${heightNote}${interiorNote}
+ <p class="measurement-basis">${basisNote||tr('单件按产品前后左右（与方向标记一致），多选按图纸方向 · 外沿 → 最近参照','Single items use product axes matching the direction markers; groups use drawing axes · edge → nearest reference')}</p>
  ${containedBoundary?`<p class="measurement-basis">${tr('包络内边距量到包含本物体的外框，不代表柜内净空或安装合格；实体重叠仍需核对。','Enclosing distances measure to the outer boundary, without confirming internal space or installation fit. Check solid overlaps separately.')}</p>`:''}
- ${Object.entries(labels).map(([dir,label])=>{const m=distances[dir],name=measurementReferenceName(m),action=m?`${label} ${Math.round(m.distance)} mm · ${tr('外沿到','Edge to')} ${name}`:'';return `<div class="irow" data-distance-row="${dir}"><span class="nm"><b>${label}</b><br><small>${m?esc(tr('外沿 → ','Edge → ')+name):name}</small></span>${m?`<button class="btn" data-distance-edit="${dir}" aria-label="${esc(action)}" title="${tr('输入目标净距并移动物体','Set target clearance and move item')}" ${locked?'disabled':''}>${Math.round(m.distance)} mm</button>`:'<b>—</b>'}<button class="btn" data-distance-save="${dir}" title="${tr('固定当前测量端点，不随家具移动','Keep fixed endpoints; does not follow furniture')}" ${!m||m.distance<1?'disabled':''}>${tr('留图','Keep')}</button></div>`;}).join('')}
+ ${Object.entries(labels).map(([dir,label])=>{const m=distances[dir];return `<button class="btn" data-distance-save="${dir}" title="${tr('固定当前测量端点，不随家具移动','Keep fixed endpoints; does not follow furniture')}" ${!m||m.distance<1?'disabled':''}>${label} · ${tr('留图','Keep')}</button>`;}).join('')}
  <button class="btn mt" id="${saveAllId}" ${Object.values(distances).some(m=>m&&m.distance>=1)?'':'disabled'}>${tr('全部留在图纸','Keep all on drawing')}</button><p class="muted small">${tr('留图后端点固定，不随家具移动。点击距离数字可移动选中项；0 表示接触或投影重叠。','Kept endpoints stay fixed when furniture moves. Click a value to move the selection; 0 means contact or projected overlap.')}</p>
  ${Object.values(distances).some(m=>m?.surfaceBoundary||m?.wallPriority)?`<p class="measurement-basis">${tr('橙色「孔边」从开孔边量起，方向按产品左／右／前／后。','Orange cutout distances start at the opening edge, using product left/right/front/rear.')}</p>`:''}
- <details class="muted small"><summary>${tr('测量参照与规则','Measurement references and rules')}</summary><p>${tr('单件按产品方向、多选按图纸方向量到投影相交的最近家具、柜体板件或墙窗。高度明确分离的家具不参与；高度未知保守参与，普通圆形按矩形，厨房按台面轮廓。多选按整组外侧轮廓测量。数字定位保持点击时的参照，0 为贴边。','Measures along product axes for one item, drawing axes for groups, to the nearest projected furniture, board, wall or window. Known separated heights are excluded; unknown heights remain included. Curves use rectangles, kitchens use worktop outlines, and groups use their outer contours. Numeric placement fixes the selected reference; 0 means contact.')}${surfaceBoundary?tr(' 完整承托的水槽／灶具优先量到紧邻实体墙；开放方向量到所在模块边界，旧组合量到台面边界。',' Fully supported sinks/hobs use adjoining solid walls first, otherwise their module edge; legacy assemblies use worktop edges.'):''}</p></details></div>`;
+ <details class="muted small"><summary>${tr('测量参照与规则','Measurement references and rules')}</summary><p>${tr('单件按产品方向、多选按图纸方向量到投影相交的最近家具、柜体板件或墙窗。高度明确分离的家具不参与；高度未知保守参与，普通圆形按矩形，厨房按台面轮廓。多选按整组外侧轮廓测量。数字定位保持点击时的参照，0 为贴边。','Measures along product axes for one item, drawing axes for groups, to the nearest projected furniture, board, wall or window. Known separated heights are excluded; unknown heights remain included. Curves use rectangles, kitchens use worktop outlines, and groups use their outer contours. Numeric placement fixes the selected reference; 0 means contact.')}${surfaceBoundary?tr(' 完整承托的水槽／灶具优先量到紧邻实体墙；开放方向量到所在模块边界，旧组合量到台面边界。',' Fully supported sinks/hobs use adjoining solid walls first, otherwise their module edge; legacy assemblies use worktop edges.'):''}</p></details></details></div>`;
 }
 function bindDirectionalMeasurementPanel(){
+  document.querySelector('#panel [data-center-origin]')?.addEventListener('change',e=>{
+    changeClearanceDatum({fromCenter:e.target.checked},false);
+    document.querySelector('#panel [data-center-origin]')?.focus({preventScroll:true});
+  });
+  const toggle=$('#selection-clearances');
+  if(toggle)toggle.onchange=()=>setLayer('clear',toggle.checked);
   document.querySelector('#panel [data-pick-reference]')?.addEventListener('click',pickGapReference);
   document.querySelectorAll('#panel [data-distance-edit]').forEach(b=>b.onclick=()=>editDirectionalDistance(b.dataset.distanceEdit,b));
   const distanceSave=$('#directional-measure-save');if(distanceSave)distanceSave.onclick=()=>saveDirectionalMeasurements();
@@ -761,6 +829,10 @@ function bindFurnPanel(f){
    const fields=document.querySelector('[data-elevation-fields]');
    const limit=FurnishProducts.definition(f).dryingRack.maxDrop;
    fields?.insertAdjacentHTML('afterend',`<div class="form property-extra-fields"><label class="full">${tr('晾杆下降量（顶座固定）','Rack drop (ceiling seats stay fixed)')} (mm)<input id="fDryingRackDrop" type="number" min="0" max="${Math.min(limit,rack.bottom+rack.drop)}" step="1" value="${rack.drop}" ${furnitureLocked(f)?'disabled':''}></label></div>`);
+  }
+  for(const button of document.querySelectorAll('.object-tools [data-act]')){
+    if(button.dataset.act==='lock'){button.disabled=FurnishLayers.locked(state,'furniture:'+f.id);button.setAttribute('aria-pressed',String(furnitureLocked(f)));}
+    else button.disabled=furnitureLocked(f);
   }
   arrangeFurnitureFields();
   document.querySelectorAll('[data-paper-array]').forEach(el=>el.onchange=()=>{try{const current=getF(f.id);if(furnitureLocked(current))throw Error('家具已锁定，请先解锁');if(!el.value.trim())throw Error('请输入有效参数');const key=el.dataset.paperArray,value=el.tagName==='SELECT'?el.value:Number(el.value),patch=['count','layers','rows','columns'].includes(key)?FurnishProducts.arrayQuantityEdit(FurnishProducts.paperArrayConfig(current).count,FurnishProducts.paperArrayConfig(current),key,value,FurnishProducts.definition(current).paperArray):{[key]:value};if(!Object.keys(patch).length)return;const next=FurnishProducts.editPaperArray(current,patch);upd(g=>Object.assign(g,next));}catch(error){toast(error.message);renderPanel();}});
@@ -847,7 +919,13 @@ function bindFurnPanel(f){
    };
   }
   const centerFridge=$('#fridge-center-bay');if(centerFridge)centerFridge.onclick=()=>{try{const cabinet=getF($('#fridge-bay-target').value),next=FurnishCabinet.centerFridgeInBay(cabinet,getF(f.id));upd(g=>Object.assign(g,next));toast(tr('已在冰箱预留位左右居中，前后位置保持不变','Centered in fridge bay; front/back position unchanged'));}catch(error){toast(error.message);}};
-  const num = (id, fn) => { const el = $(id); if (el) el.onchange = e => {const v=Number(e.target.value);try{if(!e.target.value.trim()||!Number.isFinite(v))throw Error('请输入有效数字');if(['#fH','#fX','#fY','#fR','#fLightPreviewLevel','#fMountHeight','#fStackHeight','#washer-door-angle','#fPipeBoxThickness','#fWindowSurroundThickness','#fShowerRise','#fShowerHandAngle','#fShowerMixerHeight'].includes(id)&&furnitureLocked(getF(f.id)))throw Error('家具已锁定，请先解锁');upd(g=>fn(g,v));}catch(error){toast(error.message);renderPanel();}}; };
+  const num = (id, fn) => {
+    const el=$(id);if(!el)return;
+    if(FurnishProducts.family(f,'laundry')&&['#fH','#fMountHeight','#fStackHeight'].includes(id)&&el.type==='number'){
+      FurnishField.furniture(f,el.id,Number(el.value),(next,v)=>{fn(next,v);return next;});
+      return;
+    }
+    el.onchange = e => {const v=Number(e.target.value);try{if(!e.target.value.trim()||!Number.isFinite(v))throw Error('请输入有效数字');if(['#fH','#fX','#fY','#fR','#fLightPreviewLevel','#fMountHeight','#fStackHeight','#washer-door-angle','#fPipeBoxThickness','#fWindowSurroundThickness','#fShowerRise','#fShowerHandAngle','#fShowerMixerHeight'].includes(id)&&furnitureLocked(getF(f.id)))throw Error('家具已锁定，请先解锁');upd(g=>fn(g,v));}catch(error){toast(error.message);renderPanel();}}; };
   $('#fName').onchange = e => {
    const input=e.target;
    if(!globalThis.FurnishElectrical?.panel(f)){upd(g=>g.name=input.value.trim()||g.name);return;}
@@ -907,7 +985,7 @@ function bindFurnPanel(f){
   const washerSide=$('#washer-door-side');if(washerSide)washerSide.onchange=e=>{if(furnitureLocked(getF(f.id)))return;upd(g=>g.washerDoorSide=FurnishProducts.validateField(g,'washerDoorSide',e.target.value));};
   num('#washer-door-angle',(g,v)=>{FurnishProducts.validateField(g,'washerDoorAngle',v);g.washerDoorAngle=v;});
   num('#fStackHeight',(g,v)=>{FurnishDesign.products().validateField(g,'stackHeight',v);g.stackHeight=Math.round(v);});
-  const color=$('#fC');if(color)color.onchange = e => upd(g => g.color = e.target.value);
+  const color=$('#fC');if($('#colour-lightness'))bindColourLevel(f,color);if(color)color.onchange = e => upd(g => g.color = e.target.value);
   const panelColor=$('#fPanelColor');if(panelColor)panelColor.onchange=()=>{
    const fNow=getF(f.id);
    if(!furnitureLocked(fNow)&&FurnishProducts.panelColorPresets(fNow).some(([hex])=>hex===panelColor.value)){

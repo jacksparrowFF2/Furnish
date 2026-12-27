@@ -92,6 +92,8 @@
 
 目录全部148条／121种type统一提供底部离地编辑，覆盖原有参数化模型、Blender资产和导入OBJ。能力在product-rules的bottomElevation集中声明；UI复用已有输入，没有输入的类型显示共用控件，仍通过mutate保存及撤销。
 
+无项目资产清单时，通用洗衣机定义 `publicWasher` 在目录初始化后创建，复用 `types.washer.bottomElevation`。新建默认落地，离地编辑写入原生 `mountHeight`，不改变机身高度。用 `tests/test-ui-rollout.cjs --appliances` 复验图库落位、算式输入与撤销。
+
 - `bottomHeight`读取物理底边；`editBottomHeight`返回新记录，不原地修改。普通旧构造器经`elevationSource`读取原几何，再由`elevationDelta`在显示、生产实体、竖向边界和开启空间边界加一次偏移。源对象和原对象的临时WeakMap仅用于相邻柜体的安装差判断，不持久化。
 - 原生底部字段继续使用mountHeight；混水器中心转换为showerMixerHeight。台面型号先换算counterElevation，再以显式mountHeight记录独立底部状态；解除counterLink并退出自动台面跟随。重新关联或编辑台面基准时清除此独立偏移。关联设备随厨房台面抬高，洗衣柜内独立落地洗衣机仍保留自己的绝对离地。
 - 旧吊灯、装饰画、地毯、帘布的安装原点与物理底边不同：读取实际底边，旧姿态不变。新地毯底部0。窗帘／纱帘新增布尔bottomPhysical，仅这两类允许；旧缺失仍保留20mm下摆差，新建和底部编辑标记true并换算20mm，不能仅按读出的底部值再叠一次偏移。

@@ -32,14 +32,56 @@ async function main(){
  console.log(run);
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
+ if(!process.argv.includes('--appliances')){
  const read=()=>page.evaluate(()=>({x:getF('fixture-sofa').cx,angle:getF('fixture-sofa').rot,count:state.furniture.length,history:undoStack.length,rows:[...document.querySelectorAll('#lib .item')].filter(n=>{const r=n.getBoundingClientRect();return r.height&&r.top>0&&r.bottom<=innerHeight}).length,fields:[...document.querySelectorAll('#panel input:enabled')].map(n=>n.id)}));
  assert.ok(await page.evaluate(()=>{
   const rect=id=>document.querySelector(id).getBoundingClientRect();
   return rect('#space-status').bottom<=rect('#fab').top&&rect('footer').left>=rect('.canvas-rail').right;
  }),'footer coordinates and space checks must remain unobstructed');
  const start=await read();console.log(start);assert.ok(start.rows>1);
- await click('#catalog-placed-tab');await click('#catalog-add-tab');
+ await click('#catalog-placed-tab');await click('[data-current-locate="fixture-sofa"]');
+ assert.equal(await page.evaluate(()=>ui.sel.id),'fixture-sofa');
+ assert.ok(await loc('[data-current-row="fixture-sofa"].located').isVisible());
+ await click('#catalog-add-tab');await page.evaluate(()=>{fitView();renderAll()});
+ const audit=()=>page.evaluate(()=>{
+  const visible=selector=>[...document.querySelectorAll(selector)].filter(el=>{const r=el.getBoundingClientRect();return r.height&&r.top>=0&&r.bottom<=innerHeight;}).length;
+  return {themes:visible('[data-theme-choice]'),actions:visible('#panel .object-tools [data-act]'),gaps:visible('#panel [data-distance-edit]'),floating:visible('#fab [data-act]'),slider:visible('#colour-lightness')};
+ });
+ console.log('AC audit',await audit());await shot('ac-selected');
+
  assert.equal((await read()).count,1);
+ const density=await audit();
+ assert.equal(density.themes,3);assert.equal(density.actions,6);assert.equal(density.gaps,4);assert.ok(density.floating<=1);
+ await click('[data-theme-choice=dark]');await page.waitForFunction(()=>curTheme()==='dark');
+ await click('[data-theme-choice=light]');await page.waitForFunction(()=>curTheme()==='light');
+ await click('#selection-clearances');assert.equal(await loc('#gSel .gap-tag').count(),0);
+ await click('#selection-clearances');assert.equal(await loc('#gSel .gap-tag').count(),4);
+ assert.equal(await loc('#clearance-tool').getAttribute('aria-pressed'),'true');
+ await click('#clearance-tool');assert.equal(await loc('#selection-clearances').isChecked(),false);await click('#clearance-tool');
+ await page.mouse.click(...await point(1850,750),{button:'right'});
+ const menuItem=()=>page.evaluate(()=>document.activeElement.dataset.act);
+ assert.equal(await menuItem(),'copy');await key('ArrowDown');assert.equal(await menuItem(),'cut');
+ await key('Escape');assert.ok(await loc('#ctx').isHidden());assert.equal((await read()).history,start.history);
+ await click('#moreMenu>summary');await key('ArrowDown');assert.ok(await page.evaluate(()=>document.activeElement.matches('#moreMenu button')));
+ await key('Escape');assert.ok(await page.evaluate(()=>document.activeElement.matches('#moreMenu>summary')));
+ await click('#gSel [data-distance-edit=l]');await loc('#gap-popover input').fill('50');await key('Escape');
+ await click('#panel .object-tools [data-act=rotR]');assert.equal((await read()).angle,90);await page.evaluate(()=>undo());
+ await click('#panel .object-tools [data-act=lock]');assert.ok(await loc('#fW').isDisabled());
+ assert.equal(await loc('#gSel .gap-tag[role=button]').count(),0);await page.evaluate(()=>undo());
+ const colour=()=>page.evaluate(()=>getF('fixture-sofa').color);
+ const originalColour=await colour(),level=loc('#colour-lightness');
+ await level.scrollIntoViewIfNeeded();await shot('ac-colour');
+ const slider=await level.boundingBox();
+ await page.mouse.move(slider.x+10,slider.y+slider.height/2);await page.mouse.down();
+ await page.mouse.move(slider.x+40,slider.y+slider.height/2);await key('Escape');
+ await page.mouse.move(slider.x+50,slider.y+slider.height/2);await page.mouse.up();
+ assert.equal(await colour(),originalColour);assert.equal((await read()).history,start.history);
+ await page.mouse.move(slider.x+10,slider.y+slider.height/2);await page.mouse.down();
+ await page.mouse.move(slider.x+slider.width*.3,slider.y+slider.height/2,{steps:6});
+ assert.equal(await colour(),originalColour);await page.mouse.up();
+ assert.notEqual(await colour(),originalColour);assert.equal((await read()).history,start.history+1);
+ await page.evaluate(()=>undo());assert.equal(await colour(),originalColour);
+ await page.evaluate(()=>{$('aside.right').scrollTop=0;fitView()});
  await loc('#fX').fill('2000',{timeout:3000});await key('Escape');await key('Tab');
  const cancelled=await read();console.log(cancelled);
  assert.deepEqual(cancelled,start);
@@ -167,7 +209,46 @@ async function main(){
  }
  await page.evaluate(()=>FurnishRepository.flush());await page.reload();await page.waitForFunction(()=>!repositoryBooting);
  assert.deepEqual(await page.evaluate(()=>[state.wireRoutes[0].points.length,state.siteBook.routes[0].points.length]),[4,4]);
- assert.deepEqual(cancelled,start);assert.equal(after.angle,0);assert.deepEqual(routes,[[2,2,3],[2,2,3]]);assert.deepEqual(errors,[]);assert.equal(hash(source),before);
+ assert.deepEqual(cancelled,start);assert.equal(after.angle,0);assert.deepEqual(routes,[[2,2,3],[2,2,3]]);
+ }
+ // Test real catalogue items, clearance controls, history and file recovery.
+ await page.locator('#repository-loading').waitFor({state:'hidden'});
+ await page.evaluate(()=>{FurnishElectricalUI.setMode('furniture');select(null);drawer('lib',true);fitView();renderAll()});
+ await page.waitForTimeout(450);await shot('after-reload');
+ const place=async(name,x,y)=>{
+  await loc('#libSearch').fill(name);
+  await loc('#lib .item').filter({has:page.getByText(name,{exact:true})}).first().locator('.catalog-item-thumb').click({timeout:3000});
+  await page.waitForTimeout(400);await page.evaluate(()=>fitView());
+  const target=await point(x,y);
+  await page.mouse.move(...target);
+  await shot('preview-'+name);await page.mouse.click(...target);assert.deepEqual(errors,[]);
+ };
+ await place('冰箱',4200,2700);
+ for(const [id,value] of [['fab-width',950],['fab-depth',610]]){
+  await click('#fab [data-fab-edit=size]');await loc('#'+id).fill(String(value));await key('Enter');
+ }
+ assert.deepEqual(await page.evaluate(()=>selItems().map(f=>[f.w,f.d])),[[950,610]]);
+ await page.evaluate(()=>{undo();undo();undo();select(null);drawer('lib',true);});
+ await place('洗衣机',900,2400);
+ const washer=await page.evaluate(()=>selItems()[0]?.id);
+ assert.equal(await page.evaluate(()=>selItems()[0]?.type),'washer');
+ assert.equal(await page.evaluate(()=>FurnishProducts.bottomHeight(selItems()[0])),0);
+ await loc('#fMountHeight').fill('10cm+25');await key('Enter');
+ assert.equal(await page.evaluate(()=>FurnishProducts.bottomHeight(selItems()[0])),125);
+ await page.evaluate(()=>undo());assert.equal(await page.evaluate(id=>FurnishProducts.bottomHeight(getF(id)),washer),0);
+ // The sample sofa occupies the back wall. Remove it only in this isolated copy.
+ await page.evaluate(()=>{mutate(()=>{state.furniture=state.furniture.filter(f=>f.id!=='fixture-sofa')});fitView()});
+ await page.evaluate(id=>selectIds([id]),washer);
+ const gaps=()=>page.evaluate(id=>['l','t'].map(dir=>Math.round(directionalMeasurements([getF(id)])[dir].distance)),washer);
+ for(const [d,v] of [['l',50],['t',30]]){
+  await click('#gSel [data-distance-edit='+d+']');await loc('#gap-popover input').fill(String(v));await key('Enter');
+ }
+ assert.deepEqual(await gaps(),[50,30]);await page.evaluate(()=>undo());assert.notDeepEqual(await gaps(),[50,30]);
+ await page.evaluate(()=>redo());assert.deepEqual(await gaps(),[50,30]);
+ await page.evaluate(async()=>{await setView('split');await View3D.automationReady()});await shot('washer');
+ await page.evaluate(async()=>{await setView('2d');await FurnishRepository.flush()});await page.reload();await page.waitForFunction(()=>!repositoryBooting);
+ assert.deepEqual(await gaps(),[50,30]);console.log('PASS washer 50 / 30 mm after reload');
+ assert.deepEqual(errors,[]);assert.equal(hash(source),before);
  passed=true;
  }finally{try{if(desktop)await desktop.close()}finally{job.finish(passed)}}
 }

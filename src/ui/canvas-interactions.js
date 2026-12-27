@@ -149,11 +149,11 @@ function clearanceOptions(items){
   const boundary=FurnishSnapping.clearanceBoundary(boxes,drawingRotation()),fromCenter=FurnishSnapping.lightCenter(items)&&datum?.fromCenter!==false;
   return {boundary,fromCenter,rotation:boundary?drawingRotation():FurnishDrawing.clearanceFrame(items,drawingRotation()).rotation};
 }
-function changeClearanceDatum(patch){
+function changeClearanceDatum(patch,reopen=true){
   const key=clearanceKey();
   clearanceDatum={...(clearanceDatum?.key===key?clearanceDatum:{}),key,...patch};
   closeFabEditor(false);
-  renderMeasure();renderSel();openFabEditor('distance');
+  renderMeasure();renderSel();renderPanel();if(reopen)openFabEditor('distance');
 }
 function saveClearanceBox(box,items=selItems()){
   if(!items.length||items.some(furnitureLocked))return;
