@@ -40,7 +40,7 @@
   if(value<min||value>max)throw Error('允许范围 '+min+' – '+max+' '+unit);
   return value;
  }
- const step=(kind,e)=> ( {rotation:[1,15,1],angle:[1,15,.1],board:[1,5,.1],gap:[.5,1,.1]}[kind]||[1,10,.1] )[e.altKey?2:e.shiftKey?1:0];
+ const step=(kind,e)=> ( {ratio:[.01,.1,.001],count:[1,1,1],rotation:[1,15,1],angle:[1,15,.1],board:[1,5,.1],gap:[.5,1,.1]}[kind]||[1,10,.1] )[e.altKey?2:e.shiftKey?1:0];
  const api={parse,step};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.FurnishQuantity=api;
 })(globalThis);

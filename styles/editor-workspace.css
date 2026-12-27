@@ -414,7 +414,7 @@ body:has(.side-tools #fab.show) #toast{bottom:188px}
 
 /* Component and assembly editors share the desktop palette and input rhythm. */
 #dlg[data-studio=cabinet] #editor-strip input{background:var(--s-soft);color:var(--s-ink);border-color:var(--s-line)}
-#dlg[data-studio] :is(#cab-builder,#cab-assembly){
+#dlg[data-studio] :is(#cab-builder,#cab-assembly,#corner-builder){
  & :is([data-assembly-spatial],[data-assembly-error]):empty{display:none}
  & [data-builder-tree] :is(section,button){border-color:var(--s-line)}
  & input[type=color]{background:var(--s-soft);border-color:var(--s-line)}
@@ -447,9 +447,24 @@ body:has(.side-tools #fab.show) #toast{bottom:188px}
  & :is([data-builder-drop-status][data-valid=false],[role=alert]){color:var(--s-danger)}
  & .builder-properties .form{gap:6px}
  & .builder-properties .form label{min-width:0;margin:0}
- & .builder-box-fields label.quantity-label{display:grid;grid-template-columns:auto minmax(44px,1fr);align-items:center;padding:0 7px;font-size:12px}
+ & .builder-properties label.quantity-label{display:grid;grid-template-columns:minmax(0,auto) minmax(60px,1fr);align-items:center;padding:0 7px;font-size:12px;line-height:1.4;min-height:30px;border:1px solid transparent;background:var(--s-soft);color:var(--s-ink)}
+ & .builder-properties label.quantity-label:hover{border-color:var(--s-muted)}
+ & .builder-properties label.quantity-label:has([data-builder-value=heights]){grid-template-columns:1fr;cursor:default;padding-top:6px}
+ & .builder-properties label.quantity-label:has([aria-invalid=true]){border-color:var(--s-danger)}
+ & .builder-properties .form:has(.quantity){grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
+ & .builder-properties [data-quantity-status]{padding:0 0 4px;color:var(--s-accent-ink)}
+ & .builder-properties fieldset{min-inline-size:0;margin:8px 0;padding:8px;border:1px solid var(--s-line);border-radius:6px}
+ & [data-door-leaf],& [data-builder-drawer-row]{border-top:1px solid var(--s-line);padding:6px 0}
+ & [data-corner-tree] button{margin:2px 0;text-align:left}
+ & [data-corner-structure]{overflow:auto}
+ & [data-corner-plan],& .cab-elevation h4{background:var(--s-panel);color:var(--s-ink)}
+ & .cab-elevation{border-color:var(--s-line);border-radius:5px}
+ & .builder-properties label.quantity-label{font-weight:400;scroll-margin-block:54px}
+ & .builder-properties input.quantity{scroll-margin-block:54px}
+ & .builder-properties label.quantity-label:has(input:focus){font-weight:500}
+ & [data-corner-fields]>.form{margin:8px 0}
  & .builder-box-fields label:last-child{grid-column:1/-1}
- & .builder-box-fields input.quantity{height:30px;margin:0;background:transparent;padding:0;border:0;outline:none;font-size:12px;color:var(--s-ink)}
- & .builder-box-fields label:focus-within{border-color:var(--s-accent-ink)}
- & .builder-box-fields input[aria-invalid=true]+small{color:var(--s-danger)}
+ & .builder-properties input.quantity[type=text]{height:30px;margin:0;background:transparent;padding:0;border:0;outline:none;font-size:12px;color:var(--s-ink)}
+ & .builder-properties label.quantity-label:focus-within{border-color:var(--s-accent-ink)}
+ & .builder-properties input[aria-invalid=true]+small{color:var(--s-danger)}
 }

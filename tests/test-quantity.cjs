@@ -5,4 +5,9 @@ for(const s of ['','混合值','1米88','1/0','1800/','30°','3m*4cm','10/2m','N
 assert.throws(()=>parse('-100',{min:0}));assert.throws(()=>parse('+=5'));
 assert.equal(parse('90°',{unit:'°'}),90);
 assert.equal(step('angle',{shiftKey:true}),15);assert.equal(step('gap',{}),.5);assert.equal(step('length',{altKey:true}),.1);
+assert.equal(parse('35%',{unit:'%'}),35);
+assert.throws(()=>parse('25mm',{unit:''}));
+assert.equal(step('ratio',{}),.01);
+assert.equal(step('ratio',{altKey:true}),.001);
+assert.equal(step('count',{shiftKey:true}),1);
 console.log('PASS quantities');

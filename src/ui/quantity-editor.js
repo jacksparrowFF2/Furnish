@@ -30,18 +30,25 @@ const FurnishField=(()=>{
   }
   host.append(projection);
  }
- function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,scope="#panel"}){
+ function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,scope="#panel",parse=FurnishQuantity.parse}){
   if(!input||input.disabled)return;
   const label=input.closest('label'),original=input.value;
+  if(current?.input===input){
+   current.stop(false);
+   input.value=original;
+  }
+  input.removeAttribute('aria-invalid');
   const options={base,unit,min:input.min===''?-Infinity:Number(input.min),max:input.max===''?Infinity:Number(input.max)};
   input.type='text';input.autocomplete='off';input.spellcheck=false;
   input.classList.add('quantity');label?.classList.add('quantity-label');
-  const status=document.createElement('small');status.setAttribute('role','status');status.hidden=true;input.after(status);
+  // Persistent fields (e.g. overall dimensions) are rebound after undo or resize.
+  label?.querySelector(':scope > [data-quantity-status]')?.remove();
+  const status=document.createElement('small');status.dataset.quantityStatus='';status.setAttribute('role','status');status.hidden=true;input.after(status);
   let timer,gesture,active=false,composing=false;
   const message=(text='',invalid=false)=>{
    status.textContent=text;status.hidden=!text;input.setAttribute('aria-invalid',String(invalid));
   };
-  const read=()=>expression&&base===undefined&&/^[+*/-]=/.test(input.value.trim())?input.value:FurnishQuantity.parse(input.value,options);
+  const read=()=>expression&&base===undefined&&/^[+*/-]=/.test(input.value.trim())?input.value:parse(input.value,options);
   function update(){
    if(!active||composing||!input.isConnected)return;
    try{const value=read(),items=candidate(value,input.value);show(items);message('→ '+format(value)+' '+unit);}
@@ -54,12 +61,13 @@ const FurnishField=(()=>{
    const raw=input.value;input.value=original;
    if(!save||raw===original||!input.isConnected)return;
    try{
-    const value=expression&&base===undefined?raw:FurnishQuantity.parse(raw,options);
+    const value=expression&&base===undefined?raw:parse(raw,options);
     if(value!==base||base==null||expression)commit(candidate(value,raw),value);
    }catch(e){toast(e.message);}
   }
   input.onchange=null;
   input.onfocus=()=>{active=true;current={input,stop};input.select();};
+  if(document.activeElement===input)input.onfocus();
   input.onblur=()=>stop(!composing&&!gesture);
   input.onmousedown=e=>{if(document.activeElement!==input){e.preventDefault();input.focus();}};
   input.ondblclick=()=>input.select();
@@ -75,7 +83,10 @@ const FurnishField=(()=>{
    if(e.key==='Enter'||e.key==='Tab'){
     const fields=[...document.querySelectorAll(scope+' .quantity:enabled')].filter(el=>el.getClientRects().length);
     const next=fields[fields.indexOf(input)+(e.shiftKey?-1:1)];
-    if(e.key==='Tab'&&(!fields.includes(input)||!next))return;
+    if(e.key==='Tab'&&(!fields.includes(input)||!next)){
+     if(input.value!==original){update();if(input.getAttribute('aria-invalid')==='true'){e.preventDefault();e.stopPropagation();}}
+     return;
+    }
     e.preventDefault();e.stopPropagation();
     if(input.value!==original){update();if(input.getAttribute('aria-invalid')==='true')return;}
     input.blur();

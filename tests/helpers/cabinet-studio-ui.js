@@ -69,7 +69,7 @@ module.exports=async(p,V)=>{
  await p.locator('#cab-assembly canvas').first().waitFor();
  await p.locator('[data-assembly-component-tree="cabinet1"] .builder-tree-box').first().click();
  await fill('+=10');
- await p.waitForFunction(()=>document.querySelector('[data-builder-draft]').textContent==='尺寸预览中');
+ await p.waitForFunction(()=>document.querySelector('[data-builder-draft]').textContent==='参数预览中');
  await V.screenshot('assembly');
  assert.equal(await width.getAttribute('aria-invalid'),'false');
  await width.press('Enter');
