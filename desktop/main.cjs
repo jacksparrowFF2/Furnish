@@ -3,6 +3,12 @@ const {app,BrowserWindow,Menu,dialog,ipcMain,shell}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {applicationRoot,workspaceRoot,localPage,externalPage}=require('./policy.cjs');
 const {connect}=require('./backend.cjs');
+// Playwright launches Electron with an ephemeral debugging port. Require an
+// isolated profile too: neither a custom manual profile nor debugging alone suffices.
+const backgroundTest=process.platform==='darwin'&&!!process.env.FURNISH_DESKTOP_PROFILE&&
+ process.env.FURNISH_VERIFY_HEADED!=='1'&&app.commandLine.getSwitchValue('remote-debugging-port')==='0';
+if(backgroundTest)app.setActivationPolicy('accessory');
+const testWindowOptions=backgroundTest?{show:false,focusable:false}:{};
 const appRoot=applicationRoot({packaged:app.isPackaged,executable:process.execPath,sourceRoot:path.resolve(__dirname,'..')});
 let root,backend,mcpStarting,mainWindow,quitting=false,reopenRequested=false;
 let diagnostics={record(){},window(){}};
@@ -14,7 +20,7 @@ try{
  app.setPath('userData',process.env.FURNISH_DESKTOP_PROFILE||path.join(app.getPath('appData'),'Furnish','desktop',id));
  diagnostics=require('./diagnostics.cjs').start({root,app});
 }catch(e){app.whenReady().then(()=>{dialog.showErrorBox('Furnish 无法启动',e.message);app.exit(1);});}
-const preferences={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true};
+const preferences={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,...(backgroundTest?{backgroundThrottling:false}:{})};
 const preparingUnload=new WeakSet(),resumingClose=new WeakSet();
 let resumingQuit=false;
 function isWorkspace(win){
@@ -92,7 +98,7 @@ function refreshWindow(win){
 function attach(win){
  win.on('page-title-updated',(event,title)=>{event.preventDefault();if(!win.isDestroyed())win.setTitle('Furnish · '+title);});
  win.webContents.setWindowOpenHandler(({url})=>{
-  if(localPage(url,backend.url)||url==='about:blank'||url.startsWith('blob:'+backend.url))return {action:'allow',overrideBrowserWindowOptions:{webPreferences:preferences,autoHideMenuBar:true}};
+  if(localPage(url,backend.url)||url==='about:blank'||url.startsWith('blob:'+backend.url))return {action:'allow',overrideBrowserWindowOptions:{...testWindowOptions,webPreferences:preferences,autoHideMenuBar:true}};
   if(externalPage(url))shell.openExternal(url).catch(()=>{});
   return {action:'deny'};
  });
@@ -109,7 +115,7 @@ function attach(win){
  });
 }
 async function createWindow(){
- const win=mainWindow=new BrowserWindow({title:'Furnish',width:1440,height:960,minWidth:360,minHeight:480,show:false,backgroundColor:'#f6f2eb',icon:path.join(root,'assets/icons/icon-512.png'),webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
+ const win=mainWindow=new BrowserWindow({title:'Furnish',width:1440,height:960,minWidth:360,minHeight:480,show:false,...testWindowOptions,backgroundColor:'#f6f2eb',icon:path.join(root,'assets/icons/icon-512.png'),webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
  diagnostics.window(win);
  win.once('closed',()=>{if(mainWindow===win)mainWindow=null;});
  attach(win);
@@ -123,7 +129,7 @@ async function createWindow(){
   item.setSaveDialogOptions({title:'保存 Furnish 导出文件'});
   item.once('done',(_e,state)=>{if(state==='interrupted')dialog.showErrorBox('文件未保存','导出下载被中断，请重试。');});
  });
- win.once('ready-to-show',()=>{if(!win.isDestroyed()&&!quitting)win.show();});
+ win.once('ready-to-show',()=>{if(!backgroundTest&&!win.isDestroyed()&&!quitting)win.show();});
  try{await win.loadURL(backend.url);}catch(e){if(!win.isDestroyed()&&!quitting)throw e;}
 }
 function ensureMcp(){
@@ -188,7 +194,7 @@ function macEditMenu(){return {label:'编辑',submenu:[
 function activateMainWindow(){
  if(quitting||!backend)return;
  const win=mainWindow;
- if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();return;}
+ if(win&&!win.isDestroyed()){if(backgroundTest)return;if(win.isMinimized())win.restore();win.show();win.focus();return;}
  createWindow().catch(e=>{dialog.showErrorBox('Furnish 无法打开窗口',e.message);app.quit();});
 }
 function aboutFurnish(){
@@ -200,6 +206,7 @@ if(root){
  if(!app.requestSingleInstanceLock())app.quit();
  else{
   app.on('second-instance',()=>{
+   if(backgroundTest)return;
    if(quitting){reopenRequested=true;return;}
    const win=mainWindow;if(!win||win.isDestroyed()){if(process.platform==='darwin')activateMainWindow();return;}
    if(win.isMinimized())win.restore();win.show();win.focus();

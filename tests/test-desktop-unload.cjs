@@ -40,6 +40,27 @@ async function main(){
   desktop=await _electron.launch({executablePath:executable||require('electron'),args:executable?[]:[path.join(root,'desktop/main.cjs')],env});
   const ready=async page=>page.waitForFunction(()=>!!window.FurnishRepository&&!repositoryBooting,null,{timeout:90000});
   let page=await desktop.firstWindow();await ready(page);
+  if(!executable&&process.platform==='darwin'&&env.FURNISH_VERIFY_HEADED!=='1'){
+   const flags=await desktop.evaluate(({app,BrowserWindow})=>{
+    const win=BrowserWindow.getAllWindows()[0];
+    const sample=()=>[win.isVisible(),win.isFocused(),win.isFocusable()];
+    const initial=sample();app.emit('activate');app.emit('second-instance');
+    return [initial,sample()];
+   });
+   assert.deepEqual(flags,[[false,false,false],[false,false,false]]);
+   await page.screenshot({path:path.join(job.dir,'background.png'),timeout:15000});
+   const next=desktop.waitForEvent('window',{timeout:10000});
+   await page.evaluate(()=>{window.open('about:blank','_blank');});
+   const popup=await next;
+   await popup.setContent('<input aria-label="background input">');
+   await popup.locator('input').click({timeout:5000});
+   await popup.keyboard.type('Furnish');
+   assert.equal(await popup.locator('input').inputValue(),'Furnish');
+   const windows=await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().map(w=>[w.isVisible(),w.isFocused(),w.isFocusable()]));
+   assert.deepEqual(windows,[[false,false,false],[false,false,false]]);
+   await popup.close();
+   report.checks.push('hidden macOS main and popup, activation, second launch, screenshot and keyboard input');
+  }
   await desktop.evaluate(({dialog})=>{
    globalThis.testDialogs=[];globalThis.testChoice=0;
    dialog.showMessageBox=async(_win,options)=>{
