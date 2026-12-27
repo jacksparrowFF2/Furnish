@@ -19,7 +19,8 @@ function open(id,options={}){
  const profile=saved,s={plan,items,profile:copy(profile),entry:JSON.stringify(state.ceilings||null),planId:PLAN.id,dirty:new Set(),mode:'select',draw:[],node:profile.section.vertices[0].id,preview:null,previewRequest:0,edge:null};
  s.allowLight=(options.partRole||C.sectionRole(profile.section))==='channel';s.templateKind=profile.section.template?.kind==='upChannel'?'upChannel':'lowCove';s.templateSeed=copy(s.templateKind==='upChannel'?C.channelValues(profile.section):profile.section.template?.values||C.rules().lowCove);
  s.items[s.items.findIndex(c=>c.id===id)]=s.profile;
- openDialog({title:'吊顶 · 部件截面编辑器',wide:true,body:`<div id="ceiling-editor" class="ceiling-editor"><p class="muted">编辑当前部件截面；采用后返回区域设计，统一保存。</p><div class="ceiling-workspace"><div class="ceiling-controls">
+ const entryProfile=JSON.stringify(s.profile);
+ openDialog({beforeClose:()=>s.adopted||s.discard||!s.dirty.size&&!s.draw.length&&JSON.stringify(s.profile)===entryProfile||confirm('放弃未采用的截面更改？取消可继续编辑。'),title:'吊顶 · 部件截面编辑器',wide:true,body:`<div id="ceiling-editor" class="ceiling-editor"><p class="muted">编辑当前部件截面；采用后返回区域设计，统一保存。</p><div class="ceiling-workspace"><div class="ceiling-controls">
  <details ${saved&&s.templateKind!=='upChannel'?'':'open'}><summary>${s.templateKind==='upChannel'?'铝型材':'边吊结构'}尺寸 · 自动更新</summary><div class="form">${Object.entries(s.templateKind==='upChannel'?{width:'总宽',bodyWidth:'主体外宽',opening:'槽口净宽',height:'型材高度',wall:'示意壁厚',rail:'卡边高度',wingThickness:'翼边厚',...(s.templateSeed.mountDetail?{mountProjection:'安装侧凸出（示意）',mountHeight:'H形立边高（示意）',mountBridge:'横肋距顶（示意）',mountFootHeight:'下挡边高（示意）'}:{})}:{drop:'下吊',projection:'凸出',back:'背板厚',bottom:'底板厚',front:'前挡板厚',lip:'挡边总高'}).map(([k,label])=>`<label>${label} mm<input type="number" step="${s.templateKind==='upChannel'?'0.1':'1'}" data-cove="${k}" value="${s.templateSeed[k]}"></label>`).join('')}</div><small data-ceiling-template-note>修改尺寸自动重建参数化轮廓；自绘轮廓使用节点坐标。</small></details>
  <div class="ceiling-node-fields"><b data-ceiling-node-title>节点尺寸</b><div class="form"><label>距墙 u mm<input type="number" step="1" data-ceiling="node-u"></label><label>向下 d mm<input type="number" step="1" data-ceiling="node-d"></label></div></div>
  <details open data-ceiling-light-controls ${s.allowLight?'':'hidden'}><summary>灯槽内灯带位置与朝向</summary><div class="form"><label class="full">转角衔接<select data-ceiling="light-corner-mode"><option value="segmented">分段齐切</option><option value="arc">圆弧连续绕角</option></select></label></div><button class="btn" data-ceiling-action="compact-corner">收小转角</button><label><input type="checkbox" data-ceiling="light-enabled"> 设置灯带示意</label><div class="form">${[['light-u','距墙 u mm'],['light-d','向下 d mm'],['light-angle','朝向 °'],['light-width','灯带宽 mm'],['light-thickness','灯带厚 mm'],['light-cornerSetback','分段额外退让 mm'],['light-radius','中心线半径 mm']].map(([k,label])=>`<label>${label}<input type="number" step="1" data-ceiling="${k}"></label>`).join('')}</div><small>0°朝室内，−90°向上。L形默认分段齐切；圆弧模式生成一条连续灯带，半径按中心线计算。圆弧不采用分段额外退让。修改截面保留发光坐标与半径，并重新核对槽腔。尺寸为设计示意。</small></details>
@@ -45,7 +46,7 @@ function open(id,options={}){
  s.host.querySelectorAll('[data-ceiling-action]').forEach(b=>b.onclick=()=>{try{const action=b.dataset.ceilingAction;
   if(action==='update')return update(s);
   if(action==='restore-input'){clearTimeout(s.autoTimer);s.autoTimer=null;s.dirty.clear();fillFields(s);render(s);return;}
-  if(action==='cancel'){closeDialog();return;}
+  if(action==='cancel'){s.discard=true;closeDialog();return;}
   if(action==='apply'){
    if(s.mode==='draw'||s.draw.length)return error('绘制轮廓尚未闭合，请先闭合或取消绘制。');
    if(s.dirty.size&&!flushInput(s))return;

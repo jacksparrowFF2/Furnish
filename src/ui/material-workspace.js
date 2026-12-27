@@ -749,7 +749,11 @@ panel.querySelector('[data-material-style-reset]').onclick=()=>{
  if(active()){styleDetails.open=false;rebuild(session.edits,null);}
 };
 customColor.querySelector('input').onchange=({target})=>stage(session?.target,{label:'自定义',color:target.value});
-button.onclick=()=>active()?close():open();
+function requestClose(){
+ if(dirty()&&!confirm('放弃未应用的材质预览？取消可继续编辑。'))return false;
+ close();return true;
+}
+button.onclick=()=>active()?requestClose():open();
 for(const el of panel.querySelectorAll('[data-material-mode]'))el.onclick=()=>el.dataset.materialMode==='tiles'?openTiles():setMode(el.dataset.materialMode);
 filter.onchange=()=>{if(active()){session.tileKind=filter.value;render();}};
 groutAuto.onclick=()=>stageGrout(undefined);
@@ -769,14 +773,14 @@ for(const [id,preset] of Object.entries(lightPresets)){
  el.onclick=()=>{if(active()&&session.light!==id){session.light=id;render();View3D.sync();}};
  lightingOptions.append(el);
 }
-panel.querySelector('[data-material-close]').onclick=close;
+panel.querySelector('[data-material-close]').onclick=requestClose;
 panel.querySelector('[data-material-apply]').onclick=apply;
 panel.querySelector('[data-material-locate]').onclick=()=>{if(active()&&session.target)View3D.locateMaterial(session.target);};
 currentCards.onclick=currentResults.onclick=selectCurrent;
 currentSearch.oninput=()=>{if(active())refreshList();};
 panel.querySelector('[data-material-current-collapse]').onclick=()=>{if(active())browse(null);};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active()&&!document.querySelector('dialog[open]')){e.stopImmediatePropagation();close();button.focus();}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active()&&!document.querySelector('dialog[open]')){e.stopImmediatePropagation();if(requestClose())button.focus();}},true);
 const target=()=>active()&&session.mode==='surface'?session.target:null;
 const doorPose=()=>target()?.kind==='door'?{id:session.target.id,open:!!session.doorOpen}:null;
-window.FurnishMaterialUI={open,openGroup,openStyle,openTiles,close,active,dirty,lighting,choose:t=>{if(session?.mode!=='tiles')choose(t);},drop,work,afterRender,furnitureTarget,refreshCurrent,targetKey:key,target,doorPose,automationSurfaces,configureSurfaces};
+window.FurnishMaterialUI={open,openGroup,openStyle,openTiles,close,requestClose,active,dirty,lighting,choose:t=>{if(session?.mode!=='tiles')choose(t);},drop,work,afterRender,furnitureTarget,refreshCurrent,targetKey:key,target,doorPose,automationSurfaces,configureSurfaces};
 })();

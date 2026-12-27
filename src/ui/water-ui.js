@@ -32,23 +32,26 @@ globalThis.FurnishWaterUI=(()=>{
   endDrag(true);owner=state;draft=structuredClone(r);
   height=r.points.at(-1)?.z??330;refresh();
  }
+ function report(message){
+  const issue=$('#water-error');if(issue)issue.textContent=message;else toast(message);
+ }
  function commit(remove=false){
   const r=current();
   if(!r)return;
   const book=state.siteBook||{records:[],routes:[]};
   const next={...book,routes:book.routes.filter(v=>v.id!==r.id)};
   if(!remove){
-   if(!r.name.trim()||!Number.isFinite(r.diameter)||r.diameter<=0||r.diameter>2000)return toast('请填写名称和有效管径');
-   if(r.points.length<2)return toast('请至少设置两个路径点');
+   if(!r.name.trim()||!Number.isFinite(r.diameter)||r.diameter<=0||r.diameter>2000)return report('请填写名称和有效管径');
+   if(r.points.length<2)return report('请至少设置两个路径点');
    next.routes.splice(book.routes.some(v=>v.id===r.id)?book.routes.findIndex(v=>v.id===r.id):next.routes.length,0,structuredClone(r));
   }
-  try{B.validate(next);}catch{toast('请检查坐标、管径和相邻点是否重合');return;}
+  try{B.validate(next);}catch{report('请检查坐标、管径和相邻点是否重合');return;}
   mutate(()=>{state.siteBook=next;});
   draft=null;refresh();
  }
  function append(x,y){
-  if(!current()||draft.points.length>=256)return toast('每条水路最多 256 个点');
-  if(![x,y,height].every(Number.isFinite))return toast('请填写有效坐标和标高');
+  if(!current()||draft.points.length>=256)return report('每条水路最多 256 个点');
+  if(![x,y,height].every(Number.isFinite))return report('请填写有效坐标和标高');
   draft.points.push({x,y,z:height});refresh();
  }
  function pointer(e){
@@ -106,11 +109,12 @@ globalThis.FurnishWaterUI=(()=>{
    <label>外径 mm<input type="number" min="0.1" max="2000" data-diameter value="${r.diameter}"></label>
    <label>新点标高 mm<input type="number" data-height value="${height}"></label></div>
    <p class="muted">点击平面加点，按 Shift 正交。也可添加坐标，修改同一位置的标高形成竖管。</p>
-   <div class="water-grid"><span>X</span><span>Y</span><span>标高</span><span></span>
-   ${r.points.map((p,i)=>['x','y','z'].map(axis=>`<input type="number" step="any" aria-label="点 ${i+1} ${axis}" data-point="${i}" data-axis="${axis}" value="${p[axis]}">`).join('')+`<button class="btn" data-remove="${i}" title="移除点">×</button>`).join('')}</div>
-   <div class="actions"><button class="btn" data-append>＋ 坐标</button><button class="btn primary" data-save>保存水路</button><button class="btn" data-cancel>取消</button>
+   <h3>路径点</h3><ol class="wiring-list">
+   ${r.points.map((p,i)=>`<li><b>点 ${i+1}</b><div class="wiring-point-fields">${['x','y','z'].map(axis=>`<label>${axis==='z'?'标高':axis.toUpperCase()}<input type="number" step="any" aria-label="点 ${i+1} ${axis}" data-point="${i}" data-axis="${axis}" value="${p[axis]}"></label>`).join('')}<button class="btn" data-remove="${i}" aria-label="移除点 ${i+1}">移除</button></div></li>`).join('')}</ol>
+   <p id="water-error" class="project-error" role="alert"></p>
+   <div class="actions"><button class="btn" data-append>＋ 坐标</button><button class="btn" data-cancel>放弃草稿</button><button class="btn primary" data-save>保存水路</button>
    ${saved.some(v=>v.id===r.id)?'<button class="btn" data-delete>删除水路</button>':''}</div>`;
-  node.innerHTML=`<section class="electrical-panel"><h3>水路 · ${r?B.kinds[r.kind][0]:saved.length+' 条'}</h3>${content}</section>`;
+  node.innerHTML=`<section class="electrical-panel"><h3>水路 · ${r?B.kinds[r.kind][0]+'草稿 · 未应用':saved.length+' 条'}</h3>${content}</section>`;
   const q=s=>node.querySelector(s);
   if(!r){
    q('[data-back]').onclick=close;

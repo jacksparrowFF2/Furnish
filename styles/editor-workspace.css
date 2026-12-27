@@ -272,3 +272,11 @@ body #viewSeg .btn[data-view][aria-pressed=true]{color:var(--on-action);backgrou
 #scene-quantity-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;stroke:var(--accent);stroke-width:2px;fill:var(--accent);fill-opacity:.22}
 .side-tools #toast{background:var(--s-ink);color:var(--s-panel)}
 .side-tools #toast button{color:var(--s-panel);text-decoration:underline}
+#dlgActions:has([data-draft-exit])>[data-i]{display:none}
+[data-draft-exit]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#dlg[data-studio] :is(input[type=number],input[data-builder-overall]),.electrical-panel .wiring-point-fields input{font-variant-numeric:tabular-nums;text-align:right;background:var(--s-soft);border-radius:4px;min-height:28px;appearance:textfield}
+#dlg[data-studio] input::-webkit-inner-spin-button,.electrical-panel input::-webkit-inner-spin-button{appearance:none}
+#panel .electrical-panel .wiring-point-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:4px}
+#panel .electrical-panel .wiring-point-fields :is(label,input){min-width:0;width:100%;padding-inline:2px}
+.app:has(#panel .space-cards):not(.hide-panel) #space-status{font-size:0}
+.app:has(#panel .space-cards):not(.hide-panel) #space-status::after{content:attr(title);font-size:11px}

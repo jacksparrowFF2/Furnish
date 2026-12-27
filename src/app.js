@@ -571,7 +571,7 @@ window.addEventListener('keydown',e=>{
   if(!editStart.has(input)||input.value===editStart.get(input)&&!input.validity.badInput)return;
   e.preventDefault();e.stopImmediatePropagation();
   input.value=editStart.get(input);
-  if(input.closest('.electrical-panel'))input.dispatchEvent(new Event('input',{bubbles:true}));
+  if(input.closest('.electrical-panel,#ceiling-editor,#ceiling-design')||input.id.startsWith('kitchen-divider-'))input.dispatchEvent(new Event('input',{bubbles:true}));
   input.blur();
 },true);
 document.addEventListener('keydown', e => {
@@ -684,6 +684,27 @@ addEventListener('resize', closeCtx);
 let dialogReturnFocus=null,dialogAfterClose=null,dialogBeforeClose=null,dialogDragCleanup=null;
 const dialogAnchor=document.createComment('dialog position');
 $('#dlg').before(dialogAnchor);
+// Closing an editor via Escape or the title bar must not silently discard
+// changed structure. Apply stays on the original validated save button.
+function protectEditorDraft(changed){
+ let decided=false;
+ return {
+  accept(){decided=true;},
+  beforeClose(){
+   if(decided||!changed())return true;
+   const actions=$('#dlgActions');
+   let prompt=actions.querySelector('[data-draft-exit]');
+   if(prompt){prompt.remove();return false;}
+   prompt=document.createElement('div');prompt.dataset.draftExit='';
+   prompt.innerHTML='<span>草稿尚未应用</span><button class="btn" type="button">继续编辑</button><button class="btn danger" type="button">放弃草稿</button><button class="btn primary" type="button">应用</button>';
+   const [stay,discard,apply]=prompt.querySelectorAll('button');
+   stay.onclick=()=>{prompt.remove();$('#dlgClose').focus();};
+   discard.onclick=()=>{decided=true;closeDialog();};
+   apply.onclick=()=>{prompt.remove();actions.querySelector('[data-i].primary')?.click();};
+   actions.prepend(prompt);stay.focus();return false;
+  }
+ };
+}
 function openDialog({title, body, actions = [], wide = false, floating = false, workspace = false, onOpen, onClose, beforeClose}){
   globalThis.FurnishMaterialUI?.close();
   dialogDragCleanup?.();dialogDragCleanup=null;
@@ -1320,6 +1341,7 @@ const TIPS = () => COARSE
      '3d':tr('3D 场景与平面方案实时同步 · 右侧面板修改会立即生效 · T 返回 2D', '3D stays in sync with the plan · panel edits apply instantly · T for 2D')};
 async function setView(m){
   if (m === viewMode || switching) return;
+  if(m==='2d'&&window.FurnishMaterialUI?.dirty()&&!FurnishMaterialUI.requestClose())return;
   closeFabEditor(false);
   if (!window.View3D) return toast(tr('当前浏览器不支持 3D 场景', '3D is not supported in this browser'));
   switching = true; document.body.classList.add('busy');

@@ -109,9 +109,17 @@ async function main(){
   for(const x of [1500,2500])await page.mouse.click(...await point(x,2300));
   const count=()=>loc('#panel '+rows).count(),initial=await count();await key('Escape');const kept=await count();await page.mouse.click(...await point(3000,2300));
   routes.push([initial,kept,await count()]);console.log(routes);
-  if(kept)await click('#panel '+cancel);
+  const wire=toggle==='wiring';
+  await loc(wire?'#wiring-height':'#panel [data-height]').fill('1200');
+  await click(wire?'[data-wire-append]':'#panel [data-append]');assert.equal(await count(),4);
+  await click(wire?'#wiring-form [type=submit]':'#panel [data-save]');
+  const pathPoints=await page.evaluate(w=>w?state.wireRoutes?.[0]?.points:state.siteBook?.routes?.[0]?.points,wire);
+  assert.equal(pathPoints?.length,4);assert.equal(pathPoints[3].z,1200);
+  assert.equal(pathPoints[3].x,pathPoints[2].x);assert.equal(pathPoints[3].y,pathPoints[2].y);
   await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);
  }
+ await page.evaluate(()=>FurnishRepository.flush());await page.reload();await page.waitForFunction(()=>!repositoryBooting);
+ assert.deepEqual(await page.evaluate(()=>[state.wireRoutes[0].points.length,state.siteBook.routes[0].points.length]),[4,4]);
  assert.deepEqual(cancelled,start);assert.equal(after.angle,0);assert.deepEqual(routes,[[2,2,3],[2,2,3]]);assert.deepEqual(errors,[]);assert.equal(hash(source),before);
  passed=true;
  }finally{try{if(desktop)await desktop.close()}finally{job.finish(passed)}}

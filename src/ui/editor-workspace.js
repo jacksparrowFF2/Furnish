@@ -131,7 +131,7 @@ function mount(){
 }
 function services(panel){
  const list=panel.querySelector('.electrical-panel');
- if(!list||list.querySelector('.editor-filter'))return;
+ if(!list||list.querySelector('.editor-filter,#wiring-form,#water-error'))return;
  const selector='.water-row,.wiring-list>li,.electrical-entry';
  if(list.querySelectorAll(selector).length<2)return;
  const anchor=document.createElement('div');

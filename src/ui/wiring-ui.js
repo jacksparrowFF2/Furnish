@@ -181,7 +181,7 @@ globalThis.FurnishWiringUI=(()=>{
     ?`<button class="btn" type="button" data-wire-riser="${i}" aria-label="点 ${i+1} 改为贴墙升降">贴墙升降</button>`:'';
    return `<li><div><b>点 ${i+1}</b> <small>${p.furnitureId?`(${mm(q.x)}, ${mm(q.y)}, ${q.unresolved?'待核对':mm(q.z)}) mm`:''}</small></div><div class="wiring-point-fields">${fields}${link}${port}${riser}<button class="btn" type="button" data-wire-remove="${i}" aria-label="移除点 ${i+1}">移除</button></div></li>`;
   }).join('');
-  panel.innerHTML=`${propertyObjectHeader(E.wireKinds[route.kind],route.name||E.wireKinds[route.kind])}<section class="electrical-panel"><h3>线路设置</h3><form id="wiring-form"><div class="form"><label class="full">线路名称<input id="wiring-name" required maxlength="80" value="${esc(route.name)}"></label><label class="full">PVC-U 线管外径<select id="wiring-diameter"><option value="">未指定 · 预览 Ø${E.conduitDefault} mm</option>${E.conduitDiameters.map(d=>`<option value="${d}" ${d===route.conduitDiameter?'selected':''}>Ø${d} mm</option>`).join('')}</select></label><label class="full">新点标高（方案基准，mm）<input id="wiring-height" type="number" step="any" value="${Number.isFinite(height)?height:''}"></label></div><p class="muted">点击平面添加路径点，按住 Shift 对齐。点选对应的箱体或面板可关联首尾，末端已关联时，新点加在末端之前。「贴墙升降」按相邻点标高放置竖管的起点。${route.kind==='network'?'网线平面弯道仍自动切角，水平管接竖管保留直角。':''}</p><h3>路径点</h3><ol class="wiring-list">${formRows}</ol><p id="wiring-length">路径长度 ${route.points.length<2?'—':metres(length)}</p><p id="wiring-error" class="project-error" role="alert">${reversals.length?reversalMessage(reversals):''}</p><div class="actions"><button class="btn primary" type="submit">保存线路</button><button class="btn" type="button" id="wiring-cancel">取消</button>${existing?'<button class="btn danger" type="button" id="wiring-delete">删除线路</button>':''}</div></form></section>`;
+  panel.innerHTML=`${propertyObjectHeader(E.wireKinds[route.kind],route.name||E.wireKinds[route.kind])}<section class="electrical-panel"><h3>线路草稿 · 未应用</h3><form id="wiring-form"><div class="form"><label class="full">线路名称<input id="wiring-name" required maxlength="80" value="${esc(route.name)}"></label><label class="full">PVC-U 线管外径<select id="wiring-diameter"><option value="">未指定 · 预览 Ø${E.conduitDefault} mm</option>${E.conduitDiameters.map(d=>`<option value="${d}" ${d===route.conduitDiameter?'selected':''}>Ø${d} mm</option>`).join('')}</select></label><label class="full">新点标高（方案基准，mm）<input id="wiring-height" type="number" step="any" value="${Number.isFinite(height)?height:''}"></label></div><p class="muted">点击平面添加路径点，按住 Shift 对齐。点选对应的箱体或面板可关联首尾，末端已关联时，新点加在末端之前。「贴墙升降」按相邻点标高放置竖管的起点。${route.kind==='network'?'网线平面弯道仍自动切角，水平管接竖管保留直角。':''}</p><h3>路径点</h3><ol class="wiring-list">${formRows}</ol><p id="wiring-length">路径长度 ${route.points.length<2?'—':metres(length)}</p><p id="wiring-error" class="project-error" role="alert">${reversals.length?reversalMessage(reversals):''}</p><div class="actions"><button class="btn" type="button" data-wire-append>＋ 坐标</button><button class="btn" type="button" id="wiring-cancel">放弃草稿</button><button class="btn primary" type="submit">保存线路</button>${existing?'<button class="btn danger" type="button" id="wiring-delete">删除线路</button>':''}</div></form></section>`;
   panel.querySelector('#wiring-diameter').onchange=e=>{
    if(e.target.value)route.conduitDiameter=Number(e.target.value);
    else delete route.conduitDiameter;
@@ -215,10 +215,15 @@ globalThis.FurnishWiringUI=(()=>{
    route.points.splice(i===0?1:i,0,{x:p.x,y:p.y,z:adjacent.z});
    refresh();
   };
+  panel.querySelector('[data-wire-append]').onclick=()=>{
+   if(!Number.isFinite(height)||Math.abs(height)>E.routeLimits.z)return report('请填写有效标高');
+   const previous=points.at(points.length>1&&route.points.at(-1).furnitureId?-2:-1);
+   addPoint({x:previous?.x??0,y:previous?.y??0,z:height});
+  };
   const cancel=()=>{draft=null;refresh();};
   panel.querySelector('#wiring-cancel').onclick=cancel;
   const remove=panel.querySelector('#wiring-delete');
-  if(remove)remove.onclick=()=>{try{apply(routes().filter(r=>r.id!==route.id));cancel();}catch(error){report(error.message);}};
+  if(remove)remove.onclick=()=>{if(!confirm("删除这条线路？"))return;try{apply(routes().filter(r=>r.id!==route.id));cancel();}catch(error){report(error.message);}};
   panel.querySelector('#wiring-form').onsubmit=e=>{
    e.preventDefault();
    try{
@@ -232,7 +237,7 @@ globalThis.FurnishWiringUI=(()=>{
  function panel(node){
   if(!active())return false;
   const route=current();
-  if(is3D())scenePanel(node,route);
+  if(!planVisible())scenePanel(node,route);
   else if(route)editor(node,route);else list(node);
   return true;
  }
