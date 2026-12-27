@@ -729,7 +729,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#ctx'))
 addEventListener('resize', closeCtx);
 
 /* ======================= 对话框 ======================= */
-let dialogReturnFocus=null,dialogAfterClose=null,dialogBeforeClose=null,dialogDragCleanup=null;
+let dialogReturnFocus=null,dialogAfterClose=null,dialogDispose=null,dialogBeforeClose=null,dialogDragCleanup=null;
 const dialogAnchor=document.createComment('dialog position');
 $('#dlg').before(dialogAnchor);
 // Closing an editor via Escape or the title bar must not silently discard
@@ -753,7 +753,10 @@ function protectEditorDraft(changed){
   }
  };
 }
-function openDialog({title, body, actions = [], wide = false, floating = false, workspace = false, onOpen, onClose, beforeClose}){
+function openDialog({title, body, actions = [], wide = false, floating = false, workspace = false, onOpen, onClose, beforeClose, onDispose}){
+  // Resource teardown also runs when navigation deliberately skips the parent view.
+  dialogDispose?.();dialogDispose=onDispose??null;
+  if(workspace&&actions.length===1&&!actions[0].fn&&!actions[0].href&&!onClose&&actions[0].label===tr('关闭','Close'))actions=[];
   globalThis.FurnishMaterialUI?.close();
   dialogDragCleanup?.();dialogDragCleanup=null;
   window.FurnishEditorWorkspace?.clear();
@@ -790,11 +793,12 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
     const up=()=>{drag=null;};head.addEventListener('pointerdown',down);head.addEventListener('pointermove',move);head.addEventListener('pointerup',up);head.addEventListener('pointercancel',up);
     dialogDragCleanup=()=>{window.removeEventListener('resize',resize);for(const [type,fn]of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up]])head.removeEventListener(type,fn);};
   }
+  // A return handler may restore a scroll offset or focus a specific row.
+  if(workspace)$('#dlgBody').scrollTop=0;
   onOpen?.();
   window.FurnishEditorWorkspace?.mount();
   window.FurnishDesignUI?.syncStageAction();
   if(workspace){
-    $('#dlgBody').scrollTop=0;
     if(!$('#dlgBody').contains(document.activeElement)){
       const heading=$('#dlgTitle');heading.tabIndex=-1;heading.focus({preventScroll:true});
     }
@@ -809,6 +813,7 @@ function closeDialog({returnToPrevious=true}={}){
   window.FurnishEditorWorkspace?.clear();
   dialogDragCleanup?.();dialogDragCleanup=null;dialogBeforeClose=null;
   const after=dialogAfterClose;dialogAfterClose=null;
+  const dispose=dialogDispose;dialogDispose=null;
   window.FurnishWorkflowTools?.disposeDialog();
   const shell=$('#dlg');shell.hidden=true;
   if(shell.classList.contains('stage-workspace')){
@@ -819,6 +824,7 @@ function closeDialog({returnToPrevious=true}={}){
   const actions=$('#dlgActions');
   actions.onclick=null;actions.replaceChildren();
   $('#dlgBody').innerHTML='';
+  dispose?.();
   window.FurnishDesignUI?.syncStageAction();
   const target=dialogReturnFocus?.isConnected&&dialogReturnFocus.getClientRects().length?dialogReturnFocus:$('[data-project-stage][aria-current="step"]');
   dialogReturnFocus=null;target?.focus({preventScroll:true});

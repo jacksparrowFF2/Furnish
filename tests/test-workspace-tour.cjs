@@ -135,12 +135,13 @@ async function main(exercise,{nativeWindow=false}={}){
   assert.equal(await page.innerText('#lr-error'),'');
   await capture('lights-results','[data-apply-lamps]');await close();
   await design('experience');await capture('experience');
-  for(const k of ['design-stay','path','capture'])await editor(k);
-  await design('space');await tool('space');await capture('review','[data-index-issue]');
+  for(const k of ['design-stay','path'])await editor(k);
+  await design('effects');await capture('effects');await editor('capture');
+  await design('space');await capture('review-menu');await tool('space');await capture('review','[data-index-issue]');
   if(await page.locator('[data-work-tool="design-impact"]').count())await editor('design-impact');
   await editor('design-living');
   await click('[data-space-full]');await capture('full-check','#dlg');await close();
-  for(const k of ['products','pricing']){await tool(k);await capture(k);await close();}
+  for(const k of ['usage','systems','structure','buying','products','pricing']){await tool(k);await capture(k);await close();}
   await design('budget');await tool('budget');await capture('budget','#cost-editor');
   for(const k of ['orders','purchases']){await click('[data-budget-view="'+k+'"]');await capture(k);}
   await close();
@@ -152,6 +153,7 @@ async function main(exercise,{nativeWindow=false}={}){
   await click('[data-project-stage="delivery"]');await capture('drawings','#contractor-sheet-preview');
   await click('#fileMenu summary');await capture('exports');await click('#fileMenu summary');
   await page.selectOption('#contractor-scope','electrical');await capture('drawings-electrical');
+  await action('delivery-site');await capture('delivery-site','.site-dialog');await click('.site-dialog [data-exit]');
   for(const k of ['utilities','presentation','report','records']){await action('delivery-'+k);await capture('delivery-'+k,'#dlg');await close();}
   await click('[data-project-stage="design"]');
   await design('experience');
@@ -160,7 +162,7 @@ async function main(exercise,{nativeWindow=false}={}){
   await click('.rail-tool-menu summary');await capture('scene-tools','#canvas-tool-pop');await page.keyboard.press('Escape');
   await click('#scene-light-menu summary');await capture('scene-light');await page.keyboard.press('Escape');
   for(const [k,sel,exit] of [['tour','#showcase','[data-action="exit"]'],['site','.site-dialog','[data-exit]'],['model','#showcase','[data-action="exit"]'],['sun','#dlg','#dlgClose'],['hd','#lighting-preview','#lighting-close'],['render','#blender-dock','#blender-dock-close']]){
-   await tool(k);
+   await tool(k,['tour','site'].includes(k)?'experience':'effects');
    if(sel==='#showcase'){
     await page.locator('#showcase[data-ready]').waitFor({timeout:160000});
     assert.equal(await page.locator('#showcase .sc-loading').isVisible(),false);

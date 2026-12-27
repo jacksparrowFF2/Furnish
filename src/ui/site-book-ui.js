@@ -120,9 +120,9 @@ function drawing(room){
  }
  return new XMLSerializer().serializeToString(svg);
 }
-function open(room=''){
+function open(room='',overview=false,fromOverview=false){
  if(FurnishMaterialUI.active()||FurnishElectricalUI.active()){toast('请先结束材质或插座编辑');return;}
- const d=dialog('房间与竣工'),body=d.querySelector('.site-body');
+ const d=dialog(overview?'房间概览':'竣工资料'),body=d.querySelector('.site-body');
  function render(){
   const book=state.siteBook||{routes:[],records:[]},plan=planNow(),roomList=ROOMS.filter(r=>!room||room===r.id),r=roomList[0];
   const category=FurnishShowcase.categories(LIB),titles={cabinet:'柜体',device:'家电',structure:'结构',decor:'软装',panel:'插座开关',light:'灯具',furniture:'家具'};
@@ -137,7 +137,7 @@ function open(room=''){
    <button data-visit>空间导览</button><button data-plan>平面图 ↓</button><button data-view="">管线透视</button><button data-add="routes">＋ 管线</button><button data-add="records">＋ 资料</button>
    <button data-link>关联原件</button><input type="file" multiple hidden><button data-export>导出交接册</button></div>
    <output role="status"></output><article><h2>${esc(title)}</h2><small>净面积按完成面计算，减少量用原始面积减去净面积。各项分别四舍五入到 0.01 m²。</small><div class="site-rooms">${rows}</div>
-   <h3>管线 · ${lines.length}</h3>
+   ${overview?'':`<h3>管线 · ${lines.length}</h3>
    <small>折点 X, Y, 离地高度（mm）。包围盒交叠仅供现场复核，含端点、洞口及未知高度投影。原有电路请到布线工具编辑。</small>
    ${lines.map((l,i)=>`<section><b style="color:${B.kinds[l.kind][1]}">${esc(l.name||l.id)}</b>　${esc(summary(l))}
     ${l.length!=null?`<button data-view="${esc(l.key)}">透视定位</button>`:''}
@@ -147,11 +147,21 @@ function open(room=''){
    <h3>现场资料 · ${records.length}</h3>
    ${records.map((a,i)=>`<section><b>${esc(a.name)}</b> · ${esc([a.type,a.date,ROOMS.find(r=>r.id===a.room)?.name||a.room,a.wall,a.point&&xyz(a.point),a.route&&(all.find(l=>l.key===a.route)?.name||'失联 '+a.route)].filter(Boolean).join(' · '))} ${actions('records',i)}
     <p>${esc(a.note)}</p><div data-file="${i}">${esc(a.file)} ${a.file?files.has(a.hash)?`<button data-save="${i}">下载原件</button>`:'（待关联）':''}</div></section>`).join('')}
-   <h3>空间待核对 · ${progress.status==='ready'?issues.length:'计算中，请刷新'}</h3><button data-refresh>刷新清单</button>
+   `}<h3>空间待核对 · ${progress.status==='ready'?issues.length:'计算中，请刷新'}</h3><button data-refresh>刷新清单</button>
    ${issues.map(i=>`<button data-id="${esc(ids.has(i.id)?i.id:i.otherId||'')}">${esc(i.message)}</button>`).join('')}
    <h3>家具与设备 · ${items.length} 件　参考合计 ¥${items.reduce((a,f)=>a+amount(f),0).toFixed(2)}</h3>
    <small>按中心点归属，含参考价，未定价不计。独立功能区可能重叠。</small>
    ${items.map(f=>`<section><button data-id="${esc(f.id)}">${esc(f.name||f.type)}</button>　${titles[category(f)]} · ${P.purchaseStates[f.purchaseStatus||'planned']} · ${amount(f)?'¥'+amount(f).toFixed(2):'未计价'}　${esc(f.model||'')}</section>`).join('')}</article>`;
+  if(overview){
+   for(const button of body.querySelectorAll('[data-add],[data-edit],[data-remove],[data-link],[data-export]'))button.hidden=true;
+   const link=document.createElement('button');link.dataset.siteRecords='';link.textContent='查看竣工资料';
+   link.onclick=()=>{d.close();FurnishDesignUI.showStage('delivery');open(room,false,true);};
+   body.querySelector('.site-row').append(link);
+  }else if(fromOverview){
+   const back=document.createElement('button');back.textContent='返回房间概览';back.dataset.siteBack='';
+   back.onclick=()=>{d.close();FurnishDesignUI.showStage('design');open(room,true);};
+   body.querySelector('.site-row').append(back);
+  }
   window.FurnishEditorWorkspace?.site(body);
   const q=s=>body.querySelector(s),msg=s=>q('output').textContent=s;
   q('select').onchange=e=>{room=e.target.value;render();};
@@ -168,8 +178,8 @@ function open(room=''){
    try{
     if(a.room!==undefined){room=a.room;render();d.scrollTop=0;}
     if(a.refresh!==undefined)render();
-    if(a.view!==undefined||a.visit!==undefined){d.close();visit(room,a.view);}
-    if(a.id){d.close();selectIds([a.id]);if(is3D())View3D.focusSelection();}
+    if(a.view!==undefined||a.visit!==undefined){d.close();if(!overview)FurnishDesignUI.showStage('design');visit(room,a.view);}
+    if(a.id){d.close();if(!overview)FurnishDesignUI.showStage('design');selectIds([a.id]);if(is3D())View3D.focusSelection();}
     if(a.plan!==undefined)save(new Blob([drawing(room?r:null)],{type:'image/svg+xml'}),title+'平面图.svg');
     if(a.save!==undefined){const r=records[a.save];save(files.get(r.hash),r.file);}
     if(a.add||a.edit)editor(room,(a.add||a.edit)==='records',a.edit?old:null,render);
@@ -211,6 +221,6 @@ function open(room=''){
  render();
 }
 $('#vTour').onclick=()=>visit('');
-$('#vSite').onclick=()=>open();
+$('#vSite').onclick=()=>open('',true);
 window.FurnishSiteUI={open,showLines:keys=>visit('',keys.length===1?keys[0]:'',keys)};
 })();

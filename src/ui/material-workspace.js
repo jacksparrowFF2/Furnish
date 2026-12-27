@@ -495,7 +495,9 @@ function render(){
  }
  const staged=[session.scheme?.scopes.length?'风格':'',session.edits.size?session.edits.size+' 处表面':''].filter(Boolean);
  panel.querySelector('[data-material-count]').textContent=session.preview?staged.join(' · ')+' 待应用':'';
- panel.querySelector('[data-material-apply]').disabled=!session.preview;
+ panel.querySelector('[data-material-apply]').disabled=!session.preview&&dirty();
+ panel.querySelector('[data-material-continue]').disabled=!session.preview;
+ panel.querySelector('[data-material-layout]').hidden=!subjects.length||!subjects.every(item=>['floor','wallTile'].includes(item.kind));
  refreshCurrent();
  sampleQuery.hidden=!styling&&!choices.length;
  const signature=JSON.stringify([choiceTarget,batch&&[session.tileKind,available.length],picked]);
@@ -681,12 +683,17 @@ function commitPreview(result){
   if(result.assets!==state.assets){if(result.assets)state.assets=result.assets;else delete state.assets;}
  },{sceneFirst:true,appearanceEdit});
 }
-function apply(){
- if(!active()||!session.preview)return;
+function apply(keepOpen=false){
+ if(!active())return;
+ if(!session.preview){if(!keepOpen&&!dirty())close();return;}
  const result=session.preview,original=session;
  session=null;render();
  try{
   commitPreview(result);
+  if(keepOpen){
+   session={...original,base:state,version:store.updatedAt,preview:null,proof:null,edits:new Map(),scheme:null,drafts:{}};
+   render();View3D.sync();
+  }
   toast('搭配已应用，可一次撤销');
  }catch(err){session=original;if(!active())session=null;render();View3D.sync();toast(err.message);}
 }
@@ -774,7 +781,20 @@ for(const [id,preset] of Object.entries(lightPresets)){
  lightingOptions.append(el);
 }
 panel.querySelector('[data-material-close]').onclick=requestClose;
-panel.querySelector('[data-material-apply]').onclick=apply;
+panel.querySelector('[data-material-apply]').onclick=()=>apply();
+panel.querySelector('[data-material-continue]').onclick=()=>apply(true);
+panel.querySelector('[data-material-layout]').onclick=()=>{
+ if(!active())return;
+ if(dirty())return toast('请先应用或取消材质草稿，再编辑铺砖。');
+ const targets=session.mode==='tiles'?tileTargets().filter(t=>!locked(t)):[session.target];
+ if(!targets.length||targets.some(t=>!t))return;
+ const rooms=[...new Set(targets.map(t=>t.face?.roomId??t.id))];
+ const faces=targets.filter(t=>t.face).map(t=>t.face);
+ const kind=faces.length?'wall':'floor';
+ const surfaces=targets.map(t=>t.face?{face:t.face}:{roomId:t.id});
+ close();
+ FurnishTileWorkspace.open({kind,roomId:rooms[0],roomIds:rooms,all:true,surfaces,view:'3d',section:'layout'});
+};
 panel.querySelector('[data-material-locate]').onclick=()=>{if(active()&&session.target)View3D.locateMaterial(session.target);};
 currentCards.onclick=currentResults.onclick=selectCurrent;
 currentSearch.oninput=()=>{if(active())refreshList();};

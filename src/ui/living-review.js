@@ -7,10 +7,37 @@ function map(polys,content,cls=''){
  const [x,y,X,Y]=G.bbox(polys.flat()),pad=Math.max(X-x,Y-y)*.04;
  return `<svg class="${cls}" viewBox="${x-pad} ${y-pad} ${X-x+2*pad} ${Y-y+2*pad}">${polys.map(p=>`<polygon points="${p.join(' ')}" fill="white" stroke="#708680" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join('')}${content}</svg>`;
 }
-function open({findings=[],profile={},view='review',back}={}){
+const categories={all:'全屋体检',space:'空间与碰撞',usage:'使用与体验',systems:'水电与照明',structure:'结构与施工',buying:'产品与采购'};
+function checklist(plan,report,findings){
+ const issues=new Map();
+ function add(category,r,identity){
+  const key=JSON.stringify([category,identity??[r.id,r.otherId,r.doorIndex,r.beamId,r.group,r.message,r.at]]);
+  if(!issues.has(key))issues.set(key,{...r,category});
+ }
+ for(const r of findings)add('usage',{...r,level:'待确认',group:'模拟入住',name:getF(r.id)?.name||'体验站位'});
+ for(const r of report.rows)add(['开关','灯控'].includes(r.group)?'systems':'usage',r);
+ // One readiness pass owns all spatial, survey and product checks.
+ for(const r of FurnishProject.readiness(plan,state).items){
+  if(r.ignored)continue;
+  if(r.kind==='space'){
+   const v=r.issue;
+   add('space',{...v,task:v.pending&&v.beamId?r:undefined,level:v.pending?'待确认':v.kind==='passage'?'风险':'冲突',group:'空间'});
+  }else{
+   const group={spec:'产品资料',price:'确认单价',structure:'结构',room:'房间用途'}[r.kind];
+   add(r.action==='product'?'buying':'structure',{...r,group,level:'待确认',task:r});
+  }
+ }
+ const utilities=FurnishUtilities.inspect(plan,state);
+ for(const r of utilities.missing)add('systems',{...r,group:FurnishSiteBook.kinds[r.kind][0],message:r.reason,level:'待确认'},[r.kind,r.id,r.name,r.reason]);
+ for(const line of utilities.rows)for(const message of line.issues){
+  add('systems',{name:line.name,group:'管线',line,level:'风险',message},[line.key,message]);
+ }
+ return [...issues.values()];
+}
+function open({findings=[],profile={},view='review',back,category='all',resume}={}){
  const plan=FurnishProject.effectivePlan(PLAN,state),rooms=plan.rooms.filter(r=>r.counted!==false),before=snap(),planId=PLAN.id;
  const lighting=view==='lights',routing=view==='path';
- const title=lighting?'智能排灯':routing?'生活动线与站位':'全屋体检';
+ const title=lighting?'智能排灯':routing?'生活动线与站位':categories[category];
  const catalog=lighting&&FurnishCatalogData.library.flatMap(c=>c.items).filter(it=>FurnishProducts.definition(it[0])?.downlight);
  const q=id=>$('#lr-'+id),value=id=>Number(q(id).value);
  let report,person,results;
@@ -27,7 +54,7 @@ function open({findings=[],profile={},view='review',back}={}){
   <div id="lr-profile" class="lr-fields">${number('width','通行宽度 mm',profile.width??550,200,1200)}${number('height','身高 mm',profile.height??1700,500,2400)}${number('reach','平面触及 mm',profile.reach??650,200,1500)}${number('bottom','通行底标高 mm',bottom,-2000,2000)}<button class="btn" id="lr-refresh">${routing?'更新站位':'重新体检'}</button></div>
   <div id="lr-output"></div>`;
  const actions=back?[{label:'返回入住回顾',fn:()=>{back();return false;}}]:[];
- openDialog({title,wide:true,actions,body:`<div class="living-review" data-living="${view}">
+ openDialog({workspace:lighting?'design-services':routing?'design-experience':'design-space',title,wide:true,actions,body:`<div class="living-review" data-living="${view}">
   <div id="lr-error" role="alert" class="project-error"></div>${body}</div>`,onOpen:install});
  function safe(fn){
   return ()=>{
@@ -59,36 +86,61 @@ function open({findings=[],profile={},view='review',back}={}){
   person={width:value('width'),height:value('height'),reach:value('reach'),bottom:value('bottom')};
   report=L.review(plan,state,person);
   if(routing)return routes();
-  const rows=report.rows.concat(FurnishProject.review(plan,state).filter(v=>!v.ignored).map(v=>({...v,level:v.pending?'待确认':v.kind==='passage'?'风险':'冲突',group:'空间'})));
-  rows.unshift(...findings.map(r=>({...r,level:'待确认',group:'模拟入住',name:getF(r.id)?.name||'体验站位'})));
+  const rows=checklist(plan,report,findings);
   const levels=['冲突','风险','待确认'];
   rows.sort((a,b)=>levels.indexOf(a.level)-levels.indexOf(b.level));
-  const groups=['全部类别',...new Set(rows.map(r=>r.group))];
+  let groups;
+  function groupOptions(){
+   groups=['全部类别',...new Set(rows.filter(r=>category==='all'||category===r.category).map(r=>r.group))];
+   return options(groups);
+  }
   const locations=rows.map(r=>{
    if(r.group==='模拟入住'&&r.at)return {room:rooms.find(v=>G.inPoly(...r.at,v.poly)),label:'体验站位 '+r.at.map(Math.round).join(' / ')+' mm'};
    const f=getF(r.id),room=f?rooms.find(v=>G.inPoly(f.cx,f.cy,v.poly)):rooms.find(v=>v.id===r.id);
    return {room,label:[room?.name,f&&('X '+Math.round(f.cx)+' / Y '+Math.round(f.cy))].filter(Boolean).join(' · ')};
   });
-  q('output').innerHTML=`<div class="lr-summary">${levels.map(k=>k+' '+rows.filter(r=>r.level===k).length).join('　 · 　')}　 / 　${report.points.length} 个操作点</div>
-  <div class="lr-fields"><select aria-label="房间筛选" id="lr-area">${options(['全部房间',...rooms.map(r=>r.name||r.id)])}</select><select aria-label="类别" id="lr-filter">${options(groups)}</select><select aria-label="等级" id="lr-level">${options(['全部等级',...levels])}</select></div>
-  <p class="muted">空间项沿用未确认的空间核对结果。站位按统一绝对底标高 ${person.bottom} mm、门扇打开、家具正面及开启范围估算。人体参数仅用于本次预演。高度待核 ${report.pending.length} 项，未完整建模 ${report.unmodeled.length} 项。</p><div id="lr-list"></div>`;
+  q('output').innerHTML=`<div class="lr-categories" role="group" aria-label="校核中心">${Object.entries(categories).map(([key,name])=>
+   `<button class="btn" data-review-category="${key}" aria-pressed="${category===key}">${name} <b>${key==='all'?rows.length:rows.filter(r=>r.category===key).length}</b></button>`).join('')}</div>
+  <div class="lr-summary"><span id="lr-count"></span>　 / 　${report.points.length} 个操作点</div>
+  <div class="lr-fields"><select aria-label="房间筛选" id="lr-area">${options(['全部房间',...rooms.map(r=>r.name||r.id)])}</select><select aria-label="类别" id="lr-filter">${groupOptions()}</select><select aria-label="等级" id="lr-level">${options(['全部等级',...levels])}</select></div>
+  <p class="muted">分类数字为全屋未解决事项，等级统计随筛选更新，已核对空间项不重复列出。站位按统一绝对底标高 ${person.bottom} mm、门扇打开、家具正面及开启范围估算。人体参数仅用于本次预演。高度待核 ${report.pending.length} 项，未完整建模 ${report.unmodeled.length} 项。</p><div id="lr-list"></div>`;
   function filter(){
    const area=rooms[value('area')-1],group=groups[value('filter')],level=levels[value('level')-1];
+   const counts=new Map();
    q('list').innerHTML=rows.map((r,i)=>{
+    if(category!=='all'&&category!==r.category)return '';
     if(area&&locations[i].room!==area||value('filter')&&group!==r.group||level&&level!==r.level)return '';
-    return `<div class="lr-row"><span class="lr-tag" data-level="${r.level}">${r.level}</span><div><b>${r.group} · ${esc(r.name||r.id||'建筑')}</b> <span class="muted">${esc(locations[i].label)}</span><small>${esc(r.message)}</small></div>${r.at||getF(r.id)||r.doorIndex!==undefined||r.kind==='passage'?`<button class="btn" data-locate="${i}">定位</button>`:''}</div>`;
+    counts.set(r.level,(counts.get(r.level)||0)+1);
+    return `<div class="lr-row"><span class="lr-tag" data-level="${r.level}">${r.level}</span><div><b>${esc(r.group)} · ${esc(r.name||r.id||'建筑')}</b> <span class="muted">${esc(locations[i].label)}</span><small>${esc(r.message)}</small></div>${r.task||r.line||r.at||getF(r.id)||r.doorIndex!==undefined||r.kind==='passage'?`<button class="btn" data-locate="${i}">${r.task?'核对':r.line?'查看管线':'定位'}</button>`:''}</div>`;
    }).join('')||'当前筛选没有事项';
+   q('count').textContent=levels.map(k=>k+' '+(counts.get(k)||0)).join('　 · 　');
   }
   q('list').onclick=safeLocate;
   function safeLocate(e){const b=e.target.closest('[data-locate]');if(b)safe(()=>{
    const issue=rows[b.dataset.locate];
-   if(issue.group==='模拟入住'&&issue.at&&!getF(issue.id)){
-    const [x,y]=issue.at;
-    zoomToBox([x-500,y-500,x+500,y+500],400);
-   }
-   FurnishWorkspace.locateIssue(issue);
+   const scroll=$('#dlgBody').scrollTop;
+   const filters=Object.fromEntries(['area','level','filter'].map(k=>[k,q(k).selectedOptions[0].textContent]));
+   const restore=()=>open({findings,profile:person,back,category,resume:{scroll,filters}});
+   if(issue.task)return FurnishReadiness.follow(issue.task,restore,{workspace:'design-space',returnLabel:'返回体检'});
+   if(issue.line)return FurnishUtilityUI.open(false,undefined,restore,{tab:1,key:issue.line.key,system:issue.line.kind,label:'返回体检'});
+   FurnishDesignUI.reviewDesignItem(()=>{
+    if(issue.at&&!getF(issue.id)){
+     const [x,y]=issue.at;
+     zoomToBox([x-500,y-500,x+500,y+500],400);
+    }else FurnishWorkspace.locateIssue(issue);
+   },restore,{returnLabel:'返回体检'});
   })();}
+  for(const button of q('output').querySelectorAll('[data-review-category]'))button.onclick=()=>{
+   category=button.dataset.reviewCategory;
+   $('#dlgTitle').textContent=categories[category];
+   for(const b of button.parentElement.children)b.setAttribute('aria-pressed',String(b===button));
+   q('filter').innerHTML=groupOptions();filter();
+  };
+  if(resume)for(const [k,label] of Object.entries(resume.filters)){
+   q(k).selectedIndex=Math.max(0,[...q(k).options].findIndex(o=>o.textContent===label));
+  }
   q('area').onchange=q('filter').onchange=q('level').onchange=filter;filter();
+  if(resume){$('#dlgBody').scrollTop=resume.scroll;resume=null;}
  }
  function routes(){
   const points=report.points,labels=options(points.map(p=>(rooms.find(r=>r.id===p.roomId)?.name||'')+' · '+p.kind+' / '+p.name));

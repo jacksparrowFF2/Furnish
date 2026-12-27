@@ -49,7 +49,7 @@ async function main(){
     await page.locator('.property-jumps').getByText('资料',{exact:true}).click();
     assert.ok(await page.locator('[data-property-fold="identity"]').evaluate(el=>el.open));
     await page.evaluate(()=>select(null));
-    assert.deepEqual(await page.locator('#project-stage-actions [data-project-action]').allTextContents(),['硬装','家具布置','水电与灯光','材质','入住体验','预算与采购','校核','比较方案']);
+    assert.deepEqual(await page.locator('#project-stage-actions [data-project-action]').allTextContents(),['硬装','家具布置','水电与灯光','材质','入住体验','效果与表现','预算与采购','校核','比较方案']);
     assert.equal(await page.locator('aside.lib [data-work-tool],[data-tool="demolish"]').count(),0);
     await page.locator('[data-project-action="design-finishes"]').press('Enter');
     await page.keyboard.press('End');
@@ -75,6 +75,15 @@ async function main(){
      await tool(id,section);
      assert.equal(await page.innerText('#dlgTitle'),title);
      assert.ok(await page.isVisible(selector));
+     if(id==='design-living'){
+      const counts=(await page.locator('[data-review-category] b').allTextContents()).map(Number);
+      assert.equal(counts.length,6);assert.equal(counts[0],counts.slice(1).reduce((a,b)=>a+b,0));
+      for(const key of ['usage','systems','structure','buying','space','all']){
+       await click('[data-review-category="'+key+'"]');
+       const total=Number(await page.innerText('[data-review-category="'+key+'"] b'));
+       assert.equal(await page.locator('#lr-list .lr-row').count(),total);
+      }
+     }
      assert.equal(await page.locator('#lr-room,[id^=lr-tab]').count(),0);
      await click('#dlgClose');
     }
@@ -105,15 +114,15 @@ async function main(){
     await tool('electrical');await dock.waitFor();
     await tool('design-utilities');await click('#dlgClose');
     await action('design-canvas');
-    await action('design-experience');await tool('capture');
+    await action('design-effects');await tool('capture');
     await page.waitForSelector('#presentation-preview img');
-    assert.equal(await page.getAttribute('#dlg','data-workspace-action'),'design-experience');
+    assert.equal(await page.getAttribute('#dlg','data-workspace-action'),'design-effects');
     await click('#dlgClose');
     await action('design-canvas');
     await action('design-budget');await tool('budget');
-    assert.equal(await page.innerText('#dlgTitle'),'预算明细');
+    assert.equal(await page.innerText('#dlgTitle'),'工程预算');
     assert.equal(await page.isVisible('.canvas-rail'),false);
-    for(const [view,title] of [['orders','订单台账'],['purchases','模型采购参考']]){
+    for(const [view,title] of [['orders','订单与到货'],['purchases','家具家电采购清单']]){
      await click('[data-budget-view="'+view+'"]');assert.equal(await page.innerText('#dlgTitle'),title);
     }
     await click('#dlgClose');await page.locator('.canvas-rail').waitFor();

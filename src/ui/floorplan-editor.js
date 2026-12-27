@@ -240,7 +240,8 @@
       resetLocation.onclick=()=>changeLocation(true);
     }
     const projectBar=$('.project-bar'),library=$('aside.lib'),footer=$('.app > footer'),electrical=$('#electrical-list-dock');
-    const inactive=[projectBar,library,footer,electrical].filter(el=>!el.inert);
+    const barControls=guided?[...projectBar.children].filter(el=>el.id!=='project-flow'):[projectBar];
+    const inactive=[...barControls,library,footer,electrical].filter(el=>!el.inert);
     inactive.forEach(el=>el.inert=true);
     const reopenLayers=$('#layer-sidebar')?.hidden===false;
     if(reopenLayers)FurnishObservationLayers.close();
@@ -1955,6 +1956,7 @@
     let exitPrompt=null;
     function requestExit(next,{switchingStep=false,resume}={}){
       cancelMove();
+      if(demolition&&switchingStep)return report('请先确认或取消拆墙预览。',true);
       if(demolition){demolition=null;render();}
       if(!dirty&&!boundaryBase&&!pendingOpening&&!areaPoints.length){next();return;}
       if(exitPrompt)return;

@@ -21,15 +21,15 @@ function diagram(plan,lines){
     ${[l.path[0],l.path.at(-1)].map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="${pad*.24}" stroke="${color}" fill="${i?color:'white'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</g>`;
   }).join('')}</svg>`;
 }
-function open(delivery=false,deviceId,back){
+function open(delivery=false,deviceId,back,resume={}){
  const device=deviceId&&getF(deviceId);
  if(FurnishWiringUI.hasDraft()||FurnishWaterUI.hasDraft())return toast('请先保存或取消当前管线草稿。');
  const plan=FurnishProject.effectivePlan(PLAN,state),before=snap(),owner=PLAN.id;
  const q=id=>$('#ut-'+id),value=id=>q(id).value;
- let boxes,review,ports=[],shown=[],rates=new Map(),choices=[];
- const tabs=delivery?[[2,'算量与交底'],[1,'回路与核对']]:[[0,'生成路径'],[1,'回路与核对'],[2,'算量与交底']];
+ let boxes,review,ports=[],shown=[],rates=new Map(resume.rates),choices=[];
+ const tabs=delivery?[[2,'算量与交底'],[1,'回路与核对']]:[[0,'生成路径'],[1,'回路与核对'],[2,'工程算量']];
  const endpoint=(key,text)=>`<div class="lr-fields"><label>${text}<select id="ut-${key}"></select></label>${['x','y','z'].map(k=>input(key+k,k==='z'?'绝对 Z':k.toUpperCase())).join('')}</div>`;
- openDialog({workspace:delivery?'delivery-utilities':'design-services',title:delivery?'水电交底':'水电规划与算量',wide:true,actions:back?[{label:'返回入住回顾',fn:()=>{back();return false;}}]:[{label:'关闭'}],body:`<div class="living-review ut-panel">
+ openDialog({workspace:delivery?'delivery-utilities':'design-services',title:delivery?'水电交底':'水电规划与算量',wide:true,actions:back?[{label:resume.label||'返回入住回顾',fn:()=>{back();return false;}}]:[],body:`<div class="living-review ut-panel">
   <div class="actions">${tabs.map(([i,t])=>`<button class="btn" id="ut-tab${i}">${t}</button>`).join('')}</div>
   <div role="alert" id="ut-error" class="project-error"></div>
   ${delivery?'':`<section id="ut-create">
@@ -81,7 +81,38 @@ function open(delivery=false,deviceId,back){
   for(const id of ['group','status'])q(id).onchange=guarded(render);
   q('view').onclick=guarded(()=>view(shown));
   if(device)q('device').onchange=guarded(render);
-  q('tab'+(delivery?2:device?1:0)).click();
+  q('tab'+(resume.tab??(delivery?2:device?1:0))).click();
+  if(resume.tab){
+   const line=review.rows.find(r=>r.key===resume.key);
+   q('system').value=resume.system||'';groups();
+   const group=resume.group&&line?JSON.stringify([line.kind,line.name]):resume.group;
+   q('group').value=group||'';q('status').value=resume.status||'';
+   q('query').value=resume.query||'';
+   render();
+   if(line&&resume.query&&!shown.includes(line)){q('query').value='';render();}
+   const row=q('report').querySelectorAll('article')[shown.indexOf(line)];
+   if(resume.scroll!==undefined)$('#dlgBody').scrollTop=resume.scroll;
+   if(row){
+    row.classList.add('ut-current');
+    const target=row.querySelector('[data-ut-design],[data-ut-bends],[data-ut-name]')||row.querySelector('button');
+    target?.focus({preventScroll:true});
+    row.scrollIntoView({block:'nearest'});
+   }
+  }
+ }
+ function transfer(toDelivery,line){
+  const context={tab:toDelivery?2:1,system:value('system'),group:value('group'),status:value('status'),rates:[...rates]};
+  const work=state,plan=PLAN.id,qDevice=device&&q('device').checked;
+  const go=(deliveryMode,options,returnTo)=>{
+   if(state!==work||PLAN.id!==plan)return toast('方案已切换，请重新打开管线。');
+   closeDialog({returnToPrevious:false});
+   FurnishDesignUI.showStage(deliveryMode?'delivery':'design');
+   if(!deliveryMode&&FurnishElectricalUI.active())FurnishElectricalUI.setMode('furniture');
+   open(deliveryMode,device&&qDevice?device.id:undefined,returnTo,options);
+  };
+  if(toDelivery)return go(true,context);
+  const origin={...context,query:value('query'),key:line.key,scroll:$('#dlgBody').scrollTop};
+  go(false,{...context,system:line.kind,key:line.key,label:'返回水电交底'},()=>go(true,origin));
  }
  function setSystem(){
   const kind=value('kind'),wire=kind==='network'||kind==='power',control=kind==='control';
@@ -175,9 +206,14 @@ function open(delivery=false,deviceId,back){
    ${missing.map(m=>`<p>${esc(m.name)} · ${m.reason}</p>`).join('')}</details>
    ${shown.map((l,i)=>`<article class="lr-row"><div><b style="color:${B.kinds[l.kind][1]}">${title(l.kind)} · ${esc(l.name)}</b>　${l.built?'竣工实测':'设计'}${details(l)}</div>
    <button class="btn" data-ut-single="${i}" ${l.length==null?'disabled':''}>透视</button>
-   ${U.canReroute(l)?`<button class="btn" data-ut-bends="${i}">改线</button>`:''}
-   ${!l.built?`<button class="btn" data-ut-name="${i}">改组</button>`:''}</article>`).join('')}`;
+   ${delivery&&(U.canReroute(l)||!l.built)?`<button class="btn" data-ut-design="${i}">前往设计修改</button>`:''}
+   ${!delivery&&U.canReroute(l)?`<button class="btn" data-ut-bends="${i}">改线</button>`:''}
+   ${!delivery&&!l.built?`<button class="btn" data-ut-name="${i}">改组</button>`:''}</article>`).join('')}`;
   for(const b of q('report').querySelectorAll('[data-ut-single]'))b.onclick=guarded(()=>view([shown[b.dataset.utSingle]]));
+  if(delivery){
+   for(const b of q('report').querySelectorAll('[data-ut-design]'))b.onclick=guarded(()=>transfer(false,shown[b.dataset.utDesign]));
+   return;
+  }
   for(const b of q('report').querySelectorAll('[data-ut-name],[data-ut-bends]'))b.onclick=guarded(()=>{
    if(FurnishElectricalUI.active())throw Error('请先切回家具视图。');
    const rename=b.hasAttribute('data-ut-name'),l=shown[b.dataset.utName??b.dataset.utBends],host=q('edit');
@@ -191,7 +227,7 @@ function open(delivery=false,deviceId,back){
      const name=value('new-name').trim();
      if(!name||name.length>80)throw Error('请填写 1–80 字名称');
      const routes=l.key.startsWith('wire/')?state.wireRoutes:state.siteBook.routes;
-     mutate(()=>{routes.find(r=>r.id===l.id).name=name;});closeDialog();toast('已更新回路名称');return;
+     mutate(()=>{routes.find(r=>r.id===l.id).name=name;});closeDialog();if(resume.key&&back)back();toast('已更新回路名称');return;
     }
     if(!q('new-height').reportValidity())return;
     const options=U.reroute(plan,state,l,Number(value('new-height')),boxes);
@@ -203,14 +239,15 @@ function open(delivery=false,deviceId,back){
     q('bend').onchange();
     q('replace').onclick=guarded(()=>{
      const patch=U.replacePath(state,l,options[value('bend')].route);
-     mutate(()=>Object.assign(state,patch));closeDialog();toast('已调整管线折点');
+     mutate(()=>Object.assign(state,patch));closeDialog();if(resume.key&&back)back();toast('已调整管线折点');
     });
    });
   });
  }
  function bill(){
   const sums=U.quantities(shown);
-  q('bill').innerHTML=`<div class="actions"><button class="btn primary" id="ut-print">打印图册 / PDF</button><button class="btn" id="ut-dxf">下载 DXF</button><button class="btn" id="ut-csv">下载清单 CSV</button></div>
+  const actions=delivery?`<button class="btn primary" id="ut-print">打印图册 / PDF</button><button class="btn" id="ut-dxf">下载 DXF</button><button class="btn" id="ut-csv">下载清单 CSV</button>`:'<button class="btn primary" id="ut-deliver">前往水电交底</button>';
+  q('bill').innerHTML=`<div class="actions">${actions}</div>
    <p class="muted">按当前筛选出图，每条路径单独定位。设计和竣工分列，管线按中心线实长估价，未计损耗、线芯数及辅件。单价仅本次使用。</p>
    <table><thead><tr>${['系统 / 外径','状态','计入 / 待核','水平 m','竖向 m','实长 m','元 / m','小计 元'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
    ${sums.map((s,i)=>`<tr><td>${title(s.kind)} Ø${s.diameter||'?'}</td><td>${s.built?'竣工':'设计'}</td><td>${s.count} / ${s.unknown}</td>
@@ -229,6 +266,10 @@ function open(delivery=false,deviceId,back){
    q('total').textContent='已计价部分　设计 ¥'+totals[0].toFixed(2)+'　竣工 ¥'+totals[1].toFixed(2)+'　未计价 '+sums.filter(s=>s.amount==='待核').length+' 组';
   }
   q('bill').oninput=price;price();
+  if(!delivery){
+   q('deliver').onclick=guarded(()=>transfer(true));
+   return;
+  }
   for(const type of ['print','dxf','csv'])q(type).onclick=guarded(()=>{
    if(!shown.length)throw Error('当前筛选没有可导出的管线。');
    const project=PLAN.name,design=FurnishDesign.activeDesign(store,PLAN.id)?.name||'当前方案';

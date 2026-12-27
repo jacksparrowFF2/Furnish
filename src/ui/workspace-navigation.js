@@ -7,6 +7,7 @@ const sections=[
  ['design-services','水电与灯光','Utilities & lights'],
  ['design-materials','材质','Materials'],
  ['design-experience','入住体验','Experience'],
+ ['design-effects','效果与表现','Visualization'],
  ['design-budget','预算与采购','Budget & orders'],
  ['design-space','校核','Review'],
  ['design-compare','比较方案','Compare']
@@ -83,7 +84,9 @@ const groups={
   ['design-stay','模拟入住','Try living here',()=>FurnishOccupancyUI.open()],
   ['path','生活动线与站位','Routes & positions',()=>FurnishLivingUI.open({view:'path'})],
   ['tour','漫游导览','Walkthrough',scene('vTour')],
-  ['site','房间与竣工','Rooms & as-built',scene('vSite')],
+  ['site','房间概览','Room overview',scene('vSite')]
+ ],
+ 'design-effects':[
   ['model','沙盘白模','White model',scene('vShowcase')],
   ['sun','日照设置','Sunlight',scene('sunSettings')],
   ['hd','高清预览','HD preview',scene('vLightingPreview')],
@@ -91,16 +94,20 @@ const groups={
   ['capture','加入方案讲解','Add slide',()=>FurnishPresentationUI.addView()]
  ],
  'design-budget':[
-  ['budget','预算明细','Budget',()=>FurnishWorkspace.open('budget')],
-  ['orders','订单台账','Orders',()=>FurnishPurchasingUI.open()],
-  ['purchases','模型采购参考','Purchases',()=>FurnishPurchases.open()],
+  ['budget','工程预算','Budget',()=>FurnishWorkspace.open('budget')],
+  ['purchases','家具家电采购清单','Purchases',()=>FurnishPurchases.open()],
+  ['orders','订单与到货','Orders',()=>FurnishPurchasingUI.open()],
   ['prices','计价依据','Price sources',()=>FurnishWorkflowTools.priceDetails()],
   ['materials','材料规格与损耗','Material pricing',()=>FurnishWorkflowTools.materialSpecs()]
  ],
  'design-space':[
-  ['space','空间核对','Space checks',()=>FurnishWorkflowTools.openSpace()],
+  ['design-living','全屋体检','Whole-home review',()=>FurnishLivingUI.open()],
+  ['space','空间与碰撞','Space checks',()=>FurnishWorkflowTools.openSpace()],
+  ['usage','使用与体验','Usability',()=>FurnishLivingUI.open({category:'usage'})],
+  ['systems','水电与照明','Utility checks',()=>FurnishLivingUI.open({category:'systems'})],
+  ['structure','结构与施工','Construction checks',()=>FurnishLivingUI.open({category:'structure'})],
+  ['buying','产品与采购','Product checks',()=>FurnishLivingUI.open({category:'buying'})],
   ['design-impact','拆改影响复核','Renovation impact',()=>FurnishDesignUI.openImpactReview()],
-  ['design-living','全屋体检','Living review',()=>FurnishLivingUI.open()],
   ['products','家具与产品资料核对','Product details',check('products')],
   ['pricing','预算与报价核对','Price review',check('pricing')]
  ]
@@ -110,16 +117,18 @@ const headings={
  level:['完成面与铺贴','Finishes & tiling'],ceiling:['吊顶','Ceiling'],
  electrical:['点位与照明','Points & lighting'],wiring:['管线与网络','Utilities & network'],
  'design-stay':['入住模拟','Occupancy'],tour:['空间查看','Views'],sun:['光照与表现','Lighting & rendering'],
- 'design-living':['专项检查','Reviews']
+ 'design-living':['校核中心','Review center'],space:['专项检查','Reviews'],
+ 'design-impact':['核对清单','Checklists'],budget:['主要工作区','Workspaces'],prices:['辅助设置','Settings']
 };
 function renderTools(nav){
  const rows=groups[current].filter(([id])=>id!=='design-impact'||state.architecture?.baseline);
  const list=document.createDocumentFragment();
  for(const row of rows){
   const id=row[0];
-  if(headings[id]){
+  const headingLabels=id==='products'&&!state.architecture?.baseline?headings['design-impact']:headings[id];
+  if(headingLabels){
    const heading=document.createElement('h3');
-   heading.textContent=tr(...headings[id]);list.append(heading);
+   heading.textContent=tr(...headingLabels);list.append(heading);
   }
   const item=document.createElement('button');item.type='button';item.className='btn';
   item.dataset.workTool=id;item.textContent=text(row);
@@ -227,6 +236,7 @@ function sync(action){
   current=ui.planMode==='ceiling'?'design-finishes':ui.planMode==='furniture'?'design-canvas':'design-services';
  }
  if(action==='design-space'&&$('#dlg').hidden&&$('#panel [data-space-filter]'))current='design-space';
+ if(FurnishMaterialUI.active())current='design-materials';
  const selected=action||current;
  bar.dataset.module=selected;
  for(const b of bar.querySelectorAll('[data-project-action]')){
@@ -294,7 +304,7 @@ function activate(id){
  if(id!=='design-space'&&ui.tab==='space'){ui.tab='overview';renderPanel();}
  current=id;
  // Keep the original 3D viewport aspect when opening and leaving a scene tool.
- const preserveViewport=id==='design-space'||id==='design-experience'&&is3D();
+ const preserveViewport=id==='design-space'||['design-experience','design-effects'].includes(id)&&is3D();
  if(!preserveViewport)drawer('lib',id==='design-canvas'||id==='design-services'&&ui.planMode==='electrical');
  sync();
  return true;
@@ -326,7 +336,7 @@ async function run(id){
 }
 function commands(){
  if(stage()!=='design')return [];
- const aliases={electrical:'插座与开关 插座清单 点位清单 Outlets & switches Outlet list','design-living':'方案体检','ceiling-studio':'区域与截面编辑',space:'空间核对详情'};
+ const aliases={site:'房间与竣工',budget:'预算明细',orders:'订单台账',purchases:'模型采购参考',electrical:'插座与开关 插座清单 点位清单 Outlets & switches Outlet list','design-living':'方案体检','ceiling-studio':'区域与截面编辑',space:'空间核对详情'};
  return sections.flatMap(section=>{
   const [key,zh,en]=section;
   if(key==='design-compare')return [{g:tr('设计与校核','Design & review'),icon:'grid',zh,en,aliases:'方案比较',run:()=>selectSection(key)}];

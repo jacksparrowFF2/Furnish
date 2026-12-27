@@ -37,7 +37,10 @@ module.exports=async(p,V)=>{
  await p.addStyleTag({content:'*{transition:none!important;animation:none!important}'});
  await p.click('[data-project-action="design-space"]');await p.click('[data-project-action="design-living"]');await check();
  await p.selectOption('#lr-level','3');await p.selectOption('#lr-area','1');await V.screenshot('unlinked');
- await p.locator('#lr-list [data-locate]').first().click();
+ await p.locator('#lr-list [data-locate]').filter({hasText:'定位'}).first().click();
+ await p.locator('#impact-return').waitFor();
  assert(await p.evaluate(()=>!!ui.sel));assert.deepEqual(errors,[]);
+ await p.click('#impact-return');
+ assert.equal(await p.inputValue('#lr-level'),'3');assert.equal(await p.inputValue('#lr-area'),'1');
  return ['review','route','lights','undo','redo','reload'];
 };

@@ -45,7 +45,7 @@ module.exports=async(page,V)=>{
  await picker.selectOption('raster-daylight');
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),preferenceKey),'raster-daylight');
  assert.equal(await page.locator('#progressive-controls').getAttribute('data-state'),'raster-daylight');
- await page.locator('[data-project-action="design-experience"]').click();
+ await page.locator('[data-project-action="design-effects"]').click();
  assert(await page.locator('[data-work-tool="hd"]').isVisible());
  await page.keyboard.press('Escape');
  assert.deepEqual(errors,[]);

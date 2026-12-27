@@ -17,6 +17,12 @@ async function check(context,url,output){
  await require('./helpers/workspace-menu.cjs')(page)('site','experience');
  const drawing=page.waitForEvent('download');await click('.site-rooms [data-room]');await click('[data-plan]');
  assert(fs.readFileSync(await (await drawing).path(),'utf8').includes('viewBox'));
+ assert.equal(await page.locator('[data-add]:visible').count(),0);
+ const room=await page.inputValue('.site-dialog select');
+ await click('[data-site-records]');await page.waitForSelector('[data-add=records]');
+ await click('[data-site-back]');await page.waitForSelector('[data-site-records]');
+ assert.equal(await page.inputValue('.site-dialog select'),room);
+ await click('[data-site-records]');await page.waitForSelector('[data-add=records]');
  await page.selectOption('.site-dialog select','');
  for(const name of ['冷水支路','同路径支路']){
   await click('[data-add=routes]');

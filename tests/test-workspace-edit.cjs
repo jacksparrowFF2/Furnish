@@ -90,6 +90,17 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await reveal(key);await fill(key,Number(await field(key).inputValue())===3?4:3);
   await field(key).press('Enter');await click('#dlgActions button:first-child');await capture(id,'[data-tiling-close-note]');await click('[data-tiling-continue]');await apply();await close();
  });
+ await check('surface-return',async()=>{
+  await design('finishes');await tool('tile');
+  const focus=await field('[data-tiling-focus]').inputValue();
+  await click('[data-tiling-open-materials]');
+  await p.locator('#material-panel').waitFor({timeout:60000});
+  assert.equal(await p.evaluate(()=>FurnishMaterialUI.target()?.kind),'floor');
+  await click('[data-material-layout]');await field('[data-tiling-focus]').waitFor();
+  assert.equal(await field('[data-tiling-focus]').inputValue(),focus);
+  assert.equal(await field('[data-tiling-focus]').locator('option').count(),1);
+  await close();await p.evaluate(()=>setView('2d'));
+ },false);
  await check('preset',async()=>{
   await design('finishes');await tool('presets');await click('[data-preset-new]');
   await fill('[data-preset-name]','巡检预设');await field('[data-preset-name]').press('Enter');await apply();await capture('preset','[data-preset-new]');await click('[data-preset-close]');
@@ -110,6 +121,9 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
  },false);
  await check('ceiling',async()=>{
   await section();await click('[data-ceiling-action="apply"]');await capture('ceiling','#ceiling-design');
+  await click('[data-design-action="apply"]');
+  assert(await visible('#ceiling-design'));
+  assert(await field('[data-design-action="apply"]').isDisabled());
   await click('[data-design-action="save"]');
  });
  for(const id of ['wiring','water'])await check(id,async()=>{
@@ -216,15 +230,15 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await capture('routes','#lr-path .lr-row');await close();await p.evaluate(()=>setView('2d'));
  },false);
  await check('site',async()=>{
-  await design('experience');await tool('site');await click('[data-add="records"]');await fill('.site-dialog [name=title]','验收记录');
+  await click('[data-project-stage="delivery"]');await action('delivery-site');await click('[data-add="records"]');await fill('.site-dialog [name=title]','验收记录');
   await p.setInputFiles('.site-dialog [name=file]',{name:'record.png',mimeType:'image/png',buffer:await p.screenshot()});
-  await click('.site-dialog form button');await capture('site','[data-save]');await click('.site-dialog [data-exit]');await p.evaluate(()=>setView('2d'));
+  await click('.site-dialog form button');await capture('site','[data-save]');await click('.site-dialog [data-exit]');await click('[data-project-stage="design"]');await p.evaluate(()=>setView('2d'));
  });
  await check('comparison',async()=>{
   await design('compare');await p.selectOption('#cmp-b',{index:2});await capture('comparison','#cmp-result svg');await close();
  },false);
  await check('previews',async()=>{
-  await design('experience');
+  await design('effects');
   for(const [id,dock,quality,exit] of [['hd','#lighting-preview','#lighting-quality','#lighting-close'],['render','#blender-dock','#blender-quality','#blender-dock-close']]){
    await tool(id);await p.locator(dock).waitFor({timeout:60000});await p.selectOption(quality,{index:1});
    await p.locator(dock).getByText('放大预览').click();await capture(id,dock+'.editor-expanded');
@@ -234,11 +248,14 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
  },false);
  await check('material',async()=>{
   await design('materials');await tool('style');await click('[data-style-preview]');
-  await capture('material','[data-material-apply]:enabled');await click('[data-material-apply]');
+  await capture('material','[data-material-apply]:enabled');await click('[data-material-continue]');
+  assert(await visible('#material-panel'));
+  assert(await field('[data-material-continue]').isDisabled());
+  await click('[data-material-apply]');
   await p.evaluate(()=>setView('2d'));
  });
  await check('solar',async()=>{
-  await design('experience');await tool('sun');await fill('#sun-latitude','32.04');await apply();
+  await design('effects');await tool('sun');await fill('#sun-latitude','32.04');await apply();
   await p.evaluate(()=>setView('2d'));
  });
  assert(results.length,'No matching edit cases');

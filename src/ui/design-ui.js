@@ -288,10 +288,16 @@
   const preparing=Object.hasOwn(preparationLabels,stage);
   if(reviewEditing||preparing&&!preparationStepAvailable(stage,progress))return;
   if(app.classList.contains('editing-floorplan')){
-   if(preparing)FurnishEditor.switchPreparationStep(stage);
+   if(!preparing&&!progress.ready){
+    toast(tr('请先完成「'+preparationLabels[progress.next]+'」','Complete '+preparationLabels[progress.next]+' first'));
+    return;
+   }
+   FurnishEditor.switchPreparationStep(stage);
    return;
   }
   if($('#dlg.stage-workspace:not([hidden])'))closeDialog({returnToPrevious:false});
+  if(!$('#dlg').hidden)return;
+  if(!preparing&&!progress.ready)toast(tr('请先完成「'+preparationLabels[progress.next]+'」','Complete '+preparationLabels[progress.next]+' first'));
   preparationPanel?.close();surveyPanel?.close();
   activeStage=(stage==='design'||stage==='delivery')&&!progress.ready?progress.next:stage;
   renderProjectFlow();
@@ -764,7 +770,7 @@
   const actions={
    source:[['source-new',tr('新建项目','New project')],['source-import',tr('导入项目文件','Import project file')],['source-library',tr('户型库','Floor plans')]],
    design:FurnishTaskNavigation.sections.map(([id,zh,en])=>[id,tr(zh,en)]),
-   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-utilities',tr('水电交底','Utility sheets')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')],['delivery-records',tr('交付记录','Delivery records')]]
+   delivery:[['delivery-draw',tr('施工交底图册','Contractor drawings')],['delivery-utilities',tr('水电交底','Utility sheets')],['delivery-presentation',tr('方案讲解与视角','Presentation and views')],['delivery-report',tr('方案成果','Design report')],['delivery-site',tr('竣工资料','As-built records')],['delivery-records',tr('交付记录','Delivery records')]]
   };
   const stagesHTML=`<nav class="project-stages" aria-label="${tr('项目流程','Project workflow')}">${stages.map(([id,label,status,badge])=>`<button type="button" class="btn" data-project-stage="${id}" aria-current="${id===(preparing?'source':currentStage)?'step':'false'}" aria-controls="${id==='source'?'project-home':'project-stage-actions'}" title="${esc(status)}" aria-disabled="${id!=='source'&&!preparation.ready}" ${repositoryBooting?'disabled':''}><strong>${label}</strong>${badge?`<span class="project-stage-badge" aria-hidden="true">${badge}</span>`:''}<small>${esc(status)}</small></button>`).join('')}</nav>`;
   const actionButton=([id,label,disabled])=>`<button type="button" class="btn${id===next&&currentStage==='source'?' primary':''}" data-project-action="${id}" ${id==='source-library'?'aria-controls="project-home-library"':''} ${disabled||repositoryBooting?'disabled':''}>${label}</button>`;
@@ -865,12 +871,14 @@
   if(!action)return;
   if(action.startsWith('design-'))return FurnishTaskNavigation.selectSection(action);
   if($('#dlg.stage-workspace:not([hidden])'))closeDialog({returnToPrevious:false});
+  if(!$('#dlg').hidden)return;
   ({
    'source-new':()=>FurnishEditor.open(true,{createProject:true,preparation:'new',
     onClose:({target})=>target?showStage(target):renderProjectFlow(),onSaved:({step})=>showStage(preparationNext(step))}),
    'source-import':()=>FurnishWorkspace.importProject({onRestored:resumeProjectFlow}),
    'source-library':()=>setProjectLibrary(homeLibrary.hidden),
    'delivery-utilities':()=>FurnishUtilityUI.open(true),
+   'delivery-site':()=>FurnishSiteUI.open(),
    'delivery-records':()=>FurnishPresentationUI.records(),
    'delivery-draw':()=>$('#delivery-workspace:not([hidden]) [data-drawing-sheet][aria-pressed="true"]')?.focus(),
    'delivery-presentation':()=>FurnishPresentationUI.open(),'delivery-report':delivery

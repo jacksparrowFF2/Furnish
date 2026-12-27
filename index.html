@@ -200,7 +200,7 @@
       <div class="grp only3d" id="modes3d">
         <button class="btn on" data-mode="orbit" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span data-en="Orbit">鸟瞰</span></button>
         <button class="btn" id="vTour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h11a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h11m-3-3 3 3-3 3"/><circle cx="5" cy="5" r="2"/></svg><span data-en="Tour">漫游导览</span></button>
-        <button class="btn" id="vSite"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg><span data-en="Rooms & records">房间与竣工</span></button>
+        <button class="btn" id="vSite"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg><span data-en="Room overview">房间概览</span></button>
         <button class="btn" id="vShowcase" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span data-en="Scale model">沙盘白模</span></button>
         <button class="btn" data-mode="walk" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-walk"/></svg><span data-en="Walk">漫游</span></button>
       </div>
@@ -369,7 +369,7 @@
         <div class="material-options material-modes" role="group" aria-label="搭配方式">
           <button type="button" class="btn" data-material-mode="style" aria-pressed="true">风格方案</button><button type="button" class="btn" data-material-mode="surface" aria-pressed="false">点选表面</button><button type="button" class="btn" data-material-mode="tiles" aria-pressed="false">批量瓷砖</button>
         </div>
-        <span data-material-count role="status"></span><button type="button" class="btn" data-material-close>关闭</button><button type="button" class="btn primary" data-material-apply disabled>应用搭配</button>
+        <span data-material-count role="status"></span><button type="button" class="btn" data-material-close>关闭</button><button type="button" class="btn" data-material-continue disabled>应用</button><button type="button" class="btn primary" data-material-apply disabled>完成</button>
       </div>
       <div class="material-current" role="group" aria-label="当前材质">
         <div data-material-current-cards></div>
@@ -405,7 +405,7 @@
       </div>
       <div data-material-samples></div>
       <div class="material-options" data-material-sheen hidden><span>砖面</span><div data-material-sheen-options role="group" aria-label="地砖表面"></div></div>
-      <div class="material-options" data-material-grout hidden><span>美缝</span><button type="button" class="btn" data-material-grout-auto>跟随砖色</button><input type="color" aria-label="美缝颜色" data-material-grout-color value="#d0c9bd"><button type="button" class="btn" data-material-grout-use>使用此颜色</button><span data-material-grout-state role="status"></span></div>
+      <button type="button" class="btn" data-material-layout hidden>前往硬装 · 铺砖与缝宽</button><div class="material-options" data-material-grout hidden><span>美缝颜色</span><button type="button" class="btn" data-material-grout-auto>跟随砖色</button><input type="color" aria-label="美缝颜色" data-material-grout-color value="#d0c9bd"><button type="button" class="btn" data-material-grout-use>使用此颜色</button><span data-material-grout-state role="status"></span></div>
       <div class="material-options"><span>光照试看</span><div data-material-light-options role="group" aria-label="光照试看"></div></div>
       <p data-material-message role="status"></p>
     </section>

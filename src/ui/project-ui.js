@@ -70,7 +70,7 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  function afterRender(){spaceRevision++;let g=$('#gRenovation');if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.id='gRenovation';$('#gWalls').after(g);}g.innerHTML='';if(!state.architecture?.baseline)return;const a=state.architecture,c=P.changes(a.baseline,a.draft);g.style.pointerEvents='none';g.innerHTML+=c.removed.map(w=>{const r=FurnishDraft.wallRect(w,a.baseline.scale);return `<rect data-removed-wall="${esc(w.id)}" x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="rgba(210,70,50,.12)" stroke="#c64a36" stroke-width="1.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"><title>${t('已拆墙体 · 在项目前置中核对','Removed wall · review in preparation')}</title></rect>`;}).join('')+c.added.map(w=>{const r=FurnishDraft.wallRect(w,a.draft.scale);return `<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="none" stroke="#17806c" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;}).join('');}
  function planFor(work){return P.effectivePlan(PLAN,work);}
  function summary(work){const b=P.estimate(planFor(work),work,MATS,priceOf);return {...b,rooms:b.counted.length,paint:b.paintArea,extra:b.renovation};}
- const nav=[['settings','层高设置','Ceiling height'],['structure','原始结构／拆改','Structure / changes'],['compare','比较方案','Compare'],['backup','项目备份','Backup'],['space','空间核对','Space checks'],['budget','预算明细','Budget items'],['products','品牌家具／模型','Products / models']];
+ const nav=[['settings','层高设置','Ceiling height'],['structure','原始结构／拆改','Structure / changes'],['compare','比较方案','Compare'],['backup','项目备份','Backup'],['space','空间核对','Space checks'],['budget','工程预算','Budget items'],['products','品牌家具／模型','Products / models']];
  function open(tab='structure',options={}){
   const [,zh,en]=nav.find(([id])=>id===tab);
   openDialog({workspace:({compare:'design-compare',space:'design-space',budget:'design-budget',products:options.workspaceAction||true})[tab]||false,title:t(zh,en),wide:true,body:'<div id="project-content"></div><p id="project-error" class="project-error" role="alert"></p>',actions:[{label:options.onClose?t('返回清单','Back to checklist'):t('关闭','Close')}],
@@ -290,9 +290,9 @@ function spaceIssueVolumes(plan,furniture,item,passage=800){
  }
  function budgetNavigation(active){
   return `<div class="actions budget-navigation" role="group" aria-label="${t('预算与采购视图','Budget and procurement views')}">
-   <button type="button" class="btn" data-budget-view="budget" aria-pressed="${active==='budget'}">${t('预算明细','Budget items')}</button>
-   <button type="button" class="btn" data-budget-view="orders" aria-pressed="${active==='orders'}">${t('订单台账','Order ledger')}</button>
-   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('模型采购参考','Model purchase reference')}</button>
+   <button type="button" class="btn" data-budget-view="budget" aria-pressed="${active==='budget'}">${t('工程预算','Budget items')}</button>
+   <button type="button" class="btn" data-budget-view="purchases" aria-pressed="${active==='purchases'}">${t('家具家电采购清单','Furniture & appliance list')}</button>
+   <button type="button" class="btn" data-budget-view="orders" aria-pressed="${active==='orders'}">${t('订单与到货','Orders & receipts')}</button>
    <button type="button" class="btn" data-price-details>${t('计价依据','Price sources')}</button>
    <button type="button" class="btn" data-material-specs>${t('材料规格与损耗','Material pricing')}</button></div>`;
  }

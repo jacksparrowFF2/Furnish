@@ -13,7 +13,7 @@ const profiles=[
  ['section','#ceiling-editor','吊顶设计','部件截面',[['尺寸','.ceiling-controls details'],['节点','.ceiling-node-fields'],['灯带','[data-ceiling-light-controls]'],['截面','.ceiling-canvases']]],
  ['network','#net-report','水电与灯光','网络分析',[['查看方案','#net-first'],['比较方案','#net-second'],['报告','#net-pages']]],
  ['utilities','.ut-panel','水电与灯光','管线工作区',[]],
- ['solar','#sun-latitude','入住体验','日照设置',[]],
+ ['solar','#sun-latitude','效果与表现','日照设置',[]],
  ['occupancy','#stay-go','入住体验','模拟入住',[]],
  ['recap','#stay-review','入住体验','入住回顾',[]],
  ['living','[data-living="review"]','校核','全屋体检',[]],
@@ -130,6 +130,13 @@ function mount(){
  if(key==='prices')dispose=filterRows(host,'article','查找材料或商品',body);
  if(key==='products')dispose=filterRows(host,'article','按产品或问题筛选',body);
  if(key==='slides')dispose=filterRows(host.querySelector('.presentation-list'),'li','查找讲解页',host.querySelector('.presentation-columns section'));
+ // Only the stage controls run the editor's draft guard before replacing its workspace.
+ if(shell.classList.contains('stage-workspace')&&['cabinet','tiles','ceiling','section'].includes(key)){
+  const inactive=[...document.querySelectorAll('.project-bar > :not(#project-flow)')].filter(el=>!el.inert);
+  inactive.forEach(el=>el.inert=true);
+  const release=dispose;
+  dispose=()=>{inactive.forEach(el=>el.inert=false);release?.();};
+ }
 }
 function services(panel){
  const list=panel.querySelector('.electrical-panel');

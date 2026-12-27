@@ -398,3 +398,16 @@ body:has(.side-tools #fab.show) #toast{bottom:188px}
 #panel .gap-readings .nm small{font-weight:400}
 #panel .gap-readings .nm{min-width:0}
 #tool-status{color:var(--s-ink);font-weight:600}
+
+/* Large editors share the main work area's bounds. Only explicit full screen covers navigation. */
+#dlg.stage-workspace[data-studio]>.dlg-box{width:100%;max-width:100%;height:100%;max-height:100%}
+#dlg.stage-workspace:has(>.builder-fullscreen){position:fixed;inset:0;z-index:1100}
+#dlg.stage-workspace[data-studio] .dlg-head{padding:8px 14px;flex-wrap:wrap;gap:8px}
+#dlg.stage-workspace[data-studio] #dlgBody{padding:12px 16px}
+#dlg.stage-workspace[data-studio] .dlg-actions{padding:8px 16px}
+#dlg .lr-categories{display:flex;gap:6px;flex-wrap:wrap}
+#dlg .lr-categories .btn{gap:8px;justify-content:space-between;flex:1 0 auto;padding:10px 12px}
+#dlg .lr-categories b{font-variant-numeric:tabular-nums}
+#dlg .lr-categories [aria-pressed=true],#dlg .ut-current{background:var(--accent-soft);color:var(--accent-ink);box-shadow:inset 0 0 0 1px var(--accent)}
+#dlg .ut-current{scroll-margin-block:64px}
+#material-panel [data-material-layout]{justify-self:start}

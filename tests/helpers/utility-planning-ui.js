@@ -7,6 +7,9 @@ module.exports=async(p,V)=>{
   await p.evaluate(async w=>{w.updatedAt=Date.now();localStorage.setItem('huxing-design-v'+w.v,JSON.stringify(w));await FurnishStorage.write(w);},workspace);
   await p.reload();await p.waitForFunction(()=>!repositoryBooting);
  }
+ const asset=require('../../src/io/model-assets.js').local('panel-bull-g12-blender-asset.js');
+ const install=data=>{window.FurnishPanelBullG12Asset=data;};
+ await p.addInitScript(install,asset);await p.evaluate(install,asset);
  const click=id=>p.click('#ut-'+id),check=async()=>{assert.deepEqual(errors,[]);assert.equal(await p.innerText('#ut-error'),'');};
  const open=async()=>{await p.click('[data-project-action="design-services"]');await p.click('[data-project-action="design-utilities"]');};
  const count=()=>p.evaluate(()=>[state.wireRoutes?.length||0,state.siteBook?.routes.length||0]);
@@ -39,6 +42,20 @@ module.exports=async(p,V)=>{
  assert.equal(await p.evaluate(()=>state.wireRoutes[0].name),'测试回路');
  await open();
  await click('tab2');await p.fill('#ut-rate0','20');await check();await V.screenshot('bill');
+ assert.equal(await p.locator('#ut-print').count(),0);
+ await click('deliver');assert(await p.isVisible('#ut-saved'),await p.innerText('#toast'));await check();
+ assert.equal(await p.inputValue('#ut-rate0'),'20');
+ assert.equal(await p.locator('#ut-create').count(),0);
+ await click('tab1');
+ assert.equal(await p.locator('[data-ut-bends],[data-ut-name]').count(),0);
+ await p.selectOption('#ut-system','cold');
+ await p.click('[data-ut-design]');
+ assert(await p.isVisible('.ut-current'));
+ await p.click('[data-ut-name]');await p.fill('#ut-new-name','交底返回验收');await click('change');
+ assert.equal(await p.innerText('#dlgTitle'),'水电交底');
+ assert.equal(await p.inputValue('#ut-system'),'cold');
+ assert.match(await p.innerText('.ut-current'),/交底返回验收/);
+ await p.selectOption('#ut-system','');await click('tab2');
  if(V.mode!=='desktop'){
   for(const type of ['print','dxf','csv']){
    const event=p.waitForEvent('download',{timeout:6000});
