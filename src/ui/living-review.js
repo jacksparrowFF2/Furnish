@@ -7,28 +7,28 @@ function map(polys,content,cls=''){
  const [x,y,X,Y]=G.bbox(polys.flat()),pad=Math.max(X-x,Y-y)*.04;
  return `<svg class="${cls}" viewBox="${x-pad} ${y-pad} ${X-x+2*pad} ${Y-y+2*pad}">${polys.map(p=>`<polygon points="${p.join(' ')}" fill="white" stroke="#708680" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join('')}${content}</svg>`;
 }
-function open({findings=[],profile={},tab=0}={}){
+function open({findings=[],profile={},view='review',back}={}){
  const plan=FurnishProject.effectivePlan(PLAN,state),rooms=plan.rooms.filter(r=>r.counted!==false),before=snap(),planId=PLAN.id;
- const catalog=FurnishCatalogData.library.flatMap(c=>c.items).filter(it=>FurnishProducts.definition(it[0])?.downlight);
+ const lighting=view==='lights',routing=view==='path';
+ const title=lighting?'智能排灯':routing?'生活动线与站位':'全屋体检';
+ const catalog=lighting&&FurnishCatalogData.library.flatMap(c=>c.items).filter(it=>FurnishProducts.definition(it[0])?.downlight);
  const q=id=>$('#lr-'+id),value=id=>Number(q(id).value);
  let report,person,results;
  const floors=Object.values(plan.floorFinish?.areas||{}).map(r=>r.finishedZ).filter(Number.isFinite);
  const bottom=profile.bottom??(floors.length?Math.max(...floors):0);
- const tabs=['全屋体检','生活动线','智能排灯'];
- openDialog({title:'方案体检与排灯',wide:true,actions:[{label:'关闭'}],body:`<div class="living-review">
-  <div class="actions">${tabs.map((title,i)=>`<button class="btn" id="lr-tab${i}">${title}</button>`).join('')}</div>
-  <div id="lr-profile" class="lr-fields">${number('width','通行宽度 mm',profile.width??550,200,1200)}${number('height','身高 mm',profile.height??1700,500,2400)}${number('reach','平面触及 mm',profile.reach??650,200,1500)}${number('bottom','通行底标高 mm',bottom,-2000,2000)}<button class="btn" id="lr-refresh">重新体检</button></div>
-  <div id="lr-error" role="alert" class="project-error"></div>
-  <div id="lr-0"></div>
-  <div id="lr-1" hidden></div>
-  <div id="lr-2" hidden>
+ const body=lighting?`<div id="lr-lights">
    <div class="lr-fields"><label>房间<select id="lr-room">${options(rooms.map(r=>r.name||r.id))}</select></label><label>筒灯<select id="lr-type">${options(catalog.map(it=>it[1]))}</select></label>
    ${number('cols','每行数量',3,1,8)}${number('rows','行数',2,1,8)}${number('gap','最小边距 mm',600,50,10000)}
    ${number('dx','横距 · 0 均分',0,0,20000)}${number('dy','纵距 · 0 均分',0,0,20000)}
    ${number('mount','无平顶灯底 mm',2500,100,20000)}${number('plane','工作面标高 mm',750,0,20000)}${number('target','目标均值 lx',150,1,5000)}
    <button class="btn primary" id="lr-generate">比较阵列</button></div>
    <p class="muted">按房间外框居中，间距单位 mm。自动匹配平顶，排除冲突点。保留原灯和按键，新增灯需另行关联。仅估算本房间筒灯直射光，不含遮挡、反射与日光。无标称光通量时使用预览值。绿点为新灯，红叉为排除点，黄色深浅表示相对目标的照度。</p>
-   <div id="lr-results" class="lr-options"></div></div></div>`,onOpen:install});
+   <div id="lr-results" class="lr-options"></div></div>`:`
+  <div id="lr-profile" class="lr-fields">${number('width','通行宽度 mm',profile.width??550,200,1200)}${number('height','身高 mm',profile.height??1700,500,2400)}${number('reach','平面触及 mm',profile.reach??650,200,1500)}${number('bottom','通行底标高 mm',bottom,-2000,2000)}<button class="btn" id="lr-refresh">${routing?'更新站位':'重新体检'}</button></div>
+  <div id="lr-output"></div>`;
+ const actions=back?[{label:'返回入住回顾',fn:()=>{back();return false;}}]:[];
+ openDialog({title,wide:true,actions,body:`<div class="living-review" data-living="${view}">
+  <div id="lr-error" role="alert" class="project-error"></div>${body}</div>`,onOpen:install});
  function safe(fn){
   return ()=>{
    try{
@@ -39,27 +39,26 @@ function open({findings=[],profile={},tab=0}={}){
   };
  }
  function install(){
-  tabs.forEach((_,i)=>q('tab'+i).onclick=()=>{
-   tabs.forEach((_,j)=>{q(j).hidden=i!==j;q('tab'+j).classList.toggle('primary',i===j);q('tab'+j).setAttribute('aria-pressed',String(i===j));});
-   q('profile').hidden=i===2;q('error').textContent='';
-   if(i!==2&&!report)q('refresh').click();
-  });
-  q('refresh').onclick=safe(refresh);
-  q('profile').oninput=()=>{report=null;q(0).textContent=q(1).textContent='参数已变更，请重新体检。';};
+  if(!lighting){
+   q('refresh').onclick=safe(refresh);
+   q('profile').oninput=()=>{q('output').textContent=routing?'参数已变更，请更新站位。':'参数已变更，请重新体检。';};
+   q('refresh').click();
+   return;
+  }
   function previewRoom(){
    const room=rooms[value('room')];
    results=null;
    q('results').innerHTML=room?'<article class="lr-card"><b>'+esc(room.name||room.id)+' · 房间轮廓</b>'+map([room.poly],'')+'</article>':'';
   }
-  q(2).oninput=previewRoom;
+  q('lights').oninput=previewRoom;
   previewRoom();
   q('generate').onclick=safe(generate);
-  q('tab'+tab).click();
  }
  function refresh(){
   for(const field of q('profile').querySelectorAll('input'))if(!field.reportValidity())return;
   person={width:value('width'),height:value('height'),reach:value('reach'),bottom:value('bottom')};
   report=L.review(plan,state,person);
+  if(routing)return routes();
   const rows=report.rows.concat(FurnishProject.review(plan,state).filter(v=>!v.ignored).map(v=>({...v,level:v.pending?'待确认':v.kind==='passage'?'风险':'冲突',group:'空间'})));
   rows.unshift(...findings.map(r=>({...r,level:'待确认',group:'模拟入住',name:getF(r.id)?.name||'体验站位'})));
   const levels=['冲突','风险','待确认'];
@@ -70,7 +69,7 @@ function open({findings=[],profile={},tab=0}={}){
    const f=getF(r.id),room=f?rooms.find(v=>G.inPoly(f.cx,f.cy,v.poly)):rooms.find(v=>v.id===r.id);
    return {room,label:[room?.name,f&&('X '+Math.round(f.cx)+' / Y '+Math.round(f.cy))].filter(Boolean).join(' · ')};
   });
-  q(0).innerHTML=`<div class="lr-summary">${levels.map(k=>k+' '+rows.filter(r=>r.level===k).length).join('　 · 　')}　 / 　${report.points.length} 个操作点</div>
+  q('output').innerHTML=`<div class="lr-summary">${levels.map(k=>k+' '+rows.filter(r=>r.level===k).length).join('　 · 　')}　 / 　${report.points.length} 个操作点</div>
   <div class="lr-fields"><select aria-label="房间筛选" id="lr-area">${options(['全部房间',...rooms.map(r=>r.name||r.id)])}</select><select aria-label="类别" id="lr-filter">${options(groups)}</select><select aria-label="等级" id="lr-level">${options(['全部等级',...levels])}</select></div>
   <p class="muted">空间项沿用未确认的空间核对结果。站位按统一绝对底标高 ${person.bottom} mm、门扇打开、家具正面及开启范围估算。人体参数仅用于本次预演。高度待核 ${report.pending.length} 项，未完整建模 ${report.unmodeled.length} 项。</p><div id="lr-list"></div>`;
   function filter(){
@@ -90,12 +89,11 @@ function open({findings=[],profile={},tab=0}={}){
    FurnishWorkspace.locateIssue(issue);
   })();}
   q('area').onchange=q('filter').onchange=q('level').onchange=filter;filter();
-  routes();
  }
  function routes(){
   const points=report.points,labels=options(points.map(p=>(rooms.find(r=>r.id===p.roomId)?.name||'')+' · '+p.kind+' / '+p.name));
   const scenes=L.scenarios(points);
-  q(1).innerHTML=`<div class="lr-fields"><label>场景<select id="lr-scene">${options(scenes.map(s=>s.name))}</select></label>
+  q('output').innerHTML=`<div class="lr-fields"><label>场景<select id="lr-scene">${options(scenes.map(s=>s.name))}</select></label>
    <label>起点<select id="lr-from">${labels}</select></label><label>终点<select id="lr-to">${labels}</select></label>
    <button class="btn primary" id="lr-run">检查动线</button><button class="btn" id="lr-all">检查全部场景</button></div>
    <p class="muted">按场景预选首个匹配点，可另选起终点。门扇按打开状态，家具沿用当前姿态。扫地机按直径 360、高 100 mm 圆包络预演。未模拟跨坎及转身。</p><div id="lr-path"></div>`;
@@ -141,7 +139,7 @@ function open({findings=[],profile={},tab=0}={}){
  function generate(){
   const room=rooms[value('room')],it=catalog[value('type')];
   if(!room||!it)throw Error('请先选择有效的房间与灯具。');
-  for(const field of q(2).querySelectorAll('input'))if(!field.reportValidity())return;
+  for(const field of q('lights').querySelectorAll('input'))if(!field.reportValidity())return;
   const config=Object.fromEntries(['cols','rows','gap','dx','dy','mount','plane','target'].map(k=>[k,value(k)]));
   results=FurnishLightArray.compare(plan,state,room,config,(x,y)=>createCatalogFurniture(it,x,y)[0]);
   q('results').innerHTML=results.map((r,i)=>{

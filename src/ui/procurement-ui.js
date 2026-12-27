@@ -161,7 +161,7 @@
    results.scrollTop=scroll;
    renderDetails();
   }
-  openDialog({workspace:'design-budget',title:tr('工程预算与采购','Budget and procurement'),body,onOpen:()=>{
+  openDialog({workspace:'design-budget',title:tr('模型采购参考','Model purchase reference'),body,onOpen:()=>{
    FurnishWorkspace.bindBudgetNavigation('purchases',{views,capture:()=>capture()});
    const search=$('#purchase-search'),status=$('#purchase-filter'),rows=$('#purchase-rows');
    status.value=filter;

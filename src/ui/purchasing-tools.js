@@ -151,7 +151,7 @@ function open({views={},resume,purchaseItems}={}){
   selectOrder(ledger.orders[index]?.id??ledger.orders.at(-1)?.id??null);
   toast(t('已删除订单，可撤销。','Order removed; undo available.'));
  }
- openDialog({workspace:'design-budget',title:t('工程预算与采购','Budget and procurement'),body,onOpen:()=>{
+ openDialog({workspace:'design-budget',title:t('订单台账','Order ledger'),body,onOpen:()=>{
    FurnishWorkspace.bindBudgetNavigation('orders',{views,capture:()=>(nextViews,{purchaseItems}={})=>open({views:nextViews,resume:{activeId,tab,drafts},purchaseItems})});
    $('#purchase-csv').onclick=exportCSV;
    $('#purchase-new').onclick=()=>{

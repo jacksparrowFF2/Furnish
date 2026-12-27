@@ -32,10 +32,10 @@
 #dlg[data-studio] .lr-row{box-shadow:none;border-radius:4px;margin:0;border:0;border-bottom:1px solid var(--line);padding:12px;background:var(--panel)}
 #dlg[data-studio] .lr-row:hover{background:var(--soft)}
 #dlg[data-studio] .lr-summary{background:var(--soft);border-inline-start:3px solid var(--accent-ink);padding:12px;font-variant-numeric:tabular-nums}
-#dlg[data-studio] .living-review>.actions:first-child{position:sticky;top:0;z-index:2;background:var(--panel);padding:8px;border-bottom:1px solid var(--line)}
 #dlg[data-studio] .living-review .lr-fields{align-items:end;gap:10px;padding:12px;background:var(--panel);margin:0 0 8px}
 #dlg[data-studio] .living-review .lr-fields label{font-size:12px;color:var(--muted)}
 #dlg[data-studio] .ut-panel{max-width:1500px;margin:auto}
+#dlg[data-studio] .ut-panel>.actions:first-child{position:sticky;top:0;z-index:2;background:var(--panel);padding:8px;border-bottom:1px solid var(--line)}
 #dlg[data-studio] :is(.purchase-table,.project-table,#ut-bill table,.delivery-ledger table){font-variant-numeric:tabular-nums}
 #dlg[data-studio] :is(.purchase-table,.project-table,#ut-bill table,.delivery-ledger table) th{background:var(--soft);color:var(--ink);font-weight:600}
 #dlg[data-studio] .purchase-browser{gap:12px}
@@ -84,10 +84,14 @@
  #wardrobe-planner .wardrobe-placement{grid-template-columns:minmax(0,1fr)}
  #wardrobe-planner .wardrobe-compare{grid-template-columns:minmax(0,1fr)}
  #dlg[data-studio=living] .living-review{display:grid;grid-template-columns:255px minmax(0,1fr);gap:12px}
- #dlg[data-studio=living] .living-review>.actions,#lr-error{grid-column:1/-1}
- #dlg[data-studio=living] #lr-profile{grid-column:1;grid-row:3;display:flex;flex-direction:column;align-items:stretch;align-self:start;position:sticky;top:54px}
- #dlg[data-studio=living] :is(#lr-0,#lr-1,#lr-2){grid-column:2;grid-row:3;min-width:0}
- #dlg[data-studio=living] #lr-profile[hidden]{display:none}
+ #dlg[data-studio=living] #lr-error{grid-column:1/-1}
+ #dlg[data-studio=living] #lr-error:empty{display:none}
+ #dlg[data-studio=living] #lr-profile{grid-column:1;display:flex;flex-direction:column;align-items:stretch;align-self:start;position:sticky;top:0}
+ #dlg[data-studio=living] #lr-output{grid-column:2;min-width:0}
+ #dlg[data-studio=living] #lr-lights{grid-column:1/-1;min-width:0}
+ #dlg[data-studio=living] #lr-results .lr-card:only-child svg{height:clamp(250px,48vh,620px)}
+ #dlg[data-studio=living] #lr-results .lr-card:has([data-apply-lamps]) svg{height:clamp(185px,32vh,420px)}
+ #dlg[data-studio=living] #lr-path .lr-map{height:clamp(310px,55vh,720px)}
  #dlg[data-studio] #ut-create:not([hidden]){display:grid;grid-template-columns:minmax(400px,40%) minmax(0,1fr);gap:10px}
  #ut-create>*{grid-column:1}
  #ut-create #ut-preview-body{grid-column:2;grid-row:1/span 6}
@@ -186,7 +190,6 @@
  .task-point-list #electrical-list-dock{flex:1;margin:0}
  .task-point-list aside.lib>.sidebar-heading, .task-point-list #lib{display:none!important}
  .app:has(>:is(#delivery-workspace,#dlg.stage-workspace):not([hidden])) #project-stage-actions{min-height:48px}
- #dlg[data-studio=living] .living-review:has(#lr-profile[hidden]) #lr-2{grid-column:1/-1}
 }
 #dlg[data-studio] .dlg-head #editor-strip{min-width:0;margin-left:auto;background:transparent;color:inherit;border:0;padding:0;flex:0 1 auto}
 #dlg[data-studio] .dlg-head #editor-strip .btn,#lighting-preview .lighting-head .btn,#blender-dock .blender-dock-head .btn{border:1px solid var(--shell-line);background:var(--shell-2);color:var(--shell-ink)}

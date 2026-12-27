@@ -279,7 +279,7 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
     returning=false;
     if(inline&&item.action!=='manual'){suspended=true;workspace.hidden=true;}
     try{
-     const reviewTask=FurnishReadiness.follow(item,resume,{returnLabel:'返回图页核对'});
+     const reviewTask=FurnishReadiness.follow(item,resume,{workspace:onClose?'design-space':'delivery-draw',returnLabel:'返回图页核对'});
      if(inline&&item.action==='manual')issueEditor=$('#presentation-issue-text');
      await reviewTask;
     }
@@ -319,7 +319,7 @@ function open({onClose,initialSheet,initialFormat,zoom='100',expandedReview,revi
   workspace.setAttribute('aria-labelledby','contractor-heading');
   workspace.innerHTML=body;
   bind();
- }else openDialog({workspace:onClose?'design-impact':'delivery-draw',title:tr('施工交底图册','Contractor drawings'),wide:true,onClose:()=>{if(returning)onClose?.();},body,
+ }else openDialog({workspace:onClose?'design-space':'delivery-draw',title:tr('施工交底图册','Contractor drawings'),wide:true,onClose:()=>{if(returning)onClose?.();},body,
   actions:[{label:onClose?tr('返回清单','Back to checklist'):tr('关闭','Close')},{label:tr('刷新预览','Refresh preview'),fn:refresh},{label:tr('下载 DXF','Download DXF'),fn:()=>save('dxf')},{label:tr('下载打印图册','Download printable set'),cls:'primary',fn:()=>save('html')}],onOpen:bind});
  if(reviewFocus){
   const region=find('#'+reviewFocus.container);

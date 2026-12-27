@@ -488,13 +488,14 @@ function cmdSource(){
     A(curTheme() === 'dark' ? 'sun' : 'moon', curTheme() === 'dark' ? '切换为亮色主题' : '切换为暗色主题', curTheme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', () => setTheme(curTheme() === 'dark' ? 'light' : 'dark')),
     A('eye', ui.layers.furn ? '隐藏家具图层' : '显示家具图层', ui.layers.furn ? 'Hide furniture layer' : 'Show furniture layer', () => setLayer('furn', !ui.layers.furn)),
     A('warn', ui.layers.collide ? '关闭碰撞检查' : '开启碰撞检查', ui.layers.collide ? 'Turn off collision check' : 'Turn on collision check', () => setLayer('collide', !ui.layers.collide)),
-    A('download', '网络分析报告', 'Network report', () => openNetworkReport()),
     A('download', '导出图片', 'Export image', exportPNG), A('download', '导出报价清单 CSV', 'Export quote CSV', exportCSV),
     A('download', '导出方案 JSON', 'Export plan JSON', () => $('#exportJson').click()), A('file', '打印平面图', 'Print plan', () => window.print()),
     A('copy', '复制分享链接', 'Copy share link', () => $('#shareLink').click()), A('full', '全屏', 'Fullscreen', toggleFullscreen, 'Shift F'),
     A('trash', '清空布置', 'Clear layout', clearLayout),
   ];
-  items.push(...(window.FurnishTaskNavigation?.commands()||[]));
+  const tools=window.FurnishTaskNavigation?.commands()||[];
+  if(!tools.length)items.push(A('download', '网络分析报告', 'Network report', () => openNetworkReport()));
+  items.push(...tools);
   STYLES.forEach(s => items.push({g:tr('风格', 'Styles'), icon:'palette', zh:`预览风格：${s.zh}`, en:`Preview style: ${s.en}`, run:() => applyStyle(s.id)}));
   PLANS.forEach(p => items.push({g:tr('户型', 'Plans'), icon:'home', zh:`切换户型：${p.name}`, en:`Switch plan: ${p.en}`, run:() => setPlan(p.id), key:p.id === PLAN.id ? tr('当前', 'current') : ''}));
   ROOMS.forEach(r => items.push({g:tr('房间', 'Rooms'), icon:'target', zh:`定位房间：${state.rooms[r.id].name}`, en:`Go to room: ${EN(state.rooms[r.id].name)}`,
@@ -505,7 +506,15 @@ function cmdSource(){
   return items;
 }
 function openCmd(){
-  closeCtx(); closeDialog();
+  closeCtx();
+  if(!$('#dlg').hidden){
+    // Keep editor drafts and return callbacks alive while searching.
+    const search=$('#editor-strip input[type="search"]');
+    if(search){search.focus();search.select();}
+    else toast(tr('请先关闭当前窗口，再搜索命令','Close this window before searching commands'));
+    return;
+  }
+  cmdSel=0;
   cmdItems = cmdSource(); $('#cmd').hidden = false;
   const inp = $('#cmdIn'); inp.value = ''; renderCmd(); inp.focus();
 }

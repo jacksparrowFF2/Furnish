@@ -21,25 +21,25 @@ function diagram(plan,lines){
     ${[l.path[0],l.path.at(-1)].map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="${pad*.24}" stroke="${color}" fill="${i?color:'white'}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</g>`;
   }).join('')}</svg>`;
 }
-function open(delivery=false,deviceId){
+function open(delivery=false,deviceId,back){
  const device=deviceId&&getF(deviceId);
  if(FurnishWiringUI.hasDraft()||FurnishWaterUI.hasDraft())return toast('请先保存或取消当前管线草稿。');
  const plan=FurnishProject.effectivePlan(PLAN,state),before=snap(),owner=PLAN.id;
  const q=id=>$('#ut-'+id),value=id=>q(id).value;
  let boxes,review,ports=[],shown=[],rates=new Map(),choices=[];
- const tabs=['生成路径','回路与核对','算量与交底'];
+ const tabs=delivery?[[2,'算量与交底'],[1,'回路与核对']]:[[0,'生成路径'],[1,'回路与核对'],[2,'算量与交底']];
  const endpoint=(key,text)=>`<div class="lr-fields"><label>${text}<select id="ut-${key}"></select></label>${['x','y','z'].map(k=>input(key+k,k==='z'?'绝对 Z':k.toUpperCase())).join('')}</div>`;
- openDialog({workspace:delivery?'delivery-utilities':'design-services',title:delivery?'水电交底':'水电规划与施工交底',wide:true,actions:[{label:'关闭'}],body:`<div class="living-review ut-panel">
-  <div class="actions">${tabs.map((t,i)=>`<button class="btn" id="ut-tab${i}">${t}</button>`).join('')}</div>
+ openDialog({workspace:delivery?'delivery-utilities':'design-services',title:delivery?'水电交底':'水电规划与算量',wide:true,actions:back?[{label:'返回入住回顾',fn:()=>{back();return false;}}]:[{label:'关闭'}],body:`<div class="living-review ut-panel">
+  <div class="actions">${tabs.map(([i,t])=>`<button class="btn" id="ut-tab${i}">${t}</button>`).join('')}</div>
   <div role="alert" id="ut-error" class="project-error"></div>
-  <section id="ut-create">
+  ${delivery?'':`<section id="ut-create">
    <div class="lr-fields"><label>系统<select id="ut-kind">${systemOptions(U.kinds)}</select></label>
    ${input('name','回路或管段名称','','text')}${input('level','走线标高 mm',2400)}${input('diameter','外径 mm',20)}</div>
    ${endpoint('a','起点')}${endpoint('b','终点')}
    <p id="ut-tip" class="muted"></p>
    <div class="actions"><button id="ut-preview" class="btn primary">比较走法</button><span class="muted">仅预览，所有尺寸为 mm</span></div>
    <div id="ut-preview-body"></div>
-  </section>
+  </section>`}
   <div id="ut-saved" hidden>
    <div class="lr-fields"><label>系统<select id="ut-system"><option value="">全部系统</option>${systemOptions(Object.keys(B.kinds))}</select></label>
     <label>回路或管段<select id="ut-group"></select></label>
@@ -60,9 +60,10 @@ function open(delivery=false,deviceId){
   };
  }
  function install(){
-  tabs.forEach((_,i)=>q('tab'+i).onclick=guarded(()=>{
-   tabs.forEach((_,j)=>{q('tab'+j).classList.toggle('primary',i===j);q('tab'+j).setAttribute('aria-pressed',String(i===j));});
-   q('create').hidden=i!==0;q('saved').hidden=i===0;q('report').hidden=i!==1;q('bill').hidden=i!==2;
+  tabs.forEach(([i])=>q('tab'+i).onclick=guarded(()=>{
+   tabs.forEach(([j])=>{q('tab'+j).classList.toggle('primary',i===j);q('tab'+j).setAttribute('aria-pressed',String(i===j));});
+   if(!delivery)q('create').hidden=i!==0;
+   q('saved').hidden=i===0;q('report').hidden=i!==1;q('bill').hidden=i!==2;
    q('find').hidden=i!==1;
    if(i){
     if(!review){review=U.inspect(plan,state,boxes??=U.obstacles(plan,state));groups();}
@@ -70,14 +71,17 @@ function open(delivery=false,deviceId){
    }
   }));
   q('query').oninput=guarded(render);
-  q('kind').onchange=guarded(setSystem);
-  q('create').oninput=e=>{if(!e.target.closest('#ut-preview-body')){choices=[];showEndpoints();}};
-  q('preview').onclick=guarded(preview);
+  if(!delivery){
+   q('kind').onchange=guarded(setSystem);
+   q('create').oninput=e=>{if(!e.target.closest('#ut-preview-body')){choices=[];showEndpoints();}};
+   q('preview').onclick=guarded(preview);
+   q('kind').onchange();
+  }
   q('system').onchange=guarded(()=>{groups();render();});
   for(const id of ['group','status'])q(id).onchange=guarded(render);
   q('view').onclick=guarded(()=>view(shown));
   if(device)q('device').onchange=guarded(render);
-  q('kind').onchange();q('tab'+(delivery?2:device?1:0)).click();
+  q('tab'+(delivery?2:device?1:0)).click();
  }
  function setSystem(){
   const kind=value('kind'),wire=kind==='network'||kind==='power',control=kind==='control';

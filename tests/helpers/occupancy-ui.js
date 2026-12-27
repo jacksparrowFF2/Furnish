@@ -60,6 +60,9 @@ module.exports=async(p,V)=>{
  assert.deepEqual(await snapshot(),before);check();await V.screenshot('summary');
  await p.click('#stay-review');await p.waitForSelector('#lr-list');
  assert.match(await p.innerText('#lr-list'),/模拟入住.*|现场复核/);check();
+ await p.getByRole('button',{name:'返回入住回顾'}).click();
+ await p.click('#stay-utilities');await p.waitForSelector('#ut-create');
+ await p.getByRole('button',{name:'返回入住回顾'}).click();await p.waitForSelector('#stay-review');
  await p.evaluate(async()=>{closeDialog();await setView('3d');await View3D.automationReady();});
  await p.click('[data-project-action="design-experience"]');await p.click('[data-project-action="design-stay"]');await p.click('#stay-go');
  await p.waitForSelector('#stay[open]');await p.click('#stay-finish');

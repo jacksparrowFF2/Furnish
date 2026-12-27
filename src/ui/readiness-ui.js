@@ -17,7 +17,7 @@
    return `<article><div><b>${esc(title)}</b><p>${esc(item.message)}</p></div><button class="btn" data-readiness-action="${index}" data-kind="${item.kind}" data-object-id="${esc(item.id??'')}">${label}</button></article>`;
   }).join('');
  }
- function follow(item,done,{returnLabel='返回核对'}={}){
+ function follow(item,done,{returnLabel='返回核对',workspace='delivery-report'}={}){
   const origin={store,work:state,plan:PLAN.id,caseId:FurnishDesign.activeDesign(store,PLAN.id)?.id};
   const back=()=>{if(store===origin.store&&state===origin.work&&PLAN.id===origin.plan&&FurnishDesign.activeDesign(store,PLAN.id)?.id===origin.caseId)done();};
   if(item.survey)return FurnishDesignUI.reviewSurveyItem(item.survey,back);
@@ -33,7 +33,7 @@
   if(item.action==='product'){
    return FurnishDesignUI.reviewDesignItem(onClose=>{
     focusItem(item.id);
-    FurnishWorkspace.open('products',{productId:item.id,onClose,workspaceAction:'delivery-report'});
+    FurnishWorkspace.open('products',{productId:item.id,onClose,workspaceAction:workspace});
    },back,{...restore,inDialog:true});
   }
   return FurnishDesignUI.reviewDesignItem(()=>FurnishWorkspace.locateIssue(item.issue),back,restore);
@@ -51,7 +51,7 @@
     if(!button)return;
     returning=false;
     const index=Number(button.dataset.readinessAction),scroll=$('#dlgBody').scrollTop;
-    follow(items[index],()=>open({scope,onClose,workspace,resume:{index,id:items[index].id,scroll}}),{returnLabel:'返回成果核对'});
+    follow(items[index],()=>open({scope,onClose,workspace,resume:{index,id:items[index].id,scroll}}),{workspace,returnLabel:onClose?'返回成果核对':'返回校核'});
    }});
   if(resume){
    const buttons=[...$('#delivery-review-rows').querySelectorAll('[data-readiness-action]')];

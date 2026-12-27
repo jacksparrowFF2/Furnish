@@ -212,7 +212,7 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
  await check('occupancy',async()=>{
   await design('experience');await tool('design-stay');await p.selectOption('#stay-plan','2');await click('#stay-go');
   await p.locator('#stay[open]').waitFor({timeout:60000});await click('#stay-note');await click('#stay-finish');
-  await click('#stay-review');await capture('occupancy','#lr-list');await click('#lr-tab1');await click('#lr-all');
+  await click('#stay-review');await capture('occupancy','#lr-list');await click('#dlgActions button');await p.locator('#stay-review').waitFor();await close();await tool('path','experience');await click('#lr-all');
   await capture('routes','#lr-path .lr-row');await close();await p.evaluate(()=>setView('2d'));
  },false);
  await check('site',async()=>{

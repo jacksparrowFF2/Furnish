@@ -111,6 +111,32 @@ async function walk(page,job,mode,copy,surveyCopy,impactCopy,download,chooseFile
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
  await ready(page);
+ if(process.argv.includes('--impact-navigation')){
+  await stage(page,'source');
+  await chooseFile(impactCopy.file);
+  await page.getByRole('button',{name:'导入并打开',exact:true}).click();
+  await page.locator('#dlg').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>!switching&&PLAN.id==='custom_impact');
+  await stage(page,'design');
+  await page.evaluate(id=>mutate(()=>{state.architecture.draft.walls.find(w=>w.id===id).thickness=220;}),impactCopy.wall);
+  const check=()=>page.locator('#project-stage-actions [data-project-action="design-space"][aria-current="page"]').waitFor();
+  await require('./helpers/workspace-menu.cjs')(page)('design-impact','space');
+  await check();
+  await page.locator('#renovation-impact-list [data-kind="wall"]').first().click();
+  await page.locator('.survey-plan-highlight').waitFor();await check();
+  const back=async()=>{
+   await page.getByRole('button',{name:'返回清单',exact:true}).click();
+   await page.locator('#renovation-impact-list').waitFor();await check();
+  };
+  await back();
+  await page.getByRole('button',{name:'转到图页复核',exact:true}).click();
+  await page.locator('#contractor-sheet-preview').waitFor();await check();
+  await page.screenshot({path:path.join(job.dir,mode+'-impact-sheets.png')});
+  await back();await page.locator('#dlgClose').click();
+  assert.deepEqual(errors,[]);
+  console.log('PASS '+mode+' renovation impact → wall and drawing sheets → checklist');
+  return;
+ }
  assert.equal(await page.locator('[data-project-stage]').count(),3);
  assert.equal(await page.locator('#projectWorkspace,#tgSpace,#planBtn').count(),0);
  assert.ok(await page.locator('#fileMenu').isHidden());
@@ -2241,7 +2267,7 @@ async function main(){
    await click();
    assert.equal(await desktop.evaluate(()=>globalThis.testDownload),'completed');
   },nativePicker?chooseNativeFile:undefined,desktop);
-  await switchRegisteredProjects(desktop,page,job,first,second);
+  if(!process.argv.includes('--impact-navigation'))await switchRegisteredProjects(desktop,page,job,first,second);
   await desktop.close();desktop=null;
   browser=await chromium.launch({headless:true,channel:'chrome'});
   const offline=await browser.newPage({viewport:{width:1440,height:960},offline:true});

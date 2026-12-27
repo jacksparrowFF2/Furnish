@@ -81,7 +81,7 @@ function open(preset={}){
      const spots=positions(plan,s);
      const initial=['房间','入户','取物','入户','起夜','起夜'][task],goal=['','开关','做饭','洗衣','如厕','开关'][task];
      const start=spots.find(p=>!p.blocked&&p.kind===initial)||spots.find(p=>!p.blocked);
-     if(!start)throw Error('未找到可用站位，请在方案体检中核对地面标高和通行宽度。');
+     if(!start)throw Error('未找到可用站位，请在全屋体检中核对地面标高和通行宽度。');
      experience({s,plan,driver,spots,start,goal,mode,was3D,owner,source,initial});
     }catch(e){
      driver?.stop();if(!was3D&&is3D())await setView('2d');
@@ -196,16 +196,19 @@ function experience({s,plan,driver,spots,start,goal,mode,was3D,owner,source,init
   done=true;cancelAnimationFrame(frame);abort.abort();shell.close();shell.remove();
   driver.stop();
   if(!was3D&&is3D())await setView('2d');
-  if(owner!==PLAN.id||source!==snap())return toast('当前方案已更改，已结束临时体验。');
+  recap();
+ }
+ function recap(){
+  if(owner!==PLAN.id||source!==snap())return toast('方案已变更，请重新体验。');
   const pending=s.space().pending.length+s.space().unmodeled.length;
   openDialog({title:'入住回顾',wide:true,actions:[{label:'关闭'}],body:`<div class="living-review">
-   <div class="lr-summary">本次记录 ${s.issues.length} 项 · 方案体检 ${s.review.rows.length} 项 · 水电点位待核 ${s.utilities.missing.length} 项</div>
+   <div class="lr-summary">本次记录 ${s.issues.length} 项 · 全屋体检 ${s.review.rows.length} 项 · 水电点位待核 ${s.utilities.missing.length} 项</div>
    <p>体验动作已还原。高度未知或未完整建模 ${pending} 项，通行结果需结合现场复核。关闭后不保存本次记录。</p>
-   <div class="actions"><button id="stay-review" class="btn">方案体检</button><button id="stay-utilities" class="btn">水电规划</button>
+   <div class="actions"><button id="stay-review" class="btn">全屋体检</button><button id="stay-utilities" class="btn">水电规划与算量</button>
     <button id="stay-repeat" class="btn primary">再次体验</button></div>
    ${s.issues.map((r,i)=>`<div class="lr-row"><div>${esc(r.message)}<small>站位 X / Y　${r.at?.map(Math.round).join(' / ')} mm</small></div>
     <button class="btn" data-stay-find="${i}">定位</button></div>`).join('')}</div>`,onOpen:()=>{
-    $('#stay-review').onclick=()=>FurnishLivingUI.open({findings:s.issues,profile:s.person});$('#stay-utilities').onclick=()=>FurnishUtilityUI.open();
+    $('#stay-review').onclick=()=>FurnishLivingUI.open({findings:s.issues,profile:s.person,back:recap});$('#stay-utilities').onclick=()=>FurnishUtilityUI.open(false,undefined,recap);
     $('#stay-repeat').onclick=()=>open(s.person);
     for(const b of document.querySelectorAll('[data-stay-find]'))b.onclick=async()=>{
      const issue=s.issues[b.dataset.stayFind];closeDialog();

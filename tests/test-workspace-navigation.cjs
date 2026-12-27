@@ -30,9 +30,18 @@ async function main(){
     const original=await width();
     await handle.press('ArrowLeft');assert.equal(await width(),original+10);
     await handle.press('ArrowRight');assert.equal(await width(),original);
-    await click('#workspace-search');await page.fill('#cmdIn','智能排灯');
+    await click('#workspace-search');await page.fill('#cmdIn','网络分析报告');
+    assert.equal(await page.locator('#cmdList .cmd-it').count(),1);
+    await page.fill('#cmdIn','水电与灯光 智能排灯');
     assert.ok(await page.locator('#cmdList').getByText('智能排灯').first().isVisible());
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.locator('#lr-room').waitFor();
+    assert.equal(await page.innerText('#dlgTitle'),'智能排灯');
+    await page.fill('#lr-cols','5');await page.keyboard.press('Control+k');
+    assert.ok(await page.locator('#editor-strip input[type=search]').evaluate(el=>el===document.activeElement));
+    assert.equal(await page.inputValue('#lr-cols'),'5');
+    assert.ok(await page.isHidden('#cmd'));
+    await click('#dlgClose');
     await page.evaluate(()=>selectIds([state.furniture[0].id]));
     await click('.property-jumps button:last-child');
     assert.equal(await page.isChecked('#ut-device'),true);
@@ -54,10 +63,23 @@ async function main(){
     await tool('space');await shot('review');
     await page.locator('[data-index-issue]').first().click();
     assert.ok(await page.evaluate(()=>!!ui.sel));
-    await tool('products');await click('#dlgClose');
-    await tool('design-living');await click('#dlgClose');
+    await tool('products');
+    const product=page.locator('#delivery-review-rows [data-kind="spec"]').first();
+    if(await product.isVisible()){
+     await product.click();await page.locator('#prod-select').waitFor();
+     assert.equal(await page.getAttribute('#dlg','data-workspace-action'),'design-space');
+     await click('#dlgClose');await page.locator('#delivery-review-rows').waitFor();
+    }
+    await click('#dlgClose');
+    for(const [id,section,title,selector] of [['design-living','space','全屋体检','#lr-list'],['path','experience','生活动线与站位','#lr-path']]){
+     await tool(id,section);
+     assert.equal(await page.innerText('#dlgTitle'),title);
+     assert.ok(await page.isVisible(selector));
+     assert.equal(await page.locator('#lr-room,[id^=lr-tab]').count(),0);
+     await click('#dlgClose');
+    }
     await action('design-services');await tool('lights');
-    assert.equal(await page.getAttribute('#lr-tab2','aria-pressed'),'true');
+    assert.equal(await page.locator('#lr-profile,#lr-list,#lr-path,[id^=lr-tab]').count(),0);
     await click('#dlgClose');await tool('electrical');
     const dock=page.locator('aside.lib #electrical-list-dock');
     await dock.waitFor();
@@ -85,9 +107,16 @@ async function main(){
     await action('design-canvas');
     await action('design-experience');await tool('capture');
     await page.waitForSelector('#presentation-preview img');
+    assert.equal(await page.getAttribute('#dlg','data-workspace-action'),'design-experience');
     await click('#dlgClose');
     await action('design-canvas');
-    await action('design-budget');await tool('budget');await click('[data-budget-view="orders"]');await click('#dlgClose');
+    await action('design-budget');await tool('budget');
+    assert.equal(await page.innerText('#dlgTitle'),'预算明细');
+    assert.equal(await page.isVisible('.canvas-rail'),false);
+    for(const [view,title] of [['orders','订单台账'],['purchases','模型采购参考']]){
+     await click('[data-budget-view="'+view+'"]');assert.equal(await page.innerText('#dlgTitle'),title);
+    }
+    await click('#dlgClose');await page.locator('.canvas-rail').waitFor();
     await click('[data-project-stage="delivery"]');
     await shot('delivery');
     await click('#contractor-thumbs');
@@ -102,7 +131,10 @@ async function main(){
     assert.equal(await page.evaluate(()=>FurnishPresentationUI.deliveryProgress().generated),0);
     await click('#contractor-clear');await click('#contractor-thumbs');
     await action('delivery-presentation');await click('#presentation-preview-show');await click('#dlgClose');
-    await action('delivery-utilities');await click('#dlgClose');
+    await action('delivery-utilities');
+    assert.equal(await page.locator('#ut-create,#ut-tab0').count(),0);
+    await page.locator('#ut-csv').waitFor();await click('#ut-tab1');await page.locator('#ut-report').waitFor();
+    await click('#dlgClose');
     await action('delivery-report');await click('#dlgClose');
     await action('delivery-records');await shot('records');
     assert.equal(await snapshot(),before);

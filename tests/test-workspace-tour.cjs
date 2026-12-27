@@ -64,7 +64,23 @@ async function main(exercise,{nativeWindow=false}={}){
    passed=true;
    return;
   }
+  await click('[data-project-stage="source"]');await capture('home');
+  await click('[data-project-action="source-library"]');await capture('gallery','#project-home-library');await page.keyboard.press('Escape');
+  for(const step of ['drawing','height','changes','compare','survey','rooms']){
+   await click('button[data-preparation-step="'+step+'"]');await capture('prep-'+step);
+  }
+  if(await page.isVisible('#trace-close'))await click('#trace-close');
+  await click('[data-project-stage="design"]');
+  for(const menu of ['saveMenu','moreMenu','showMenu']){
+   await click('#'+menu+' summary');await capture(menu);await click('#'+menu+' summary');
+  }
+  await click('.rail-tool-menu summary');await capture('canvas-tools','#canvas-tool-pop');await page.keyboard.press('Escape');
+  await click('#bar-create-design');await capture('new-design','#dlg');await close();
+  await click('#bar-manage-designs');await capture('manager','#dlg');
+  await click('#design-manager-tab-history');await capture('history');await close();
+  await click('#workspace-search');await capture('commands','#cmdIn');await page.keyboard.press('Escape');
   await design('canvas');await capture('furniture');
+  await tool('library');await capture('library');
   await page.evaluate(()=>selectIds([state.furniture[0].id]));await capture('properties');
   await editor('wardrobe');
   for(const type of new Set(info.cabinets.map(f=>f.type))){
@@ -76,7 +92,11 @@ async function main(exercise,{nativeWindow=false}={}){
   } // cabinets
   await page.evaluate(()=>select(null));
   await design('finishes');await capture('finishes');
-  for(const k of ['level','tile','wall'])await editor(k);
+  await tool('level');await capture('level','[data-tiling-finish][open]');
+  await page.selectOption('[data-tiling-focus]',{index:1});
+  assert.ok(await page.isVisible('[data-tiling-finish][open] [data-tile-field="tileThickness"]'));
+  await close();
+  for(const k of ['tile','wall'])await editor(k);
   await tool('presets');await capture('presets','#tile-preset-panel');await click('[data-preset-new]');await capture('preset-editor');await close();await click('[data-preset-close]');
   await design('finishes');await tool('ceiling');await capture('ceiling');await editor('ceiling-studio');
   const ring=await page.evaluate(()=>state.ceilings?.regions?.find(r=>r.style==='ring')?.id);
@@ -100,7 +120,10 @@ async function main(exercise,{nativeWindow=false}={}){
   await click('#electrical-list-close');
   for(const k of ['lighting','wiring','water']){await tool(k);await capture(k);}
   await design('canvas');await design('services');
-  for(const k of ['network','design-utilities'])await editor(k);
+  await editor('network');
+  await tool('design-utilities');await capture('design-utilities','#ut-create');
+  await click('#ut-tab1');await capture('utility-review','#ut-report');
+  await click('#ut-tab2');await capture('utility-bill','#ut-bill');await close();
   await tool('lights');
   const largest=await page.evaluate(()=>{
    const rooms=FurnishProject.effectivePlan(PLAN,state).rooms.filter(r=>r.counted!==false);
@@ -114,7 +137,9 @@ async function main(exercise,{nativeWindow=false}={}){
   await design('experience');await capture('experience');
   for(const k of ['design-stay','path','capture'])await editor(k);
   await design('space');await tool('space');await capture('review','[data-index-issue]');
+  if(await page.locator('[data-work-tool="design-impact"]').count())await editor('design-impact');
   await editor('design-living');
+  await click('[data-space-full]');await capture('full-check','#dlg');await close();
   for(const k of ['products','pricing']){await tool(k);await capture(k);await close();}
   await design('budget');await tool('budget');await capture('budget','#cost-editor');
   for(const k of ['orders','purchases']){await click('[data-budget-view="'+k+'"]');await capture(k);}
@@ -125,12 +150,15 @@ async function main(exercise,{nativeWindow=false}={}){
   }
   await design('compare');await capture('compare','#cmp-result');await close();
   await click('[data-project-stage="delivery"]');await capture('drawings','#contractor-sheet-preview');
+  await click('#fileMenu summary');await capture('exports');await click('#fileMenu summary');
   await page.selectOption('#contractor-scope','electrical');await capture('drawings-electrical');
   for(const k of ['utilities','presentation','report','records']){await action('delivery-'+k);await capture('delivery-'+k,'#dlg');await close();}
   await click('[data-project-stage="design"]');
   await design('experience');
   await page.evaluate(async()=>{await setView('3d');await View3D.automationReady();});
-  await capture('scene');
+  await page.keyboard.press('Escape');await capture('scene');
+  await click('.rail-tool-menu summary');await capture('scene-tools','#canvas-tool-pop');await page.keyboard.press('Escape');
+  await click('#scene-light-menu summary');await capture('scene-light');await page.keyboard.press('Escape');
   for(const [k,sel,exit] of [['tour','#showcase','[data-action="exit"]'],['site','.site-dialog','[data-exit]'],['model','#showcase','[data-action="exit"]'],['sun','#dlg','#dlgClose'],['hd','#lighting-preview','#lighting-close'],['render','#blender-dock','#blender-dock-close']]){
    await tool(k);
    if(sel==='#showcase'){
@@ -140,7 +168,10 @@ async function main(exercise,{nativeWindow=false}={}){
    }
    await capture(k,sel);await click(sel+' '+exit);
   }
-  await design('materials');await tool('style');await capture('style','#material-panel');await click('[data-material-close]');
+  await design('materials');await capture('materials-menu');
+  for(const key of ['style','floors','walls','doors','facing','soft']){
+   await tool(key);await capture('finish-'+key,'#material-panel');await click('[data-material-close]');
+  }
   await page.evaluate(()=>setView('2d'));
   assert.ok(await page.evaluate(v=>snap()===v,initial),'navigating changed design');
   assert.deepEqual(entries.filter(e=>e.overflow.length),[]);

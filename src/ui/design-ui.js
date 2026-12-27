@@ -650,7 +650,7 @@
    return item.reason==='room'?tr('所在空间边界有变化','Room boundary changed'):tr('占地与变化范围接近','Footprint near a change');
   }
   const empty=hasBaseline?tr('当前结构与原始基线一致。','The current structure matches the original.'):tr('请先确认原始结构，再查看拆改影响。','Confirm the original structure to review changes.');
-  openDialog({workspace:'design-impact',title:tr('拆改影响复核','Review renovation impact'),wide:true,
+  openDialog({workspace:'design-space',title:tr('拆改影响复核','Review renovation impact'),wide:true,
    body:`<div id="renovation-impact-list">${items.length?`<p class="project-note">${tr('按原始结构与当前方案的差异列出。家具按平面影响范围筛选，具体净距和碰撞可在空间核对中检查。','Compared with the original structure. Furniture is screened by plan area. Use Space checks for clearances and collisions.')}</p>${groups.map(([kind,title])=>{
     const rows=items.filter(item=>item.kind===kind);
     return rows.length?`<section class="survey-review-group"><h3>${title} <small>${rows.length}</small></h3><ul>${rows.map(item=>`<li><button type="button" class="btn survey-review-item" data-impact-item="${items.indexOf(item)}" data-kind="${kind}" data-object-id="${esc(item.id)}"><strong>${esc(label(item))}</strong><small>${detail(item)}</small></button></li>`).join('')}</ul></section>`:'';
@@ -670,7 +670,7 @@
     closeDialog();
     if(item.change==='removed'||item.kind==='wall'||item.kind==='beam'&&!state.architecture){
      const preview=planThumb(PLAN,item.poly);
-     openDialog({workspace:'design-impact',title:label(item),body:`<p>${detail(item)}</p><div class="survey-location-preview" role="img" aria-label="${tr('平面图中高亮的位置','Highlighted location on the plan')}">${preview}</div>`,
+     openDialog({workspace:'design-space',title:label(item),body:`<p>${detail(item)}</p><div class="survey-location-preview" role="img" aria-label="${tr('平面图中高亮的位置','Highlighted location on the plan')}">${preview}</div>`,
       actions:[{label:tr('返回清单','Back to checklist')}],onClose:back});
      return;
     }

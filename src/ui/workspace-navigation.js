@@ -60,7 +60,7 @@ const groups={
   ['wall','墙面立面与铺砖','Wall tiling',()=>FurnishWallTilingUI.openList()],
   ['presets','铺贴预设库','Tile presets',async()=>{if(is3D())await setView('2d');if(!is3D())FurnishTilePresetUI.open('floor');}],
   ['ceiling','查看吊顶图层','Ceiling',mode('ceiling')],
-  ['ceiling-studio','区域与截面编辑','Ceiling studio',()=>FurnishCeilingDesign.open()],
+  ['ceiling-studio','吊顶设计','Ceiling studio',()=>FurnishCeilingDesign.open()],
  ],
  'design-materials':[
   ['style','整体风格','Overall style',()=>FurnishMaterialUI.openStyle()],
@@ -73,7 +73,7 @@ const groups={
  'design-services':[
   ['electrical','电位预留','Electrical points',mode('electrical')],
   ['lighting','灯光控制','Lighting controls',mode('lighting')],
-  ['lights','智能排灯','Auto lighting',()=>FurnishLivingUI.open({tab:2})],
+  ['lights','智能排灯','Auto lighting',()=>FurnishLivingUI.open({view:'lights'})],
   ['wiring','强弱电布线','Wiring',click('#wiring-toggle')],
   ['network','网络分析报告','Network report',()=>openNetworkReport()],
   ['water','给排水','Water',click('#water-toggle')],
@@ -81,7 +81,7 @@ const groups={
  ],
  'design-experience':[
   ['design-stay','模拟入住','Try living here',()=>FurnishOccupancyUI.open()],
-  ['path','生活动线与站位','Routes & positions',()=>FurnishLivingUI.open({tab:1})],
+  ['path','生活动线与站位','Routes & positions',()=>FurnishLivingUI.open({view:'path'})],
   ['tour','漫游导览','Walkthrough',scene('vTour')],
   ['site','房间与竣工','Rooms & as-built',scene('vSite')],
   ['model','沙盘白模','White model',scene('vShowcase')],
@@ -98,11 +98,11 @@ const groups={
   ['materials','材料规格与损耗','Material pricing',()=>FurnishWorkflowTools.materialSpecs()]
  ],
  'design-space':[
-  ['space','空间核对详情','Space checks',()=>FurnishWorkflowTools.openSpace()],
+  ['space','空间核对','Space checks',()=>FurnishWorkflowTools.openSpace()],
   ['design-impact','拆改影响复核','Renovation impact',()=>FurnishDesignUI.openImpactReview()],
   ['design-living','全屋体检','Living review',()=>FurnishLivingUI.open()],
-  ['products','家具与产品资料','Product details',check('products')],
-  ['pricing','预算与报价','Price review',check('pricing')]
+  ['products','家具与产品资料核对','Product details',check('products')],
+  ['pricing','预算与报价核对','Price review',check('pricing')]
  ]
 };
 // Groups set presentation order only. All commands, including direct search, share the same actions.
@@ -326,8 +326,13 @@ async function run(id){
 }
 function commands(){
  if(stage()!=='design')return [];
- return Object.values(groups).flat().filter(([id])=>id!=='design-impact'||state.architecture?.baseline)
-  .map(([id,zh,en])=>({g:tr('工作区','Workspace'),icon:'grid',zh,en,aliases:id==='electrical'?'插座与开关 插座清单 点位清单 Outlets & switches Outlet list':'',run:()=>run(id)}));
+ const aliases={electrical:'插座与开关 插座清单 点位清单 Outlets & switches Outlet list','design-living':'方案体检','ceiling-studio':'区域与截面编辑',space:'空间核对详情'};
+ return sections.flatMap(section=>{
+  const [key,zh,en]=section;
+  if(key==='design-compare')return [{g:tr('设计与校核','Design & review'),icon:'grid',zh,en,aliases:'方案比较',run:()=>selectSection(key)}];
+  return groups[key].filter(([id])=>id!=='design-impact'||state.architecture?.baseline)
+   .map(([id,name,english])=>({g:text(section),icon:'grid',zh:name,en:english,aliases:[zh,en,aliases[id]].join(' '),run:()=>run(id)}));
+ });
 }
 document.addEventListener('DOMContentLoaded',()=>{
  $('#designBar').addEventListener('click',e=>{

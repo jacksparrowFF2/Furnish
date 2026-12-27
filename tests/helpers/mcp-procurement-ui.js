@@ -113,7 +113,7 @@ module.exports=async(p,V)=>{
  const purchaseQuery=await p.locator('#purchase-search').inputValue();
  await p.locator('[data-budget-view="orders"]').click();
  assert.equal(await p.locator('#dlg').getAttribute('data-workspace-action'),'design-budget');
- assert.equal(await p.locator('#dlgTitle').textContent(),'工程预算与采购');
+ assert.equal(await p.locator('#dlgTitle').textContent(),'订单台账');
  assert.equal(await p.locator('[data-budget-view="orders"]').getAttribute('aria-pressed'),'true');
  await p.locator('#purchase-new').click();
  await p.locator('#order-number').fill('合并工作区验收');
