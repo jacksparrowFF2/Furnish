@@ -126,7 +126,6 @@ function mount(){
   caption.remove();
   header.insertBefore(strip,shell.querySelector('#dlgClose'));
  }else header.after(strip);
- if(key==='cabinet'&&host.querySelector('.builder-card'))dispose=filterRows(host.querySelector('.builder-library'),'.builder-card','查找组件');
  if(key==='prices')dispose=filterRows(host,'article','查找材料或商品',body);
  if(key==='products')dispose=filterRows(host,'article','按产品或问题筛选',body);
  if(key==='slides')dispose=filterRows(host.querySelector('.presentation-list'),'li','查找讲解页',host.querySelector('.presentation-columns section'));
