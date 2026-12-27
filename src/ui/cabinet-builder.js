@@ -134,7 +134,8 @@
    for(const [id,name]of Object.entries({clearance:'连续柜腔',shelves:'共享层板',door:'双片折叠门'}))
     library.append(panelButton(name,()=>jump(properties.querySelector('[data-corner-group="'+id+'"]'))));
   }
-  links.append(panelButton('保存复用',()=>jump(properties.querySelector('.builder-reuse')??properties.querySelector('[data-corner-name]').closest('label'))));
+  const reuse=panelButton('保存复用',null);
+  reuse.dataset.builderReuse='';reuse.setAttribute('aria-haspopup','dialog');links.append(reuse);
   return current;
  }
  function navigation(host,library,structure,properties){
@@ -270,20 +271,79 @@
   if(draft.cabinet?.version===3)return draft.cabinet.door.enabled?FurnishCornerCabinet.setOpening(draft,false):draft;
   return FurnishCabinetAssembly.setOpening(draft,false);
  }
- function showCabinetDialog(button,dialog){
-  dialog.addEventListener('keydown',e=>e.stopPropagation());
-  dialog.addEventListener('close',()=>{dialog.remove();button.focus({preventScroll:true});},{once:true});
-  button.after(dialog);
-  dialog.showModal();
- }
- function reviewPanel(button,title,markup){
+ function cabinetDialog(button,title,markup,variant='builder-review'){
   const dialog=document.createElement('dialog');
-  dialog.className='builder-inventory builder-review';
-  dialog.setAttribute('aria-labelledby','builder-review-title');
-  dialog.innerHTML=`<div class="builder-inventory-heading"><h3 id="builder-review-title">${title}</h3><button type="button" class="btn" autofocus>关闭</button></div>${markup}`;
+  dialog.className='builder-inventory '+variant;
+  dialog.setAttribute('aria-labelledby','builder-dialog-title');
+  dialog.innerHTML=`<div class="builder-inventory-heading"><h3 id="builder-dialog-title">${title}</h3>
+   <button type="button" class="btn" autofocus>关闭</button></div>${markup}`;
   dialog.querySelector('.builder-inventory-heading button').onclick=()=>dialog.close();
-  showCabinetDialog(button,dialog);
+  const actions=dialog.querySelector('.builder-inventory-actions');
+  if(actions)actions.insertBefore(panelButton('取消',()=>dialog.close()),actions.querySelector('.primary'));
+  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  dialog.addEventListener('close',()=>{dialog.remove();if(button.isConnected)button.focus({preventScroll:true});},{once:true});
+  button.closest('.cabinet-design').append(dialog);
+  dialog.showModal();
   return dialog;
+ }
+ function bindReuse(host,{whole,selected,save,immediate=false}){
+  const button=host.querySelector('[data-builder-reuse]');
+  button.onclick=()=>{
+   const pick=selected?.(),source=host.querySelector('[data-builder-preset-name],[data-corner-name]');
+   const canSelect=!!pick&&!!host.querySelector('[data-builder-save-part]');
+   const name=host.querySelector('.builder-parameter-pane nav button').textContent;
+   const dialog=cabinetDialog(button,'保存复用',`
+    <div class="builder-reuse-form">
+     <fieldset class="builder-options"><legend>保存范围</legend><div>
+      ${canSelect?'<label><input type="radio" name="reuse-scope" value="part" checked><span>当前选中</span></label>':''}
+      <label><input type="radio" name="reuse-scope" value="whole" ${canSelect?'':'checked'}><span>${whole}</span></label>
+     </div></fieldset>
+     <p data-reuse-target></p>
+     <label>组件名称<input type="text" data-reuse-name maxlength="80" autocomplete="off" required></label>
+     <p class="cab-hint" id="builder-reuse-note">${immediate?'立即保存到家具库。退出柜体编辑时仍会保留这个副本。':'加入后可在本次搭建中使用。点击「保存柜体搭建」后写入家具库，放弃草稿会一并放弃这些组件。'}</p>
+     <p data-review-error role="alert"></p>
+    </div>
+    <div class="builder-inventory-actions"><button type="button" class="btn primary" data-reuse-apply>${immediate?'保存到家具库':'加入待保存组件'}</button></div>`,'builder-reuse-dialog');
+   const field=dialog.querySelector('[data-reuse-name]'),apply=dialog.querySelector('[data-reuse-apply]');
+   const part=()=>dialog.querySelector('input:checked').value==='part';
+   const module=host.querySelector('[data-assembly-pick][aria-pressed=true]');
+   const target=()=>dialog.querySelector('[data-reuse-target]').textContent=part()?name:
+    module?.querySelector('strong')?.textContent??module?.textContent??host.querySelector('[data-builder-name],[data-native-name],[data-corner-name]').value;
+   field.value=source.value;field.setAttribute('aria-describedby','builder-reuse-note');
+   const error=dialog.querySelector('[data-review-error]');
+   dialog.onchange=target;target();
+   field.oninput=()=>{error.textContent='';field.removeAttribute('aria-invalid');};
+   field.onblur=e=>{
+    if(field.value.trim()&&field.hasAttribute('aria-invalid'))field.oninput();
+    // Escape restores the application edit buffer and blurs the field first.
+    if(!e.relatedTarget&&dialog.open)dialog.querySelector('.builder-inventory-heading button').focus();
+   };
+   field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();apply.click();}};
+   apply.onclick=()=>{
+    const value=field.value.trim();
+    if(!value){field.setAttribute('aria-invalid','true');field.focus();error.textContent='请输入组件名称';return;}
+    try{save(part()?pick:null,value);if(!immediate)source.value=value;dialog.close();}
+    catch(e){error.textContent=e.message;}
+   };
+   field.focus();field.select();
+  };
+ }
+ function reviewRenderer(dialog){
+  const grid=dialog.querySelector('.builder-review-grid'),apply=dialog.querySelector('.primary');
+  const failure=dialog.querySelector('[data-review-error]'),status=document.createElement('p');
+  status.setAttribute('role','status');grid.before(status);
+  const canvases=[...grid.querySelectorAll('canvas')];
+  let revision=0;
+  return async render=>{
+   const version=++revision,isCurrent=()=>version===revision&&dialog.open;
+   apply.disabled=true;grid.setAttribute('aria-busy','true');failure.textContent='';status.textContent='正在生成预览…';
+   try{
+    await render(canvases,isCurrent);
+    if(!isCurrent())return;
+    grid.hidden=false;apply.disabled=false;
+   }catch(e){if(isCurrent())failure.textContent=e.message;}
+   finally{if(isCurrent()){status.textContent='';grid.removeAttribute('aria-busy');}}
+  };
  }
  const reviewCard=label=>`<figure><canvas role="img" aria-label="${label}"></canvas><figcaption>${label}</figcaption></figure>`;
  function bindComparison(button,getDraft,getPreview,record,error){
@@ -294,7 +354,7 @@
     if(!preview)throw Error('请等待柜体模型加载完成');
     const closed=closedDraft(draft);
     const styles=FurnishStylePresets;
-    const dialog=reviewPanel(button,'同机位效果比较',`
+    const dialog=cabinetDialog(button,'同机位效果比较',`
      <div class="builder-review-controls"><label>机位 <select data-review-view><option value="angle">斜视</option><option value="front">正视</option></select></label>
      <label>对照配色 <select data-review-style>${styles.map(s=>`<option value="${esc(s.id)}">${esc(s.zh)}</option>`).join('')}</select></label></div>
      <div class="builder-review-grid">${['当前配色 · 合上','当前配色 · 隐藏门板','对照配色 · 合上'].map(reviewCard).join('')}</div>
@@ -302,17 +362,13 @@
      <p data-review-error role="alert"></p>
      <div class="builder-inventory-actions"><button type="button" class="btn primary" data-review-apply>应用配色到草稿</button></div>`);
     const view=dialog.querySelector('[data-review-view]'),style=dialog.querySelector('[data-review-style]'),apply=dialog.querySelector('[data-review-apply]');
-    const failure=dialog.querySelector('[data-review-error]'),grid=dialog.querySelector('.builder-review-grid'),canvases=[...grid.querySelectorAll('canvas')];
-    let revision=0;
-    const draw=async()=>{
-     const version=++revision,isCurrent=()=>version===revision&&dialog.isConnected;
-     try{
-      const values=[closed,closed,FurnishStyles.furniture(closed,style.value)];
-      await preview.compare(values.map((value,i)=>({value,canvas:canvases[i],doors:i===1?'hidden':'normal'})),view.value==='front',isCurrent);
-      if(!isCurrent())return;
-      failure.textContent='';grid.hidden=false;apply.disabled=false;
-     }catch(e){if(isCurrent()){failure.textContent=e.message;grid.hidden=true;apply.disabled=true;}}
-    };
+    const failure=dialog.querySelector('[data-review-error]'),render=reviewRenderer(dialog);
+    const draw=()=>render((canvases,isCurrent)=>{
+     const values=[closed,closed,FurnishStyles.furniture(closed,style.value)];
+     const caption=style.selectedOptions[0].textContent+' · 合上';
+     canvases[2].nextElementSibling.textContent=caption;canvases[2].setAttribute('aria-label',caption);
+     return preview.compare(values.map((value,i)=>({value,canvas:canvases[i],doors:i===1?'hidden':'normal'})),view.value==='front',isCurrent);
+    });
     apply.onclick=()=>{try{record(FurnishStyles.furniture(draft,style.value));dialog.close();}catch(e){failure.textContent=e.message;}};
     view.onchange=style.onchange=draw;
     draw();
@@ -322,26 +378,25 @@
  function bindStarters(button,getDraft,getPreview,adopt){
   button.onclick=()=>{
    const B=FurnishCabinetBuilder,adding=!!getDraft().cabinet.boxes.length;
-   const dialog=reviewPanel(button,'按用途选搭配',`
+   const dialog=cabinetDialog(button,'按用途选搭配',`
     <div class="builder-review-controls"><label>储物用途 <select data-starter-choice>${B.starters.map(item=>`<option value="${item.id}">${item.name}</option>`).join('')}</select></label>
     <output data-starter-dimensions></output></div><p data-starter-description></p>
     <div class="builder-review-grid builder-review-pair">${['闭门外观','内部布置'].map(reviewCard).join('')}</div>
-    <p class="cab-hint">示例尺寸可在搭建器内调整。采用后请按现场尺寸和实际物品核对。</p>
+    <p class="cab-hint">${adding?'选择后在画布上点击拼接位置，原柜箱保留。':'采用后加入当前草稿，尺寸仍可调整。'}请按现场尺寸和实际物品核对。</p>
     <p data-review-error role="alert"></p>
     <div class="builder-inventory-actions"><button type="button" class="btn primary" data-starter-apply>${adding?'选中并定位拼接':'用此搭配开始'}</button></div>`);
-   const choice=dialog.querySelector('[data-starter-choice]'),grid=dialog.querySelector('.builder-review-grid'),failure=dialog.querySelector('[data-review-error]');
-   const apply=dialog.querySelector('[data-starter-apply]'),canvases=[...grid.querySelectorAll('canvas')];
+   const choice=dialog.querySelector('[data-starter-choice]'),failure=dialog.querySelector('[data-review-error]');
+   const apply=dialog.querySelector('[data-starter-apply]'),render=reviewRenderer(dialog);
    let sample;
-   async function draw(){
-    try{
-     sample=B.starter(choice.value);
-     dialog.querySelector('[data-starter-dimensions]').textContent=`${sample.w} 宽 × ${sample.d} 深 × ${sample.h} 高 mm`;
-     dialog.querySelector('[data-starter-description]').textContent=B.starters.find(item=>item.id===choice.value).description;
-     const preview=getPreview();
-     if(preview)await preview.compare(canvases.map((canvas,i)=>({value:sample,canvas,doors:i?'hidden':'normal',standalone:true})),true);
-     grid.hidden=!preview;failure.textContent='';
-    }catch(e){grid.hidden=true;failure.textContent=e.message;}
-   }
+   const draw=()=>render(async(canvases,isCurrent)=>{
+    const value=B.starter(choice.value);
+    dialog.querySelector('[data-starter-dimensions]').textContent=`${value.w} 宽 × ${value.d} 深 × ${value.h} 高 mm`;
+    dialog.querySelector('[data-starter-description]').textContent=B.starters.find(item=>item.id===choice.value).description;
+    const preview=getPreview();
+    if(!preview)throw Error('模型尚未加载完成，请稍后重新打开搭配。');
+    await preview.compare(canvases.map((canvas,i)=>({value,canvas,doors:i?'hidden':'normal',standalone:true})),true,isCurrent);
+    if(isCurrent())sample=value;
+   });
    choice.onchange=draw;
    apply.onclick=()=>{try{if(sample){adopt(sample);dialog.close();}}catch(e){failure.textContent=e.message;}};
    draw();
@@ -375,36 +430,53 @@
     const draft=getDraft(),rows=preview.inventory(closedDraft(draft)),headers=['柜箱／模块','构件','宽 mm','高 mm','深 mm','预览饰面','组件 ID','备注'];
     const warnings=rows.filter(row=>row[7]?.includes('铰链示意')).length;
     const note='按当前草稿的三维模型列出构件，尺寸为构件局部包络。预览颜色用于核对搭配。仅筛查已建模侧铰链固定座、缓冲器与层板的闭合包络，接触不计。未标记不代表五金净空已确认。异形件、开孔、切分网格与未建模五金需另核对；下单和开料使用厂家确认的清单。';
-    const dialog=document.createElement('dialog');
-    dialog.className='builder-inventory';
-    dialog.setAttribute('aria-labelledby','builder-inventory-title');
-    dialog.innerHTML=`<div class="builder-inventory-heading"><h3 id="builder-inventory-title">构件清单</h3><button type="button" class="btn" autofocus>关闭</button></div>
+    const dialog=cabinetDialog(button,'构件清单',`
+     <div class="builder-report-controls">
+      <div class="builder-report-choices" role="group" aria-label="清单类型"></div>
+      <input type="search" aria-label="筛选清单" placeholder="搜索构件、尺寸或备注">
+      <label hidden><input type="checkbox" data-inventory-risk>仅看铰链复核项</label>
+     </div>
      <div data-inventory-content></div>
-     <div class="builder-inventory-actions"><button type="button" class="btn primary">导出 CSV</button></div>`;
-    const content=dialog.querySelector('[data-inventory-content]'),save=dialog.querySelector('.builder-inventory-actions button');
+     <div class="builder-inventory-actions"><output aria-live="polite"></output><button type="button" class="btn primary">导出完整 CSV</button></div>`,'builder-report');
+    const content=dialog.querySelector('[data-inventory-content]'),save=dialog.querySelector('.primary');
+    const search=dialog.querySelector('[type=search]'),risk=dialog.querySelector('[data-inventory-risk]');
+    const choices=dialog.querySelector('.builder-report-choices'),count=dialog.querySelector('output');
     const gaps=clearanceReport(draft);
     const reports=[{name:'构件清单',rows,headers,note},{name:'隔间净尺寸',...gaps}];
     function show(index){
-     const report=reports[index];
-     dialog.querySelector('h3').textContent=report.name;
+     const report=reports[index];content.dataset.report=index?'clearance':'parts';
+     choices.querySelectorAll('button').forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===index)));
+     risk.parentElement.hidden=!!index||!warnings;risk.checked=false;search.value='';
+     search.placeholder=index?'搜索模块、隔间或尺寸':'搜索构件、尺寸或备注';
      content.innerHTML=`<p>${esc(draft.name)} · ${report.rows.length} 条模型记录</p>
       ${!index&&warnings?`<p class="project-error" data-hinge-warning>有 ${warnings} 条层板记录需复核铰链位置，详见备注。</p>`:''}
-      <p class="cab-hint">${report.note}</p>
+      <details class="builder-report-note"><summary>${index?'隔间尺寸的测量范围':'按草稿模型核对，开料请以厂家清单为准'}</summary><p class="cab-hint">${report.note}</p></details>
       ${report.rows.length?`<div class="builder-inventory-table" tabindex="0" role="region" aria-label="${report.name}"><table><thead><tr>${report.headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>
-      ${report.rows.map(row=>`<tr ${!index&&row[7]?.includes('铰链示意')?'class="builder-hinge-risk"':''}>${row.map(value=>`<td>${esc(String(value))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p>添加柜箱或构件后即可核对尺寸。</p>'}`;
+      ${report.rows.map(row=>`<tr ${!index&&row[7]?.includes('铰链示意')?'class="builder-hinge-risk"':''}>${row.map((value,i)=>`<td>${!index&&i===5&&/^#[a-f0-9]{6}$/i.test(value)?`<span class="builder-swatch" style="background:${value}" aria-hidden="true"></span>`:''}${esc(String(value))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p>添加柜箱或构件后即可核对尺寸。</p>'}`;
+     const records=[...content.querySelectorAll('tbody tr')];
+     const terms=report.rows.map(row=>row.join(' ').toLowerCase());
+     function filter(){
+      const term=search.value.trim().toLowerCase();
+      let shown=0;
+      records.forEach((tr,i)=>{
+       tr.hidden=(risk.checked&&!tr.classList.contains('builder-hinge-risk'))||!terms[i].includes(term);
+       if(!tr.hidden)shown++;
+      });
+      count.textContent=shown?'显示 '+shown+' / '+records.length+' 条':records.length?'无匹配记录':'暂无记录';
+      const table=content.querySelector('.builder-inventory-table');if(table)table.scrollTop=0;
+     }
+     search.oninput=risk.onchange=filter;filter();
      save.disabled=!report.rows.length;
      save.onclick=()=>download(draft.name.replace(/[\\/:*?"<>|]/g,'_')+'-'+report.name+'.csv',
       new Blob([FurnishProject.csv([['柜体',draft.name],['说明',report.note],[],report.headers,...report.rows])],{type:'text/csv;charset=utf-8'}));
     }
-    if(gaps.rows.length){
-     const toggle=document.createElement('button');toggle.type='button';toggle.className='btn';
-     let index=0;toggle.textContent=reports[1].name;toggle.dataset.inventorySwitch='';
-     toggle.onclick=()=>{toggle.textContent=reports[index].name;index=1-index;show(index);};
-     save.before(toggle);
-    }
+    if(gaps.rows.length)reports.forEach((report,i)=>{
+     const tab=panelButton(report.name,()=>show(i));
+     if(i)tab.dataset.inventorySwitch='';
+     choices.append(tab);
+    });
+    else choices.hidden=true;
     show(0);
-    dialog.querySelector('.builder-inventory-heading button').onclick=()=>dialog.close();
-    showCabinetDialog(button,dialog);
    }catch(e){error(e.message);}
   };
  }
@@ -873,7 +945,13 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
     return next;
    },next=>record(next),showCandidate);
    q('[data-builder-color]').value=draft.color;renderTree();renderInspector();renderEqualize();preview?.update(draft);syncView();preview?.selectPart(selected);displaySize(draft);q('[data-builder-undo]').disabled=!history.length;q('[data-builder-redo]').disabled=!future.length;restoreDisclosures(q(''),folds);error('');}
-  function savePreset(pick){try{const name=q('[data-builder-preset-name]').value.trim(),asset=B.preset(draft,pick,name);asset.id='c'+uid();B.validate(asset);if((store.custom||[]).length+pending.length>=500)throw Error('家具库最多500条');pending.push(asset);draftStatus(q(''),true,false);library();status('已加入待保存组件，保存柜体后可在其他柜体中复用');}catch(e){error(e.message);}}
+  function queuePreset(pick,name){
+   const asset=B.preset(draft,pick,name);asset.id='c'+uid();B.validate(asset);
+   if((store.custom||[]).length+pending.length>=500)throw Error('家具库最多500条');
+   pending.push(asset);draftStatus(q(''),true,false);library();
+   status('已加入「'+name+'」 · 待保存 '+pending.length+' 项，保存柜体后可跨柜复用');
+  }
+  function savePreset(pick){try{queuePreset(pick,q('[data-builder-preset-name]').value.trim());}catch(e){error(e.message);}}
   function status(text,valid=true){const el=q('[data-builder-drop-status]');el.textContent=text;el.dataset.valid=String(valid);}
   function setFront(){front=true;placing.sync();syncView();q('[data-builder-view]').setAttribute('aria-pressed',String(!front));}
   function candidate(payload,point){if(payload.move)return B.move(draft,payload.move,point);if(payload.kind==='assembly')return B.insert(draft,payload.params,point);return B.drop(draft,payload.kind,point,payload.params);}
@@ -891,6 +969,7 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
    for(const [selector,key]of [['[data-builder-name]','name'],['[data-builder-color]','color']])q(selector).onchange=e=>{try{const value=key==='name'?e.target.value.trim():e.target.value;if(key==='name'&&(!value||value.length>80))throw Error('请填写柜体名称');const next={...draft,[key]:value};B.validate(next,{draft:true});if(next.cabinet.boxes.length)FurnishProject.validateWork({furniture:[next]});record(next);}catch(err){error(err.message);}};
    q('[data-builder-fit]').onclick=()=>preview?.resetView();q('[data-builder-view]').onclick=()=>{front=!front;syncView();q('[data-builder-view]').setAttribute('aria-pressed',String(!front));};
    q('#builder-interaction').value=view.interaction;q('#builder-interaction').onchange=e=>{view.interaction=e.target.value;syncView();};q('#builder-dimension-mode').onchange=e=>{view.dimensionScope=e.target.value;syncView();};q('[data-builder-doors]').onchange=e=>{doorMode.value=e.target.value;syncView();};for(const key of ['dimensions','snap'])q('[data-builder-'+key+']').onchange=e=>{view[key]=e.target.checked;syncView();};for(const open of [true,false])q(open?'[data-builder-open-all]':'[data-builder-close-all]').onclick=()=>{try{record(B.setOpening(draft,open));}catch(e){error(e.message);}};q('[data-builder-space]').onclick=()=>{try{const furniture=state.furniture.filter(v=>v.id!==draft.id).concat(copy(draft)),issues=FurnishProject.spaceCheck(FurnishProject.effectivePlan(PLAN,state),furniture,{focusIds:[draft.id],passage:state.spaceThreshold||800});q('[data-builder-space-result]').textContent=issues.length?issues.map(v=>v.message).join('；'):'当前算法未发现问题；未知信息仍需核对。';}catch(e){error(e.message);}};
+   bindReuse(q(''),{whole:'整组柜体',selected:()=>selected,save:queuePreset});
    bindInventory(q('[data-builder-inventory]'),()=>draft,()=>preview,error);
    bindComparison(q('[data-builder-compare]'),()=>draft,()=>preview,record,error);
    bindStarters(q('[data-builder-starters]'),()=>draft,()=>preview,sample=>{
@@ -918,5 +997,5 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
    mutate(()=>Object.assign(f,next),{sceneFirst:true,furnitureId:id});
   }catch(e){toast(e.message);}
  }
- root.FurnishCabinetBuilderUI={editCanvasDimension,bindQuantity,draftStatus,refreshNavigation,open,upgrade,toggleScene,mountShell,focusInspector,disclosures,restoreDisclosures,libraryItems,placement,componentInspector,componentTree,workspaceTools,previewDoors,plinthAppearance,bindInventory,bindComparison};
+ root.FurnishCabinetBuilderUI={bindReuse,editCanvasDimension,bindQuantity,draftStatus,refreshNavigation,open,upgrade,toggleScene,mountShell,focusInspector,disclosures,restoreDisclosures,libraryItems,placement,componentInspector,componentTree,workspaceTools,previewDoors,plinthAppearance,bindInventory,bindComparison};
 })(typeof globalThis!=='undefined'?globalThis:this);

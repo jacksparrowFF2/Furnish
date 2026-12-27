@@ -54,7 +54,15 @@ module.exports=async(p,V)=>{
  await links.nth(1).click();
  assert(await el('.builder-overall').evaluate(e=>e.open));
  await links.last().click();
- assert(await el('.builder-reuse h3').evaluate(e=>e===document.activeElement));
+ const reuse=el('[data-reuse-name]');
+ assert(await reuse.evaluate(e=>e===document.activeElement));
+ await reuse.fill('  ');await reuse.press('Enter');
+ assert.equal(await reuse.getAttribute('aria-invalid'),'true');
+ await p.keyboard.press('Escape');
+ assert.equal(await reuse.inputValue(),'我的柜体组件');
+ await p.keyboard.press('Escape');
+ await el('dialog').waitFor({state:'detached',timeout:2500});
+ assert(await links.last().evaluate(e=>e===document.activeElement));
  await links.first().click();
  assert.equal(await el('.builder-properties').evaluate(e=>e.scrollTop),0);
  assert(await el('[data-builder-undo]').isDisabled());
@@ -139,7 +147,11 @@ module.exports=async(p,V)=>{
  await el('[data-builder-dual]').click();
  assert.equal(await el('canvas').count(),1);
  await el('[data-builder-inventory]').click();
+ const searchReport=el('dialog [type=search]');
+ await searchReport.fill('没有该构件');
+ assert.equal(await el('dialog tbody tr:visible').count(),0);
  await el('[data-inventory-switch]').click();
+ assert.equal(await searchReport.inputValue(),'');
  assert.deepEqual(await el('dialog tbody tr td:nth-child(6)').allTextContents(),['300','514','514']);
  await V.screenshot('clearance');
  if(V.mode==='http'){
@@ -167,6 +179,8 @@ module.exports=async(p,V)=>{
  });
  await el('canvas').first().waitFor();
  await el('[data-builder-inventory]').click();
+ await el('[data-inventory-risk]').check();
+ assert.equal(await el('dialog tbody tr:visible').count(),1);
  await V.screenshot('hinges');
  assert.equal(await el('.builder-hinge-risk').count(),1);
  await el('dialog .builder-inventory-heading button').click();

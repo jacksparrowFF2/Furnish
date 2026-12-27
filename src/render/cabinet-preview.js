@@ -22,7 +22,8 @@
    renderer.setSize(width,height,false);
    renderer.toneMapping=THREE.ACESFilmicToneMapping;
    const scene=new THREE.Scene();
-   scene.background=new THREE.Color(background);
+   const surface=variants[0]?.canvas.closest('.builder-review');
+   scene.background=new THREE.Color(surface?getComputedStyle(surface).getPropertyValue('--s-paper').trim()||background:background);
    scene.add(new THREE.HemisphereLight(0xffffff,0x8f8170,1.5));
    const light=new THREE.DirectionalLight(0xffffff,1.8);
    light.position.set(3,5,4);scene.add(light);
