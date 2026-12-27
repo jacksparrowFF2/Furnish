@@ -246,3 +246,29 @@
  .side-tools #panel .quantity-label{grid-template-columns:auto minmax(48px,1fr)}
  .side-tools .catalog-details:focus-visible{outline:2px solid var(--accent)}
 }
+
+#viewSeg .pill,#view-divider,#stack-views{display:none}
+body #viewSeg .btn[data-view]{color:var(--muted);border-radius:6px;background:transparent}
+body #viewSeg .btn[data-view][aria-pressed=true]{color:var(--on-action);background:var(--action-bg)}
+@media screen {
+ body.linked.m3d #stage #plan{opacity:1;pointer-events:auto;width:calc(var(--split) - 4px);height:100%}
+ body.linked #stage #view3d{left:calc(var(--split) + 4px);overflow:hidden}
+ body.linked #view-divider{display:block;position:absolute;z-index:6;top:0;bottom:0;left:calc(var(--split) - 4px);width:8px;cursor:col-resize;background:var(--s-line);touch-action:none}
+ body.linked #view-divider:after{content:"";position:absolute;inset:45% 2px;border-radius:3px;background:var(--s-muted)}
+ body.linked #view-divider:is(:focus-visible,:hover):after{background:var(--accent)}
+ body.linked #stack-views{display:block;position:absolute;z-index:7;left:var(--split);top:12px;transform:translateX(-50%);background:var(--s-panel);color:var(--s-ink);border:1px solid var(--s-line)}
+ body.linked.stacked #stage #plan{width:100%;height:calc(var(--split) - 4px)}
+ body.linked.stacked #stage #view3d{left:0;top:calc(var(--split) + 4px)}
+ body.linked.stacked #view-divider{top:calc(var(--split) - 4px);bottom:auto;left:0;width:100%;height:8px;cursor:row-resize}
+ body.linked.stacked #view-divider:after{inset:2px 45%}
+ body.linked.stacked #stack-views{left:24px;top:var(--split);transform:translateY(-50%) rotate(90deg)}
+ body.linked.m3d :is(#tools,.showsec.only2d,#zoomHud,#fit-tool){display:flex!important}
+ body.linked.m3d footer .only2d{display:inline!important}
+ body.linked:not(.stacked) #zoomHud{right:calc(100% - var(--split) + 14px)}
+ body.linked.stacked #zoomHud{bottom:calc(100% - var(--split) + 14px)}
+ body.linked #fab.show{max-width:calc(100% - 24px);z-index:7}
+ body.linked #scalebar{display:none}
+}
+#scene-quantity-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;stroke:var(--accent);stroke-width:2px;fill:var(--accent);fill-opacity:.22}
+.side-tools #toast{background:var(--s-ink);color:var(--s-panel)}
+.side-tools #toast button{color:var(--s-panel);text-decoration:underline}

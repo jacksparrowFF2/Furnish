@@ -67,6 +67,41 @@ async function main(){
  await page.waitForTimeout(350);
  const dest=await point(3700,3000);await page.mouse.move(...dest);await shot('ghost');await page.mouse.click(...dest);
  assert.equal((await read()).count,2);await page.evaluate(()=>undo());assert.equal((await read()).count,1);
+ await page.evaluate(()=>{selectIds(['fixture-sofa']);fitView()});
+ const samples=[];
+ const cdp=await page.context().newCDPSession(page);await cdp.send('Performance.enable');
+ const stats=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
+ for(const view of ['3d','split','3d','split','3d','split']){
+  const metrics=await page.evaluate(async view=>{
+   const t=performance.now();await setView(view);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   return {view:viewMode,ms:Math.round(performance.now()-t),heap:performance.memory?.usedJSHeapSize};
+  },view);
+  const prev=await stats();await page.waitForTimeout(350);const idle=await stats();
+  metrics.idleTaskMs=Math.round((idle.TaskDuration-prev.TaskDuration)*1000);
+  const r=await loc('#view3d canvas').first().boundingBox();
+  const sx=r.x+r.width*.65,sy=r.y+r.height*.6;
+  await page.mouse.move(sx,sy);await page.mouse.down();
+  const dragStart=Date.now();await page.mouse.move(sx+24,sy,{steps:8});
+  metrics.orbitMs=Date.now()-dragStart;await page.mouse.move(sx,sy,{steps:8});await page.mouse.up();
+  samples.push(metrics);assert.equal(metrics.view,view);
+ }
+ fs.writeFileSync(path.join(run,'view.json'),JSON.stringify(samples,null,2));console.log(samples);await page.waitForTimeout(500);await shot('linked');
+ const bar=loc('#view-divider'),box=await bar.boundingBox();
+ await page.mouse.move(box.x+4,box.y+180);await page.mouse.down();await page.mouse.move(box.x+64,box.y+180);await page.mouse.up();
+ const ratio=await page.evaluate(()=>splitRatio);assert.ok(ratio>.5);
+ await page.evaluate(async()=>{await setView('2d');await setView('split')});
+ assert.equal(await page.evaluate(()=>splitRatio),ratio);await bar.dblclick();
+ assert.equal(await page.evaluate(()=>splitRatio),.5);
+ await page.evaluate(()=>{select(null);fitView()});await page.mouse.click(...await point(1850,750));
+ assert.equal(await page.evaluate(()=>ui.sel?.id),'fixture-sofa');
+ await page.evaluate(()=>select(null));
+ const hit=await page.evaluate(()=>View3D.furnitureScreenPoint(getF('fixture-sofa')));console.log('3D point',hit);
+ await page.mouse.click(hit.x,hit.y);await page.waitForTimeout(300);
+ assert.equal(await page.evaluate(()=>ui.sel?.id),'fixture-sofa');
+ await loc('#fX').fill('+=100');await loc('#scene-quantity-preview polygon').waitFor({state:'attached',timeout:3000});
+ await key('Enter');assert.equal((await read()).x,1950);await page.evaluate(()=>undo());assert.equal((await read()).x,1850);
+ await click('#stack-views');await page.waitForTimeout(400);await shot('stacked');
+ await page.evaluate(async()=>{await setView('2d');fitView()});
  const routes=[];
  for(const [toggle,button,rows,cancel] of [['wiring','[data-wire-new="power"]','[data-wire-remove]','#wiring-cancel'],['water','[data-water-new="cold"]','[data-remove]','[data-cancel]']]){
   await page.evaluate(t=>document.getElementById(t+'-toggle').click(),toggle);

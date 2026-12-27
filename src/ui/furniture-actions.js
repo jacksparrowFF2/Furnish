@@ -44,7 +44,7 @@ function select(sel){
   ui.panelScope='object';
   ui.sel=sel;
   closeCtx();
-  const sceneFirst=is3D();
+  const sceneFirst=!planVisible();
   withCanvasPlan(()=>{
     renderSel({drawPlan:!sceneFirst});
     if(!sceneFirst)renderMeasure();
@@ -199,7 +199,7 @@ function duplicateSel(){
   try{copySel(false,true);paste(at,{preservePanelPosition:panel});}finally{clip=keep;}
 }
 function zoomToBox([x0,y0,x1,y1], pad = 700, height = svg.clientHeight){
-  if (is3D()) return;
+  if (sceneInput()) return;
   if(globalThis.FurnishDrawing){const b=FurnishDrawing.bounds({x:x0,y:y0,w:x1-x0,h:y1-y0},drawingRotation());[x0,y0,x1,y1]=[b.x,b.y,b.x+b.w,b.y+b.h];}
   const W = svg.clientWidth, H = Math.max(1,Math.min(svg.clientHeight,height)), w = x1-x0+2*pad, h = y1-y0+2*pad;
   view.s = Math.max(.012, Math.min(.4, Math.min(W/w, H/h)));

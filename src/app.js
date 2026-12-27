@@ -597,15 +597,15 @@ document.addEventListener('keydown', e => {
   if (mod && k === 'd'){ e.preventDefault(); duplicateSel(); return; }
   if (mod && k === 'a'){ e.preventDefault(); selectAll(); return; }
   if (mod && (k === 'c' || k === 'x')){ if (selIds().length){ e.preventDefault(); copySel(k === 'x'); } return; }
-  if (mod && k === 'v'){ e.preventDefault(); paste(!is3D() && ui.ptr ? ui.ptr : null); return; }
+  if (mod && k === 'v'){ e.preventDefault(); paste(!sceneInput() && ui.ptr ? ui.ptr : null); return; }
   if (mod) return;
   if (e.key === ' '){ e.preventDefault(); if (!spaceDown){ spaceDown = true; svg.classList.add('space'); } return; }
   if (e.key === '?'){ openHelp(); return; }
   if (k === '[' || k === ']'){ drawer(k === '[' ? 'lib' : 'panel'); return; }
   if (k === 'f' && e.shiftKey){ toggleFullscreen(); return; }
   if (k === 't') setView(is3D() ? '2d' : '3d');
-  else if (is3D() && k === 'f'){if(!e.repeat&&!e.altKey&&!e.target.isContentEditable)window.View3D?.focusSelection();return;}
-  else if (is3D() && ['v','b','m','x','n','z','+','=','-'].includes(k)) return;
+  else if (sceneInput() && k === 'f'){if(!e.repeat&&!e.altKey&&!e.target.isContentEditable)window.View3D?.focusSelection();return;}
+  else if (sceneInput() && ['v','b','m','x','n','z','+','=','-'].includes(k)) return;
   else if (k === 'n') setTool('note');
   else if (k === 'v') setTool('select');
   else if (k === 'b') setTool('marquee');
@@ -623,7 +623,7 @@ document.addEventListener('keydown', e => {
       toast(tr('草稿已保留，可继续取点、保存或放弃','Draft kept. Continue, save or discard.'));
     }else { if(ui.sel?.memberOf)selectIds([ui.sel.id]);else select(null); } }
   else if (k.startsWith('arrow') && selIds().length){
-    e.preventDefault();if(is3D()&&!ui.sceneMove)return; const st = e.altKey ? 1 : e.shiftKey ? 100 : 10, items = movable(selItems()); if (!items.length) return;
+    e.preventDefault();if(sceneInput()&&!ui.sceneMove)return; const st = e.altKey ? 1 : e.shiftKey ? 100 : 10, items = movable(selItems()); if (!items.length) return;
     const dx = k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, dy = k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0;
     mutate(() => items.forEach(f => { f.cx += dx; f.cy += dy; }));
   }
@@ -1005,7 +1005,7 @@ function dropPoint(x, y){
   const r = $('#stage').getBoundingClientRect();
   if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
   if (!document.elementFromPoint(x,y)?.closest('#plan,#view3d canvas'))return null;
-  if (is3D()) return window.View3D?.groundAt(x, y) || null;
+  if (is3D()&&document.elementFromPoint(x,y)?.closest('#view3d')) return window.View3D?.groundAt(x, y) || null;
   const canvas=svg.getBoundingClientRect();if(x<canvas.left||x>canvas.right||y<canvas.top||y>canvas.bottom)return null;
   const p = toMM({clientX:x, clientY:y}); return {x:p.x, y:p.y, s:view.s};
 }
@@ -1270,7 +1270,49 @@ function buildCats(){
 
 /* ======================= 2D / 3D 切换 ======================= */
 let viewMode = '2d', switching = false;
-const is3D = () => viewMode === '3d';
+const is3D = () => viewMode !== '2d';
+// Both viewports use the same selection and workspace. Only navigation is local.
+let firstSplit=true,splitRatio=.5,stacked=false,viewportInput='plan',splitDrag=null;
+const splitView=()=>viewMode==='split';
+const planVisible=()=>viewMode!=='3d';
+const sceneInput=()=>is3D()&&(!splitView()||viewportInput==='scene');
+const separator=$('#view-divider');
+function splitLayout(ratio=splitRatio){
+  splitRatio=Math.min(.75,Math.max(.25,ratio));
+  $('#stage').style.setProperty('--split',splitRatio*100+'%');
+  separator.setAttribute('aria-valuenow',Math.round(splitRatio*100));
+  separator.setAttribute('aria-orientation',stacked?'horizontal':'vertical');
+  document.body.classList.toggle('stacked',stacked);
+  document.body.classList.toggle('linked',splitView());
+  for(const b of document.querySelectorAll('#viewSeg [data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===viewMode));
+}
+$('#stack-views').onclick=()=>{stacked=!stacked;splitLayout();};
+separator.ondblclick=()=>splitLayout(.5);
+separator.onpointerdown=e=>{
+ if(e.button||splitDrag)return;
+ separator.focus();separator.setPointerCapture(e.pointerId);
+ splitDrag={id:e.pointerId,ratio:splitRatio,rect:$('#stage').getBoundingClientRect()};
+};
+separator.onpointermove=e=>{
+ if(splitDrag?.id!==e.pointerId)return;
+ const r=splitDrag.rect;
+ splitLayout(stacked?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width);
+};
+separator.onpointerup=()=>splitDrag=null;
+separator.onlostpointercapture=separator.onpointercancel=()=>{if(splitDrag)splitLayout(splitDrag.ratio);splitDrag=null;};
+separator.onkeydown=e=>{
+ if(e.key==='Escape'&&splitDrag)separator.onpointercancel();
+ else if(e.key==='Home'||e.key==='Enter')splitLayout(.5);
+ else if(e.key.startsWith('Arrow'))splitLayout(splitRatio+(['ArrowLeft','ArrowUp'].includes(e.key)?-.01:.01));
+ else return;
+ e.stopPropagation();e.preventDefault();
+};
+for(const type of ['pointerdown','focusin','wheel'])window.addEventListener(type,e=>{
+ if(!splitView())return;
+ if(e.target.closest?.('#view3d,#modes3d,#vMeasure,#vCamera,#vElevation'))viewportInput='scene';
+ else if(e.target.closest?.('#plan,#tools,#zoomHud'))viewportInput='plan';
+},{capture:true,passive:true});
+
 const TIPS = () => COARSE
   ? {'2d':tr('点或拖动家具库添加 · 单指拖动平移 · 双指缩放 · 选中家具后底部工具条可旋转 / 复制 / 删除', 'Tap or drag from the library · 1 finger pans · pinch zooms · bottom bar rotates / duplicates / deletes'),
      '3d':tr('单指旋转 · 双指缩放 / 平移 · 点家具或地面编辑 · 点门开关', '1 finger orbits · 2 fingers zoom / pan · tap furniture or floor to edit · tap doors to open')}
@@ -1282,7 +1324,12 @@ async function setView(m){
   if (!window.View3D) return toast(tr('当前浏览器不支持 3D 场景', '3D is not supported in this browser'));
   switching = true; document.body.classList.add('busy');
   try {
-    if (m === '3d'){
+    if (m !== '2d'){
+      const entering=!is3D();
+      if(!entering){
+        viewMode=m;viewportInput=m==='split'?'plan':'scene';splitLayout();
+        applyView();renderPanel();return;
+      }
       if(ui.planMode==='lighting')FurnishElectricalUI.setMode('furniture');
       const indicator=$('#view3d-loading');
       const showLoading=()=>{indicator.hidden=false;};
@@ -1291,19 +1338,22 @@ async function setView(m){
         await window.FurnishModelAssets?.discover(PLAN.id);
         await window.FurnishModelAssets?.ready();
         await window.View3D.load();
-        viewMode=m;
+        viewMode=m;viewportInput=m==='split'?'plan':'scene';splitLayout();
         if(ui.tool!=='select')setTool('select');
         ui.mA=null;
         document.body.classList.add('m3d');
         await window.View3D.enter(showLoading);
       }finally{clearTimeout(slow);indicator.hidden=true;}
-    } else { window.FurnishMaterialUI?.close();viewMode = m; document.body.classList.remove('m3d'); await window.View3D.exit(); applyView(); flushSelectionPanel(); }
-    $('#tip').textContent = TIPS()[m];
+    } else { window.FurnishMaterialUI?.close();viewMode = m; splitLayout();document.body.classList.remove('m3d'); await window.View3D.exit(); applyView(); flushSelectionPanel(); }
+
   } catch(e) {
     console.error(e);
-    viewMode = '2d'; document.body.classList.remove('m3d');
+    viewMode = '2d'; splitLayout();document.body.classList.remove('m3d');
     toast(tr('3D 引擎加载失败', 'Failed to load the 3D engine'));
   } finally {
+    splitLayout();
+    if(splitView()&&firstSplit){firstSplit=false;fitView();}
+    $('#tip').textContent=splitView()?tr('点选任一视口 · 拖动分隔线 · 双击等分','Select in either view · Drag divider · Double-click to reset'):TIPS()[viewMode];
     switching = false; document.body.classList.remove('busy');renderFab();
     if(window.FurnishElectricalUI?.active()){renderPanel();FurnishElectricalUI.afterRender();}
     window.FurnishCatalog?.afterRender();window.FurnishCatalog?.afterView();
@@ -1434,7 +1484,7 @@ new ResizeObserver(() => {
   if(w===viewWidth&&h===viewHeight)return;
   view.x0-=(w-viewWidth)/2/view.s;view.y0-=(h-viewHeight)/2/view.s;
   viewWidth=w;viewHeight=h;
-  if(is3D()){
+  if(!planVisible()){
     applyCanvasViewport();
     window.FurnishCatalog?.afterView();
   }else applyView();
@@ -1445,13 +1495,13 @@ function setLang(l){
   applyStaticLang(); syncFullscreen(); syncModeHint(); syncPaneBtns();
   buildCats(); buildLib(); buildPlanList(); renderDesigns(); renderOpenings(); renderAll(); syncSaved();
   setTheme(themePreference,{persist:false});
-  $('#tip').textContent = TIPS()[viewMode];
+  $('#tip').textContent = TIPS()[viewMode]||tr('拖动分隔线 · 双击等分','Drag divider · Double-click to reset');
   window.View3D?.relang();
 }
 
 $('#langSel').onclick = e => { const l = e.target.closest('[data-lang]')?.dataset.lang; if (l && l !== LANG) setLang(l); };
 
-applyStaticLang(); syncFullscreen();
+splitLayout();applyStaticLang(); syncFullscreen();
 setTheme(themePreference,{redraw:false,persist:false});
 syncLayerBtns();
 $('#tip').textContent = TIPS()['2d'];

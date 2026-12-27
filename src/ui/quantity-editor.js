@@ -3,6 +3,7 @@ const FurnishField=(()=>{
  let current;
  function clear(){
   document.querySelector('#quantity-preview')?.remove();
+  document.querySelector('#scene-quantity-preview')?.remove();
  }
  function preview(items){
   clear();
@@ -12,6 +13,22 @@ const FurnishField=(()=>{
   overlay.setAttribute('pointer-events','none');
   overlay.innerHTML=items.map(f=>`<g transform="${furnT(f)}"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" fill="var(--accent)" fill-opacity=".18"/></g>`).join('');
   $('#gSel').after(overlay);
+  if(!is3D())return;
+  const host=$('#view3d'),rect=host.getBoundingClientRect();
+  const projection=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  projection.id='scene-quantity-preview';
+  for(const f of items){
+   const rot=f.rot*Math.PI/180,z=FurnishProducts.bottomHeight(f);
+   const points=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>{
+    const x=sx*f.w/2,y=sy*f.d/2;
+    return View3D.furnitureScreenPoint({...f,cx:f.cx+x*Math.cos(rot)-y*Math.sin(rot),cy:f.cy+x*Math.sin(rot)+y*Math.cos(rot)},z);
+   });
+   if(points.every(Boolean)){
+    const polygon=document.createElementNS(projection.namespaceURI,'polygon');
+    polygon.setAttribute('points',points.map(p=>[p.x-rect.left,p.y-rect.top].join(',')).join(' '));projection.append(polygon);
+   }
+  }
+  host.append(projection);
  }
  function bind(input,{base,unit='mm',kind='length',candidate,commit,show=preview,format=String}){
   if(!input||input.disabled)return;

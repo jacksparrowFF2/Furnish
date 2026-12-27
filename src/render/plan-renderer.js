@@ -685,7 +685,7 @@ function renderAll({sceneFirst=false,replan=false,fit=false}={}){
   cancelAnimationFrame(deferredRenderFrame);clearTimeout(deferredRenderTimer);
   // Present the production pose before expensive panel checks; bursts share
   // one derived UI refresh. Ordinary edits/undo cancel this pending refresh.
-  if(sceneFirst&&!replan&&is3D()){
+  if(sceneFirst&&!replan&&!planVisible()){
     window.View3D?.sync();
     deferredRenderFrame=requestAnimationFrame(()=>{deferredRenderTimer=setTimeout(refreshAfterScene,120);});
     return;

@@ -222,6 +222,7 @@
         <div class="grp seg" id="viewSeg" title="切换 2D / 3D (T)" data-en-title="Switch 2D / 3D (T)">
           <span class="pill"></span>
           <button class="btn" data-view="2d" aria-label="2D 平面" data-en-aria="2D Plan">2D</button>
+          <button class="btn" data-view="split" data-en="Link">联动</button>
           <button class="btn" data-view="3d" aria-label="3D 场景" data-en-aria="3D Scene">3D</button>
         </div>
         <details class="menu" id="showMenu">
@@ -463,6 +464,8 @@
         </form>
       </div></div>
     </section>
+    <div id="view-divider" role="separator" aria-label="调整联动视口" tabindex="0" aria-valuemin="25" aria-valuemax="75" title="拖动或方向键调整 · 双击等分"></div>
+    <button class="btn" id="stack-views" title="切换左右或上下排列" aria-label="切换联动方向">⇄</button>
     <div id="view3d">
       <div id="walkOverlay"><div><h3 data-en="Walk mode">漫游模式</h3>
         <p id="wo1"></p>
@@ -801,7 +804,7 @@ window.View3D = {
   openWallDistances:()=>impl?.openWallDistances(),
   image:() => impl?.image()||null, focusSelection:options => impl?.focusSelection(options),
   materialCatalog:() => impl?.materialCatalog()??[], locateMaterial:target => impl?.locateMaterial(target),
-  furnitureScreenPoint:f => impl?.furnitureScreenPoint(f)??null,
+  furnitureScreenPoint:(f,z) => impl?.furnitureScreenPoint(f,z)??null,
   highlightIssue:(item,volumes,options) => impl?.highlightIssue(item,volumes,options),
   refreshSwitchLights:() => impl?.refreshSwitchLights(),
   tileRoomAt:(x,y) => impl?.tileRoomAt(x,y)??null, refreshTileInspection:()=>impl?.refreshTileInspection(), refreshFloorStepLabels:()=>impl?.refreshFloorStepLabels(), refreshObservationLayers:()=>impl?.refreshObservationLayers(),
@@ -872,7 +875,7 @@ function refreshCameraProjection(fit=false){
 }
 const framingScale = () => Math.tan(Math.PI/8)/Math.tan(camera.fov*Math.PI/360);
 const wx = x => (x - OX) / 1000, wz = y => (y - OY) / 1000, M = v => v / 1000;
-const SW = () => stage.clientWidth, SH = () => stage.clientHeight;
+const SW = () => host.clientWidth, SH = () => host.clientHeight;
 const opt = {...FurnishDesign.sceneSettings(), mode:'orbit'};
 let rehearsal=null;
 const orbitMinDistance=.15,panelFocusDistance=.36,panelFallbackDistance=1.5;
@@ -1161,7 +1164,7 @@ function init(){
   window.addEventListener('blur',stopViewportDrag);
   cv.addEventListener('lostpointercapture',stopViewportDrag);
   const wallAvailable=()=>active&&!anim&&opt.mode==='orbit'&&!globalThis.FurnishTilePresetUI?.inspecting()&&!globalThis.FurnishMaterialUI?.active()&&!globalThis.FurnishCatalog?.active();
-  if(!demo)wallView=FurnishSceneElevation.create({T:THREE,OrbitControls,stage,canvas:cv,wx,wz,tr,invalidate,available:wallAvailable,
+  if(!demo)wallView=FurnishSceneElevation.create({T:THREE,OrbitControls,stage:host,canvas:cv,wx,wz,tr,invalidate,available:wallAvailable,
     selectedVisible:id=>furnG.children.some(o=>o.userData.fid===id&&sceneObjectShown(o)),
     change:on=>{
       fly=null;cancelPanelDrag();cancelElevationGesture();clearObservation();sceneMeasure?.clear();
@@ -1169,9 +1172,9 @@ function init(){
       if(on)globalThis.FurnishProgressiveView?.exit();
       sync();applyLight();invalidate(true);
     }});
-  if(!demo)sceneMeasure=FurnishSceneMeasure.create({THREE,stage,canvas:cv,displayCamera,projectPoint:p=>wallView.projectPoint(p),tr,invalidate,
+  if(!demo)sceneMeasure=FurnishSceneMeasure.create({THREE,stage:host,canvas:cv,displayCamera,projectPoint:p=>wallView.projectPoint(p),tr,invalidate,
     navigationHeld:()=>spaceDown,
-    available:()=>active&&!anim&&opt.mode==='orbit'&&!globalThis.FurnishTilePresetUI?.inspecting()&&!globalThis.FurnishMaterialUI?.active(),
+    available:()=>sceneInput()&&active&&!anim&&opt.mode==='orbit'&&!globalThis.FurnishTilePresetUI?.inspecting()&&!globalThis.FurnishMaterialUI?.active(),
     onStart:()=>{cancelPanelDrag();cancelElevationGesture();selectionTransform?.update(false);fly=null;},hitAt:measurementHit});
   cv.addEventListener('pointerdown',()=>{orbit.mouseButtons.LEFT=spaceDown?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;},true);
   let downAt = null, tapMoved = false, look = null;
@@ -1354,7 +1357,7 @@ function init(){
     refreshCameraProjection(!preservePose&&!demo&&!!FurnishNavigation.cameraCalibration()?.orbitEnabled);
     if(!preservePose&&observationTarget&&active&&!anim)frameObservation();
     invalidate();
-  }).observe(stage);
+  }).observe(host);
   bindUI();
 }
 
@@ -2731,7 +2734,7 @@ function frameObservation(front=false){
  const bounds=observationBounds();if(bounds.isEmpty()){clearObservation();return;}
  if(!demo)positionFab();
  let marginY=Math.min(160,SH()*.22);
- const stageRect=stage.getBoundingClientRect();
+ const stageRect=host.getBoundingClientRect();
  for(const element of [$('#fab'),$('#hint3d'),$('#property-peek'),$('.scene-light'),$('.canvas-rail'),$('#demo-toolbar')]){if(!element||!element.getClientRects().length)continue;const r=element.getBoundingClientRect();if(r.bottom<=stageRect.top||r.top>=stageRect.bottom||r.left>stageRect.left+SW()*.7||r.right<stageRect.left+SW()*.3)continue;const depth=r.top<stageRect.top+SH()/2?r.bottom-stageRect.top:stageRect.bottom-r.top;marginY=Math.max(marginY,Math.min(depth+24,SH()*.43));}
  const primary=front&&getF(observationTarget.includes(ui.sel?.id)?ui.sel.id:observationTarget[0]),angle=primary?(primary.rot||0)*Math.PI/180:0;
  const dir=primary?new THREE.Vector3(-Math.sin(angle),.22,Math.cos(angle)):camera.position.clone().sub(orbit.target).normalize();
@@ -3162,9 +3165,9 @@ function groundAt(x, y){
                      a.distanceTo(px(hit.clone().add(new THREE.Vector3(0, 0, 1)).project(camera)))) / 1000;
   return {x:hit.x*1000 + OX, y:hit.z*1000 + OY, z:hit.y*1000, s};
 }
-function furnitureScreenPoint(f){
+function furnitureScreenPoint(f,z=0){
  if(!active||!camera)return null;
- const at=new THREE.Vector3(wx(f.cx),M(FurnishProducts.floorBase(FurnishProject.effectivePlan(PLAN,state),f,state.furniture).z),wz(f.cy)).project(camera),r=renderer.domElement.getBoundingClientRect();
+ const at=new THREE.Vector3(wx(f.cx),M(FurnishProducts.floorBase(FurnishProject.effectivePlan(PLAN,state),f,state.furniture).z+z),wz(f.cy)).project(camera),r=renderer.domElement.getBoundingClientRect();
  return at.z>=-1&&at.z<=1?{x:r.left+(at.x+1)*r.width/2,y:r.top+(1-at.y)*r.height/2}:null;
 }
 function updateSel(){
@@ -3245,7 +3248,7 @@ function placeElectricalPanelLabel(marker,corners,height){
 }
 function annotationLine(group,points,color){const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.85}));line.renderOrder=30;group.add(line);}
 function fitSceneAnnotationLabels(){
- const bounds=stage.getBoundingClientRect(),occupied=Array.from(stage.querySelectorAll('.wall-view-gaps button'),b=>b.getBoundingClientRect());
+ const bounds=host.getBoundingClientRect(),occupied=Array.from(stage.querySelectorAll('.wall-view-gaps button'),b=>b.getBoundingClientRect());
  for(const group of [clearanceG,elevationG,issueG])group.traverse(o=>{if(!o.isCSS2DObject||!o.visible)return;const el=o.element;el.style.marginLeft=el.style.marginTop='0px';const rect=el.getBoundingClientRect(),shift=Math.max(bounds.left+8-rect.left,Math.min(0,bounds.right-8-rect.right));let dy=0;
   const step=Math.max(34,rect.height+8),offsets=[0,...Array.from({length:8},(_,i)=>(i%2?-1:1)*Math.ceil((i+1)/2)*step)];
   for(const offset of offsets){const box={left:rect.left+shift,right:rect.right+shift,top:rect.top+offset,bottom:rect.bottom+offset};if(box.top<bounds.top+8||box.bottom>bounds.bottom-8||occupied.some(b=>box.left<b.right+5&&box.right>b.left-5&&box.top<b.bottom+5&&box.bottom>b.top-5))continue;dy=offset;occupied.push(box);break;}
@@ -3253,7 +3256,7 @@ function fitSceneAnnotationLabels(){
 }
 function cancelElevationGesture(){selectionTransform?.cancel();}
 function getSelectionTransform(){
- return selectionTransform ||= FurnishSceneTransform.create({THREE,stage,host:stage,camera,tr,wx,wz,
+ return selectionTransform ||= FurnishSceneTransform.create({THREE,stage,host,camera,tr,wx,wz,
   getItem:getF,models:ids=>ids.map(id=>furnG.children.find(g=>g.userData.fid===id)).filter(Boolean),
   furniture:()=>state.furniture,plan:()=>FurnishProject.effectivePlan(PLAN,state),planId:()=>PLAN.id,
   locked:furnitureLocked,invalid:furnitureError,visible:f=>FurnishObservationLayers.visible(f),
@@ -3318,6 +3321,7 @@ function bindJoystick(){
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 function setMode(m){
+  if(!demo&&m==='walk'&&splitView())setView('3d');
   wallView?.exit();
   sceneMeasure?.set(false);
   cancelPanelDrag();
@@ -3454,7 +3458,7 @@ function stepWalk(dt){
   if (!blocked(p.x, p.z + mv.z)) p.z += mv.z;
 }
 addEventListener('keydown', e => {
-  if (!active || rehearsal || e.target.matches('input,select,textarea')) return;
+  if (!active || rehearsal || !demo&&!sceneInput() || e.target.matches('input,select,textarea')) return;
   keys[e.code] = true;
   if (opt.mode === 'walk' && e.code === 'KeyE'){
     const hit=pick();

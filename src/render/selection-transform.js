@@ -93,7 +93,7 @@
    const box=new T.Box3();models.forEach(model=>box.union(new T.Box3().setFromObject(model)));if(box.isEmpty()){overlay.hidden=true;return;}
    if(!gesture){const pivot=groupPivot(list);origin=new T.Vector3(A.wx(pivot[0]),(box.min.y+box.max.y)/2,A.wz(pivot[1]));}
    screen=project(origin);if(screen.z< -1||screen.z>1){overlay.hidden=true;cancel();return;}
-   const r=stage.getBoundingClientRect();svg.style.left=screen.x-r.left+'px';svg.style.top=screen.y-r.top+'px';
+   const r=host.getBoundingClientRect();svg.style.left=screen.x-r.left+'px';svg.style.top=screen.y-r.top+'px';
    const depth=-origin.clone().applyMatrix4(camera.matrixWorldInverse).z;
    const worldPerPixel=2*depth/(camera.projectionMatrix.elements[5]*A.rect().height);
    const scale=Math.min(worldPerPixel,(depth-camera.near)/176);
