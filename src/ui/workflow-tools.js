@@ -274,6 +274,78 @@ function openSunSettings(){
   }}]
  });
 }
+function installRailHints(rail){
+ // The rail scrolls and moves between the stage and the desktop sidebar.
+ // Keep its floating hint outside both clipping and stacking contexts.
+ const hint=document.createElement('div');
+ hint.id='canvas-tool-hint';hint.hidden=true;hint.setAttribute('role','tooltip');
+ hint.innerHTML='<strong></strong><kbd></kbd><div></div>';
+ document.body.append(hint);
+ function content(b){
+  const on=b.getAttribute('aria-pressed')==='true';
+  switch(b.dataset.tool||b.dataset.mode||b.id){
+   case 'select':return [t('选择与移动','Select and move'),'V',t('拖动家具，按住 Shift 点击多选。','Drag furniture to move it. Shift-click to select more items.')];
+   case 'pan':return [t('平移画布','Pan'),t('空格','Space'),t('拖动画布，或按住空格键拖动。','Drag the canvas, or hold Space and drag.')];
+   case 'marquee':return [t('框选','Box select'),'B',t('拖出矩形，一次选中多件家具。','Drag a rectangle to select multiple items.')];
+   case 'measure':return [t('测量距离','Measure distance'),'M',t('点击两点或拖动，自动吸附墙面和家具边缘。','Click two points or drag to snap to walls and furniture edges.')];
+   case 'orbit':return [t('鸟瞰','Orbit'),'',t('拖动空白处旋转视角，滚轮缩放。','Drag empty space to orbit. Scroll to zoom.')];
+   case 'walk':return [t('漫游','Walk'),'',t('进入房间，从人的视角查看布局。','Explore the rooms at eye level.')];
+   case 'vElevation':return [t('正交立面','Elevation'),'',t('正视所选物体附近的墙面，也可双击墙面。','Face the nearest wall or double-click a wall.')];
+   case 'vMeasure':return [t('3D 测量','3D measurement'),'M',t('点击物体表面两点，测量空间距离。','Pick two points on surfaces to measure their distance.')];
+   case 'vCamera':return [t('视角设置','View settings'),'',t('设置观看距离和水平视角。','Adjust viewing distance and field of view.')];
+   case 'resource-tool':return [on?t('收起家具库','Hide library'):t('展开家具库','Show library'),'[',t('浏览家具，或查找已摆放的物件。','Browse furniture or find placed items.')];
+   case 'clearance-tool':return [on?t('隐藏所选净距','Hide clearances'):t('显示所选净距','Show clearances'),'',t('查看所选家具与周围物体之间的距离。','Check the gaps around selected furniture.')];
+   case 'fit-tool':return [t('适应窗口','Fit to window'),'F',t('缩放并居中显示整张平面图。','Zoom and center the entire plan.')];
+   case 'rail-help':return [t('快捷键','Shortcuts'),'?',t('查看常用操作的键盘快捷键。','See keyboard shortcuts for common actions.')];
+   default:return [t('更多工具','More tools'),'',document.body.classList.contains('m3d')?t('切换视角、查看材质或预览灯光。','Change views, inspect materials or preview lighting.'):t('在图纸上添加文字标注。','Add text notes to the plan.')];
+  }
+ }
+ let current,timer;
+ function hide(){
+  clearTimeout(timer);
+  current?.removeAttribute('aria-describedby');
+  current=null;hint.hidden=true;
+ }
+ function show(b,keyboard){
+  hide();
+  if(b.disabled||b.closest('details[open]'))return;
+  current=b;
+  const display=()=>{
+   const rect=b.getBoundingClientRect();
+   if(!rect.width||!rect.height||b.disabled)return hide();
+   const [label,key,detail]=content(b),[title,kbd,text]=hint.children;
+   title.textContent=label;kbd.hidden=!key;kbd.textContent=key;text.textContent=detail;
+   hint.hidden=false;
+   const side=rail.parentElement.classList.contains('side-tools');
+   const x=side?rect.right+12:rect.left+(rect.width-hint.offsetWidth)/2;
+   const y=side?rect.top+(rect.height-hint.offsetHeight)/2:rect.top-hint.offsetHeight-10;
+   hint.style.left=Math.max(8,Math.min(x,innerWidth-hint.offsetWidth-8))+'px';
+   hint.style.top=Math.max(8,Math.min(y,innerHeight-hint.offsetHeight-8))+'px';
+   b.setAttribute('aria-describedby',hint.id);
+  };
+  if(keyboard)display();else timer=setTimeout(display,240);
+ }
+ const buttons=rail.querySelectorAll('button,summary');
+ function labels(){
+  hide();
+  rail.setAttribute('aria-label',t('画布工具','Canvas tools'));
+  for(const b of buttons)b.setAttribute('aria-label',content(b)[0]);
+ }
+ for(const b of buttons){
+  // The localized tooltip replaces the delayed native title.
+  b.removeAttribute('title');b.removeAttribute('data-en-title');
+  b.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'&&!e.buttons)show(b,false);});
+  b.addEventListener('focus',()=>{if(b.matches(':focus-visible'))show(b,true);});
+  for(const event of ['pointerleave','blur','pointerdown','click'])b.addEventListener(event,()=>{if(current===b)hide();});
+ }
+ labels();
+ const observer=new MutationObserver(labels);
+ observer.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ observer.observe(rail,{subtree:true,attributes:true,attributeFilter:['aria-pressed','disabled']});
+ rail.addEventListener('scroll',hide);
+ addEventListener('resize',hide);addEventListener('blur',hide);
+ document.addEventListener('keydown',e=>{if(current&&e.key==='Escape'){if(!hint.hidden)e.stopPropagation();hide();}},true);
+}
 function initialize(){
  const localized=(element,zh,en)=>{element.dataset.zh=zh;element.dataset.en=en;element.textContent=t(zh,en);return element;};
  const rail=document.createElement('div');rail.className='canvas-rail';rail.setAttribute('aria-label',t('画布工具','Canvas tools'));rail.setAttribute('role','toolbar');$('#stage').append(rail);rail.append($('#tools'),$('#modes3d'),$('#vIso').parentElement);
@@ -283,24 +355,21 @@ function initialize(){
  const elevationButton=$('#vElevation'),cameraButton=$('#vCamera'),measureButton=$('#vMeasure');cameraButton.classList.add('only3d');measureButton.classList.add('only3d');toolPop.append($('#vIso').parentElement);rail.append($('#modes3d'),elevationButton,measureButton,cameraButton,toolMenu);
  document.body.append(toolPop);
  const hand=document.createElement('button');
- hand.className='btn';hand.dataset.tool='pan';hand.title=t('平移 · 空格拖动','Pan · Space drag');
+ hand.className='btn';hand.dataset.tool='pan';
  hand.innerHTML='<svg class="i" viewBox="0 0 24 24"><path d="M7 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1q-3 0-5-3l-4-6q-1-4 4-1Z"/></svg>';
  hand.onclick=()=>setTool('pan');$('#tools').firstElementChild.after(hand);
- function tool(id,icon,title,action){
-  const b=document.createElement('button');b.id=id;b.className='btn';b.title=title;b.innerHTML=ico(icon);b.onclick=action;rail.append(b);return b;
+ function tool(id,icon,action){
+  const b=document.createElement('button');b.id=id;b.className='btn';b.innerHTML=ico(icon);b.onclick=action;rail.append(b);return b;
  }
- const resource=tool('resource-tool','lib',t('家具库 / 已摆放 ( [ )','Library / Placed ( [ )'),()=>drawer('lib'));
+ const resource=tool('resource-tool','lib',()=>drawer('lib'));
  resource.setAttribute('aria-pressed',String(!panes.hideLib));
- const clearance=tool('clearance-tool','ruler',t('显示所选净距','Show selected clearances'),()=>setLayer('clear',!ui.layers.clear));
+ const clearance=tool('clearance-tool','ruler',()=>setLayer('clear',!ui.layers.clear));
  clearance.dataset.layer='clear';clearance.setAttribute('aria-pressed',String(ui.layers.clear));
  clearance.classList.add('only2d');
  clearance.innerHTML='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"/></svg>';
- tool('fit-tool','fit',t('适配图纸 (F)','Fit plan (F)'),fitView).classList.add('only2d');
- tool('rail-help','help',t('快捷键 (?)','Shortcuts (?)'),()=>$('#helpBtn').click());
- for(const b of rail.querySelectorAll('button,summary')){
-  const label=shortcutLabel(b.title||b.textContent.trim());if(!label)continue;
-  b.title=label;b.setAttribute('aria-label',label);
- }
+ tool('fit-tool','fit',fitView).classList.add('only2d');
+ tool('rail-help','help',()=>$('#helpBtn').click());
+ installRailHints(rail);
  const wide=matchMedia('screen and (min-width: 1101px)');
  function dockRail(){
   const dock=wide.matches&&!!$('#project-stage-actions[data-module]')&&!$('.app').classList.contains('canvas-inspector');

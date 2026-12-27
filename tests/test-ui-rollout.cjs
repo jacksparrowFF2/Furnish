@@ -32,6 +32,38 @@ async function main(){
  console.log(run);
  await page.evaluate(()=>{document.querySelector('#design-canvas')?.click();drawer('lib',true);fitView();selectIds(['fixture-sofa']);renderAll()});
  await page.waitForTimeout(450);await shot('start');
+ if(process.argv.includes('--rail')){
+  const hint=loc('#canvas-tool-hint'),rail='.canvas-rail ';
+  const hover=async(selector,title)=>{
+   const b=loc(rail+selector);await b.hover();await hint.waitFor({state:'visible',timeout:1500});
+   assert.equal(await hint.locator('strong').textContent(),title);
+   assert.equal(await b.getAttribute('aria-describedby'),'canvas-tool-hint');
+   assert.equal(await b.getAttribute('title'),null);
+   const rect=await b.boundingBox(),tip=await hint.boundingBox();
+   assert(tip.x>rect.x+rect.width&&tip.y>=0&&tip.y+tip.height<=960);
+   assert.equal(await hint.evaluate(n=>getComputedStyle(n).pointerEvents),'none');
+  };
+  await hover('[data-tool=select]','选择与移动');await shot('select-hint');
+  await hover('[data-tool=pan]','平移画布');
+  await hover('[data-tool=marquee]','框选');await hover('[data-tool=measure]','测量距离');
+  await hover('summary','更多工具');await click(rail+'summary');
+  assert(!await hint.isVisible());await loc('#canvas-tool-pop').waitFor();await click(rail+'summary');
+  await hover('#resource-tool','收起家具库');await click('#resource-tool');
+  await hover('#fit-tool','适应窗口');await hover('#resource-tool','展开家具库');
+  await hover('#clearance-tool','隐藏所选净距');await click('#clearance-tool');
+  await hover('#fit-tool','适应窗口');await hover('#clearance-tool','显示所选净距');await shot('clearance-hint');
+  await hover('#rail-help','快捷键');await page.mouse.move(650,450);assert(!await hint.isVisible());
+  await loc('#clearance-tool').focus();await key('Tab');await hint.waitFor({state:'visible'});
+  assert.equal(await hint.locator('strong').textContent(),'适应窗口');
+  await key('Escape');assert(!await hint.isVisible());
+  await page.evaluate(()=>{setLang('en');setTheme('dark',{persist:false});});
+  await hover('[data-tool=measure]','Measure distance');await shot('dark-hint');
+  await page.evaluate(async()=>{setLang('zh');await setView('3d');await View3D.automationReady();});
+  await hover('[data-mode=orbit]','鸟瞰');await hover('[data-mode=walk]','漫游');
+  await hover('#vElevation','正交立面');await hover('#vMeasure','3D 测量');await hover('#vCamera','视角设置');
+  await shot('camera-hint');assert.deepEqual(errors,[]);assert.equal(hash(source),before);
+  console.log('PASS desktop rail tooltips');passed=true;return;
+ }
  if(process.argv.includes('--scale')){
   await page.evaluate(()=>{select(null);drawer('lib',false);drawer('panel',true);});
   await page.waitForTimeout(350);
