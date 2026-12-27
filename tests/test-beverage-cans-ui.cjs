@@ -18,6 +18,9 @@ async function capture(p,file){
 async function edit(p,key,value){const el=p.locator('[data-inventory-array="'+key+'"]');if(await el.evaluate(e=>e.tagName)==='SELECT')await el.selectOption(String(value));else{await el.fill(String(value));await el.dispatchEvent('change');}}
 async function verify(p,run,mode){
  await p.waitForFunction(()=>typeof FurnishMcp!=='undefined'&&typeof repositoryBooting!=='undefined'&&!repositoryBooting);await p.locator('#repository-loading').waitFor({state:'hidden'});const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const assets=[330,500].map(v=>require('../src/io/model-assets.js').local('beverage-can-'+v+'-blender-asset.js'));
+ const install=data=>{[window.FurnishBeverageCan330Asset,window.FurnishBeverageCan500Asset]=data;};
+ await p.addInitScript(install,assets);await p.evaluate(install,assets);
  for(const volume of [330,500]){
   const id='can-'+volume;await p.evaluate(({volume,id})=>{setPlan(PLANS[0].id);const item=FurnishCatalogData.library.flatMap(c=>c.items).find(it=>it[0]==='beverage_can_'+volume+'ml');if(!item)throw Error('missing catalog can');const f=createCatalogFurniture(item,8500,4000)[0];mutate(()=>{state.furniture=[{...f,id}];});selectIds([id]);}, {volume,id});
   const bottom=p.locator('#fBottomElevation:visible,#fMountHeight:visible').first();await bottom.fill('900');await bottom.press('Tab');assert.equal(await p.evaluate(()=>FurnishProducts.bottomHeight(state.furniture[0])),900);

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{createRequire}=require('node:module');
 const file=require.resolve('../src/core/layout-geometry.js'),M=require('../src/core/cabinet-motion.js');
 let reads=0,sections=0;
-const scope={module:{exports:{}},require:createRequire(file),FurnishProducts:{},FurnishKitchen:{},FurnishDesign:{},FurnishCabinetMotion:{...M,supportsSolids:()=>true,solidParts:f=>{reads++;return f.parts;},section:(...args)=>{sections++;return M.section(...args);}}};
+const scope={module:{exports:{}},require:createRequire(file),FurnishProducts:{},FurnishKitchen:require('../src/core/kitchen-core.js'),FurnishDesign:{},FurnishCabinetMotion:{...M,supportsSolids:()=>true,solidParts:f=>{reads++;return f.parts;},section:(...args)=>{sections++;return M.section(...args);}}};
 vm.runInNewContext(fs.readFileSync(file,'utf8'),scope);const G=scope.module.exports;
 function part(x,z,bottom=0,top=100,rot=0,actualBoard=true,tilt=0){
  const c=Math.cos(rot),s=Math.sin(rot),poly=[[-50,-40],[50,-40],[50,40],[-50,40]].map(([a,b])=>[x+a*c-b*s,z+a*s+b*c]);

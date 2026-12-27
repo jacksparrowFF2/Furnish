@@ -27,7 +27,7 @@ console.log('PASS compiled mesh transforms match per-vertex hierarchy walk: '+ve
  const Static=require('../src/render/static-asset-model.js'),normals=[1,1,0,1,0,1,0,1,1];
  let normalReads=0;
  normals.slice=function(...args){normalReads++;return Array.prototype.slice.apply(this,args);};
- const asset={format:1,sizeMm:[100,100,100],parts:[{positions:[0,0,0,.1,0,0,0,.1,.1],normals}]},f={w:200,h:100,d:300};
+ const asset={format:1,sizeMm:[100,100,100],parts:[{material:{color:[1,1,1],roughness:.5,metalness:0},positions:[0,0,0,.1,0,0,0,.1,.1],normals}]},f={w:200,h:100,d:300};
  const build=(T)=>Static.build(T,asset,f,15).children[0].geometry;
  const lazy=build(A.T);
  assert.equal(normalReads,0);

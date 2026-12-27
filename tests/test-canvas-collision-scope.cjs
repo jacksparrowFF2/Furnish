@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const app=fs.readFileSync(require.resolve('../src/app.js'),'utf8'),renderer=fs.readFileSync(require.resolve('../src/render/plan-renderer.js'),'utf8');
-const body=app.slice(app.indexOf('function collisions(){'),app.indexOf('/* ======================= 颜色',app.indexOf('function collisions(){')));
-let calls=0;const f={id:'a',cx:0},state={furniture:[f],rooms:{}},scope={state,PLAN:{},renderableFurniture:()=>scope.state.furniture.filter(f=>!f.broken),FurnishProject:{effectivePlan:(p,s)=>({...p,datum:s.furnitureDatum})},FurnishGeometry:{collisions:(items,plan)=>{calls++;return items.map(f=>[f.id,f.cx,plan.datum]);}}};
+const body=app.slice(app.indexOf('function collisions('),app.indexOf('/* ======================= 颜色',app.indexOf('function collisions(')));
+let calls=0;const f={id:'a',cx:0},state={furniture:[f],rooms:{}},scope={FurnishWallFinish:require('../src/core/wall-finish-core.js'),state,PLAN:{},renderableFurniture:()=>scope.state.furniture.filter(f=>!f.broken),FurnishProject:{effectivePlan:(p,s)=>({...p,datum:s.furnitureDatum})},FurnishGeometry:{collisions:(items,plan)=>{calls++;return items.map(f=>[f.id,f.cx,plan.datum]);}}};
 vm.createContext(scope);vm.runInContext(renderer+'\n'+body,scope);
 const run=code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',scope));
 run('collisions()');run('collisions()');assert.equal(calls,2,'standalone calls never reuse stale geometry');

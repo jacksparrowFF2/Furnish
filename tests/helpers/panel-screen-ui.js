@@ -19,7 +19,7 @@ module.exports=async(p,V)=>{
  assert.deepEqual(errors,[]);
  assert.equal(await count('[data-neutral-for="screen"]'),1);
  assert.equal(await count('[data-light-route="screen"]'),0);
- for(const [id,label,color] of [['wireless','无线','#16734b'],['mains','零火','#28669b'],['screen','零火','#28669b']]){
+ for(const [id,label,color] of [['wireless','无线智能','#16734b'],['mains','零火智能','#28669b'],['screen','中控屏','#28669b']]){
   const badge=p.locator('[data-'+(id==='wireless'?'wireless':'neutral')+'-for="'+id+'"]');
   assert.equal(await badge.locator('text').textContent(),label);
   assert.equal(await badge.locator('rect').getAttribute('fill'),color);

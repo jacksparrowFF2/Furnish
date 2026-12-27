@@ -1,7 +1,7 @@
 'use strict';
 module.exports=async(p,V)=>{
  const assert=require('node:assert/strict'),checks=[],errors=[],ok=(value,message)=>{assert(value,message);checks.push(message);};p.on('pageerror',e=>errors.push(e.message));
- const fs=require('node:fs'),path=require('node:path'),data=JSON.parse(fs.readFileSync(process.env.FURNISH_TEST_PROJECT||path.resolve(__dirname,'../../projects/workspace.furnish.json'),'utf8')),workspace=data.workspace??data,fixture=workspace.work[workspace.planId].furniture;
+ const fs=require('node:fs'),data=JSON.parse(fs.readFileSync(V.source,'utf8')),workspace=data.workspace??data,fixture=workspace.work[workspace.planId].furniture;
  const seed=await p.evaluate(fixture=>{
   const host=fixture.find(f=>f.kitchen?.laundry&&f.kitchen.modules.some(m=>m.role==='empty'));if(!host)throw Error('Read-only source fixture must contain an original laundry cabinet');
   const device=fixture.find(f=>FurnishProducts.supportsAction(f,'alignLaundryBay'));

@@ -25,7 +25,7 @@ const replacement=D.replaceFurniture(items[0],{type:'chair',name:'替换',w:450,
 assert(P.spaceCheck(plan,D.groupFurniture([table,{...table,id:'other'}],['t','other'],'clash'),{scanPassages:false}).some(v=>v.kind==='overlap'),'group membership does not suppress real overlaps');
 const issue={kind:'outside',id:'t'};assert.equal(P.checkFingerprint(issue,plan,[table],800),P.checkFingerprint(issue,plan,[{...table,groupId:'g'}],800),'group membership is not spatial geometry');
 const selectionDraws=[];
-const ctx={state:{furniture:items},ui:{},FurnishDesign:D,closeCtx(){},is3D:()=>false,withCanvasPlan:draw=>draw(),
+const ctx={planVisible:()=>!ctx.is3D(),state:{furniture:items},ui:{},FurnishDesign:D,closeCtx(){},is3D:()=>false,withCanvasPlan:draw=>draw(),
  renderSel:({drawPlan})=>selectionDraws.push(['selection',drawPlan]),renderMeasure:()=>selectionDraws.push('measure'),
  renderPanel:({sceneFirst})=>selectionDraws.push(['panel',sceneFirst]),refreshHobOpenings:()=>selectionDraws.push('cutouts'),
  updateHeader(){},toast(){},tr:a=>a};

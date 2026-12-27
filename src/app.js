@@ -783,7 +783,7 @@ function openDialog({title, body, actions = [], wide = false, floating = false, 
     }
     return;
   }
-  const step=$('#dlgBody .cab-tabs [aria-selected="true"]');
+  const step=$('#dlgBody .cab-tabs [aria-selected="true"],#ceiling-design [data-design-stage][aria-selected="true"]');
   if(step){step.focus({preventScroll:true});$('#dlgBody').scrollTop=0;}
   else ([...$('#dlgBody').querySelectorAll('input:not([type=checkbox]):enabled')].find(input=>input.getClientRects().length) || A.querySelector('.primary') || $('#dlgClose')).focus();
 }

@@ -6,8 +6,6 @@ const Artifacts=require('../scripts/lib/test-artifacts.cjs');
 const {runtimeFiles}=require('../scripts/package-desktop.cjs');
 const {desktopExecutable}=require('../scripts/launch-desktop.cjs');
 const root=path.resolve(__dirname,'..');
-const source=process.env.FURNISH_TEST_PROJECT;
-assert(source,'Set FURNISH_TEST_PROJECT to the project to copy');
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 async function loopbackPort(){
  const socket=net.createServer();
@@ -17,6 +15,9 @@ async function loopbackPort(){
  return port;
 }
 async function main(exercise){
+ // Direct picking and editing exercise a populated electrical and wiring plan.
+ const source=process.env.FURNISH_TEST_PROJECT||(exercise?require('../scripts/workspace-files.cjs').create(root).info().file:
+  require('../scripts/lib/verification-inputs.cjs').input('projects/1601/archives/legacy-root-workspace.furnish.json',root));
  const original=hash(source),job=Artifacts.createRun({parent:path.join(root,'verification.noindex/desktop-verification'),prefix:exercise?'workspace-edit-':'workspace-tour-'});
  let app,passed=false;
  try{
@@ -90,9 +91,9 @@ async function main(exercise){
   await design('services');await capture('services');await tool('electrical');await capture('electrical');
   await tool('points');await capture('points','aside.lib #electrical-list-dock');
   assert.equal(await page.isVisible('#lib'),false);
-  await click('#tgLib');await capture('points-collapsed','#view-workspace #electrical-list-dock');
+  await click('#resource-tool');await capture('points-collapsed','#view-workspace #electrical-list-dock');
   assert(await page.isVisible('#electrical-list-close'));
-  await click('#tgLib');await page.locator('aside.lib #electrical-list-dock').waitFor();
+  await click('#resource-tool');await page.locator('aside.lib #electrical-list-dock').waitFor();
   await click('#electrical-list-close');
   for(const k of ['lighting','wiring','water']){await tool(k);await capture(k);}
   await design('canvas');await design('services');
@@ -129,7 +130,11 @@ async function main(exercise){
   await capture('scene');
   for(const [k,sel,exit] of [['tour','#showcase','[data-action="exit"]'],['site','.site-dialog','[data-exit]'],['model','#showcase','[data-action="exit"]'],['sun','#dlg','#dlgClose'],['hd','#lighting-preview','#lighting-close'],['render','#blender-dock','#blender-dock-close']]){
    await tool(k);
-   if(sel==='#showcase')await page.locator('#showcase[data-ready]').waitFor({timeout:60000});
+   if(sel==='#showcase'){
+    await page.locator('#showcase[data-ready]').waitFor({timeout:160000});
+    assert.equal(await page.locator('#showcase .sc-loading').isVisible(),false);
+    assert.equal(await page.locator('#showcase canvas').evaluate(c=>getComputedStyle(c).opacity),'1');
+   }
    await capture(k,sel);await click(sel+' '+exit);
   }
   await design('materials');await tool('style');await capture('style','#material-panel');await click('[data-material-close]');

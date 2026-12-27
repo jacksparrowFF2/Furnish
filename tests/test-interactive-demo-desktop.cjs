@@ -31,7 +31,7 @@ async function main(){
   app=await _electron.launch({executablePath:require('../scripts/launch-desktop.cjs').desktopExecutable(root),env,timeout:60000});
   const page=await app.firstWindow();
   page.setDefaultTimeout(45000);
-  await page.waitForFunction(()=>!repositoryBooting&&!!window.FurnishRepository);
+  await page.waitForFunction(()=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&!!window.FurnishRepository);
   const url=new URL('/api/furnish/interactive-demo',page.url());
   const headers={'Content-Type':'application/json','X-Furnish-Request':'interactive-demo-v1'};
   assert.equal((await fetch(url,{method:'POST',headers:{...headers,Origin:'https://example.com'},body:'{}'})).status,403);
@@ -90,14 +90,18 @@ async function main(){
 
   const opened=app.waitForEvent('window');
   await app.evaluate(async({BrowserWindow},url)=>{
-   globalThis.demoWindow=new BrowserWindow({width:1440,height:900,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+   globalThis.demoWindow=new BrowserWindow({width:1440,height:900,show:false,webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false}});
    await globalThis.demoWindow.loadURL(url);
   },pathToFileURL(path.join(viewer,'index.html')).href);
   const demo=await opened;
+  await demo.waitForFunction(()=>document.querySelector('#view3d-loading')?.hidden||document.body.innerText.includes('无法打开演示'),null,{timeout:60000});
+  assert.equal(await demo.locator('#view3d-loading').isVisible(),false,await demo.locator('#view3d-loading').innerText());
   await demo.locator('#demo-toolbar').waitFor();
   assert.equal(await demo.locator('#demo-title').textContent(),name);
   assert.equal(await demo.evaluate(()=>furnitureRenderErrors.size),0);
   assert.equal(await demo.locator('form,input,[contenteditable]').count(),0);
+  await demo.locator('#stage.animating').waitFor({state:'detached'});
+  await demo.locator('#view3d').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await demo.screenshot({path:path.join(run,'offline-demo.png')});
   await app.evaluate(()=>globalThis.demoWindow.close());
   releaseSave();
@@ -107,7 +111,7 @@ async function main(){
   console.log('PASS native ZIP export, pending edit snapshot, no export-side save or undo, and offline read-only viewer: '+run);
  }finally{
   releaseSave?.();
-  if(app)await app.close();
+  if(app){await app.evaluate(()=>globalThis.demoWindow?.close()).catch(()=>{});await app.close();}
   job.finish(passed);
  }
 }

@@ -15,7 +15,7 @@ for(const profile of selected){
   const right=S.directional(f,{furniture:[f,barrier]}).r;assert(right&&Number.isFinite(right.distance),profile.id+' lost directional distance');assert(right.distance>=0,profile.id+' invalid gap');
   assert(!G.volumeOverlap(f,barrier,undefined,[f,barrier]),profile.id+' false external collision');
   const enclosing={...barrier,id:'enclosing',cx:(x0+x1)/2,cy:(y0+y1)/2,w:x1-x0+1000,d:y1-y0+1000};
-  const contained=S.directional(f,{furniture:[f,enclosing]});assert(Object.values(contained).some(v=>v?.containedBoundary),profile.id+' lost containment measurement');
+  const contained=S.directional(f,{furniture:[f,enclosing],fromCenter:false});assert(Object.values(contained).some(v=>v?.containedBoundary),profile.id+' lost containment measurement');
   assert(G.volumeOverlap(f,enclosing,undefined,[f,enclosing]),profile.id+' containment incorrectly exempted from collision');
   const above={...enclosing,id:'above',mountHeight:top+100,h:100};assert(!G.volumeOverlap(f,above,undefined,[f,above]),profile.id+' separated heights collide');
   // Place a tiny obstacle within an actual recorded polygon at its own height.

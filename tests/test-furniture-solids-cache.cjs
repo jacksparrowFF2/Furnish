@@ -1,11 +1,19 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{createRequire}=require('node:module');
 const file=require.resolve('../src/core/furniture-solids.js'),source=fs.readFileSync(file,'utf8'),cached=require(file),P=require('../src/core/product-rules.js'),catalog=require('../src/data/catalog.js').library.flatMap(c=>c.items);
-function fresh(f){const context={module:{exports:{}},require:createRequire(file)};vm.createContext(context);vm.runInContext(source,context);return JSON.parse(JSON.stringify(context.module.exports.parts(f)));}
+// A new module closure for each comparison, without retaining a separate VM
+// and its builtins for every product and every transform.
+const loadFresh=vm.compileFunction(source,['globalThis','module','require'],{filename:file});
+function fresh(f){
+ const mod={exports:{}};
+ loadFresh({},mod,createRequire(file));
+ return JSON.parse(JSON.stringify(mod.exports.parts(f)));
+}
 const json=v=>JSON.parse(JSON.stringify(v)),motion=require('../src/core/cabinet-motion.js');
 let count=0;
 for(const [type,rule]of Object.entries(P.types).filter(([,r])=>r.solidModel)){
- const item=catalog.find(i=>i[0]===type),f={id:'host',type,w:item[2],d:item[3],...(item[6]?{h:item[6]}:{}),cx:123,cy:456,rot:0,flip:false};
+ const key=({curtain_mijia_3_pro:'curtain',curtain_mijia_3_pro_sheer:'curtain_sheer'})[type]||type;
+ const item=catalog.find(i=>i[0]===key),f={id:'host',type,w:item[2],d:item[3],...(item[6]?{h:item[6]}:{}),cx:123,cy:456,rot:0,flip:false};
  const original=json(f),parts=cached.parts(f),base=json(parts);
  for(const part of parts)assert.deepEqual(part.p,motion.section({vertices:part.vertices},null),type+' full production hull');
  const cases=[{cx:f.cx+17},{cy:f.cy-29},{rot:37},{flip:true},{w:f.w*1.1},{d:f.d*1.1},{h:(f.h||P.height(f))*1.1},{mountHeight:250}];

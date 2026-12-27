@@ -124,7 +124,11 @@ run(async({app,page:p,click,tool,design,action,close,capture,info,job})=>{
   await fill(input,'巡检'+id);await canvas();assert.equal(await field(input).inputValue(),'巡检'+id);
   await click('[data-project-stage="delivery"]');assert.equal(await p.getAttribute('[data-project-stage="design"]','aria-current'),'step');
   const before=await snapshot();
-  await click('#undo');await same(before,'draft undo');assert.equal(await field(input).inputValue(),'巡检'+id);
+  // A fresh window can have an empty undo stack. Exercise the shortcut in
+  // that case instead of waiting for a disabled button to accept a click.
+  if(await field('#undo').isDisabled())await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');
+  else await click('#undo');
+  await same(before,'draft undo');assert.equal(await field(input).inputValue(),'巡检'+id);
   await capture(id);await click(wire?'#wiring-form [type="submit"]':'#panel [data-save]');await canvas();
  });
  await check('network',async()=>{

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const imports=JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports,T=await import(imports.three);
  class Element{
   constructor(){this.style={};this.dataset={};this.classList={add:(...names)=>{this.className=[...new Set([...(this.className||'').split(' ').filter(Boolean),...names])].join(' ');}};this.children=[];this.attrs={};this.clientWidth=600;this.clientHeight=440;}
-  focus(){}select(){}
+  focus(){}select(){}closest(){return null;}
   appendChild(el){this.children.push(el);}replaceChildren(...els){this.children=els;}setAttribute(k,v){this.attrs[k]=v;}remove(){}addEventListener(){}hasPointerCapture(){return false;}
   getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight};}
  }

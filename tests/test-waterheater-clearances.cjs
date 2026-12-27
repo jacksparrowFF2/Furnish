@@ -37,5 +37,5 @@ const render=item=>{ctx.f=item;return vm.runInContext('waterheaterInstallationPa
 assert.match(render(f),/顶部净距：40 mm.*满足/);assert.match(render(f),/插座位置未设置，待核对/);assert.doesNotMatch(render(f),/机身右侧净距/);
 const failed=render({...f,cx:3351,mountHeight:2196});assert.match(failed,/project-error.*顶部净距：39 mm.*不足 1 mm/);assert.match(failed,/插座位置未设置/);
 assert.equal(render({...f,type:'waterheater'}),'');
-assert.ok(source.indexOf('${waterheaterInstallationPanel(f)}')>0,'the check is included in the live property panel');
+assert.ok(source.includes('heater=waterheaterInstallationPanel(f)')&&source.includes('${heater}${dishwasher}'),'the check is included in the live property panel');
 console.log('PASS heater top/right clearance thresholds, moves, height changes, rotation/mirroring, oblique/back/low walls, windows, unknown clearance, project round trip and live panel messages');

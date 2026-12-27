@@ -18,6 +18,6 @@ module.exports=async(p,V)=>{
  await resized({width:720,height:1060});await check('portrait');
  await p.evaluate(()=>View3D.automationCamera({horizontalFov:90}));await check('fov-90');
  await resized({width:1640,height:800});await check('landscape');
- const sidebarKey=await p.evaluate(()=>View3D.progressiveState().viewKey);await p.locator('#tgLib').click();await p.waitForFunction(before=>View3D.progressiveState().viewKey!==before,sidebarKey);await check('sidebar-toggle');
+ const sidebarKey=await p.evaluate(()=>View3D.progressiveState().viewKey);await p.locator('#resource-tool').click();await p.waitForFunction(before=>View3D.progressiveState().viewKey!==before,sidebarKey);await check('sidebar-toggle');
  await p.evaluate(()=>FurnishProgressiveView.exit());assert.deepEqual(errors,[]);fs.writeFileSync(V.artifact('projection-result.json'),JSON.stringify(reports,null,2));return {passed:true,reports};
 };

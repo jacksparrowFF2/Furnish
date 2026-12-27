@@ -7,6 +7,7 @@ const capture=require('../scripts/lib/model-browser-fixture.cjs').capture;
 async function edit(p,key,value){const el=p.locator('[data-inventory-array="'+key+'"]');if(await el.evaluate(e=>e.tagName)==='SELECT')await el.selectOption(String(value));else{await el.fill(String(value));await el.dispatchEvent('change');}}
 async function verify(p,run,mode){
  await p.waitForFunction(()=>typeof FurnishMcp!=='undefined'&&typeof repositoryBooting!=='undefined'&&!repositoryBooting);await p.locator('#repository-loading').waitFor({state:'hidden'});const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await require('./helpers/offline-assets.cjs')(p,...['ShallowLarge','DeepMedium','DeepLarge','DeeperMedium','DeeperLarge','UltradeepMedium','UltradeepLarge'].map(v=>'FurnishStorageBin'+v+'Asset'));
  for(const volume of ['shallow_large','deep_medium','deep_large','deeper_medium','deeper_large','ultradeep_medium','ultradeep_large']){
   const id='bin-'+volume;await p.evaluate(({volume,id})=>{setPlan(PLANS[0].id);const item=FurnishCatalogData.library.flatMap(c=>c.items).find(it=>it[0]==='storage_bin_'+volume);if(!item)throw Error('missing catalog bin');const f=createCatalogFurniture(item,8500,4000)[0];mutate(()=>{state.furniture=[{...f,id}];});selectIds([id]);}, {volume,id});
   const bottom=p.locator('#fBottomElevation:visible,#fMountHeight:visible').first();await bottom.fill('900');await bottom.press('Tab');assert.equal(await p.evaluate(()=>FurnishProducts.bottomHeight(state.furniture[0])),900);

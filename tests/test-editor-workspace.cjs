@@ -1,6 +1,22 @@
 'use strict';
 const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const V=require('../scripts/lib/browser-verification.cjs'),{createRun}=require('../scripts/lib/test-artifacts.cjs');
+async function checkContrast(page,selector,minimum){
+ const ratios=await page.evaluate(selector=>{
+  const luminance=css=>{
+   const [r,g,b]=css.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+   return .2126*r+.7152*g+.0722*b;
+  };
+  return [...document.querySelectorAll(selector)].map(el=>{
+   let surface=el;
+   while(getComputedStyle(surface).backgroundColor==='rgba(0, 0, 0, 0)')surface=surface.parentElement;
+   const fg=luminance(getComputedStyle(el).color),bg=luminance(getComputedStyle(surface).backgroundColor);
+   return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+  });
+ },selector);
+ assert.ok(ratios.length>=minimum&&ratios.every(r=>r>=4.5),selector+' contrast '+ratios);
+}
+const checkStudioHeader=page=>checkContrast(page,'#dlgTitle,#dlgClose,.dlg-head #editor-strip button',2);
 async function main(){
  const root=path.resolve(__dirname,'..'),job=createRun({prefix:'professional-ui-'});
  console.log(job.dir);
@@ -24,12 +40,26 @@ async function main(){
     await click('[data-project-stage="design"]');
     await page.waitForFunction(()=>!repositoryBooting);
     const before=await snapshot();
+    assert.ok(await page.locator('#impact-return').isHidden());
     for(const [section,id,profile] of [
      ['canvas','wardrobe','wardrobe'],['finishes','tile','tiles'],['finishes','ceiling-studio','ceiling'],
      ['services','network','network'],['services','design-utilities','utilities'],['experience','path','living']
     ]){
      await action('design-'+section);await tool(id);
      assert.equal(await page.getAttribute('#dlg','data-studio'),profile,id);
+     await checkStudioHeader(page);
+     if(profile==='ceiling'){
+      assert.ok(await page.locator('#dlgActions').isHidden());
+      assert.ok(await page.locator('.ceiling-studio-grid').evaluate(el=>el.scrollTop===0&&el.getBoundingClientRect().bottom<=document.querySelector('.ceiling-studio-footer').getBoundingClientRect().top));
+      await click('[data-design-uniform] summary');
+      assert.ok(await page.locator('[data-design="uniform-distance"]').isVisible());
+      await click('[data-design-uniform] summary');
+      await page.locator('.ceiling-studio-grid').evaluate(el=>el.scrollTop=0);
+     }
+     if(profile==='network'){
+      await page.evaluate(()=>setTheme('dark'));await checkStudioHeader(page);
+      await page.evaluate(()=>setTheme('light'));
+     }
      await shot(profile);
      const toggle=page.locator('#editor-strip [aria-pressed]');
      if(await toggle.count()){
@@ -61,6 +91,8 @@ async function main(){
     assert.equal(await snapshot(),before);
     await action('design-space');await tool('space');
     await page.locator('[data-index-issue]').first().waitFor();
+    assert.ok(await page.locator('#workspace-index,.issue-index,[data-index-issue]').evaluateAll(rows=>rows.every(el=>el.scrollWidth<=el.clientWidth+1)),'room and issue text wraps within the review list');
+    await page.locator('[data-index-issue]').last().click();
     assert.equal(await page.locator('#panel .space-card').count(),1);
     await click('[data-space-filter="all"]');
     assert.equal(await page.inputValue('.issue-controls select:first-child'),'all');
@@ -90,7 +122,9 @@ async function main(){
     assert.equal(await snapshot(),broken);
     await page.evaluate(()=>{closeDialog();undo();FurnishPresentationUI.open();});
     if(mode==='http'){
-     await page.evaluate(async()=>{closeDialog();await setView('2d');FurnishDesignUI.showStage('delivery');FurnishPresentationUI.open();});
+     await page.evaluate(async()=>{closeDialog();await setView('2d');FurnishDesignUI.showStage('delivery');toast('交付提示');});
+     await checkContrast(page,'#toast',1);
+     await page.evaluate(()=>FurnishPresentationUI.open());
     }
     const pose=()=>page.evaluate(async()=>{await View3D.automationReady();return View3D.automationCamera();});
     const prior=mode==='file'?await pose():null,old=await snapshot();

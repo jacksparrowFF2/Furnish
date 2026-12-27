@@ -5,6 +5,7 @@ const K=require('../src/core/kitchen-core.js'),C=require('../src/core/cabinet-co
  // Only the DOM APIs exercised by this preview are simulated; geometry and
  // raycasting remain the real Three implementation used by the application.
  class Element{
+  closest(){return null;}
   constructor(){this.style={};this.dataset={};this.className='';this.children=[];this.handlers={};this.isConnected=true;this.clientWidth=600;this.clientHeight=360;this.capture=null;const names=()=>new Set(this.className.split(/\s+/).filter(Boolean));this.classList={add:(...values)=>{this.className=[...new Set([...names(),...values])].join(' ');},remove:(...values)=>{this.className=[...names()].filter(v=>!values.includes(v)).join(' ');},contains:value=>names().has(value)};}
   appendChild(v){this.children.push(v);}replaceChildren(...v){this.children=v;}setAttribute(){}remove(){this.isConnected=false;}getBoundingClientRect(){return {left:0,top:0,width:600,height:360};}
   addEventListener(k,fn,capture=false){(this.handlers[k]??=[]).push({fn,capture});}focus(){}setPointerCapture(id){this.capture=id;}hasPointerCapture(id){return this.capture===id;}releasePointerCapture(){this.capture=null;}

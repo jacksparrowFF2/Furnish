@@ -1,5 +1,5 @@
 /* Professional surfaces retain the lifecycle and focus boundary of their source editor. */
-#dlg[data-studio] .dlg-head{padding:10px 18px;gap:12px;background:var(--shell-2);color:#fffaf3;flex:none}
+#dlg[data-studio] .dlg-head{padding:10px 18px;gap:12px;background:var(--shell-2);color:var(--shell-ink);flex:none}
 #dlg[data-studio] .dlg-head h3{font-size:16px;font-weight:650;margin-right:auto}
 #dlg[data-studio] .dlg-head .btn{color:inherit;background:var(--shell-3)}
 #dlg[data-studio] .dlg-actions{border-top:1px solid var(--line);padding:10px 16px;flex:none}
@@ -16,7 +16,7 @@
 .editor-filter{margin-bottom:8px}
 .editor-unmatched{display:none!important}
 #dlg[data-studio] :is(.builder-toolbar,.ceiling-map-tools,.ceiling-tools,.wardrobe-view-tools,.presentation-actions,.budget-navigation){padding:8px;background:var(--panel);border-bottom:1px solid var(--line);gap:6px}
-#dlg[data-studio] :is(.builder-library,.builder-structure,.builder-properties,.tiling-targets,.tiling-settings,.ceiling-controls,.ceiling-studio-sidebar){background:var(--panel);padding:12px;box-sizing:border-box;border:1px solid var(--line);border-radius:7px}
+#dlg[data-studio] :is(.builder-library,.tiling-targets,.tiling-settings,.ceiling-controls,.ceiling-studio-sidebar){background:var(--panel);padding:12px;box-sizing:border-box;border:1px solid var(--line);border-radius:7px}
 #dlg[data-studio] .builder-library>.editor-filter{position:sticky;top:0;z-index:2;flex:none}
 #dlg[data-studio] .builder-card{border-radius:5px;box-shadow:none;text-align:left}
 #dlg[data-studio] :is(.builder-library,.builder-details,.tiling-targets,.tiling-settings,.ceiling-controls,.ceiling-studio-sidebar):focus{outline:2px solid var(--accent-ink);outline-offset:-2px}
@@ -62,7 +62,7 @@
 #material-panel .material-options .btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
 #material-panel .material-current{background:var(--paper);padding:8px;border-radius:6px}
 #blender-dock.editor-expanded,#lighting-preview.editor-expanded{inset:10px;width:auto;max-width:none;max-height:none}
-#lighting-preview .lighting-head,#blender-dock>.blender-dock-head{background:var(--shell-2);color:#fffaf3;padding:8px 12px}
+#lighting-preview .lighting-head,#blender-dock>.blender-dock-head{background:var(--shell-2);color:var(--shell-ink);padding:8px 12px}
 #lighting-preview .lighting-head strong,#blender-dock .blender-dock-head strong{margin-right:auto}
 .editor-expanded #lighting-image img,.editor-expanded .blender-render img{max-height:55vh;object-fit:contain}
 .site-index{display:flex;flex-wrap:wrap;gap:6px;position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:8px;z-index:1}
@@ -70,6 +70,11 @@
 #stay .stay-tools,#stay .stay-footer{border-radius:8px;gap:10px;backdrop-filter:blur(10px)}
 @media(min-width:1101px){
  #dlg:is([data-studio=wardrobe],[data-studio=ceiling],[data-studio=section],[data-studio=tiles],[data-studio=living])>.dlg-box{width:calc(100vw - 32px);max-width:none;height:calc(100dvh - 32px);max-height:none}
+ /* Keep the save row outside the scroll area so it never covers the drawing controls. */
+ #dlg[data-studio=ceiling] #dlgBody{flex:1;display:flex;flex-direction:column}
+ #dlg[data-studio=ceiling] #ceiling-design{flex:1;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+ #dlg[data-studio=ceiling] .ceiling-studio-grid{overflow:auto;scroll-padding-block:12px}
+ #dlg[data-studio=ceiling] .ceiling-studio-footer{position:static;margin-top:6px;padding:8px 12px}
  #dlg[data-studio=occupancy]>.dlg-box{width:min(920px,95vw)}
  #dlg[data-studio=wardrobe] #wardrobe-planner{display:grid;grid-template-columns:minmax(400px,42%) minmax(0,1fr);gap:12px;align-items:start}
  #wardrobe-planner>p:first-child{grid-column:1/-1;margin:0}
@@ -102,7 +107,7 @@
  #dlg[data-studio=slides] .presentation-columns{grid-template-columns:minmax(270px,1fr) minmax(315px,1.7fr) minmax(260px,1fr);gap:12px}
  .presentation-stage{position:sticky;top:0;min-width:0;max-height:70vh;overflow:auto}
 }
-#dlg[data-studio] .dlg-head :is(h3,#dlgTitle,#dlgClose,.btn){color:#fffaf3}
+#dlg[data-studio] .dlg-head :is(h3,#dlgTitle,#dlgClose,.btn){color:var(--shell-ink)}
 .issue-controls{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px}
 .issue-controls select{min-width:0;width:100%;padding:6px;background:var(--panel);border-radius:6px;color:var(--ink);border:1px solid var(--line)}
 .issue-controls select:last-child{grid-column:1/-1}
@@ -184,9 +189,9 @@
  #dlg[data-studio=living] .living-review:has(#lr-profile[hidden]) #lr-2{grid-column:1/-1}
 }
 #dlg[data-studio] .dlg-head #editor-strip{min-width:0;margin-left:auto;background:transparent;color:inherit;border:0;padding:0;flex:0 1 auto}
-#dlg[data-studio] .dlg-head #editor-strip .btn,#lighting-preview .lighting-head .btn,#blender-dock .blender-dock-head .btn{border:1px solid #ffffff40;background:#ffffff14;color:#fffaf3}
-#dlg[data-studio] .dlg-head #editor-strip .btn:hover,#lighting-preview .lighting-head .btn:hover,#blender-dock .blender-dock-head .btn:hover{background:#ffffff30}
-#dlg[data-studio] .dlg-head #editor-strip output{color:#eee}
+#dlg[data-studio] .dlg-head #editor-strip .btn,#lighting-preview .lighting-head .btn,#blender-dock .blender-dock-head .btn{border:1px solid var(--shell-line);background:var(--shell-2);color:var(--shell-ink)}
+#dlg[data-studio] .dlg-head #editor-strip .btn:hover,#lighting-preview .lighting-head .btn:hover,#blender-dock .blender-dock-head .btn:hover{background:var(--shell-3)}
+#dlg[data-studio] .dlg-head #editor-strip output{color:var(--shell-muted)}
 #dlg[data-studio] .dlg-head #editor-strip input{color:#27221e;background:#fffaf3}
 #dlg[data-studio] .dlg-head #editor-strip input::placeholder{color:#655e56}
 #dlg[data-studio] .dlg-head:has(#editor-strip) #dlgTitle{flex:0 1 auto}
@@ -237,7 +242,7 @@
  :root[data-theme]{--shell:var(--s-paper);--shell-2:var(--s-panel);--shell-3:var(--s-hover);--shell-line:var(--s-line);--shell-ink:var(--s-ink);--shell-muted:var(--s-muted)}
  body:has(.side-tools){background:var(--s-line)}
  .app.side-tools>header{margin-left:-54px}
- .side-tools :is(.project-bar,footer,#fab,.hud,.scalebar,.modehint,#toast){--accent-ink:var(--s-accent-ink);--accent-soft:var(--s-accent-soft);--overlay:var(--s-panel);--danger:var(--s-danger)}
+ :is(.project-bar,footer,#fab,.hud,.scalebar,.modehint,#hint3d){--accent-ink:var(--s-accent-ink);--accent-soft:var(--s-accent-soft);--overlay:var(--s-panel);--danger:var(--s-danger)}
  .side-tools #fab{border:1px solid var(--s-line);background:var(--s-panel);box-shadow:var(--shadow-sm);padding:4px}
  .side-tools #stage:has(#fab.show) :is(.hud,.scalebar){bottom:14px}
  /* The desktop rail leaves the bottom row free even when sidebars
@@ -274,10 +279,10 @@ body #viewSeg .btn[data-view][aria-pressed=true]{color:var(--on-action);backgrou
  body.linked #scalebar{display:none}
 }
 #scene-quantity-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;stroke:var(--accent);stroke-width:2px;fill:var(--accent);fill-opacity:.22}
-body:has(.side-tools) #toast{background:var(--s-ink);color:var(--s-panel)}
+#toast{background:var(--s-ink);color:var(--s-panel)}
 body:has(.side-tools #fab.show) #toast{bottom:188px}
-body:has(.side-tools) #toast button{color:var(--s-panel);text-decoration:underline}
-.side-tools .rlabel{background:var(--s-overlay);color:var(--s-ink);--accent-ink:var(--s-accent-ink)}
+#toast button{color:var(--s-panel);text-decoration:underline}
+.rlabel{background:var(--s-overlay);color:var(--s-ink);--accent-ink:var(--s-accent-ink)}
 #dlgActions:has([data-draft-exit])>[data-i]{display:none}
 [data-draft-exit]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #dlg[data-studio] :is(input[type=number],input[data-builder-overall]),.electrical-panel .wiring-point-fields input{font-variant-numeric:tabular-nums;text-align:right;background:var(--s-soft);border-radius:4px;min-height:28px;appearance:textfield}

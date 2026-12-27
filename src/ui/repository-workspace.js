@@ -7,7 +7,9 @@
  const cacheReceipt=(revision,clean)=>({revision,clean,...(repositoryFile?{file:repositoryFile}:{})});
  const openingKey='furnish-opening-workspace';
  async function request(route,method='GET',body,extraHeaders={}){
-  const timeout=method==='GET'&&(route==='/workspace'||route.startsWith('/case-history/'))?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
+  // A save waits for /server before PUT. Heavy scene work can stall the
+  // renderer long enough for a short probe to abort an otherwise healthy save.
+  const timeout=method==='GET'&&(route==='/workspace'||route==='/server'||route.startsWith('/case-history/'))?60000:['PUT','POST'].includes(method)&&['/workspace','/storage','/restore'].includes(route)?120000:15000;
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
   try{const response=await fetch('/api/furnish'+route,{method,cache:'no-store',signal:abort.signal,headers:{...(body?{'Content-Type':'application/json','X-Furnish-Request':'workspace-v1',...(repositoryFile?{'X-Furnish-Workspace':encodeURIComponent(repositoryFile)}:{})}:{}),...extraHeaders},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Object.assign(Error(value.error||'仓库服务不可用'),{status:response.status,...(value.code?{code:value.code}:{}),...(value.supportedWorkspaceVersions?{supportedWorkspaceVersions:value.supportedWorkspaceVersions}:{})});if(method==='GET'&&route==='/workspace'){repositoryFile??=value.storage?.file;repositoryDirectory??=value.storage?.directory;}return value;}
   catch(e){if(e.name==='AbortError')throw Object.assign(Error('本地文件请求超时（'+timeout/1000+' 秒），请保留浏览器缓存并重试'),{code:'ETIMEDOUT'});throw e;}

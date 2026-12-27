@@ -5,8 +5,10 @@ module.exports=async(p,V)=>{
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const call=(name,args={})=>p.evaluate(({name,args})=>FurnishMcp.execute(name,args),{name,args});
  const c=await call('get_current_plan');
- await call('configure_scene',{planId:c.plan.id,revision:c.revision,requestId:'schedule-night-'+Date.now(),settings:V.benchmark?.sceneSettings||{night:true,lamps:true,cut:2.8,labels:false,wallNumbers:false,clearances:false}});
- await p.setViewportSize({width:1640,height:1060});await p.locator('#tgLib').click();await p.locator('#tgPanel').click();
+ // Keep saved solar metadata in the workspace. The scene command accepts only editable controls.
+ const {solar,...settings}=V.benchmark?.sceneSettings||{night:true,lamps:true,cut:2.8,labels:false,wallNumbers:false,clearances:false};
+ await call('configure_scene',{planId:c.plan.id,revision:c.revision,requestId:'schedule-night-'+Date.now(),settings});
+ await p.setViewportSize({width:1640,height:1060});await p.locator('#resource-tool').click();await p.locator('#tgPanel').click();
  await p.evaluate(()=>setView('3d'));await p.evaluate(()=>View3D.automationReady());
  await p.evaluate(camera=>View3D.automationCamera(camera),V.benchmark?.camera||{mode:'orbit',horizontalFov:70,position:{x:8410,y:6270,z:1660},target:{x:8410,y:3400,z:1880}});
  await p.evaluate(()=>View3D.automationReady());

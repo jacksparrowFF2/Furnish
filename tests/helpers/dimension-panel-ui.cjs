@@ -6,6 +6,8 @@ module.exports=async function dimensions(p,run,label){
  const applySize=()=>p.getByRole('button',{name:'应用尺寸',exact:true}).click();
  const heights=p.locator('[data-furniture-height-fields]');
  if(label==='desktop'){
+  const previous=await p.evaluate(()=>PLAN.id);
+  await require('./catalog-plan.cjs')(p,'FurnishMXC3PAsset');
   const audit=await p.evaluate(()=>{
    const seen=new Set(),grouped=[],dedicated=[],combined=[];
    for(const it of FurnishCatalogData.library.flatMap(c=>c.items)){
@@ -17,8 +19,11 @@ module.exports=async function dimensions(p,run,label){
     if(furnitureUsesDetailedDesign(f)){dedicated.push(f.type);continue;}
     state.furniture=[f];selectIds([f.id]);
     const group=document.querySelector('[data-furniture-height-fields]');
-    if(!group?.querySelector('#fMountHeight,#fBottomElevation,#stool-bottom,#covering-bottom'))throw Error('missing bottom elevation: '+f.type);
-    if(document.querySelector('#panel #fW,#panel #fD'))throw Error('duplicate footprint editing: '+f.type);
+    if(!group?.querySelector('#fMountHeight,#fBottomElevation,#stool-bottom,#covering-bottom,#kitchen-mount'))throw Error('missing bottom elevation: '+f.type+' '+document.querySelector('#panel').innerText.slice(0,180));
+    for(const key of ['W','D']){
+     const fields=document.querySelectorAll('#panel #f'+key);
+     if(fields.length!==(FurnishProducts.editableFootprint(f)?1:0))throw Error('footprint field mismatch: '+f.type+' '+key);
+    }
     for(const id of ['fH','fMountHeight','fBottomElevation'])if(document.querySelectorAll('#'+id).length>1)throw Error('duplicate '+id+': '+f.type);
     grouped.push(f.type);
    }
@@ -31,13 +36,13 @@ module.exports=async function dimensions(p,run,label){
    const before=await p.evaluate(()=>structuredClone(state.furniture));
    await openSize();await applySize();
    assert.deepEqual(await p.evaluate(()=>structuredClone(state.furniture)),before,type+' unchanged values preserve installation');
-   const bottom=heights.locator('#fMountHeight,#fBottomElevation,#stool-bottom,#covering-bottom');
-   await bottom.fill(String(Number(await bottom.inputValue())+100));await bottom.dispatchEvent('change');
+   const bottom=heights.locator('#fMountHeight,#fBottomElevation,#stool-bottom,#covering-bottom,#kitchen-mount');
+   await bottom.fill(String(Number(await bottom.inputValue())+100));await bottom.press('Tab');
    await p.evaluate(()=>undo());assert.deepEqual(await p.evaluate(()=>structuredClone(state.furniture)),before,type+' elevation undo');
   }
-  await p.evaluate(f=>{mutate(()=>state.furniture=[f]);selectIds([f.id]);},original);
+  await p.evaluate(async({previous,original})=>{await FurnishModelAssets.activate(previous);mutate(()=>state.furniture=[original]);selectIds(['block']);},{previous,original});
  }
- assert.equal(await heights.locator('input').count(),2);
+ assert.equal(await heights.locator('[data-elevation-fields] input').count(),2);
  await p.locator('#fH').fill('140');await p.locator('#fH').dispatchEvent('change');
  await p.locator('#fMountHeight').fill('800');await p.locator('#fMountHeight').dispatchEvent('change');
  assert.deepEqual(await p.evaluate(()=>{const f=getF('block');return [f.h,f.mountHeight];}),[140,800]);

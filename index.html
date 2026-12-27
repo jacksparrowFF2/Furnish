@@ -2454,10 +2454,12 @@ function sync(force){
   if(geometryChanged){wallView?.sync();sceneMeasure?.clear();if(!demo)buildHeaterClearances(furnitureWork);clearSceneIssue();selKey=null;}
   if (force || a !== sigArch){ sigArch = a; buildArch(); invalidate(true); }
   if (force || f !== sigFurn){ sigFurn = f; buildFurn(furnitureWork); invalidate(true); }
-  const water=FurnishWaterUI.examples(),bypass=FurnishWaterUI.bypass(),cover=FurnishWaterUI.cover();
-  if(geometryChanged||water!==waterShown||bypass!==bypassShown||cover!==coverShown){
-    coverShown=cover;waterShown=water;bypassShown=bypass;
-    sinkServices.build(furnG,furnitureWork.furniture,water,water?FurnishServices.pipes(PLAN):[],bypass,cover);
+  if(!demo){
+    const water=FurnishWaterUI.examples(),bypass=FurnishWaterUI.bypass(),cover=FurnishWaterUI.cover();
+    if(geometryChanged||water!==waterShown||bypass!==bypassShown||cover!==coverShown){
+      coverShown=cover;waterShown=water;bypassShown=bypass;
+      sinkServices.build(furnG,furnitureWork.furniture,water,water?FurnishServices.pipes(PLAN):[],bypass,cover);
+    }
   }
   if(geometryChanged){
     bloomRevision++;
@@ -3327,6 +3329,19 @@ function bindJoystick(){
   const end = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
+function walkStartWithoutEntry(rooms){
+  for(const room of rooms){
+    if(!room.poly?.length)continue;
+    const [x,y,X,Y]=bbox(room.poly);
+    const free=(a,b)=>FurnishGeometry.inPoly(a,b,room.poly)&&!blocked(wx(a),wz(b));
+    if(room.at&&free(...room.at))return room.at;
+    for(const u of [.5,.25,.75])for(const v of [.5,.25,.75]){
+      const a=x+(X-x)*u,b=y+(Y-y)*v;
+      if(free(a,b))return [a,b];
+    }
+  }
+  return null;
+}
 function setMode(m){
   if(!demo&&m==='walk'&&splitView())setView('3d');
   wallView?.exit();
@@ -3343,10 +3358,19 @@ function setMode(m){
     sync();syncCutBtns();
     orbit.enabled = false; fly = null;
     // Spawn outside and look inward independently of the door's current swing.
-    const ed = DOORS.find(d => d.entry), [rx0, ry0, rx1, ry1] = ed.rect;
-    const cx = (rx0 + rx1)/2, cy = (ry0 + ry1)/2, [ox, oy] = ed.entryDirection || ed._base?.o || ed.o;
-    camera.position.set(wx(cx - ox*500), 1.6+floorEye(wx(cx-ox*500),wz(cy-oy*500)), wz(cy - oy*500));
-    camera.lookAt(wx(cx + ox*2300), camera.position.y, wz(cy + oy*2300));
+    const ed = DOORS.find(d => d.entry);
+    if(ed){
+      const [rx0,ry0,rx1,ry1]=ed.rect;
+      const cx = (rx0 + rx1)/2, cy = (ry0 + ry1)/2, [ox, oy] = ed.entryDirection || ed._base?.o || ed.o;
+      camera.position.set(wx(cx - ox*500), 1.6+floorEye(wx(cx-ox*500),wz(cy-oy*500)), wz(cy - oy*500));
+      camera.lookAt(wx(cx + ox*2300), camera.position.y, wz(cy + oy*2300));
+    }else{
+      // A custom plan may have rooms but no designated entrance yet.
+      const start=walkStartWithoutEntry(ROOMS);
+      const x=start?wx(start[0]):0,z=start?wz(start[1]):0;
+      camera.position.set(x,1.6+floorEye(x,z),z);
+      camera.lookAt(x,camera.position.y,z-1);
+    }
     $('#walkOverlay').style.display = 'flex';
     syncHint3d();
   } else {
@@ -3906,7 +3930,13 @@ async function automationReady(){
  await Promise.all([FurnishCabinetModel.pendingVeneers(furnG),FurnishFloorFinishModel.pendingSamples(archFloor)]);
  // Saved furniture states must reach their production motion endpoints before capture.
  while(productionMotionPending()){if(performance.now()>until)throw Error('活动部件尚未稳定');await new Promise(r=>setTimeout(r,30));}
-  while(opt.lamps&&ceilingWashNeeded){if(!active||performance.now()>until)throw Error('灯带补光尚未完成');await new Promise(r=>setTimeout(r,30));}
+ // Light baking starts after camera motion, so it needs its own budget.
+ const washUntil=performance.now()+60000;
+ while(opt.lamps&&ceilingWashNeeded){
+  if(!active||performance.now()>washUntil)throw Error('灯带补光尚未完成');
+  queueCeilingWash();
+  await new Promise(r=>setTimeout(r,30));
+ }
  renderScene();labelRenderer.render(scene,camera);
 }
 async function automationCamera(options){

@@ -116,7 +116,7 @@ async function main(){
   assert((await page.locator('#electrical-form h2').textContent()).endsWith(switchStyle));
   const fields=page.locator('#electrical-form');
   const aligned=await Promise.all([fields.locator('#f-price-label'),fields.locator('.electrical-type-row small'),fields.getByRole('heading',{name:'用途',exact:true}),fields.getByRole('heading',{name:'安装高度',exact:true})].map(loc=>loc.boundingBox()));
-  assert(aligned.every(b=>Math.abs(b.x-aligned[0].x)<1));
+  assert(aligned.every(b=>Math.abs(b.x-aligned[0].x)<1),JSON.stringify(aligned));
   assert.equal(await page.locator('#electrical-form input[name="purpose"]').count(),0);
   const originalPurpose=await switchPurpose.textContent();
   assert.equal(await controls.evaluate(el=>el.open),true);

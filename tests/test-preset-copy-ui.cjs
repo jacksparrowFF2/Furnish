@@ -4,7 +4,7 @@ const original=presets.find(p=>p.id==='p10'),initial=JSON.stringify(original),no
 const element=()=>({style:{},dataset:{},after(){},remove(){},addEventListener(){},innerHTML:'',insertAdjacentHTML(_,s){this.innerHTML+=s;}}),$=s=>{if(!nodes.has(s))nodes.set(s,element());return nodes.get(s);};
 const work={plan:'p10',furniture:[{id:'bed',type:'bed',name:'床',cx:1000,cy:1300,w:1500,d:2000,rot:0}],rooms:{child:{name:'我的卧室',mat:'wood'}},notes:[{x:100,y:200,text:'test'}],measures:[{a:{x:10,y:20},b:{x:30,y:40}}],demolished:[],open:{w:{0:{sill:800/1000,head:2200/1000}},d:{}}};
 const before=JSON.stringify(work),messages=[];
-const ctx=require('./helpers/layer-context.cjs').createContext({FurnishDraft:C,FurnishProject:P,window:{},PLAN:original,PLANS:[...presets],state:work,store:{work:{p10:work},customPlans:[]},ui:{},svg:element(),document:{createElement:element,body:{append(){}}},$,tr:s=>s,uid:()=> 'copy',toast:s=>messages.push(s),setTimeout:()=>0,clearTimeout(){}});
+const ctx=require('./helpers/layer-context.cjs').createContext({FurnishStyles:require('../src/core/style-core.js'),FurnishTileGrout:require('../src/core/tile-grout-core.js'),FurnishFloorFinish:require('../src/core/floor-finish-core.js'),FurnishDraft:C,FurnishProject:P,window:{},PLAN:original,PLANS:[...presets],state:work,store:{work:{p10:work},customPlans:[]},ui:{},svg:element(),document:{createElement:element,body:{append(){}}},$,tr:s=>s,uid:()=> 'copy',toast:s=>messages.push(s),setTimeout:()=>0,clearTimeout(){}});
 vm.runInContext('function setPlan(id){PLAN=PLANS.find(p=>p.id===id);state=store.work[id];}function select(v){ui.sel=v;}',ctx);
 vm.runInContext(fs.readFileSync(require.resolve('../src/ui/project-ui.js'),'utf8'),ctx);
 assert.equal(ctx.window.FurnishWorkspace.copyBuiltin({kind:'win',id:0}),true);
@@ -13,7 +13,8 @@ assert.equal(JSON.stringify(work),before);assert.equal(JSON.stringify(original),
 // The main canvas window panel updates position and all dimensions in one action.
 const panel=element();panel.querySelectorAll=()=>[];
 ctx.cloneState=()=>JSON.parse(JSON.stringify(ctx.state));ctx.snap=()=>'';ctx.mutate=fn=>fn();ctx.ROOMS=ctx.PLAN.rooms;
-ctx.esc=s=>s;
+ctx.esc=s=>s;ctx.nm=s=>s;
+vm.runInContext(fs.readFileSync(require.resolve('../src/ui/property-panel.js'),'utf8'),ctx);
 assert.equal(ctx.window.FurnishWorkspace.windowPanel(ctx.ui.sel.id,panel),true);assert.match(panel.innerHTML,/window-position/);
 const o=ctx.state.architecture.draft.openings.find(v=>v.id==='preset_window0'),wall=ctx.state.architecture.draft.walls.find(v=>v.id===o.wall),length=Math.hypot(wall.b[0]-wall.a[0],wall.b[1]-wall.a[1])*10;
 const ref=C.openingReferences(ctx.state.architecture.draft,o.id)[0];$('#window-reference').value=ref.id;$('#window-position').value=String(ref.distance+100);$('#window-width').value='1500';$('#window-height').value='1200';$('#window-sill').value='900';$('#window-head').value='2100';

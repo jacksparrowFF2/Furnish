@@ -9,6 +9,9 @@ try{
  const server=http.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));const executable=desktopExecutable(root),env={...process.env,FURNISH_DESKTOP_ROOT:work,FURNISH_DESKTOP_PROFILE:path.join(job.dir,'profile'),FURNISH_PORT:String(port)};delete env.ELECTRON_RUN_AS_NODE;
  console.log('Isolated desktop: '+job.dir);app=await _electron.launch({executablePath:executable,env,timeout:60000});const p=await app.firstWindow();p.setDefaultTimeout(30000);await p.waitForFunction(()=>typeof FurnishMcp!=='undefined'&&!repositoryBooting);const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const preferences=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences());assert(preferences.sandbox&&preferences.contextIsolation&&!preferences.nodeIntegration);
+ const asset=require('../src/io/model-assets.js').local('freeze-dry-bucket-6l-blender-asset.js');
+ const install=data=>{window.FurnishFreezeDryBucket6lAsset=data;};
+ await p.addInitScript(install,asset);await p.evaluate(install,asset);
  const spec=require('../scripts/lib/storage-supply-specs.json')['freeze-dry-bucket-6l'],fixture={id:'bucket-desktop',type:spec.type,name:spec.name,cx:8500,cy:4000,w:316,d:309,h:187,rot:0,mountHeight:0,color:spec.color};
  await p.evaluate(f=>mutate(()=>{state.furniture=[f];}),fixture);if(!await p.evaluate(()=>is3D())){await p.getByRole('button',{name:'3D 场景',exact:true}).click();await p.waitForFunction(()=>is3D()&&!switching);}await p.evaluate(()=>select({kind:'furn',id:'bucket-desktop'}));
  const input=p.locator('#fBottomElevation:visible,#fMountHeight:visible').first();await input.fill('900');await input.press('Tab');assert.equal(await p.evaluate(()=>getF('bucket-desktop').mountHeight),900);

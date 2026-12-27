@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 (async()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),imports=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports,three=await import(imports.three);
  class Element {
+  closest(){return null;}
   constructor(){this.style={};this.dataset={};this.handlers={};this.capture=null;this.isConnected=true;this.children=[];this.attributes={};}
   setAttribute(k,v){this.attributes[k]=v;} appendChild(el){this.children.push(el);} replaceChildren(...children){this.children=children;} focus(){} remove(){this.isConnected=false;}
   getBoundingClientRect(){return {left:0,top:0,width:500,height:440};}

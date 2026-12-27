@@ -76,7 +76,7 @@ function open({visit,tourFrame,wx,wz,T,Controls,renderer,effects,environment,arc
   <div class="sc-tabs">${modes.map(([key,zh,en])=>'<button data-sc="'+key+'">'+tr(zh,en)+'</button>').join('')}</div>
   <div class="sc-actions"><button data-action="focus" aria-pressed="false">${tr('专注图面','Focus view')}</button>
   <button data-action="exit">${tr('返回实景','Back to scene')}　Esc</button></div></header>
-  <div class="sc-frame"><canvas></canvas><div class="sc-labels"></div>
+  <div class="sc-frame"><canvas></canvas><span class="sc-loading" aria-hidden="true">${tr('正在准备画面…','Preparing view…')}</span><div class="sc-labels"></div>
   <div class="sc-zoom"><button data-action="fit">${tr('全屋','Fit all')}</button><button data-action="top">${tr('俯视','Top')}</button><button data-action="save">PNG ↓</button></div>
   <details><summary>${tr('分类显示','Layers')}</summary>${Object.entries(groups).map(([k,v])=>'<label><input type="checkbox" value="'+k+'" '+(['panel','light'].includes(k)?'':'checked')+'>'+tr(...v)+'</label>').join('')}</details>
   </div><footer>

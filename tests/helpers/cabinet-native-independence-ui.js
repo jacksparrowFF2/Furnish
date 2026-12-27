@@ -1,7 +1,7 @@
 'use strict';
 module.exports=async(p,V)=>{
- const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),checks=[],errors=[],ok=(v,s)=>{assert(v,s);checks.push(s);};p.on('pageerror',e=>errors.push(e.message));
- const raw=JSON.parse(fs.readFileSync(process.env.FURNISH_TEST_PROJECT||path.resolve(__dirname,'../../projects/workspace.furnish.json'),'utf8')),workspace=raw.workspace??raw,fixture=workspace.work[workspace.planId].furniture;
+ const fs=require('node:fs'),assert=require('node:assert/strict'),checks=[],errors=[],ok=(v,s)=>{assert(v,s);checks.push(s);};p.on('pageerror',e=>errors.push(e.message));
+ const raw=JSON.parse(fs.readFileSync(V.source,'utf8')),workspace=raw.workspace??raw,fixture=workspace.work[workspace.planId].furniture;
  const seed=await p.evaluate(fixture=>{
   const host=fixture.find(f=>f.kitchen?.laundry),washer=fixture.find(f=>FurnishProducts.supportsAction(f,'alignLaundryBay'));if(!host||!washer)throw Error('Missing real laundry fixture');
   const items=[structuredClone(host),structuredClone(washer)];items[0].id='independence-ui';items[1].id='independence-washer';delete items[1].laundryHostId;mutate(()=>state.furniture=structuredClone(items));

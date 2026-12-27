@@ -314,6 +314,7 @@ main.drawer-panel #fab-editor{visibility:hidden}
 #plan-display-note{margin:8px 0 0;color:var(--muted);font-size:11px}
 #placement-status{animation:none}
 #placement-status:not(:empty){position:absolute;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:6px 10px;border:1px solid var(--s-line);border-radius:8px;background:var(--s-overlay);color:var(--s-ink);font-size:12px;pointer-events:none;z-index:5}
+#impact-return[hidden]{display:none}
 #impact-return:not([hidden]){position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;background:var(--s-panel);color:var(--s-ink);border-color:var(--s-line);box-shadow:var(--shadow-sm)}
 @media(max-width:1000px){
  #project-flow{order:1;flex-basis:100%;border-inline-start:0;padding-inline-start:0}
@@ -471,6 +472,9 @@ main.drawer-panel #fab-editor{visibility:hidden}
 #showcase .sc-tabs button[aria-pressed=true]{background:white;color:#ad4313;box-shadow:0 1px 4px #412a1926}
 .sc-frame{position:relative;min-height:0;overflow:hidden}
 #showcase canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#showcase:not([data-ready]) canvas{opacity:0}
+.sc-loading{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:10px;background:var(--s-panel);color:var(--s-ink);pointer-events:none}
+#showcase[data-ready] .sc-loading{display:none}
 #showcase canvas:active{cursor:grabbing}
 #showcase details,.sc-zoom{position:absolute;top:16px;left:20px;display:flex;gap:5px}
 #showcase details{display:block;left:auto;right:20px;background:#fffefa;border-radius:10px;box-shadow:0 3px 14px #231b1012}
@@ -630,7 +634,7 @@ body:has(#stay[open]) #view3d > :not(canvas) { visibility:hidden!important }
 #workspace-search{border:1px solid var(--shell-line);font-size:12px}
 .issue-index{border-top:1px solid var(--line);margin-top:6px}
 .issue-index h3{font-size:12px;margin:12px;color:var(--muted)}
-#workspace-index .issue-index button{display:grid;gap:4px;width:100%;border-bottom:1px solid var(--line)}
+#workspace-index .issue-index button{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;width:100%;white-space:normal;text-align:start;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
 .issue-index small{color:var(--muted);font-size:12px;line-height:1.5}
 #delivery-workspace #contractor-clear[hidden],#delivery-workspace #contractor-reissue[hidden]{display:none}
 #delivery-workspace .contractor-compare{justify-content:flex-start;gap:14px}

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const imports=JSON.parse(fs.readFileSync(require.resolve('../index.html'),'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports,T=await import(imports.three);
  const frames=new Map(),renderers=[];let nextFrame=0,disposals=0;
  class Element{
+  closest(){return null;}
   constructor(){this.children=[];this.style={};this.dataset={};this.attrs={};this.handlers={};this.clientWidth=600;this.clientHeight=360;this.isConnected=true;}
   appendChild(el){el.parent=this;this.children.push(el);}replaceChildren(...els){this.children=els;els.forEach(el=>el.parent=this);}setAttribute(k,v){this.attrs[k]=v;}remove(){this.isConnected=false;if(this.parent)this.parent.children=this.parent.children.filter(el=>el!==this);}getBoundingClientRect(){if(this.className==='cab-dimension'){const width=(this.textContent||'').length*7,height=20,left=(parseFloat(this.style.left)||0)-width/2,top=(parseFloat(this.style.top)||0)-height/2;return {left,top,width,height,right:left+width,bottom:top+height};}return {left:0,top:0,width:600,height:360,right:600,bottom:360};}addEventListener(k,fn){(this.handlers[k]??=[]).push(fn);}focus(){}hasPointerCapture(){return false;}
   fire(k,e){for(const fn of this.handlers[k]||[])fn({button:0,pointerId:1,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){},...e});}

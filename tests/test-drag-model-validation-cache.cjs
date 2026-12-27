@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const app=fs.readFileSync(require.resolve('../src/app.js'),'utf8'),source=app.slice(app.indexOf('const furnitureRenderErrors ='),app.indexOf('function collisions('));
-let calls=0;const f={id:'f',type:'block',cx:100,cy:200,rot:0,w:100,d:100,h:100},context={state:{furniture:[f]},drag:null,FurnishProducts:{planFurnitureInput:require('../src/core/product-rules.js').planFurnitureInput,definition:f=>({solidModel:{positionSeed:!!f.seeded}}),modelError:f=>f.bad?'invalid model':null},FurnishGeometry:{bodyParts(f){calls++;if(f.failGeometry||!Number.isFinite(f.cx))throw Error('invalid geometry');return [];}}};
+let calls=0;const f={id:'f',type:'block',cx:100,cy:200,rot:0,w:100,d:100,h:100},context={canvasPlanScope:null,state:{furniture:[f]},drag:null,FurnishProducts:{planFurnitureInput:require('../src/core/product-rules.js').planFurnitureInput,definition:f=>({solidModel:{positionSeed:!!f.seeded}}),modelError:f=>f.bad?'invalid model':null},FurnishGeometry:{bodyParts(f){calls++;if(f.failGeometry||!Number.isFinite(f.cx))throw Error('invalid geometry');return [];}}};
 vm.createContext(context);vm.runInContext(source,context);const render=()=>context.renderableFurniture();
 assert.equal(render().length,1);render();assert.equal(calls,1);
 context.drag={kind:'move',ids:['f']};render();const movingCalls=calls;f.cx+=100;f.cy-=100;f.rot=90;f.flip=true;render();assert.equal(calls,movingCalls,'rigid drag reuses only local model validity');

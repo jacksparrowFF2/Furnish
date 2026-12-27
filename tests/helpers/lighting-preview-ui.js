@@ -12,7 +12,7 @@ module.exports=async(p,V)=>{
  const call=(name,args={})=>p.evaluate(({name,args})=>FurnishMcp.execute(name,args),{name,args});
  let c=await call('get_current_plan',{includeDetails:true});const write=()=>({planId:c.plan.id,revision:c.revision,requestId:'hd-ui-'+Math.random().toString(36).slice(2)});
  c=await call('configure_scene',{...write(),settings:{night:true,lamps:true,cut:2.8,labels:false,wallNumbers:false,clearances:false}});
- await p.setViewportSize({width:1640,height:1060});await p.locator('#tgLib').click();await p.locator('#tgPanel').click();
+ await p.setViewportSize({width:1640,height:1060});await p.locator('#resource-tool').click();await p.locator('#tgPanel').click();
  await call('set_camera',{...write(),view:'3d',mode:'orbit',horizontalFov:70,position:{x:8410,y:6270,z:1660},target:{x:8410,y:3400,z:1880}});await p.evaluate(()=>View3D.automationReady());
  await p.locator('#view3d canvas').first().screenshot({path:V.artifact('corrected-editor.png')});
  // Capture only through the public export API, and retain this exact production

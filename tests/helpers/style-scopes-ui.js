@@ -3,14 +3,14 @@ module.exports=async(p,V)=>{
  const assert=require('node:assert/strict'),errors=[],checks=[];p.on('pageerror',e=>errors.push(e.message));
  const seed=await p.evaluate(()=>{const f=(id,type,w=900,d=500,h=900)=>({id,type,name:id,cx:8000,cy:4500,w,d,h,rot:0,color:'#abcdef'});mutate(()=>{state.furniture=[{...f('scope-cabinet','cabinet'),...FurnishCabinet.preset('storage')},f('scope-curtain','curtain',2000,100,2400),f('scope-sheer','curtain_sheer',2000,100,2400),f('scope-table','table'),f('scope-fridge','fridge'),{...f('scope-frame','tripleslidingwindow',1200,100,1500),mountHeight:900}];});return {work:structuredClone(state),room:ROOMS.find(r=>r.counted!==false).id,bay:ROOMS.find(r=>r.counted===false)?.id};});assert(seed.bay,'fixture requires existing bay platform');
  const workspace=p.locator('#material-panel'),details=workspace.locator('[data-material-style-details]>summary');
- const openStyle=async id=>{await p.evaluate(id=>FurnishWorkflowTools.previewStyle(id),id);await details.click();};
+ const openStyle=async id=>{await p.evaluate(id=>FurnishWorkflowTools.previewStyle(id),id);await details.waitFor();if(!await details.evaluate(el=>el.parentElement.open))await details.click();};
  const apply=()=>workspace.locator('[data-material-apply]').click(),close=()=>workspace.locator('[data-material-close]').click();
  await p.evaluate(()=>{ui.panelScope='design';ui.tab='overview';renderPanel();drawer('panel',true);});
  assert.equal(await p.locator('#panel [data-style-preview]').count(),0);
  await p.locator('#panel [data-open-materials]').click();
  await workspace.waitFor();
  const cards=workspace.locator('[data-material-current-cards]');
- assert.equal(await cards.locator('[data-current-target]').count(),4);
+ assert.equal(await cards.locator('[data-current-target]').count(),5);
  const floorCard=cards.locator('.material-current-cell').first().locator('[data-current-target]');
  const floorId=JSON.parse(await floorCard.getAttribute('data-current-target'))[1];
  const cameraBefore=await p.evaluate(()=>View3D.automationCamera());

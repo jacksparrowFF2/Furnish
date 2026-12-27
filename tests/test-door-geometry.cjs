@@ -15,7 +15,8 @@ for(const horizontal of [true,false])for(const end of [false,true])for(const fac
  const nodes=new Map(),$=s=>{if(!nodes.has(s))nodes.set(s,{innerHTML:''});return nodes.get(s);};
  const plan={walls:[],wins:[],doors:[JSON.parse(JSON.stringify(base))],slides:[],rooms:[],bounds:{}};
  const ctx=require('./helpers/layer-context.cjs').createContext({$,FurnishGeometry:G,FurnishPlans:[],state:{open:{d:{}}},window:{},PAL:{ink:'#000',leaf:'#fff'},tr:s=>s,select:()=>{}});
- vm.runInContext(setup,ctx);ctx.plan=plan;vm.runInContext('PLAN=plan;applyPlanData();',ctx);
+ vm.runInContext(setup,ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/render/plan-openings.js'),'utf8'),ctx);ctx.plan=plan;vm.runInContext('PLAN=plan;applyPlanData();',ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/render/plan-renderer.js'),'utf8'),ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/ui/property-panel.js'),'utf8'),ctx);
  ctx.mutate=fn=>{fn();vm.runInContext('applyOpeningOverrides();renderOpenings();',ctx);};
@@ -34,11 +35,11 @@ for(const horizontal of [true,false])for(const end of [false,true])for(const fac
  // Run the actual production 3D door builder, then transform the closed leaf corners.
  const three={Group,Mesh,SphereGeometry:class{}};
  const spans=[];
- const scene=vm.createContext(Object.assign({FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{DOORS:[d],PLAN:{},appearanceWork:{},previousDoors:new Map(),FurnishProducts:require('../src/core/product-rules.js'),FurnishStyles:require('../src/core/style-core.js'),SLIDES:[],H:2.8,paintFor:()=>null,wallBox:(r,bottom,height,top)=>{if(top>bottom)spans.push({bottom,top:Math.min(top,height)});},THREE:three,FurnishGeometry:G,M:v=>v/1000,wx:v=>v/1000,wz:v=>v/1000,top:2.8,mat:()=>{},metal:()=>{},doors:[],archUp:new Group(),box:(w,h,t,m,x,y,z)=>{const leaf=new Mesh();leaf.position.set(x,y+h/2,z);leaf.width=w;leaf.height=h;leaf.depth=t;return leaf;}}));
+ const scene=vm.createContext(Object.assign({FurnishPartIdentity:require("../src/core/part-identity.js"),syncIdentity:require("../src/core/part-identity.js")},{DOORS:[d],PLAN:{},appearanceWork:{},previousDoors:new Map(),FurnishProducts:require('../src/core/product-rules.js'),FurnishStyles:require('../src/core/style-core.js'),SLIDES:[],H:2.8,wallTop:null,paintFor:()=>null,wallBox:(r,bottom,height,top)=>{if(top>bottom)spans.push({bottom,top:Math.min(top,height)});},THREE:three,FurnishGeometry:G,M:v=>v/1000,wx:v=>v/1000,wz:v=>v/1000,top:2.8,mat:()=>{},metal:()=>{},doors:[],archUp:new Group(),box:(w,h,t,m,x,y,z)=>{const leaf=new Mesh();leaf.position.set(x,y+h/2,z);leaf.width=w;leaf.height=h;leaf.depth=t;return leaf;}}));
  vm.runInContext(doorHeight,scene);
  for(const cut of [1,2.05,2.1,2.8]){
   scene.top=cut;scene.doors.length=0;spans.length=0;
-  vm.runInContext(lintels+door3D,scene);
+  vm.runInContext('{'+html.match(/const placeWall=[^;]+;/)[0]+lintels+door3D+'}',scene);
   const leaf=scene.doors[0].pivot.children[0],leafTop=leaf.position.y+leaf.height/2;
   near(leafTop,Math.min(2.1,cut));
   if(cut>2.1){assert.equal(spans.length,1);near(leafTop,spans[0].bottom);}else assert.equal(spans.length,0);
@@ -57,3 +58,10 @@ for(const horizontal of [true,false])for(const end of [false,true])for(const fac
 }
 assert.ok(html.includes('ed.entryDirection || ed._base?.o || ed.o'),'walk entry uses the fixed inward direction');
 console.log('PASS independent entry direction, reversible hinge faces/ends, and actual 3D closed-leaf alignment across horizontal/vertical doors and both wall thicknesses');
+
+const start=vm.runInNewContext(html.slice(html.indexOf('function walkStartWithoutEntry('),html.indexOf('function setMode(m)'))+';walkStartWithoutEntry',
+ {bbox:G.bbox,FurnishGeometry:G,wx:x=>x,wz:y=>y,blocked:(x,y)=>x===500&&y===500});
+const room={poly:[[0,0],[1000,0],[1000,1000],[0,1000]],at:[500,500]};
+assert.deepEqual(Array.from(start([room])),[500,250]);
+assert.deepEqual(start([{...room,at:[400,200]}]),[400,200]);
+assert.equal(start([]),null);

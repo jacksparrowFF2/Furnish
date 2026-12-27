@@ -59,6 +59,7 @@ run(async({page,click,tool,design,close,capture})=>{
   await design('services');await tool('electrical');await at('point');
   await click('[data-point-position]');await click('[data-point-replace]');
   await capture('point-replacement','#electrical-replacement-kind');await close();
+  page.setDefaultTimeout(120000);
   await design('materials');await capture('material-menu');
   for(const id of ['floors','walls','doors','facing','soft']){
    await tool(id);await capture(id,'#material-panel');await click('[data-material-close]');

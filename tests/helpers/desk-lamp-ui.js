@@ -1,16 +1,15 @@
 'use strict';
 module.exports=async(p,V)=>{
  const assert=require('node:assert/strict'),fs=require('node:fs'),errors=[];p.on('dialog',d=>d.accept());p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&/shader|WebGL|GPUValidation/i.test(m.text()))errors.push(m.text().slice(0,300));});
- if(V.mode!=='desktop'){
-  const s=require('../../scripts/workspace-files.cjs').create(require('node:path').resolve(__dirname,'../..')).read().workspace;s.work={[s.planId]:s.work[s.planId]};s.designs=s.designs.filter(d=>d.id===s.activeDesigns[s.planId]);s.customPlans=s.customPlans.filter(d=>d.id===s.planId);
-  await p.evaluate(async s=>{s.updatedAt=Date.now()+1000;delete s._repository;localStorage.setItem('huxing-design-v'+s.v,JSON.stringify(s));await FurnishStorage.write(s);},s);await p.reload({waitUntil:'domcontentloaded',timeout:120000});await p.waitForFunction(()=>!repositoryBooting);
- }
+ const asset=require('../../src/io/model-assets.js').local('desk-lamp-mijia-pro-blender-asset.js');
+ const install=data=>{window.FurnishMijiaDeskLampAsset=data;};
+ await p.addInitScript(install,asset);await p.evaluate(install,asset);
  const renderHD=V.mode==='desktop'&&process.env.FURNISH_TEST_SKIP_HD!=='1';
  await p.evaluate(()=>mutate(()=>{state.scene3d={...state.scene3d,lamps:true};}));
  console.log('Lamp UI '+V.mode+': loaded');
  const added=await p.evaluate(()=>{
-  const item=libAll().flatMap(c=>c.items).find(i=>i[0]==='desk_lamp_mijia_pro');if(!item)throw Error('Missing catalog lamp');
-  const f=createCatalogFurniture(item,3419.5,9220)[0];Object.assign(f,{rot:90,mountHeight:745});mutate(()=>{state.furniture=state.furniture.filter(o=>o.type!=='desk_lamp_mijia_pro');state.furniture.find(o=>o.id==='fmv5c10yi4').deskLampVisible=false;state.furniture.push(f);});return {id:f.id};
+  const item=FurnishCatalogData.library.flatMap(c=>c.items).find(i=>i[0]==='desk_lamp_mijia_pro');if(!item)throw Error('Missing catalog lamp');
+  const f=createCatalogFurniture(item,3419.5,9220)[0];Object.assign(f,{rot:90,mountHeight:745});mutate(()=>{state.furniture=state.furniture.filter(o=>o.type!=='desk_lamp_mijia_pro');state.furniture.push(f);});return {id:f.id};
  });
  await p.evaluate(id=>{mutate(()=>state.furniture.find(f=>f.id===id).mountHeight=780);undo();},added.id);assert.equal(await p.evaluate(id=>getF(id).mountHeight,added.id),745);await p.evaluate(()=>redo());assert.equal(await p.evaluate(id=>getF(id).mountHeight,added.id),780);await p.evaluate(()=>undo());
  console.log('Lamp UI '+V.mode+': undo/redo checked');

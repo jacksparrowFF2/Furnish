@@ -13,7 +13,9 @@ async function main(){
  const desktop=await _electron.launch({executablePath:require('../scripts/launch-desktop.cjs').desktopExecutable(root),env,timeout:60000}),errors=[];
  try{
   const page=await desktop.firstWindow();page.setDefaultTimeout(45000);page.on('pageerror',e=>errors.push(e.message));await page.waitForFunction(()=>typeof repositoryBooting!=='undefined'&&!repositoryBooting&&!!window.FurnishRepository);
-  assert.equal(await page.locator('#lib .item').filter({hasText:'VIHALS'}).count(),1);
+  const chairs=page.locator('#lib .item').filter({hasText:'VIHALS'});
+  assert.equal(await chairs.count(),2);
+  for(const color of ['白色','绿色'])assert.equal(await chairs.filter({hasText:color}).count(),1);
   const B=require('../src/core/cabinet-core.js'),host={id:'folding-host-desktop',type:'cabinet',...B.preset('storage'),w:900,d:350,h:2350,rot:0,color:'#f3f1ec'};host.cabinet.plinth=50;host.cabinet.columns=[{door:'double',doorOpen:true,drawers:[],shelves:[1050,1400,1850]}];
   const fixtures=[host,{id:'folding-chair-desktop',type:'chair_ikea_vihals',name:'VIHALS',w:430,d:470,h:800,rot:0,color:'#74856b',foldingChairFolded:true,mountHeight:68}];
   await page.evaluate(fixtures=>{const at=PLAN.rooms.find(r=>r.counted!==false&&r.at)?.at||[0,0];for(const f of fixtures){f.cx=at[0];f.cy=at[1];}mutate(()=>{state.furniture=fixtures;});selectIds(['folding-chair-desktop']);},fixtures);

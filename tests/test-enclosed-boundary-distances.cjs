@@ -14,7 +14,7 @@ for(const entry of entries)for(const rot of [0,37,90,270])for(const flip of [fal
  const f={id:'catalog',type:entry[0],name:entry[1],cx:0,cy:0,w:entry[2],d:entry[3],rot,flip,color:entry[4],...R.initial({type:entry[0],w:entry[2],d:entry[3]})};if(entry[6])f.h=entry[6];
  const [x0,y0,x1,y1]=G.bbox(G.footprints(f).flat()),w=Math.max(Math.abs(x0),Math.abs(x1))*2+1000,d=Math.max(Math.abs(y0),Math.abs(y1))*2+1000;
  const box={id:'enclosing',type:'block',name:'通用外框',cx:0,cy:0,w,d,h:20000,rot:0},before=JSON.stringify([f,box]);
- const result=S.directional(f,{furniture:[f,box]});
+ const result=S.directional(f,{furniture:[f,box],fromCenter:false});
  for(const [dir,n] of Object.entries({l:x0+w/2,r:w/2-x1,t:y0+d/2,b:d/2-y1})){assert(result[dir]?.containedBoundary,`${f.type}/${rot}/${flip}/${dir}`);near(result[dir].distance,n);}
  assert.equal(JSON.stringify([f,box]),before);types.add(f.type);
 }

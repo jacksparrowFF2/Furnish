@@ -26,7 +26,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const saved=JSON.stringify(item);ctx.ui.sceneMove=false;ctx.buildSelectionElevation(['f']);assert.deepEqual(selected,[]);ctx.ui.sceneMove=true;ctx.buildSelectionElevation(['f']);assert.equal(elevationG.children.length,0);assert.deepEqual(selected,['f']);
  ctx.annotationLabel(elevationG,'Height detail',0,1,0,'scene-elevation');
  const volumes=[{poly:[[0,0],[1000,0],[1000,1000],[0,1000]],ranges:[[500,1500]]}];ctx.highlightIssue({id:'f',pending:true},volumes);assert.equal(issueG.children.length,2);assert(issueG.children[1].element.className.includes('pending'));assert(issueG.children[0].material.depthTest===false);const issuePos=issueG.children[0].geometry.attributes.position.array,ys=Array.from(issuePos).filter((_,i)=>i%3===1);assert.equal(Math.min(...ys),.5);assert.equal(Math.max(...ys),1.5);
- ctx.stage={getBoundingClientRect:()=>({left:10,right:380,top:90,bottom:800})};
+ ctx.host=ctx.stage={querySelectorAll:()=>[],getBoundingClientRect:()=>({left:10,right:380,top:90,bottom:800})};
  for(const group of [elevationG,issueG])group.traverse(o=>{if(o.isCSS2DObject){o.element.style={};o.element.getBoundingClientRect=()=>({left:300,right:482,top:400,bottom:427,width:182,height:27});}});
  ctx.fitSceneAnnotationLabels();assert.equal(elevationG.children[0].element.style.marginLeft,'-110px','narrow viewport keeps the complete elevation caption inside the canvas');
  assert.equal(issueG.children[1].element.style.marginTop,'35px','issue and elevation captions must remain separately readable');

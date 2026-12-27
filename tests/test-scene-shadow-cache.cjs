@@ -7,7 +7,7 @@ const empty={visible:true,traverse(){}},furnG={children:[{userData:{slidingDoor:
 const ctx=vm.createContext({selectionTransform:null,sceneMeasure:null,active:true,projectionPixelRatio:1,devicePixelRatio:1,FurnishDownlightModel:require("../src/render/downlight-model.js"),applyObservationLayers(){},wallLabelG:{children:[]},renderer,renderScene:()=>renderer.render(),scene:{},camera:{},clock:{getDelta:()=>.05},performance:{now:()=>0},requestAnimationFrame:()=>1,raf:0,anim:null,fly:null,opt:{mode:'orbit',furn:true},orbit:{update(){}},walkCtl:{isLocked:false},touchWalk:false,doors:[door],slidingDoors:[],furnG,clearanceG:empty,elevationG:empty,issueG:empty,selHelper:null,updateSel(){},updateObservation(){},labelRenderer:{render(){}},fitSceneAnnotationLabels(){}});
 // The initializer contains a semicolon inside the arrow body.
 const start=html.indexOf('const invalidate = '),end=html.indexOf('\n',start);
-ctx.demo=false; // Exercise the standard editor loop.
+ctx.displayCamera=()=>ctx.camera;ctx.wallView=null;ctx.FurnishElectricalBoxModel=require('../src/render/electrical-box-model.js');ctx.demo=false; // Exercise the standard editor loop.
 ctx.syncViewportPixelRatio=()=>{};ctx.queueCeilingWash=()=>{};
 ctx.refreshElectricalRoom=()=>false;ctx.updateElectricalSwitch=()=>{};
 ctx.wantsIndoorDaylight=()=>false;
@@ -33,7 +33,7 @@ assert(html.includes('renderer.shadowMap.autoUpdate=false;renderer.shadowMap.nee
   renderScene:()=>{draws++;},invalidate(){redraws++;}});
  const state=html.slice(html.indexOf('let viewportPointer='),html.indexOf('function updateEffectControls(){'));
  const eventsStart=html.indexOf("  cv.addEventListener('pointerdown',e=>{");
- const eventsEnd=html.indexOf('  if(!demo)sceneMeasure=FurnishSceneMeasure.create',eventsStart);
+ const eventsEnd=html.indexOf('  if(!demo)wallView=FurnishSceneElevation.create',eventsStart);
  assert(eventsStart>=0&&eventsEnd>eventsStart,'production viewport event block exists');
  const events=html.slice(eventsStart,eventsEnd);
  const capture=html.slice(html.indexOf('function viewportCaptureCanvas(){'),html.indexOf('function viewportCaptureAvailable(){'));
