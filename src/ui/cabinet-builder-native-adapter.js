@@ -8,7 +8,7 @@
   const previewFurniture=[];
   function syncPreviewFurniture(){const base=draft.kitchen?K.baseElevation(draft):0;previewFurniture.splice(0,previewFurniture.length,...K.relativeDevices(state.furniture,base));}
   const displayDraft=value=>value.kitchen?{...value,mountHeight:0}:value;
-  const num=(key,label,value,min=0,max=6000)=>`<label>${label}<input data-assembly-value="${key}" type="number" step="any" min="${min}" max="${max}" value="${Number((value??0).toFixed(3))}"></label>`,sel=(key,label,value,items)=>`<label>${label}<select data-assembly-value="${key}">${items.map(([v,n])=>`<option value="${v}" ${v===value?'selected':''}>${n}</option>`).join('')}</select></label>`;
+  const num=(key,label,value,min=0,max=6000)=>`<label>${label}<input data-assembly-value="${key}" type="number" step="any" min="${min}" max="${max}" data-raw-value="${value??0}" value="${Number((value??0).toFixed(3))}"></label>`,sel=(key,label,value,items)=>`<label>${label}<select data-assembly-value="${key}">${items.map(([v,n])=>`<option value="${v}" ${v===value?'selected':''}>${n}</option>`).join('')}</select></label>`;
   const error=message=>{if(q('[data-assembly-error]'))q('[data-assembly-error]').textContent=message;};
   const validate=value=>{if(value.kitchen)K.validate(value);else C.validate(value);FurnishProject.validateWork({furniture:[value]});return value;};
   const snapshot=()=>({draft:clone(draft),active,componentPick:clone(componentPick),column,componentBay,linkRemap:clone(linkRemap)});
@@ -23,9 +23,18 @@
    else if(active.startsWith('base:')){const m=(next.kitchen.modules[row.module.index]??next.kitchen.endExtensions.find(e=>e.run===row.module.index-next.kitchen.modules.length));if(values.door!==undefined)m.door=values.door;if(values.backThickness!==undefined)m.backThickness=values.backThickness;}
    return A.componentizeKitchen(next);
   }
-  function bindAssembly(input,key,candidate){
+  function displaySize(value){
+   const bounds=value.kitchen?A.bounds(value):{w:value.w,d:value.d,h:C.height(value)};
+   q('[data-assembly-size]').textContent='组合外包 '+[bounds.w,bounds.d,bounds.h].map(v=>Number(v.toFixed(2))).join(' × ')+' mm';
+  }
+  function bindAssembly(input,key,candidate,options={}){
    FurnishCabinetBuilderUI.bindQuantity(input,'assembly.'+key,value=>validate(candidate(value)),next=>record(next),
-    next=>preview?.update(displayDraft(next??draft)),{scope:input.closest('[data-assembly-settings]')?'[data-assembly-settings]':'.builder-properties'});
+    next=>{
+     const value=next??draft;
+     preview?.update(displayDraft(value));
+     displaySize(value);
+     if(active==='@worktop')previewOutline(value);
+    },{scope:input.closest('[data-assembly-settings]')?'[data-assembly-settings]':'.builder-properties',...options});
   }
   function renderSettings(){const host=q('[data-assembly-settings]');if(!host||!draft.kitchen)return;const wall=K.isWall(draft),shape=draft.kitchen.shape+(K.cornerSide(draft)==='right'&&draft.kitchen.shape!=='straight'?'-right':'');host.innerHTML=`<details><summary>连续台面与组合设置</summary><label>整组宽 mm<input data-assembly-overall="w" type="number" value="${draft.w}"></label><label>整组总深 mm<input data-assembly-overall="d" type="number" value="${draft.d}"></label><label>${wall?'吊柜默认高度':'台面底部距整组底'} mm<input data-assembly-overall="baseHeight" type="number" value="${draft.kitchen.baseHeight}"></label>${wall?'':`<label>石英石厚度 mm<input data-assembly-overall="thickness" type="number" value="${draft.kitchen.thickness}"></label>`}<label>组合形状<select data-assembly-shape ${K.isLaundry(draft)?'disabled':''}>${[['straight','一字形'],['L','L形 · 左转角'],['L-right','L形 · 右转角'],['U','U形 · 左连接'],['U-right','U形 · 右连接']].map(([v,n])=>`<option value="${v}" ${shape===v?'selected':''}>${n}</option>`).join('')}</select></label><p>减少柜边会移除该边原模块，可在草稿中撤销；保留模块的设备关联随编号更新。</p>${(draft.kitchen.shape==='U'?K.runs(draft):[0]).map(run=>`<label>${K.runName(draft,run)}默认柜深 mm<input data-assembly-run-depth="${run}" type="number" min="${K.depthRules().min}" max="${K.depthRules().max}" value="${K.runDepth(draft,run)}"></label>`).join('')}<p>默认柜深不覆盖已独立调整的柜箱；单箱尺寸在结构树编辑。</p><label><input data-assembly-auto-avoid type="checkbox" ${draft.kitchen.autoAvoid?'checked':''}>启用已有障碍自动避让</label><p>自动避让遵循当前结构能力；已组件化的柜箱保留其实际板件，不保证自动减浅。</p>${draft.kitchen.modules.map((m,i)=>m.cabinetPlacement?.enabled===false?`<button type="button" class="btn" data-assembly-restore-base="${i}">恢复柜箱 ${i+1}</button>`:'').join('')}${Object.entries(K.assemblyConfig(draft)).filter(([key])=>['sink','upper','open'].includes(key)||/^cabinet[0-9]+$/.test(key)).map(([key,p])=>`<label><input type="checkbox" data-assembly-enabled="${key}" ${p.enabled!==false?'checked':''}>启用${esc(p.name??({sink:'水槽',upper:'原吊柜',open:'原开放柜'}[key]??'独立柜箱 '+key.slice(7)))}</label>`).join('')}</details>`;
    host.querySelectorAll('[data-assembly-restore-base]').forEach(button=>button.onclick=()=>{try{const next=clone(draft);next.kitchen.modules[Number(button.dataset.assemblyRestoreBase)].cabinetPlacement.enabled=true;record(next);}catch(e){error(e.message);}});
@@ -52,11 +61,89 @@
    host.querySelectorAll('[data-assembly-enabled]').forEach(input=>input.onchange=()=>{try{const next=clone(draft);K.assemblyConfig(next,true)[input.dataset.assemblyEnabled].enabled=input.checked;record(input.checked?A.componentizeKitchen(next):next);}catch(e){error(e.message);}});
   }
   function sinkInspector(){const p=K.assemblyConfig(draft).sink,f=part().furniture,style=FurnishProducts.value(f,'sinkStyle');return `<h3>水槽</h3><div class="form">${[['w','水槽外宽 mm',p.w],['d','水槽前后深 mm',p.d],['x','相对柜箱左右偏移 mm',p.x??0],['y','相对柜箱前后偏移 mm',p.y??0],['sinkBowlHeight',style==='vessel'?'台上盆盆体高 mm':'盆体竖向深度 mm',style==='vessel'?FurnishProducts.value(f,'sinkBowlHeight'):FurnishProducts.sinkBodyDepth(f)]].map(([key,label,value])=>`<label>${label}<input data-assembly-sink="${key}" type="number" value="${value}" step="any"></label>`).join('')}</div><label>水槽基准柜箱<select data-assembly-sink="module">${K.cabinetLayout(draft).map(m=>`<option value="${m.index}" ${p.module===m.index?'selected':''}>柜箱 ${m.index+1}</option>`).join('')}</select></label><label>水槽样式<select data-assembly-sink="sinkStyle"><option value="inset" ${style==='inset'?'selected':''}>嵌入盆</option><option value="vessel" ${style==='vessel'?'selected':''}>台上盆</option></select></label>${sinkDrainControl(f,'data-assembly-sink="sinkDrain"','',true)}<label>水槽颜色<input data-assembly-sink="color" type="color" value="${f.color??'#ebe9e3'}"></label>${style==='vessel'?'':laundryNotchForm(p.sinkNotch,'assembly-sink-notch')}<p>槽沿安装高度跟随当前台面顶；宽与前后深为平面尺寸，盆体竖向深度单独调整。加工、排水及安装要求另行核对。</p>`;}
-  function bindSink(){if(active!=='sink')return;for(const input of q('').querySelectorAll('[data-assembly-sink]'))input.onchange=()=>{try{if(input.type==='number'&&!input.value.trim())throw Error('请填写水槽尺寸');record(A.editSink(draft,{[input.dataset.assemblySink]:input.type==='checkbox'?(input.checked?FurnishProducts.sinkDrainModel.id:undefined):input.type==='number'||input.dataset.assemblySink==='module'?Number(input.value):input.value}));}catch(e){error(e.message);}};for(const input of q('').querySelectorAll('[id^="assembly-sink-notch-"]'))input.onchange=()=>{try{record(A.editSink(draft,{sinkNotch:readLaundryNotch(q(''),'assembly-sink-notch')}));}catch(e){error(e.message);}};}
+  function bindNotch(prefix,candidate){
+   const side=q('#'+prefix+'-side');
+   if(!side)return;
+   const width=q('#'+prefix+'-width'),depth=q('#'+prefix+'-depth');
+   const number=input=>FurnishQuantity.parse(input.value,{base:Number(input.defaultValue),min:Number(input.min)});
+   const notch=()=>side.value==='none'?undefined:{side:side.value,width:number(width),depth:number(depth)};
+   side.onchange=()=>{try{record(candidate(notch()));}catch(e){error(e.message);}};
+   for(const [key,input] of Object.entries({width,depth})){
+    if(side.value==='none'){
+     // Dimensions can be prepared before choosing a side. No cutout exists yet.
+     FurnishField.bind(input,{base:Number(input.value),staged:true,scope:'.builder-properties',candidate:v=>v,show:()=>{}});
+    }else bindAssembly(input,prefix+'.'+key,value=>candidate({...notch(),[key]:value}));
+   }
+  }
+  function bindSink(){
+   if(active!=='sink')return;
+   for(const input of q('').querySelectorAll('[data-assembly-sink]')){
+    const key=input.dataset.assemblySink;
+    if(input.type==='number')bindAssembly(input,'sink.'+key,value=>A.editSink(draft,{[key]:value}));
+    else input.onchange=()=>{
+     try{
+      const value=input.type==='checkbox'?(input.checked?FurnishProducts.sinkDrainModel.id:undefined):key==='module'?Number(input.value):input.value;
+      record(A.editSink(draft,{[key]:value}));
+     }catch(e){error(e.message);}
+    };
+   }
+   bindNotch('assembly-sink-notch',sinkNotch=>A.editSink(draft,{sinkNotch}));
+  }
 
   function worktopSettings(){return `${K.isLaundry(draft)?`<label><input data-worktop-enabled type="checkbox" ${K.hasCountertop(draft)?'checked':''} ${K.assemblyConfig(draft).sink?.enabled!==false&&K.assemblyConfig(draft).sink?'disabled':''}>启用石英石台面</label>${K.assemblyConfig(draft).sink?.enabled!==false&&K.assemblyConfig(draft).sink?'<p>水槽需要台面承托；停用台面前，请先在整组设置中停用水槽。</p>':''}`:''}<div class="form">${[['thickness','石英石厚度 mm',draft.kitchen.thickness],['baseHeight','台面底距整组底 mm',draft.kitchen.baseHeight],['overhang','默认前沿挑出 · 用于生成 mm',K.counterDepth(draft)-draft.kitchen.depth],['dropHeight','前沿下挂高 mm',K.dropHeight(draft)]].map(([key,label,value])=>`<label>${label}<input data-worktop-setting="${key}" type="number" value="${value}" step="any"></label>`).join('')}</div><label>台面边型<select data-worktop-setting="edgeStyle">${Object.entries(K.edgeStyles).map(([key,label])=>`<option value="${key}" ${K.edgeStyle(draft)===key?'selected':''}>${label}</option>`).join('')}</select></label>${K.isLaundry(draft)?'<details><summary>管道后侧缺角</summary>'+laundryNotchForm(draft.kitchen.laundry.notch,'assembly-worktop-notch')+'</details>':''}<p>已有手绘轮廓保持；调整默认前挑后可按柜箱重新生成台面。无下挂边型保留原下挂参数，切回时恢复。</p>`;}
   function worktopInspector(){if(!K.hasCountertop(draft))return '<h3>石英石台面</h3>'+worktopSettings()+'<p>台面已停用，重新启用后可继续编辑原轮廓。</p>';const poly=K.outline(draft).map(([x,y])=>[x*(draft.flip?-1:1),y]),xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),left=Math.min(...xs)-100,back=Math.min(...ys)-100,width=Math.max(...xs)-left+100,depth=Math.max(...ys)-back+100;worktopVertex=Math.min(worktopVertex,poly.length-1);const point=poly[worktopVertex];return `<h3>石英石台面</h3><p>此台面连续覆盖整组柜箱，编辑时保持一个完整轮廓。</p>${worktopSettings()}<h4>平面轮廓</h4><p>左右按面对柜体正面理解，镜像后仍与预览一致。尺寸均为 mm，正 X 向右，正 Y 向前。</p><svg data-worktop-plan viewBox="${left} ${back} ${width} ${depth}" role="img" aria-label="异形台面平面编辑"><rect x="${-draft.w/2}" y="${-draft.d/2}" width="${draft.w}" height="${draft.d}" fill="none" stroke="#b6a58d" stroke-width="2" stroke-dasharray="10 8"/><polygon data-worktop-polygon points="${poly.map(p=>p.join(',')).join(' ')}" fill="#ebe6db" stroke="#94623e" stroke-width="3"/>${poly.map((p,i)=>`<g data-worktop-vertex="${i}"><circle cx="${p[0]}" cy="${p[1]}" r="${width/65}" fill="${i===worktopVertex?'#b25d32':'#537b8a'}"/><text x="${p[0]+width/45}" y="${p[1]-depth/55}" font-size="${width/27}" fill="#342b24">${i+1}</text></g>`).join('')}</svg><label>编辑顶点<select data-worktop-select>${poly.map((_,i)=>`<option value="${i}" ${i===worktopVertex?'selected':''}>顶点 ${i+1}</option>`).join('')}</select></label><div class="form"><label>X · 左右<input data-worktop-coordinate="0" type="number" step="any" value="${point[0]}"></label><label>Y · 前后<input data-worktop-coordinate="1" type="number" step="any" value="${point[1]}"></label></div><p>拖动顶点或输入坐标时，相邻直角边保持连接。</p><div class="btns"><button class="btn" data-worktop-generate>按柜箱轮廓生成台面</button><button class="btn" data-worktop-reset>恢复随柜默认台面</button></div><details data-worktop-manual><summary>手动追加延伸</summary><h4>增加侧向延伸</h4><label>方向<select data-worktop-side><option value="left">左侧</option><option value="right">右侧</option></select></label><label>延伸宽 mm<input data-worktop-extension="width" type="number" value="300"></label><label>延伸段总深 mm<input data-worktop-extension="depth" type="number" value="${draft.d+200}"></label><label>后沿前后偏移 mm<input data-worktop-extension="offset" type="number" value="0"></label><button class="btn" data-worktop-extend>增加侧向延伸</button></details><p>当前为布局几何；接缝、悬挑支撑、石材开裂风险及加工倒角另行确认。</p>`;}
-  function bindWorktop(){for(const selector of ['[data-assembly-worktop]','[data-assembly-pick="@worktop"]'])q(selector)?.setAttribute('aria-pressed',String(active==='@worktop'));if(active!=='@worktop')return;for(const input of q('').querySelectorAll('[data-worktop-setting]'))input.onchange=()=>{try{if(!input.value.trim())throw Error('请填写有效数值');const next=clone(draft),key=input.dataset.worktopSetting;if(key==='overhang')next.kitchen.counterDepth=next.kitchen.depth+Number(input.value);else next.kitchen[key]=input.tagName==='SELECT'?input.value:Number(input.value);record(K.configure(next,next.kitchen));}catch(e){error(e.message);}};const enabled=q('[data-worktop-enabled]');if(enabled)enabled.onchange=()=>{try{const next=clone(draft);next.kitchen.laundry.countertop=enabled.checked;record(next);}catch(e){error(e.message);}};for(const input of q('').querySelectorAll('[id^="assembly-worktop-notch-"]'))input.onchange=()=>{try{const next=clone(draft),notch=readLaundryNotch(q(''),'assembly-worktop-notch');if(notch)next.kitchen.laundry.notch=notch;else delete next.kitchen.laundry.notch;record(next);}catch(e){error(e.message);}};if(!K.hasCountertop(draft))return;q('[data-worktop-select]').onchange=e=>{worktopVertex=Number(e.target.value);render();};for(const input of q('').querySelectorAll('[data-worktop-coordinate]'))input.onchange=()=>{try{const target=K.outline(draft)[worktopVertex].slice();if(!input.value.trim())throw Error('请填写顶点坐标');const axis=Number(input.dataset.worktopCoordinate);target[axis]=Number(input.value)*(axis===0&&draft.flip?-1:1);record(A.moveWorktopVertex(draft,worktopVertex,target));}catch(e){error(e.message);}};q('[data-worktop-generate]').onclick=()=>{try{const next=A.generateWorktop(draft);if(JSON.stringify(next)!==JSON.stringify(draft))record(next);else error('');}catch(e){error(e.message);}};q('[data-worktop-extend]').onclick=()=>{try{const values={side:q('[data-worktop-side]').value};for(const input of q('').querySelectorAll('[data-worktop-extension]')){if(!input.value.trim())throw Error('请填写延伸尺寸');values[input.dataset.worktopExtension]=Number(input.value);}record(A.extendWorktopFacing(draft,values));}catch(e){error(e.message);}};q('[data-worktop-reset]').onclick=()=>{try{record(A.setWorktop(draft,null));}catch(e){error(e.message);}};
+  function previewOutline(value){
+   const svg=q('[data-worktop-plan]');
+   if(!svg||!K.hasCountertop(value))return;
+   const points=K.outline(value).map(([x,y])=>[x*(value.flip?-1:1),y]);
+   svg.querySelector('[data-worktop-polygon]').setAttribute('points',points.map(p=>p.join(',')).join(' '));
+   const handles=svg.querySelectorAll('[data-worktop-vertex]');
+   handles.forEach((node,i)=>{
+    node.style.visibility=points.length===handles.length?'':'hidden';
+    if(!points[i])return;
+    const circle=node.querySelector('circle');
+    node.setAttribute('transform',`translate(${points[i][0]-circle.cx.baseVal.value} ${points[i][1]-circle.cy.baseVal.value})`);
+   });
+  }
+  function bindWorktop(){for(const selector of ['[data-assembly-worktop]','[data-assembly-pick="@worktop"]'])q(selector)?.setAttribute('aria-pressed',String(active==='@worktop'));if(active!=='@worktop')return;
+   for(const input of q('').querySelectorAll('[data-worktop-setting]')){
+    const key=input.dataset.worktopSetting;
+    const candidate=value=>{
+     const next=clone(draft);
+     if(key==='overhang')next.kitchen.counterDepth=next.kitchen.depth+value;
+     else next.kitchen[key]=value;
+     return K.configure(next,next.kitchen);
+    };
+    if(input.type==='number')bindAssembly(input,'worktop.'+key,candidate);
+    else input.onchange=()=>{try{record(candidate(input.value));}catch(e){error(e.message);}};
+   }
+   const enabled=q('[data-worktop-enabled]');if(enabled)enabled.onchange=()=>{try{const next=clone(draft);next.kitchen.laundry.countertop=enabled.checked;record(next);}catch(e){error(e.message);}};
+   bindNotch('assembly-worktop-notch',notch=>{
+    const next=clone(draft);
+    if(notch)next.kitchen.laundry.notch=notch;
+    else delete next.kitchen.laundry.notch;
+    return next;
+   });
+   if(!K.hasCountertop(draft))return;
+   q('[data-worktop-select]').onchange=e=>{worktopVertex=Number(e.target.value);render();};
+   for(const input of q('').querySelectorAll('[data-worktop-coordinate]')){
+    const axis=Number(input.dataset.worktopCoordinate);
+    bindAssembly(input,'vertex.'+axis,value=>{
+     const target=K.outline(draft)[worktopVertex].slice();
+     target[axis]=value*(axis===0&&draft.flip?-1:1);
+     return A.moveWorktopVertex(draft,worktopVertex,target);
+    });
+   }
+   q('[data-worktop-generate]').onclick=()=>{try{const next=A.generateWorktop(draft);if(JSON.stringify(next)!==JSON.stringify(draft))record(next);else error('');}catch(e){error(e.message);}};
+   const fields=[...q('').querySelectorAll('[data-worktop-extension]')];
+   const extend=()=>{
+    const values={side:q('[data-worktop-side]').value};
+    for(const input of fields)values[input.dataset.worktopExtension]=FurnishQuantity.parse(input.value,{base:Number(input.defaultValue)});
+    return A.extendWorktopFacing(draft,values);
+   };
+   for(const input of fields)bindAssembly(input,'extend.'+input.dataset.worktopExtension,extend,{staged:true,scope:'[data-worktop-manual]'});
+   q('[data-worktop-extend]').onclick=()=>{try{record(extend());}catch(e){error(e.message);}};
+   q('[data-worktop-reset]').onclick=()=>{try{record(A.setWorktop(draft,null));}catch(e){error(e.message);}};
    const svg=q('[data-worktop-plan]');svg.onpointerdown=e=>{const hit=e.target.closest('[data-worktop-vertex]');if(!hit||e.button!==0)return;e.preventDefault();worktopVertex=Number(hit.dataset.worktopVertex);const start=clone(draft),index=worktopVertex;let candidate=null;svg.setPointerCapture(e.pointerId);const move=event=>{try{const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;const v=point.matrixTransform(svg.getScreenCTM().inverse()),target=[Math.round(v.x/10)*10,Math.round(v.y/10)*10];if(start.flip)target[0]*=-1;candidate=A.moveWorktopVertex(start,index,target);svg.querySelector('[data-worktop-polygon]').setAttribute('points',K.outline(candidate).map(([x,y])=>[x*(candidate.flip?-1:1),y].join(',')).join(' '));preview?.update(displayDraft(candidate));error('');}catch(err){error(err.message);}};const clean=()=>{svg.removeEventListener('pointermove',move);svg.removeEventListener('pointerup',up);svg.removeEventListener('pointercancel',cancel);dragCleanup=null;};const up=()=>{clean();if(candidate)record(candidate);else render();},cancel=()=>{clean();render();};dragCleanup=clean;svg.addEventListener('pointermove',move);svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',cancel);};
   }
   function withPart(next,value){
@@ -68,6 +155,7 @@
   function showCandidate(value){
    const next=value?validate(withPart(clone(draft),value)):draft;
    preview?.update(displayDraft(next));
+   displaySize(next);
   }
   function commitPart(value,{transient=false,previous=snapshot()}={}){let next=clone(draft);const {row}=part(),p=K.assemblyConfig(next)[active];if(!value.cabinet.boxes.length){componentPick=null;if(/^cabinet[0-9]+$/.test(active))next=A.removeCabinet(next,active);else if(p)p.enabled=false;else if(row.module){const m=(next.kitchen.modules[row.module.index]??next.kitchen.endExtensions.find(e=>e.run===row.module.index-next.kitchen.modules.length));if(A.independentModule(m))m.cabinetPlacement.enabled=false;else{m.role='empty';delete m.structure;}if(next.kitchen.laundry?.assembly?.sink?.module===row.module.index)next.kitchen.laundry.assembly.sink.enabled=false;}active=A.modules(next)[0]?.id;record(next,previous);return;}
    next=withPart(next,value);if(transient){draft=next;render();return draft;}record(next,previous);}
@@ -104,15 +192,23 @@
   }
   function render(){FurnishCabinetBuilderUI.draftStatus(q(''),changed(),false);FurnishCabinetBuilderUI.plinthAppearance(q('.assembly-properties'),draft,record,error);syncPreviewFurniture();const folds=FurnishCabinetBuilderUI.disclosures(q(''));renderLibrary();q('[data-native-name]').value=draft.name;q('[data-native-bottom]').value=FurnishProducts.bottomHeight(draft);
    bindAssembly(q('[data-native-bottom]'),'bottom',value=>FurnishProducts.editBottomHeight(clone(draft),value));
-   q('[data-native-color]').value=draft.color||'#f3f1ec';const rows=A.modules(draft);renderSettings();q('[data-assembly-tree]').innerHTML=rows.map(row=>`<button type="button" class="btn assembly-node" data-assembly-pick="${row.id}" aria-pressed="${row.id===active}"><strong>${esc(row.label)}</strong><span>总深 ${Number(row.depth.toFixed(2))} mm</span></button>`).join('')+(K.isLaundry(draft)&&A.opening(draft)?'<button class="btn assembly-node" data-assembly-pick="@opening"><strong>开放区 · 上下柜之间</strong></button>':'')+(draft.kitchen&&!K.isWall(draft)?'<button class="btn assembly-node" data-assembly-pick="@worktop"><strong>石英石台面 · 异形轮廓</strong><span>平面编辑、左／右延伸</span></button>':'');q('[data-assembly-inspector]').innerHTML=inspector();renderSharedInspector();bindWorktop();bindSink();const openingInput=q('[data-opening-height]');if(openingInput)openingInput.onchange=()=>{try{record(A.edit(draft,'upper',{mountHeight:Number(openingInput.value)}));}catch(e){error(e.message);}};renderEqualize();const bounds=draft.kitchen?A.bounds(draft):{w:draft.w,d:draft.d,h:C.height(draft)};q('[data-assembly-size]').textContent='组合外包 '+[bounds.w,bounds.d,bounds.h].map(v=>Number(v.toFixed(2))).join(' × ')+' mm';q('[data-assembly-undo]').disabled=!history.length;q('[data-assembly-redo]').disabled=!future.length;
+   q('[data-native-color]').value=draft.color||'#f3f1ec';const rows=A.modules(draft);renderSettings();q('[data-assembly-tree]').innerHTML=rows.map(row=>`<button type="button" class="btn assembly-node" data-assembly-pick="${row.id}" aria-pressed="${row.id===active}"><strong>${esc(row.label)}</strong><span>总深 ${Number(row.depth.toFixed(2))} mm</span></button>`).join('')+(K.isLaundry(draft)&&A.opening(draft)?'<button class="btn assembly-node" data-assembly-pick="@opening"><strong>开放区 · 上下柜之间</strong></button>':'')+(draft.kitchen&&!K.isWall(draft)?'<button class="btn assembly-node" data-assembly-pick="@worktop"><strong>石英石台面 · 异形轮廓</strong><span>平面编辑、左／右延伸</span></button>':'');q('[data-assembly-inspector]').innerHTML=inspector();renderSharedInspector();bindWorktop();bindSink();const openingInput=q('[data-opening-height]');if(openingInput)bindAssembly(openingInput,'opening',mountHeight=>A.edit(draft,'upper',{mountHeight}));renderEqualize();displaySize(draft);q('[data-assembly-undo]').disabled=!history.length;q('[data-assembly-redo]').disabled=!future.length;
    for(const button of q('').querySelectorAll('[data-assembly-pick]'))button.onclick=()=>{armed=null;placing.clear();active=button.dataset.assemblyPick;column=0;componentPick=null;componentBay='left';render();};const select=q('[data-assembly-column]');if(select)select.onchange=()=>{column=Number(select.value);render();};
    for(const input of q('').querySelectorAll('[data-assembly-value]')){
     const key=input.dataset.assemblyValue;
-    if(key==='drawerHeight'||(['x','y'].includes(key)&&part().config?.version===3)){
-     bindAssembly(input,key,value=>changedAssembly({[key]:value}));
+    if(input.type==='number'){
+     bindAssembly(input,'placement.'+key,value=>changedAssembly({[key]:value}));
      continue;
     }
-    input.onchange=()=>{try{const values={};for(const el of q('').querySelectorAll('[data-assembly-value]')){const changed=el.tagName==='SELECT'?el.value!==el.querySelector('option[selected]')?.value:el.value!==el.defaultValue;if(changed){if(el.type==='number'&&!el.value.trim())throw Error('请填写有效数值');values[el.dataset.assemblyValue]=el.type==='number'?Number(el.value):el.value;}}record(changedAssembly(values));}catch(e){error(e.message);}};
+    if(key==='shelves'){
+     const old=part().config.columns[column].shelves;
+     bindAssembly(input,'placement.shelves',values=>changedAssembly({shelves:values.join(',')}),{
+      base:undefined,parse:raw=>raw.trim()?raw.split(/[,，]/).map((v,i)=>FurnishQuantity.parse(v,{base:old[i]})):[],
+      format:values=>values.length?values.join(' / '):'移除层板'
+     });
+     continue;
+    }
+    input.onchange=()=>{try{record(changedAssembly({[key]:input.value}));}catch(e){error(e.message);}};
    }
    for(const button of q('').querySelectorAll('[data-assembly-toggle]'))button.onclick=()=>{try{const {furniture}=part();if(!furniture)return;const section=button.dataset.assemblyToggle;const changed=C.toggle(furniture,column,undefined,false,undefined,section);if(draft.cabinet)record(changed);else{const next=clone(draft);K.assemblyConfig(next,true)[active].cabinet=changed.cabinet;record(next);}}catch(e){error(e.message);}};
    const remove=q('[data-assembly-remove]');if(remove)remove.onclick=()=>{try{const next=A.removeCabinet(draft,active);active=A.modules(next)[0]?.id;record(next);}catch(e){error(e.message);}};

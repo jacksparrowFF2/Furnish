@@ -449,7 +449,11 @@ body:has(.side-tools #fab.show) #toast{bottom:188px}
  & .builder-properties .form label{min-width:0;margin:0}
  & .builder-properties label.quantity-label{display:grid;grid-template-columns:minmax(0,auto) minmax(60px,1fr);align-items:center;padding:0 7px;font-size:12px;line-height:1.4;min-height:30px;border:1px solid transparent;background:var(--s-soft);color:var(--s-ink)}
  & .builder-properties label.quantity-label:hover{border-color:var(--s-muted)}
- & .builder-properties label.quantity-label:has([data-builder-value=heights]){grid-template-columns:1fr;cursor:default;padding-top:6px}
+ & [data-component-measures]{font-variant-numeric:tabular-nums;color:var(--s-accent-ink);background:var(--s-accent-soft);border-radius:5px;padding:6px 8px;margin:6px 0;line-height:1.55}
+ & .builder-field-caption{margin:8px 0 4px}
+ & .builder-group summary{color:var(--s-ink)}
+ & .builder-group output{display:block;margin:6px 0;font-size:12px;line-height:1.5}
+ & .builder-properties label.quantity-label:has([data-builder-value=heights],[data-assembly-value=shelves]){grid-template-columns:1fr;cursor:default;padding-top:6px}
  & .builder-properties label.quantity-label:has([aria-invalid=true]){border-color:var(--s-danger)}
  & .builder-properties .form:has(.quantity){grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
  & .builder-properties [data-quantity-status]{padding:0 0 4px;color:var(--s-accent-ink)}

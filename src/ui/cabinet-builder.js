@@ -304,9 +304,9 @@
   const badge=input.closest('.cabinet-design').querySelector('[data-builder-draft]');
   const field=key.split('.').pop();
   const angle=/angle$/i.test(field),ratio=['foldShare','progress','extension','tray_extension'].includes(field);
-  const kind=angle?'angle':ratio?'ratio':field==='lanes'?'count':/gap$/i.test(field)?'gap':/thickness$/i.test(field)?'board':'length';
+  const kind=angle?'angle':ratio?'ratio':['lanes','vent_rows','vent_columns'].includes(field)?'count':/gap$/i.test(field)&&!['lowerGap','upperGap'].includes(field)?'gap':/thickness$/i.test(field)?'board':'length';
   const unit=angle?'°':ratio||kind==='count'?'':'mm';
-  input.id='builder-'+key;
+  if(!input.id)input.id='builder-'+key;
   const base=input.value===''?undefined:Number(input.dataset.rawValue??input.value);
   if(!input.title)input.title=kind!=='count'&&Number.isFinite(base)
    ?'拖动标签或用 ↑ ↓ 调整，Shift 加速，Alt 精调。Enter 确认，Esc 恢复'
@@ -354,7 +354,7 @@
   node.innerHTML=`<legend>整组踢脚外观</legend><label><input type="checkbox" data-plinth-unified ${value?'checked':''}>统一各段踢脚</label><label>颜色<input type="color" data-plinth-color value="${value?.color??'#303438'}" ${value?'':'disabled'}></label><label>饰面<select data-plinth-surface ${value?'':'disabled'}>${surfaceOptions(value?.surface??'solid')}</select></label><p>统一时替换各段踢脚的单独外观；柜门、柜身与支撑位置保持。</p>`;
   for(const input of node.querySelectorAll('input,select'))input.onchange=()=>{try{record(rule.withPlinth(f,node.querySelector('[data-plinth-unified]').checked?{color:node.querySelector('[data-plinth-color]').value,surface:node.querySelector('[data-plinth-surface]').value}:undefined));}catch(e){error(e.message);}};
  }
- function groupTools(host,draft,pick,record,error){
+ function groupTools(host,draft,pick,record,error,showCandidate){
   const B=FurnishCabinetBuilder,{box,component}=B.selection(draft,pick);
   if(!component||pick.board)return;
   const anchor=host.querySelector('h3');
@@ -373,28 +373,56 @@
      `<label><input type="checkbox" data-target="${i}" ${t.boxId===box.id&&t.componentId===component.id?'checked':''}>${esc(t.label)}</label>`).join('')+
      `<button class="btn" type="button" data-batch-all>全选</button>
       <label>修改项目<select data-batch-field><option value="color">颜色</option>${['shelf','panel'].includes(component.kind)?'<option value="depth">实体深度 mm</option><option value="front">前沿退让 mm</option>':''}</select></label>
-      <input aria-label="批量设置值" type="color" value="${esc(component.color??draft.color??'#f3f1ec')}">
+      <label data-batch-value></label>
       <button class="btn" type="button" data-batch-apply>应用到勾选项</button>`);
-    const inputs=[...node.querySelectorAll('[data-target]')],field=node.querySelector('select'),value=node.querySelector('[aria-label]');
-    node.querySelector('[data-batch-all]').onclick=()=>{const on=inputs.some(el=>!el.checked);for(const el of inputs)el.checked=on;};
-    field.onchange=()=>{
-     value.type=field.value==='color'?'color':'number';
-     if(value.type==='number'){const info=B.shelfInfo(draft,pick);value.value=field.value==='depth'?info.depth:info.insets.front;}
-     else value.value=component.color??draft.color??'#f3f1ec';
+    const inputs=[...node.querySelectorAll('[data-target]')],field=node.querySelector('select');
+    let value;
+    const checked=()=>inputs.filter(el=>el.checked).map(el=>targets[el.dataset.target]);
+    const current=target=>{
+     const info=B.shelfInfo(draft,target);
+     return field.value==='depth'?info.depth:info.insets.front;
     };
-    node.querySelector('[data-batch-apply]').onclick=()=>{
-     try{
-      const list=inputs.filter(el=>el.checked);
-      if(!list.length||!value.value)throw Error('请勾选部件并填写数值');
-      let next=draft;
-      for(const el of list){
-       const target=targets[el.dataset.target];
-       try{next=field.value==='color'?B.update(next,target,{color:value.value}):B.editBoardShape(next,target,{[field.value]:value.valueAsNumber});}
-       catch(e){throw Error(target.label+'：'+e.message);}
-      }
-      record(next);
-     }catch(e){error(e.message);}
+    function calculate(){
+     const list=checked();
+     if(!list.length||!value.value.trim())throw Error('请勾选部件并填写数值');
+     let next=draft;
+     for(const target of list){
+      try{
+       if(field.value==='color')next=B.update(next,target,{color:value.value});
+       else{
+        const amount=FurnishQuantity.parse(value.value,{base:current(target)});
+        next=B.editBoardShape(next,target,{[field.value]:amount});
+       }
+      }catch(e){throw Error(target.label+' · '+e.message);}
+     }
+     return next;
+    }
+    function resetValue(){
+     const label=document.createElement('label');
+     label.dataset.batchValue='';
+     node.querySelector('[data-batch-value]').replaceWith(label);
+     value=document.createElement('input');
+     value.setAttribute('aria-label','批量设置值');
+     if(field.value==='color'){
+      label.textContent='颜色';value.type='color';value.value=component.color??draft.color??'#f3f1ec';
+      label.append(value);return;
+     }
+     const values=checked().map(current),same=values.every(v=>v===values[0]);
+     label.textContent=field.value==='depth'?'实体深度 mm':'前沿退让 mm';
+     value.value=same&&values.length?values[0]:'';
+     value.placeholder=values.length?'混合值，可输入 +=5':'请勾选部件';
+     label.append(value);
+     bindQuantity(value,'batch.'+field.value,calculate,null,showCandidate,{
+      staged:true,scope:'[data-batch-value]',expression:!same
+     });
+    }
+    node.querySelector('[data-batch-all]').onclick=()=>{
+     const on=inputs.some(el=>!el.checked);for(const el of inputs)el.checked=on;
+     if(field.value!=='color')resetValue();
     };
+    for(const el of inputs)el.onchange=()=>{if(field.value!=='color')resetValue();};
+    field.onchange=resetValue;resetValue();
+    node.querySelector('[data-batch-apply]').onclick=()=>{try{record(calculate());}catch(e){error(e.message);}};
    }
   }
   if(component.kind!=='shelf')return;
@@ -406,9 +434,16 @@
    '<output aria-live="polite"></output><button class="btn" type="button" data-run-apply>应用分配</button>');
   const output=node.querySelector('output'),apply=node.querySelector('[data-run-apply]');
   function calculate(){
-   const locks=[...node.querySelectorAll('[data-run-gap]')].map(el=>el.value||el.validity.badInput?el.valueAsNumber:null);
-   return B.distributeShelves(draft,pick,node.querySelector('[data-run-height]').valueAsNumber,locks);
+   const locks=gaps.map((el,i)=>el.value.trim()?FurnishQuantity.parse(el.value,{base:run[i].height}):null);
+   return B.distributeShelves(draft,pick,FurnishQuantity.parse(height.value,{base:box.h}),locks);
   }
+  const height=node.querySelector('[data-run-height]'),gaps=[...node.querySelectorAll('[data-run-gap]')];
+  const staged={staged:true,scope:'.builder-group:has([data-run-apply])'};
+  bindQuantity(height,'run.height',calculate,null,showCandidate,staged);
+  gaps.forEach((input,i)=>bindQuantity(input,'run.'+i,calculate,null,showCandidate,{
+   ...staged,base:run[i].height,parse:(raw,options)=>raw.trim()?FurnishQuantity.parse(raw,options):null,
+   format:n=>n===null?'自动均分':String(n)
+  }));
   node.oninput=()=>{
    try{
     const result=B.shelfRun(calculate(),pick);
@@ -423,7 +458,51 @@
   const B=FurnishCabinetBuilder,copy=structuredClone,nameOf=kind=>B.palette.find(p=>p.kind===kind)?.name??kind;
   const number=(key,label,value,min=0,max=6000)=>`<label>${label}<input data-builder-value="${key}" type="number" step="any" min="${min}" max="${max}" data-raw-value="${value}" value="${Number(value.toFixed(3))}"></label>`;
   const select=(key,label,value,items)=>`<label>${label}<select data-builder-value="${key}">${items.map(([v,text])=>`<option value="${v}" ${v===value?'selected':''}>${text}</option>`).join('')}</select></label>`;
+  // These readouts describe the same candidate as the canvas. Never replace the
+  // user's expression or use the rounded display values as inputs to another edit.
+  function closedMeasure(value){
+   const rows=FurnishCabinetMotion.boards(value,{includeStatic:true}).filter(v=>{
+    const meta=v.metadata.cabinetBuilder;
+    return meta?.boxId===selected.boxId&&meta.componentId===selected.componentId&&(!selected.board||v.metadata.cabinetSection===selected.board);
+   });
+   if(!rows.length)return '';
+   const points=rows.flatMap(v=>v.poly),fmt=v=>Number(v.toFixed(2));
+   const span=axis=>Math.max(...points.map(p=>p[axis]))-Math.min(...points.map(p=>p[axis]));
+   const h=Math.max(...rows.map(v=>v.top))-Math.min(...rows.map(v=>v.bottom));
+   return `闭合实体：宽 ${fmt(span(0))} × 深 ${fmt(span(1))} × 高 ${fmt(h)} mm`;
+  }
+  function componentMeasures(value){
+   const {box:b,component:p}=B.selection(value,selected),fmt=n=>Number(n.toFixed(2));
+   if(!p)return {};
+   if(B.horizontalSelection(value,selected)){
+    const v=B.shelfInfo(value,selected);
+    return {
+     summary:`下方净高 ${fmt(v.lower.height)} · 上方净高 ${fmt(v.upper.height)} mm`,
+     size:`实体宽 ${fmt(v.width)} × 深 ${fmt(v.depth)} × 厚 ${fmt(v.thickness)} mm；宽度随所属隔间，板厚随柜箱。`,
+     fields:{shelfPosition:v.position,lowerGap:v.lower.height,upperGap:v.upper.height,front:v.insets.front,
+      back:v.insets.back,boardDepth:v.depth,boardWidth:v.width,edgeGap:v.shape.edgeGap},shelf:v
+    };
+   }
+   if(p.kind==='divider'){
+    const v=B.dividerInfo(value,selected);
+    return {summary:`左净宽 ${fmt(v.left)} + 板厚 ${fmt(b.thickness)} + 右净宽 ${fmt(v.right)} mm`,
+     fields:{leftNet:v.left,rightNet:v.right,dividerX:v.position},divider:v};
+   }
+   if(p.kind==='rail'){
+    const width=B.bays(b).find(v=>v.id===p.bay).width,railLength=width-2*p.endGap;
+    return {summary:`净宽 ${fmt(width)} − 两端各 ${fmt(p.endGap)} = 杆长 ${fmt(railLength)} mm`,fields:{railLength,endGap:p.endGap}};
+   }
+   if(p.kind==='topClosure')return {summary:`箱体 ${fmt(B.bodyHeight(b))} + 顶封板 ${fmt(p.height)} = 完成高 ${fmt(b.h)} mm`};
+   if(p.kind==='plinth')return {summary:`底座高 ${fmt(p.height)} · 前沿内退 ${fmt(p.inset)} mm`};
+   if(p.kind==='trim')return {summary:`收口宽 ${fmt(p.size)} mm · 整组外包 ${[value.w,value.d,value.h].map(fmt).join(' × ')} mm`};
+   if(p.kind==='openZone'){
+    const zoneFrom=p.from*B.bodyHeight(b),zoneTo=p.to*B.bodyHeight(b);
+    return {summary:`净底 ${fmt(zoneFrom)} · 净顶 ${fmt(zoneTo)} mm`,fields:{zoneFrom,zoneTo,zoneHeight:zoneTo-zoneFrom}};
+   }
+   return {};
+  }
   function renderInspector(){const {box:b,component:p}=B.selection(draft,selected),inner=b?B.innerHeight(b):0,limits=b?B.boxLimits(b):{},horizontal=B.horizontalSelection(draft,selected);let html='';
+   const measures=componentMeasures(draft);
    const rows=b?B.measurements(draft).filter(v=>v.boxId===b.id&&(!p?.bay||v.bay===p.bay)):[];
    const widths=rows.flatMap(row=>row.doorWidths.filter(d=>!p||d.componentId===p.id).map(d=>{
     const door=b.components.find(c=>c.id===d.componentId),index=b.components.filter(c=>c.kind===door.kind).indexOf(door)+1;
@@ -434,11 +513,15 @@
    if(!b){html='<h3>整组柜体</h3><p>拖入柜箱，再安装层板、隔板、门组或抽屉组。</p>';}
    else if(!p){html=`<h3>柜箱尺寸 · mm</h3><div class="form builder-box-fields">${number('w','外宽',b.w,limits.w.min,limits.w.max)}${number('d','总深',b.d,limits.d.min,limits.d.max)}${number('h','外高',b.h,200,3200)}${number('thickness','板厚',b.thickness,12,30)}${number('backThickness','背板厚（0 无背板）',b.backThickness,0,50)}</div><label><input type="checkbox" data-builder-value="bottom" ${b.bottom?'checked':''}>保留箱体底板</label><p>外宽和外高按柜箱外沿量取。调整外尺寸时内部组件随净空适配，板厚保持。</p>${widths}${b.attach?`<h4>柜箱连接</h4>${select('attachTarget','连接柜箱',b.attach.boxId,draft.cabinet.boxes.filter(p=>p.id!==b.id).map(p=>[p.id,'柜箱 '+(draft.cabinet.boxes.indexOf(p)+1)]))}${select('attachSide','拼接位置',b.attach.side,[['left','左侧'],['right','右侧'],['top','上方'],['bottom','下方']])}${number('attachGap','拼接间距 mm',b.attach.gap??0,0,300)}${select('attachAlign','前后对齐基准',b.attach.align??'back',[['back','背板外沿'],['front','前面板外沿'],['center','柜体中心'],['custom','自定义背沿偏移']])}${number('attachOffset','基准偏移 mm（正值向前）',b.attach.offset??0,-1200,1200)}`:'<p>此箱为组合起点。</p>'}<p>净宽：${B.bays(b).map(b=>Number(b.width.toFixed(2))).join(' / ')} mm</p>`;}
    else{html=`<h3>${horizontal?'层板':esc(B.isPlinth(p)?'踢脚':p.name??nameOf(p.kind))}</h3>${widths}`;
+    if(measures.summary)html+='<p data-component-measures>'+measures.summary+'</p>';
     const bool=(key,label,value)=>`<label><input data-builder-value="${key}" type="checkbox" ${value?'checked':''}>${label}</label>`;
-    if(horizontal){const gap=B.shelfInfo(draft,selected),fmt=n=>Number(n.toFixed(2));html+='<p data-builder-board-role>结构用途：'+horizontal.label+'</p>'+bool('removable','可拆卸（需要时可取下）',B.shelfRemovable(draft,selected))+(B.shelfRemovable(draft,selected)?bool('ignoreCollision','不参与碰撞检测（模拟取下）',B.shelfCollisionIgnored(draft,selected)):'')+'<p class="builder-removable-legend">紫色轮廓表示可拆卸，虚线表示不参与碰撞；蓝色表示当前选中。尺寸标注仍按原安装位置。</p>'+number('shelfPosition','板底距当前柜箱底 mm',gap.position,gap.min,gap.max)+number('lowerGap','下方净高 mm',gap.lower.height,gap.lower.min,gap.lower.max)+number('upperGap','上方净高 mm',gap.upper.height,gap.upper.min,gap.upper.max)+'<div class="form">'+number('front','前沿退让 mm（柜箱外沿）',gap.insets.front,gap.insets.minFront,b.d-gap.insets.back-1)+number('back','后沿退让 mm（柜箱外沿）',gap.insets.back,gap.insets.minBack,b.d-gap.insets.front-1)+'</div>'+number('boardDepth','层板实体深 mm',gap.depth,1,b.d-gap.insets.minFront-gap.insets.back)+number('boardWidth','层板实体宽 mm',gap.width,Math.max(1,gap.maxWidth-2*FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap),gap.maxWidth)+number('edgeGap','两侧各留缝 mm',gap.shape.edgeGap,0,FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap)+bool('extendLeft','左端延伸一个板厚',gap.shape.extendLeft)+bool('extendRight','右端延伸一个板厚',gap.shape.extendRight)+bool('face','覆盖门面宽度',gap.shape.face)+'<p data-builder-board-size>实体宽 '+fmt(gap.width)+' × 深 '+fmt(gap.depth)+' × 厚 '+fmt(gap.thickness)+' mm；宽度随所属隔间，板厚随柜箱。</p>';if(selected.board)html+='<button type="button" class="btn" data-builder-zone-parent>编辑所属开放区</button>';}
-    if(p.kind==='board')html+=`<label>板件名称<input data-builder-value="name" value="${esc(p.name)}"></label>`+['w','h','d','x','y','z'].map((k,i)=>number(k,['实体宽 mm','实体高 mm','实体深 mm','中心左右 mm','中心距柜底 mm','中心前后 mm'][i],p[k],i<3?1:-6000,6000)).join('');if(p.kind==='deviceBay')html+=number('height','设备预留净高 mm',p.height,100,b.h)+number('depth','设备预留净深 mm',p.depth,150,1200)+number('rear','设备位后沿 mm',p.rear,-1200,1200);if(p.profile)html+='<p>保留原板件形状；修改门型、把手、抽屉列数或层板形状时按所选乐高组件重新构造。</p>';if(p.kind==='divider'){const v=B.dividerInfo(draft,selected);html+=number('leftNet','左侧隔间净宽 mm',v.left,100,b.w)+number('rightNet','右侧隔间净宽 mm',v.right,100,b.w);}
-    if(FurnishProducts.cabinetAppearance.componentKinds.includes(p.kind)&&!B.drawerAppearance(p))html+=appearanceFields(p);
-    if(p.kind==='divider')html+=number('dividerX','隔板中心距左内侧 mm',p.at*(b.w-2*b.thickness),100,b.w-2*b.thickness-100);
+    if(horizontal){const gap=measures.shelf;html+='<p data-builder-board-role>结构用途：'+horizontal.label+'</p>'+bool('removable','可拆卸（需要时可取下）',B.shelfRemovable(draft,selected))+(B.shelfRemovable(draft,selected)?bool('ignoreCollision','不参与碰撞检测（模拟取下）',B.shelfCollisionIgnored(draft,selected)):'')+'<p class="builder-removable-legend">紫色轮廓表示可拆卸，虚线表示不参与碰撞；蓝色表示当前选中。尺寸标注仍按原安装位置。</p>'+number('shelfPosition','板底距当前柜箱底 mm',gap.position,gap.min,gap.max)+number('lowerGap','下方净高 mm',gap.lower.height,gap.lower.min,gap.lower.max)+number('upperGap','上方净高 mm',gap.upper.height,gap.upper.min,gap.upper.max)+'<p class="builder-field-caption">距柜箱外沿 · mm</p><div class="form">'+number('front','前沿退让',gap.insets.front,gap.insets.minFront,b.d-gap.insets.back-1)+number('back','后沿退让',gap.insets.back,gap.insets.minBack,b.d-gap.insets.front-1)+'</div>'+number('boardDepth','层板实体深 mm',gap.depth,1,b.d-gap.insets.minFront-gap.insets.back)+number('boardWidth','层板实体宽 mm',gap.width,Math.max(1,gap.maxWidth-2*FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap),gap.maxWidth)+number('edgeGap','两侧各留缝 mm',gap.shape.edgeGap,0,FurnishProducts.cabinetBuilder.horizontal.maxEdgeGap)+bool('extendLeft','左端延伸一个板厚',gap.shape.extendLeft)+bool('extendRight','右端延伸一个板厚',gap.shape.extendRight)+bool('face','覆盖门面宽度',gap.shape.face)+'<p data-builder-board-size>'+measures.size+'</p>';if(selected.board)html+='<button type="button" class="btn" data-builder-zone-parent>编辑所属开放区</button>';}
+    if(p.kind==='board')html+=`<label>板件名称<input data-builder-value="name" value="${esc(p.name)}"></label>`+['w','h','d','x','y','z'].map((k,i)=>number(k,['实体宽 mm','实体高 mm','实体深 mm','中心左右 mm','中心距柜底 mm','中心前后 mm'][i],p[k],i<3?1:-6000,6000)).join('');if(p.kind==='deviceBay')html+=number('height','设备预留净高 mm',p.height,100,b.h)+number('depth','设备预留净深 mm',p.depth,150,1200)+number('rear','设备位后沿 mm',p.rear,-1200,1200);if(p.profile)html+='<p>保留原板件形状；修改门型、把手、抽屉列数或层板形状时按所选乐高组件重新构造。</p>';if(p.kind==='divider'){
+     const v=measures.divider;
+     html+=number('leftNet','左侧隔间净宽 mm',v.left,v.left+v.min-v.position,v.left+v.max-v.position)
+      +number('rightNet','右侧隔间净宽 mm',v.right,v.right+v.position-v.max,v.right+v.position-v.min)
+      +number('dividerX','隔板中心距左内侧 mm',v.position,v.min,v.max);
+    }
     if(p.bay!==undefined)html+=select('bay','所属隔间',p.bay,B.bays(b).map((v,i)=>[v.id,'隔间 '+(i+1)+' · 净宽 '+Number(v.width.toFixed(1))]));
     if(['door','splitDoor','multiDoor'].includes(p.kind)){
      const rule=FurnishProducts.cabinetBuilder.sideHinge;
@@ -447,7 +530,7 @@
     if(['door','splitDoor'].includes(p.kind))html+=select('mode','门组开向',p.mode,[['left','左铰链'],['right','右铰链'],['double','左右对开'],['up','上翻'],['down','下翻']])+select('handle','把手',p.handle,[['bar','长条'],['knob','圆钮'],['none','无把手']])+select('finish','饰面',p.finish,[['solid','素色'],['wood','木色'],['glass','玻璃']])+number('maxAngle','最大开启角 °',p.maxAngle,1,180)+`<label>门板颜色<input data-builder-value="color" type="color" value="${p.color??draft.color??FurnishCabinet.palette.front}"></label>`;
     if(p.kind==='door')html+=number('angle','当前开启角 °',p.open?p.angle??p.maxAngle:0,0,p.maxAngle);
     if(p.kind==='splitDoor'){const parts=B.fronts(draft).filter(v=>v.componentId===p.id),low=parts.find(v=>v.section==='lower'),total=parts.reduce((n,v)=>n+v.furniture.h,0);html+=number('splitLevel','门缝中心距柜底 mm',low.y-B.layout(draft).find(v=>v.box.id===b.id).y+low.furniture.h,60,b.h-60)+`<p>上下两段独立开合，分界两侧各留1mm边缝；当前门段总范围 ${Number(total.toFixed(2))} mm。</p>`;for(const [section,label]of [['lower','下段'],['upper','上段']])html+=number(section+'Angle',label+'开启角 °',p[section].open?p[section].angle??p.maxAngle:0,0,p.maxAngle)+`<button type="button" class="btn" data-builder-section="${section}">${p[section].open?'关闭':'打开'}${label}门</button>`;}
-    if(p.kind==='topClosure')html+=number('height','顶封板高 mm',p.height,0,300)+number('doorGap','门顶距完成顶 mm',p.doorGap,0,50)+`<p>完成高 ${b.h} = 箱体 ${B.bodyHeight(b)} + 封板 ${p.height} mm。封板在全盖门后，门顶保留退让；0沿用1mm边缝。</p>`;
+    if(p.kind==='topClosure')html+=number('height','顶封板高 mm',p.height,0,300)+number('doorGap','门顶距完成顶 mm',p.doorGap,0,50)+`<p>封板在全盖门后，门顶保留退让；0沿用1mm边缝。</p>`;
     if(p.kind==='rail')html+=number('level','杆心距底板基准 mm',p.at*inner,B.componentEditInfo(draft,selected).min,B.componentEditInfo(draft,selected).max)+number('railLength','挂衣杆实体长 mm',B.bays(b).find(v=>v.id===p.bay).width-2*p.endGap,B.componentSizeInfo(draft,selected,'railLength').min,B.componentSizeInfo(draft,selected,'railLength').max)+number('depth','杆心距柜背外沿 mm',p.depth,b.backThickness+p.size/2,B.frontDepth(b)-p.size/2)+number('size','方杆截面 mm',p.size,16,40)+number('endGap','端部间距 mm',p.endGap,0,50)+'<p>拖动挂衣杆可上下定位，杆长、前后位置及截面可在此调整。实际实体参与净空碰撞；衣架与衣物预留、五金承重需另行核对。</p>';
     if(p.kind==='foldDoor')html+=select('side','主门伸出方向',p.side,[['right','局部右侧'],['left','局部左侧']])+number('x','主轴左右 mm（柜箱中心基准）',p.x,-6000,6000)+number('z','主轴前后 mm（柜箱中心基准）',p.z,-6000,6000)+number('bottom','门底距柜箱底 mm',p.bottom,0,b.h-60)+number('height','门片实体高 mm',p.height,60,b.h-p.bottom)+number('primaryWidth','主门片实体宽 mm',p.primaryWidth,60,1200)+number('secondaryWidth','副门片实体宽 mm',p.secondaryWidth,60,1200)+number('jointGap','门间接缝 mm',p.jointGap,0,30)+number('edgeGap','副片前向偏移 mm',p.edgeGap,0,30)+number('maxAngle','主门全开限位 °',p.maxAngle,1,180)+number('foldAngle','副门折叠限位 °',p.foldAngle,0,120)+select('sequence','双轴运动路径',p.sequence,[['fold-first','先折副门，再开主门'],['simultaneous','两轴同步（比较方案）']])+number('foldShare','先折阶段占行程比例',p.foldShare,.05,.95)+number('progress','开启进度 0–1',p.progress,0,1)+bool('open','启用当前开启进度',p.open)+`<label>门面颜色<input data-builder-value="color" type="color" value="${p.color??draft.color??'#e9e5de'}"></label><p>门边双轴为可编辑布局路径；实际铰链偏置、孔位及机构约束须按厂家复核。空间核对始终检查完整行程。</p>`;
     if(p.kind==='multiDoor'){const row=B.derived(draft).find(v=>v.box.id===b.id),range=B.frontRange(row,row.maps.find(v=>v.bay===p.bay),p);html+=number('rangeBottom','门组原下缘距柜底 mm（整体移动）',range.bottom+(p.drop??0),0,b.h)+number('rangeTop','门组上缘距柜底 mm',range.top,0,b.h)+number('rangeHeight','门组覆盖高 mm（含下延）',range.top-range.bottom,B.componentSizeInfo(draft,selected,'rangeHeight').min,B.componentSizeInfo(draft,selected,'rangeHeight').max)+number('drop','门板向下延伸 mm',p.drop??0,0,300)+multiDoorFields(b,p)+'<p>在“选择编辑”模式拖动门面可移动整组；拖动门缝标注可调整分段。开合模式仍可单击门扇。</p>';}
@@ -471,11 +554,12 @@
    }
    if(b){html+='<details class="builder-clearances"'+(p?'':' open')+'><summary>隔间净尺寸与柜箱分格</summary><p>闭合口径，按实际板件量取；开放边界按柜箱名义范围显示，不代表额外封板。</p>'+rows.map(v=>`<section><b>隔间 ${v.index+1} · 净宽 ${Number(v.width.toFixed(2))} mm</b>${v.spaces.map(g=>`<div data-builder-clearance>净高 ${Number(g.height.toFixed(2))} mm · 净深 ${[...new Set(g.depths.map(d=>Number(d.depth.toFixed(2))))].join(' / ')} mm</div>`).join('')}${v.bottomOpen?'<small>下部无底板，按柜底基准</small>':''}${v.topOpen?'<small>上部开放，按箱高基准</small>':''}${v.sideOpen?'<small>含侧开口，净宽为结构跨度</small>':''}</section>`).join('');const bay=p?.bay??selected?.bay??rows[0]?.bay;if(bay){const v=rows.find(v=>v.bay===bay);if(v)html+=number('bayNetWidth','当前隔间净宽 mm',v.width,100,3000);}html+='</details>';}
    if(b&&!p)html+=`<label><input data-builder-value="top" type="checkbox" ${b.top!==false?'checked':''}>保留固定顶板</label>`;
-   if(p){const rows=FurnishCabinetMotion.boards(draft,{includeStatic:true}).filter(v=>v.metadata.cabinetBuilder?.boxId===b.id&&v.metadata.cabinetBuilder?.componentId===p.id&&(!selected.board||v.metadata.cabinetSection===selected.board));if(rows.length){const points=rows.flatMap(v=>v.poly),fmt=v=>Number(v.toFixed(2)),w=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0])),d=Math.max(...points.map(p=>p[1]))-Math.min(...points.map(p=>p[1])),h=Math.max(...rows.map(v=>v.top))-Math.min(...rows.map(v=>v.bottom));html+=`<p class="builder-measure">闭合实体：宽 ${fmt(w)} × 深 ${fmt(d)} × 高 ${fmt(h)} mm</p>`;}}
+   if(p)html+='<p class="builder-measure">'+closedMeasure(draft)+'</p>';
    if(p&&B.drawerAppearance(p))html+=drawerAppearanceFields(p);
+   else if(p&&FurnishProducts.cabinetAppearance.componentKinds.includes(p.kind))html+=appearanceFields(p);
    if(b&&!p)html+=appearanceFields(b);
    focusInspector(host,selectionKey);host.innerHTML=html+(b?'<div class="builder-selection-actions"><button type="button" class="btn" data-builder-copy>复制后放置</button><button type="button" class="btn" data-builder-remove>删除选中</button><button type="button" class="btn" data-builder-save-part>保存选中为组件</button></div>':'');
-   if(p)groupTools(host,draft,selected,record,error);
+   if(p)groupTools(host,draft,selected,record,error,previewComponent);
    const resetDrawer=host.querySelector('[data-builder-reset-drawer-appearance]');if(resetDrawer)resetDrawer.onclick=()=>{try{record(B.update(draft,selected,{color:undefined,finish:undefined,surface:undefined}));}catch(e){error(e.message);}};
    host.querySelector('[data-builder-drawer-surface]')?.addEventListener('change',e=>{try{const value=e.target.value;record(B.update(draft,selected,{surface:value==='body-wood'?undefined:value||undefined,finish:value==='body-wood'?'wood':undefined}));}catch(e){error(e.message);}});
    const all=host.querySelector('[data-builder-drawer-all-extension]');
@@ -490,14 +574,30 @@
     if(p?.kind==='door'&&values.angle!==undefined)values.open=values.angle>0;
     let special=null;for(const key of ['railLength','zoneHeight','rangeHeight',...(p?.kind==='rail'?['depth','size','endGap']:[])])if(values[key]!==undefined){special=B.editComponentSize(special??draft,selected,key,values[key]);delete values[key];}const descriptor=B.componentEditInfo(special??draft,{...selected,boundary:false});if(descriptor&&values[descriptor.field]!==undefined&&!horizontal){special=B.adjustComponent(special??draft,selected,values[descriptor.field]);delete values[descriptor.field];}if(values.bayNetWidth!==undefined){special=B.resizeBay(draft,selected,p?.bay??selected?.bay??'left',values.bayNetWidth);delete values.bayNetWidth;}if(horizontal){if(values.ignoreCollision!==undefined){special=B.setShelfCollisionIgnored(special??draft,selected,values.ignoreCollision);delete values.ignoreCollision;}if(values.removable!==undefined){special=B.markShelfRemovable(special??draft,selected,values.removable);delete values.removable;}for(const side of ['lower','upper'])if(values[side+'Gap']!==undefined){special=B.editShelfClearance(draft,selected,side,values[side+'Gap']);delete values[side+'Gap'];}if(values.shelfPosition!==undefined){special=B.moveShelf(draft,selected,values.shelfPosition);delete values.shelfPosition;}const shape={};for(const [key,target]of [['front','front'],['back','back'],['boardDepth','depth'],['boardWidth','width'],...FurnishProducts.cabinetBuilder.horizontal.shapeKeys.map(k=>[k,k])])if(values[key]!==undefined){shape[target]=values[key];delete values[key];}if(Object.keys(shape).length)special=B.editBoardShape(special??draft,selected,shape);}if(p?.kind==='divider'){const info=B.dividerInfo(draft,selected);for(const [key,sign,old]of [['leftNet',1,info.left],['rightNet',-1,info.right]])if(values[key]!==undefined){special=B.moveDivider(draft,selected,info.position+(values[key]-old)*sign);delete values[key];}}if(p){if(values.zoneTo!==undefined){const source=special??draft,cp=B.selection(source,selected).component;special=B.editComponentSize(source,selected,'zoneHeight',values.zoneTo-cp.from*B.bodyHeight(b));delete values.zoneTo;}if(values.rangeTop!==undefined){const source=special??draft,cp=B.selection(source,selected).component,row=B.derived(source).find(v=>v.box.id===b.id),range=B.frontRange(row,row.maps.find(v=>v.bay===cp.bay),cp);special=B.editComponentSize(source,selected,'rangeHeight',values.rangeTop-range.bottom);delete values.rangeTop;}if(values.maxAngle!==undefined&&p.angle>values.maxAngle)values.angle=values.maxAngle;if(p.kind==='splitDoor'){const parts=B.fronts(draft).filter(v=>v.componentId===p.id),start=parts[0].y-B.layout(draft).find(v=>v.box.id===b.id).y,total=parts.reduce((n,v)=>n+v.furniture.h,0);if(values.splitLevel!==undefined){values.split=(values.splitLevel-start)/total;delete values.splitLevel;}for(const section of ['lower','upper']){const key=section+'Angle';if(values[key]!==undefined){values[section]={open:values[key]>0,angle:values[key]};delete values[key];}else if(values.maxAngle!==undefined&&p[section].angle>values.maxAngle)values[section]={...p[section],angle:values.maxAngle};}}}const target=values.attachTarget,side=values.attachSide,gap=values.attachGap,align=values.attachAlign,offset=values.attachOffset;delete values.attachTarget;delete values.attachSide;delete values.attachGap;delete values.attachAlign;delete values.attachOffset;let next=B.update(special??draft,selected,p?B.serviceChanges(p,values):values);if(b.attach&&(target!==undefined||side!==undefined||gap!==undefined||align!==undefined||offset!==undefined))next=B.connect(next,b.id,target??b.attach.boxId,side??b.attach.side,gap??b.attach.gap??0,{align:align??b.attach.align??'back',offset:offset??b.attach.offset??0});return next;
    }
+   function previewComponent(next,key){
+    showCandidate(next);
+    const body=host.querySelector('.builder-measure');
+    if(body)body.textContent=closedMeasure(next??draft);
+    const summary=host.querySelector('[data-component-measures]');
+    if(!summary)return;
+    const readings=next?componentMeasures(next):measures;
+    summary.textContent=readings.summary;
+    if(readings.size)host.querySelector('[data-builder-board-size]').textContent=readings.size;
+    for(const [name,amount] of Object.entries(readings.fields??{})){
+     if(name===key)continue;
+     const input=host.querySelector('[data-builder-value="'+name+'"]');
+     if(input&&Number.isFinite(amount))input.value=Number(amount.toFixed(3));
+    }
+   }
    if(b&&!p)for(const input of host.querySelectorAll('.builder-box-fields input:enabled')){
     const key=input.dataset.builderValue;
     bindQuantity(input,'box-'+key,value=>B.update(draft,selected,{[key]:value}),next=>record(next),showCandidate,{base:b[key],scope:'.builder-box-fields'});
    }
-   if(['door','splitDoor','foldDoor','multiDoor','drawers','drawerModule','slidingTop'].includes(p?.kind)){
+   if(b){
     for(const input of host.querySelectorAll('input[type=number][data-builder-value]')){
      const key=input.dataset.builderValue;
-     bindQuantity(input,'part.'+key,value=>componentChange({[key]:value}),next=>record(next),showCandidate);
+     const options=p?.kind==='trim'&&key==='size'?{kind:'gap'}:{};
+     bindQuantity(input,'part.'+key,value=>componentChange({[key]:value}),next=>record(next),next=>previewComponent(next,key),options);
     }
     const list=host.querySelector('[data-builder-value=heights]');
     if(list)bindQuantity(list,'drawer.heights',heights=>B.update(draft,selected,{heights}),next=>record(next),showCandidate,{
@@ -594,7 +694,15 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
   function syncView(){const part=selected&&B.selection(draft,selected).component,doors=previewDoors({armed,front,mode:doorMode.value,component:part});preview?.setView({...view,front,doors});}
   function adjust(pick,value,phase,options={}){try{if(phase==='start'){gesture={draft:copy(draft),selected:copy(selected)};return draft;}if(phase==='cancel'){if(gesture)draft=gesture.draft;gesture=null;render();return draft;}if(phase==='end'){if(gesture&&JSON.stringify(gesture.draft)!==JSON.stringify(draft)){history.push(gesture);if(history.length>100)history.shift();future.length=0;}gesture=null;render();return draft;}const source=gesture?.draft??draft,next=B.adjustComponent(source,pick,value,options);if(phase==='single')record(next,pick);else{draft=next;selected=pick;render();}return draft;}catch(e){error(e.message);return false;}}
   function editDimension(pick,field){choose(pick);const input=field==='segmentBoundary'?q('[data-door-segment="'+pick.segmentId+'"] [data-door-field=top]'):q('[data-builder-value="'+field+'"]');input?.scrollIntoView({block:'nearest'});input?.focus({preventScroll:true});input?.select?.();}
-  function renderInspector(){componentInspector({showCandidate:next=>preview?.update(next??draft),host:q('[data-builder-inspector]'),draft,selected,record,error,choose,arm:value=>armed=value,savePreset,preview,setFront,status});}
+  function displaySize(value){
+   const dimensions=[value.w,value.d,value.h].map(n=>Number(n.toFixed(2))).join(' × ');
+   q('[data-builder-size]').textContent=`整组 ${dimensions} mm · ${value.cabinet.boxes.length} 个柜箱`;
+  }
+  function showCandidate(next){
+   preview?.update(next??draft);
+   displaySize(next??draft);
+  }
+  function renderInspector(){componentInspector({showCandidate,host:q('[data-builder-inspector]'),draft,selected,record,error,choose,arm:value=>armed=value,savePreset,preview,setFront,status});}
   function renderEqualize(){
    const host=q('[data-builder-equal-selection]');host.hidden=equalScope!=='selected';host.innerHTML=draft.cabinet.boxes.map((b,i)=>`<label><input type="checkbox" data-builder-equal-box="${esc(b.id)}" ${equalBoxIds.has(b.id)?'checked':''}>柜箱 ${i+1} · ${Number(b.w.toFixed(2))} mm</label>`).join('');host.querySelectorAll('[data-builder-equal-box]').forEach(el=>el.onchange=()=>{if(el.checked)equalBoxIds.add(el.dataset.builderEqualBox);else equalBoxIds.delete(el.dataset.builderEqualBox);renderEqualize();});
    const info=B.equalizeInfo(draft,selected,equalOptions()),set=(selector,enabled,title)=>{const button=q(selector);button.disabled=!enabled;button.title=title;};
@@ -613,7 +721,7 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
     const input=q('[data-builder-overall="'+key+'"]');
     input.value=Number(draft[key].toFixed(3));
     input.disabled=!draft.cabinet.boxes.length;
-    bindQuantity(input,'overall.'+key,value=>FurnishDesign.resizeFurniture(draft,{[key]:value}),next=>record(next),next=>preview?.update(next??draft),{base:draft[key],scope:'.builder-overall-size'});
+    bindQuantity(input,'overall.'+key,value=>FurnishDesign.resizeFurniture(draft,{[key]:value}),next=>record(next),showCandidate,{base:draft[key],scope:'.builder-overall-size'});
    }
    q('[data-builder-overall-summary]').textContent='整组尺寸与固定端 · '+[draft.w,draft.d,draft.h].map(v=>Number(v.toFixed(2))).join(' × ')+' mm';q('[data-builder-anchor]').value=draft.resizeAnchor||'center';q('[data-builder-name]').value=draft.name;q('[data-builder-bottom]').value=draft.mountHeight??0;
    bindQuantity(q('[data-builder-bottom]'),'overall.bottom',mountHeight=>{
@@ -621,8 +729,8 @@ host.querySelector('[data-component-surface]')?.addEventListener('change',e=>{tr
     B.validate(next,{draft:true});
     if(next.cabinet.boxes.length)FurnishProject.validateWork({furniture:[next]});
     return next;
-   },next=>record(next),next=>preview?.update(next??draft));
-   q('[data-builder-color]').value=draft.color;library();renderTree();renderInspector();renderEqualize();preview?.update(draft);syncView();preview?.selectPart(selected);q('[data-builder-size]').textContent=`整组 ${Number(draft.w.toFixed(2))} × ${Number(draft.d.toFixed(2))} × ${Number(draft.h.toFixed(2))} mm · ${draft.cabinet.boxes.length} 个柜箱`;q('[data-builder-undo]').disabled=!history.length;q('[data-builder-redo]').disabled=!future.length;restoreDisclosures(q(''),folds);error('');}
+   },next=>record(next),showCandidate);
+   q('[data-builder-color]').value=draft.color;library();renderTree();renderInspector();renderEqualize();preview?.update(draft);syncView();preview?.selectPart(selected);displaySize(draft);q('[data-builder-undo]').disabled=!history.length;q('[data-builder-redo]').disabled=!future.length;restoreDisclosures(q(''),folds);error('');}
   function savePreset(pick){try{const name=q('[data-builder-preset-name]').value.trim(),asset=B.preset(draft,pick,name);asset.id='c'+uid();B.validate(asset);if((store.custom||[]).length+pending.length>=500)throw Error('家具库最多500条');pending.push(asset);draftStatus(q(''),true,false);library();status('已加入待保存组件，保存柜体后可在其他柜体中复用');}catch(e){error(e.message);}}
   function status(text,valid=true){const el=q('[data-builder-drop-status]');el.textContent=text;el.dataset.valid=String(valid);}
   function setFront(){front=true;placing.sync();syncView();q('[data-builder-view]').textContent='三维检查';}

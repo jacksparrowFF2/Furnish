@@ -30,9 +30,10 @@ const FurnishField=(()=>{
   }
   host.append(projection);
  }
- function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,scope="#panel",parse=FurnishQuantity.parse}){
+ function bind(input,{base,unit='mm',kind='length',expression=false,candidate,commit,show=preview,format=String,restore,scope="#panel",parse=FurnishQuantity.parse,staged=false}){
   if(!input||input.disabled)return;
-  const label=input.closest('label'),original=input.value;
+  const label=input.closest('label');
+  let original=input.value;
   if(current?.input===input){
    current.stop(false);
    input.value=original;
@@ -58,6 +59,11 @@ const FurnishField=(()=>{
    if(!active)return;
    clearTimeout(timer);active=false;gesture=null;current=null;clear();message();
    if(input.isConnected)restore?.();
+   // Multi-field operations keep their inputs until the explicit Apply action.
+   if(staged){
+    if(!save){input.value=original;input.dispatchEvent(new Event('input',{bubbles:true}));}
+    return;
+   }
    const raw=input.value;input.value=original;
    if(!save||raw===original||!input.isConnected)return;
    try{
@@ -66,7 +72,7 @@ const FurnishField=(()=>{
    }catch(e){toast(e.message);}
   }
   input.onchange=null;
-  input.onfocus=()=>{active=true;current={input,stop};input.select();};
+  input.onfocus=()=>{if(staged)original=input.value;active=true;current={input,stop};input.select();};
   if(document.activeElement===input)input.onfocus();
   input.onblur=()=>stop(!composing&&!gesture);
   input.onmousedown=e=>{if(document.activeElement!==input){e.preventDefault();input.focus();}};
@@ -74,21 +80,32 @@ const FurnishField=(()=>{
   input.oncompositionstart=()=>composing=true;
   input.oncompositionend=()=>{composing=false;input.oninput();};
   input.oninput=()=>{clearTimeout(timer);if(!composing)timer=setTimeout(update,200);};
+  function adjust(number){
+   input.value=String(Number(number.toFixed(8)));
+   if(staged){
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    clearTimeout(timer);
+   }
+   update();
+  }
   input.onkeydown=e=>{
    if(composing||e.isComposing)return;
    if(['ArrowUp','ArrowDown'].includes(e.key)){
     e.preventDefault();
-    try{const number=read();if(!Number.isFinite(number))return;input.value=String(Number((number+(e.key==='ArrowUp'?1:-1)*FurnishQuantity.step(kind,e)).toFixed(8)));update();}catch{update();}
+    try{
+     const value=read()??base;
+     if(Number.isFinite(value))adjust(value+(e.key==='ArrowUp'?1:-1)*FurnishQuantity.step(kind,e));
+    }catch{update();}
    }
    if(e.key==='Enter'||e.key==='Tab'){
     const fields=[...document.querySelectorAll(scope+' .quantity:enabled')].filter(el=>el.getClientRects().length);
     const next=fields[fields.indexOf(input)+(e.shiftKey?-1:1)];
     if(e.key==='Tab'&&(!fields.includes(input)||!next)){
-     if(input.value!==original){update();if(input.getAttribute('aria-invalid')==='true'){e.preventDefault();e.stopPropagation();}}
+     if(!staged&&input.value!==original){update();if(input.getAttribute('aria-invalid')==='true'){e.preventDefault();e.stopPropagation();}}
      return;
     }
     e.preventDefault();e.stopPropagation();
-    if(input.value!==original){update();if(input.getAttribute('aria-invalid')==='true')return;}
+    if(!staged&&input.value!==original){update();if(input.getAttribute('aria-invalid')==='true')return;}
     input.blur();
     if(e.key==='Tab'&&next.id)document.getElementById(next.id)?.focus();
    }
@@ -96,11 +113,13 @@ const FurnishField=(()=>{
   if(!label||!Number.isFinite(base))return;
   label.onpointerdown=e=>{
    if(e.target!==label||e.button!==0)return;
-   e.preventDefault();input.focus();gesture={x:e.clientX,id:e.pointerId};label.setPointerCapture(e.pointerId);
+   e.preventDefault();input.focus();let start=base;
+   if(staged&&input.value)try{const v=read();if(Number.isFinite(v))start=v;}catch{}
+   gesture={x:e.clientX,id:e.pointerId,start};label.setPointerCapture(e.pointerId);
   };
   label.onpointermove=e=>{
    if(gesture?.id!==e.pointerId)return;
-   input.value=String(Number((base+Math.round((e.clientX-gesture.x)/2)*FurnishQuantity.step(kind,e)).toFixed(8)));update();
+   adjust(gesture.start+Math.round((e.clientX-gesture.x)/2)*FurnishQuantity.step(kind,e));
   };
   label.onpointerup=e=>{if(gesture?.id===e.pointerId){gesture=null;input.blur();}};
   label.onlostpointercapture=label.onpointercancel=()=>{if(gesture){stop(false);input.blur();}};
