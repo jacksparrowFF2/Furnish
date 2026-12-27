@@ -92,7 +92,7 @@ async function main(exercise,{nativeWindow=false}={}){
    await page.locator('#dlg').waitFor({state:'hidden'});
   }
   await design('services');await capture('services');await tool('electrical');await capture('electrical');
-  await tool('points');await capture('points','aside.lib #electrical-list-dock');
+  await capture('points','aside.lib #electrical-list-dock');
   assert.equal(await page.isVisible('#lib'),false);
   await click('#resource-tool');await capture('points-collapsed','#view-workspace #electrical-list-dock');
   assert(await page.isVisible('#electrical-list-close'));

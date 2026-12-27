@@ -100,7 +100,7 @@ async function toolbar(page,job,mode){
  const wasPanelOpen=await panel.getAttribute('aria-expanded')==='true';
  if(!wasPanelOpen)await panel.click();
  await page.screenshot({animations:'disabled',path:path.join(job.dir,mode+'-electrical-toolbar.png')});
- await require('./helpers/workspace-menu.cjs')(page)('points');
+ assert.equal(await electrical.innerText(),'电位预留');
  await page.locator('#electrical-list-dock').waitFor();
  await page.locator('#electrical-list-close').click();
  await page.locator('#project-stage-actions [data-project-action="design-canvas"]').click();

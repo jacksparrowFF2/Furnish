@@ -455,7 +455,7 @@ function syncPaneBtns(){
   const resource=$('#resource-tool');
   if(resource){resource.disabled=lightingOnly;resource.setAttribute('aria-pressed',String(libOpen));}
   $('#tgLib').disabled = lightingOnly;
-  $('#tgLib').title = lightingOnly ? tr('请切换到家具布置或插座与开关使用库','Switch to furniture or outlets to use the library') : libOpen ? tr('收起家具库 ( [ )', 'Hide library ( [ )') : tr('展开家具库 ( [ )', 'Show library ( [ )');
+  $('#tgLib').title = lightingOnly ? tr('请切换到家具布置或电位预留使用库','Switch to furniture or electrical points to use the library') : libOpen ? tr('收起家具库 ( [ )', 'Hide library ( [ )') : tr('展开家具库 ( [ )', 'Show library ( [ )');
   $('#tgPanel').title = panelOpen ? tr('收起属性面板 ( ] )', 'Hide properties ( ] )') : tr('展开属性面板 ( ] )', 'Show properties ( ] )');
   $('#stage').classList.toggle('drawer-panel', n && panelOpen);
   $('#stage').classList.toggle('drawer-library', n && libOpen);
@@ -512,7 +512,10 @@ function openCmd(){
 function closeCmd(){ $('#cmd').hidden = true; }
 function renderCmd(){
   const q = $('#cmdIn').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-  const hay = it => (it.zh + ' ' + it.en + ' ' + FurnishI18n.toTraditional(it.zh)).toLowerCase();
+  const hay = it => {
+    const names=it.zh+' '+(it.aliases||'');
+    return (names+' '+it.en+' '+FurnishI18n.toTraditional(names)).toLowerCase();
+  };
   let list = cmdItems.map((it, i) => ({it, i, h:hay(it)})).filter(o => words.every(w => o.h.includes(w)));
   if (!q) list = list.filter(o => o.it.g === tr('命令', 'Actions') || o.it.g === tr('风格', 'Styles'));
   // 名称开头命中的排前面（如输入「沙发」时「添加：三人沙发」在「定位：…」之前不重要，开头匹配优先）

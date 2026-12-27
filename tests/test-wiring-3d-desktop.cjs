@@ -95,8 +95,9 @@ async function main(){
   const original=await page.evaluate(()=>({work:snap(),undo:undoStack.length}));
   await page.locator('#project-stage-actions [data-project-action="design-services"]').click();
   const toggle=page.locator('[data-work-tool="wiring"]');
+  await page.locator('[data-work-tool="electrical"]').click();
+  await page.locator('#electrical-list-dock').waitFor();
   await page.evaluate(()=>drawer('panel',false));
-  await page.locator('[data-work-tool="points"]').click();
   await require('./helpers/workspace-menu.cjs')(page)('wiring');
   await page.locator('#wiring-scene-mode').waitFor();
   assert.equal(await toggle.getAttribute('aria-pressed'),'true');

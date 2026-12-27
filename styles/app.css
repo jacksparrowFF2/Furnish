@@ -1144,7 +1144,7 @@ button.replacement-product:focus-visible{outline:2px solid var(--accent);outline
 #view-workspace { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; min-height:0; }
 .electrical-list-open #view-workspace { grid-template-columns:minmax(0,1fr) min(42%,clamp(246px,22vw,320px)); gap:var(--gap); }
 #electrical-list-dock { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
-#electrical-list-dock[hidden],.electrical-list-open #electrical-panel-list { display:none; }
+#electrical-list-dock[hidden],#electrical-show-points[hidden],.electrical-list-open #electrical-panel-list { display:none; }
 .electrical-dock-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line); }
 #electrical-list-rows { overflow:auto; min-height:0; padding:10px; scrollbar-width:thin; overscroll-behavior:contain; }
 @media(max-width:620px) {

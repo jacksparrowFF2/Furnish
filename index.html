@@ -183,11 +183,11 @@
       <div class="design-editing">
         <div class="plan-display" role="group" aria-label="方案编辑模式" data-en-aria="Design editing mode">
           <button class="btn" data-plan-mode="furniture" aria-pressed="true" data-en="Furniture">家具</button>
-          <button class="btn" data-plan-mode="electrical" aria-pressed="false" data-en="Sockets">插座</button>
+          <button class="btn" data-plan-mode="electrical" aria-pressed="false" data-en="Electrical points">电位预留</button>
           <button class="btn only2d" data-plan-mode="lighting" aria-pressed="false" data-en="Light controls">灯光控制</button>
           <button class="btn only2d" data-plan-mode="ceiling" aria-pressed="false" data-en="Ceiling">吊顶</button>
         </div>
-        <button class="btn" id="electrical-list" aria-controls="electrical-list-dock" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span data-en="Socket list">插座清单</span></button>
+        <button class="btn" id="electrical-list" aria-controls="electrical-list-dock" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span data-en="Point list">点位清单</span></button>
         <button class="btn" id="wiring-toggle" aria-controls="panel" aria-pressed="false"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 5H17a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h9.5"/></svg><span data-en="Wiring">布线</span></button>
         <button class="btn" id="water-toggle" aria-controls="panel" aria-pressed="false"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z M9 15q0 3 3 3"/></svg><span data-en="Water">水路</span></button>
       </div>
@@ -495,8 +495,8 @@
   </main>
     <aside id="electrical-list-dock" aria-labelledby="electrical-list-title" hidden>
       <div class="electrical-dock-heading">
-        <b id="electrical-list-title" data-en="Sockets and switch plates">插座与面板清单</b>
-        <button type="button" class="btn" id="electrical-list-close" aria-label="收起插座清单" data-en-aria="Hide socket list"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+        <b id="electrical-list-title" data-en="Point list">点位清单</b>
+        <button type="button" class="btn" id="electrical-list-close" aria-label="收起点位清单" data-en-aria="Hide point list"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
       <input class="editor-filter" type="search" id="point-search" aria-label="查找插座和面板" placeholder="查找房间、编号或设备">
       <div id="electrical-list-rows"></div>

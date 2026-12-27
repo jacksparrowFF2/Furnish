@@ -18,6 +18,7 @@ const mode=id=>async()=>{
  if(stage()==='design'&&!switching){
   FurnishElectricalUI.setMode(id);
   if(id==='electrical'||id==='lighting')drawer('panel',true);
+  if(id==='electrical')FurnishElectricalUI.showPoints();
   sync();
  }
 };
@@ -70,11 +71,7 @@ const groups={
   ['soft','家具软装','Furniture finishes',()=>FurnishMaterialUI.openGroup('furniture')]
  ],
  'design-services':[
-  ['electrical','插座与开关','Outlets & switches',mode('electrical')],
-  ['points','插座清单','Outlet list',()=>{
-   if(!FurnishElectricalUI.active()||ui.planMode==='lighting'||FurnishWiringUI.active()||FurnishWaterUI.active())FurnishElectricalUI.setMode('electrical');
-   drawer('lib',true);if($('#electrical-list-dock').hidden)$('#electrical-list').click();sync();
-  }],
+  ['electrical','电位预留','Electrical points',mode('electrical')],
   ['lighting','灯光控制','Lighting controls',mode('lighting')],
   ['lights','智能排灯','Auto lighting',()=>FurnishLivingUI.open({tab:2})],
   ['wiring','强弱电布线','Wiring',click('#wiring-toggle')],
@@ -127,7 +124,7 @@ function renderTools(nav){
   const item=document.createElement('button');item.type='button';item.className='btn';
   item.dataset.workTool=id;item.textContent=text(row);
   if(id.startsWith('design-'))item.dataset.projectAction=id;
-  if(id==='points')item.setAttribute('aria-controls','electrical-list-dock');
+  if(id==='electrical')item.setAttribute('aria-controls','electrical-list-dock panel');
   list.append(item);
  }
  nav.replaceChildren(list);
@@ -249,10 +246,10 @@ function sync(action){
   renderTools(nav);
  }
  const title=$('aside.lib .sidebar-heading b');
- if(title)title.textContent=current==='design-space'?tr('核对清单','Issues'):current==='design-services'&&ui.planMode==='electrical'?tr('点位','Points'):tr('家具库','Furniture');
+ if(title)title.textContent=current==='design-space'?tr('核对清单','Issues'):current==='design-services'&&ui.planMode==='electrical'?tr('面板库','Panel library'):tr('家具库','Furniture');
  if(current==='design-space')reviewIndex(index);
  else index.replaceChildren();
- const points=nav.querySelector('[data-work-tool="points"]');
+ const points=nav.querySelector('[data-work-tool="electrical"]');
  if(points)points.setAttribute('aria-expanded',String(!$('#electrical-list-dock').hidden));
 
  const active=FurnishWaterUI.active()?'water':FurnishWiringUI.active()?'wiring':ui.planMode;
@@ -321,7 +318,7 @@ async function run(id){
   if(!tool)continue;
   dismiss(true);
   if(current===section?!ready():!activate(section))return;
-  if(['library','cabinets','space','electrical'].includes(id))drawer('lib',true);
+  if(['library','cabinets','space'].includes(id))drawer('lib',true);
   if(id!=='presets')window.FurnishTilePresetUI?.close();
   try{await tool[3]();FurnishDesignUI.syncStageAction();}catch(e){toast(e.message);}
   return;
@@ -330,7 +327,7 @@ async function run(id){
 function commands(){
  if(stage()!=='design')return [];
  return Object.values(groups).flat().filter(([id])=>id!=='design-impact'||state.architecture?.baseline)
-  .map(([id,zh,en])=>({g:tr('工作区','Workspace'),icon:'grid',zh,en,run:()=>run(id)}));
+  .map(([id,zh,en])=>({g:tr('工作区','Workspace'),icon:'grid',zh,en,aliases:id==='electrical'?'插座与开关 插座清单 点位清单 Outlets & switches Outlet list':'',run:()=>run(id)}));
 }
 document.addEventListener('DOMContentLoaded',()=>{
  $('#designBar').addEventListener('click',e=>{

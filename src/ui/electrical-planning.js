@@ -359,7 +359,7 @@ globalThis.FurnishElectricalUI=(()=>{
    <p>${panels.size} 个开关 · ${routes.length} 个灯控按键 · ${lights.length} 盏灯${supplies.length?' · '+supplies.length+' 条串级供电':''}</p>
    <div class="light-legend">${Object.values(lightStyles).map(({color,label})=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}${supplies.length?`<span><svg width="26" height="12" aria-hidden="true"><path d="M0 6H20" stroke="${supplyColor}" stroke-width="2" stroke-dasharray="5 3"/><path d="M26 6L17 1V11Z" fill="${supplyColor}"/></svg>串级供电</span>`:''}</div>
    <p class="muted">${routes.length||supplies.length?`悬停预览，点击开关、按键或灯具锁定关联，点空白处恢复。${supplies.length?'选开关查看上级供电和全部下级灯控，选按键或灯具只看关联线路。':''}灰色灯具未关联可见开关。`:'暂无灯光控制关系。请在插座视图中选择开关，配置按键控制的灯具。'}</p>
-   <div class="actions"><button class="btn" data-light-edit>前往插座配置</button></div>
+   <div class="actions"><button class="btn" data-light-edit>前往电位预留</button></div>
    <label class="electrical-trigger">开关类型<select data-light-filter><option value="">全部开关</option>${['常规','零火智能','无线智能'].map(type=>`<option ${type===lightFilter?'selected':''}>${type}</option>`).join('')}</select></label>
    <p data-light-empty class="muted" hidden>当前列表没有这类开关</p>
    <div class="light-routes">${cards.join('')}</div></section>`;
@@ -375,7 +375,7 @@ globalThis.FurnishElectricalUI=(()=>{
    p.querySelector('[data-light-empty]').hidden=!lightFilter||!!shown;
   };
   filter.onchange();
-  p.querySelector('[data-light-edit]').onclick=()=>setMode('electrical');
+  p.querySelector('[data-light-edit]').onclick=()=>{setMode('electrical');showPoints();};
   for(const b of p.querySelectorAll('[data-light-row],[data-light-panel]')){
    const id=b.dataset.lightRow??b.dataset.lightPanel;
    bindPreview(b,id,true);
@@ -1067,6 +1067,11 @@ globalThis.FurnishElectricalUI=(()=>{
    }catch(error){report(error.message);}
   };
  }
+ function showPoints(){
+  if(ui.planMode!=='electrical'||FurnishWaterUI.active()||FurnishWiringUI.active())return;
+  if(!narrow())drawer('lib',true);
+  if($('#electrical-list-dock').hidden)setListOpen(true);
+ }
  function setListOpen(open){
   const dock=$('#electrical-list-dock'),button=$('#electrical-list'),restoreFocus=dock.contains(document.activeElement);
   if(open)closeDrawers();
@@ -1075,10 +1080,10 @@ globalThis.FurnishElectricalUI=(()=>{
   if(!open)$('#point-search').value='';
   $('.app').classList.toggle('electrical-list-open',open);
   button.setAttribute('aria-expanded',String(open));
-  const entry=document.querySelector('[data-work-tool="points"]');
-  entry?.setAttribute('aria-expanded',String(open));
+  const entry=$('#electrical-show-points');
+  if(entry)entry.hidden=open;
   if(open){refreshList();$('#electrical-list-close').focus({preventScroll:true});}
-  else if(restoreFocus)(entry?.getClientRects().length?entry:button).focus({preventScroll:true});
+  else if(restoreFocus)(entry?.getClientRects().length?entry:$('#project-stage-actions [data-project-action="design-services"]')||button).focus({preventScroll:true});
  }
  function panel(p){
   if(!active())return false;
@@ -1087,13 +1092,14 @@ globalThis.FurnishElectricalUI=(()=>{
   if(globalThis.FurnishWiringUI?.panel(p))return true;
   const f=selItems().length===1&&selItems()[0],rows=E.points(state,canvasEffectivePlan()),locked=f&&physicalLocked(f);
   const listOpen=p.querySelector('#electrical-panel-list')?.open??!f;
-  p.innerHTML=`<section class="electrical-panel"><h3>插座布置 <span class="muted">${rows.length} 个点位</span></h3><p class="muted">家具、墙体和柜体结构只读。开合柜门可查看柜内点位；面板可贴墙或贴柜体板面。</p><div class="actions"><button class="btn primary" id="electrical-add">${adding?'取消放置':'＋ 添加面板'}</button><button class="btn" id="electrical-wiring">布线</button><button class="btn" id="electrical-exit">返回家具布局</button></div>${f?editor(f,rows.find(r=>r.id===f.id),locked):is3D()?'<p>从面板清单选择点位并定位。</p>':'<p>点选编号编辑面板，放大图纸查看类型和标高。</p>'}<details ${poseHost?'open':''}><summary>柜门／抽屉开合</summary><label>选择柜体<select id="electrical-host"><option value="">请选择</option>${state.furniture.filter(f=>(f.cabinet||f.kitchen)&&FurnishLayers.visible(state,'furniture:'+f.id)).map(f=>`<option value="${esc(f.id)}" ${poseHost===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><div class="actions"><button class="btn" id="electrical-open">全部打开</button><button class="btn" id="electrical-close">全部关闭</button><button class="btn" id="electrical-3d">三维逐扇开合</button></div><small>仅改变开启状态；柜体尺寸、位置和结构保持。原来锁定的柜体仍受保护。</small></details><details id="electrical-panel-list" ${listOpen?'open':''}><summary>面板清单</summary><div id="electrical-inline-rows">${listContent(rows)}</div></details><p id="electrical-error" class="project-error" role="alert"></p></section>`;
+  p.innerHTML=`<section class="electrical-panel"><h3>${tr('电位预留','Electrical points')} <span class="muted">${rows.length} 个点位</span></h3><p class="muted">家具、墙体和柜体结构只读。开合柜门可查看柜内点位；面板可贴墙或贴柜体板面。</p><div class="actions"><button class="btn primary" id="electrical-add">${adding?'取消放置':'＋ 添加面板'}</button><button class="btn" id="electrical-show-points" aria-controls="electrical-list-dock" ${$('#electrical-list-dock').hidden?'':'hidden'}>${tr('点位清单','Point list')}</button><button class="btn" id="electrical-wiring">布线</button><button class="btn" id="electrical-exit">返回家具布局</button></div>${f?editor(f,rows.find(r=>r.id===f.id),locked):is3D()?'<p>从点位清单选择面板并定位。</p>':'<p>点选编号编辑面板，放大图纸查看类型和标高。</p>'}<details ${poseHost?'open':''}><summary>柜门／抽屉开合</summary><label>选择柜体<select id="electrical-host"><option value="">请选择</option>${state.furniture.filter(f=>(f.cabinet||f.kitchen)&&FurnishLayers.visible(state,'furniture:'+f.id)).map(f=>`<option value="${esc(f.id)}" ${poseHost===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><div class="actions"><button class="btn" id="electrical-open">全部打开</button><button class="btn" id="electrical-close">全部关闭</button><button class="btn" id="electrical-3d">三维逐扇开合</button></div><small>仅改变开启状态；柜体尺寸、位置和结构保持。原来锁定的柜体仍受保护。</small></details><details id="electrical-panel-list" ${listOpen?'open':''}><summary>点位清单</summary><div id="electrical-inline-rows">${listContent(rows)}</div></details><p id="electrical-error" class="project-error" role="alert"></p></section>`;
   p.querySelector('#electrical-add').onclick=async()=>{
    const fromScene=is3D();
    if(fromScene){await setView('2d');if(is3D()||!active())return;}
    adding=fromScene||!adding;renderPanel();afterRender();
   };p.querySelector('#electrical-exit').onclick=()=>setMode('furniture');
-  p.querySelector('#electrical-wiring').onclick=()=>{adding=false;FurnishWiringUI.open();afterRender();};
+  p.querySelector('#electrical-show-points').onclick=showPoints;
+  p.querySelector('#electrical-wiring').onclick=()=>$('#wiring-toggle').click();
   bindList(p);
   p.querySelector('#electrical-host').onchange=e=>{poseHost=e.target.value;};
   const report=fn=>{try{fn();}catch(e){p.querySelector('#electrical-error').textContent=e.message;}};
@@ -1234,5 +1240,5 @@ globalThis.FurnishElectricalUI=(()=>{
   if(!repositoryBooting){refreshRelations();afterRender();if(active())renderPanel();}
  });
  document.addEventListener('keydown',e=>{if(active()&&e.key==='Escape'&&adding){adding=false;renderPanel();afterRender();}},true);
- return {active,blocked,physicalLocked,assertEditable,setMode,selection,selectionChanged,draw,refreshRelations,relatedIds,pairedOverlay,afterRender,pointer,panel,scopedRoom,visibleAt,updateCameraRoom,hiddenScenePanels,sceneSwitchSelection,positionSceneSwitch,lightPreview};
+ return {active,blocked,physicalLocked,assertEditable,setMode,showPoints,selection,selectionChanged,draw,refreshRelations,relatedIds,pairedOverlay,afterRender,pointer,panel,scopedRoom,visibleAt,updateCameraRoom,hiddenScenePanels,sceneSwitchSelection,positionSceneSwitch,lightPreview};
 })();

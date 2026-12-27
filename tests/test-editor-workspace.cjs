@@ -72,7 +72,7 @@ async function main(){
     await click('[data-preset-new]');await shot('preset');
     assert.equal(await page.getAttribute('#dlg','data-studio'),'preset');
     await click('#dlgClose');await click('[data-preset-close]');
-    await action('design-services');await tool('points');await page.fill('#point-search','面板');await click('#electrical-list-close');
+    await action('design-services');await tool('electrical');await page.fill('#point-search','面板');await click('#electrical-list-close');
     await action('design-canvas');
     await page.selectOption('#workspace-room',{index:1});
     await page.evaluate(()=>selectIds([state.furniture[0].id]));

@@ -58,7 +58,29 @@ async function main(){
     await tool('design-living');await click('#dlgClose');
     await action('design-services');await tool('lights');
     assert.equal(await page.getAttribute('#lr-tab2','aria-pressed'),'true');
-    await click('#dlgClose');await tool('electrical');await shot('services');
+    await click('#dlgClose');await tool('electrical');
+    const dock=page.locator('aside.lib #electrical-list-dock');
+    await dock.waitFor();
+    assert.equal(await page.locator('[data-work-tool="points"]').count(),0);
+    assert.match(await page.innerText('.electrical-panel h3'),/电位预留/);
+    assert.equal(await page.isVisible('#electrical-panel-list'),false);
+    assert.equal(await page.isVisible('#electrical-show-points'),false);
+    await shot('services');
+    await click('#electrical-list-close');
+    await page.locator('#lib[data-panel-library]').waitFor();
+    await click('#electrical-show-points');await dock.waitFor();
+    for(const alias of ['插座清单','插座与开关','电位预留']){
+     await page.evaluate(()=>openCmd());await page.fill('#cmdIn',alias);
+     const result=page.locator('#cmdList .cmd-it').filter({hasText:'电位预留'});
+     assert.equal(await result.count(),1);
+     await result.click();await dock.waitFor();
+    }
+    await tool('water');await page.locator('[data-water-new]').first().waitFor();
+    assert(await dock.isHidden());
+    await tool('electrical');await dock.waitFor();
+    await click('#electrical-wiring');await page.locator('#wiring-back').waitFor();
+    assert(await dock.isHidden());
+    await tool('electrical');await dock.waitFor();
     await tool('design-utilities');await click('#dlgClose');
     await action('design-canvas');
     await action('design-experience');await tool('capture');

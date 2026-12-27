@@ -104,7 +104,7 @@ globalThis.FurnishWaterUI=(()=>{
      `<button class="tab ${cover===k?'on':''}" data-cover="${k}" aria-pressed="${cover===k}">${label}</button>`).join('')}</div>
     <p class="muted">局部遮管板 480 × 92 × 70 mm。蓝绿墙管为假设路径，流向待核。</p>`:''}`:''}
    <p class="muted">厨下接管和阀位仅供预览，不计入已保存管线。未校验水压和流量。</p>
-   <button class="btn" data-back>返回插座布置</button>`:
+   <button class="btn" data-back>返回电位预留</button>`:
    `<div class="form"><label class="full">名称<input data-name maxlength="160" value="${esc(r.name)}"></label>
    <label>外径 mm<input type="number" min="0.1" max="2000" data-diameter value="${r.diameter}"></label>
    <label>新点标高 mm<input type="number" data-height value="${height}"></label></div>
