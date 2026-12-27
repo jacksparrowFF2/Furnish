@@ -13,7 +13,10 @@ ctx.refreshElectricalRoom=()=>false;ctx.updateElectricalSwitch=()=>{};
 ctx.wantsIndoorDaylight=()=>false;
 vm.runInContext('let dirty=false;'+html.slice(start,end)+html.slice(html.indexOf('function animateCurtains(dt){'),html.indexOf('function buildFurniture('))+html.slice(html.indexOf('function loop(){'),html.indexOf('function shot(){')),ctx);
 function frame(){ctx.loop();}
+ctx.scene.matrixWorldAutoUpdate=true;
+ctx.labelRenderer.render=()=>assert.equal(ctx.scene.matrixWorldAutoUpdate,false);
 vm.runInContext('invalidate()',ctx);frame();assert.equal(shadowPasses,1);
+assert.equal(ctx.scene.matrixWorldAutoUpdate,true);
 for(let i=0;i<40;i++){vm.runInContext("invalidate({type:'change'})",ctx);frame();}assert.equal(frames,41);assert.equal(shadowPasses,1,'orbit events redraw without redoing static shadows');
 door.open=true;frame();assert(door.cur>0);assert.equal(shadowPasses,2);
 door.cur=door.a1;sliding.open=true;frame();assert(sliding.leaves[0].node.position.x>0);assert.equal(shadowPasses,3);

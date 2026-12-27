@@ -42,6 +42,17 @@
       if(Math.abs(q.t-p.t)>1e-9)for(const t of [lo,hi]){const k=(t-p.t)/(q.t-p.t);if(k>=0&&k<=1)max=Math.max(max,p.n+k*(q.n-p.n));}
     }return max;
   }
+  // Only local contacts use this broad phase. Remote alignment guides below
+  // still see the complete scene. Cached entities already track outline changes.
+  const contactBounds=new WeakMap();
+  function boundsOf(entity){
+    let bounds=contactBounds.get(entity);
+    if(!bounds){
+      bounds=geometry.bbox(entity.rings.flat());
+      contactBounds.set(entity,bounds);
+    }
+    return bounds;
+  }
   function move(f,cx,cy,{grid,scale,wallSnap,guides,rects,furniture,skip,moving,disabled=false,axis,anchor,finishFaces=[],plan,checkCollision=true}){
     if(f.cx===undefined||f.cy===undefined)f={...f,cx:f.cx??cx,cy:f.cy??cy};
     if(axis==='x')cy=anchor.y;else if(axis==='y')cx=anchor.x;
@@ -70,17 +81,25 @@
     for(const hit of finish)if(hit)finishGuides.push(hit.guide);
     // A point magnet must not pull a closer face contact off its boundary.
     // Opposing edges and finite overlap describe contact, not center alignment.
-    const boundaryContact=[null,null],slopedContacts=[];
+    const boundaryContact=[null,null],slopedContacts=[],sources=[];
+    const reach=Math.max(capture,tolerance(f,scale))+1e-5;
     for(const member of moving||[f]){
       const placed={...member,cx:member.cx+cx-f.cx,cy:member.cy+cy-f.cy};
-      if(geometry.localOutline(placed))for(const target of scene)for(const edge of target.edges){
-        const dx=edge.b.x-edge.a.x,dy=edge.b.y-edge.a.y,L=Math.hypot(dx,dy),u=[dx/L,dy/L],out=[u[1],-u[0]],points=geometry.footprints(placed).flat();
+      const [source]=entities({furniture:[placed]});
+      const nearby=source?scene.filter(target=>{
+        const a=boundsOf(source),b=boundsOf(target);
+        return a[0]<=b[2]+reach&&b[0]<=a[2]+reach&&a[1]<=b[3]+reach&&b[1]<=a[3]+reach;
+      }):[];
+      if(source&&!source.smooth)sources.push({entity:source,scene:nearby});
+      const outline=geometry.localOutline(placed)&&geometry.footprints(placed).flat();
+      if(outline)for(const target of scene)for(const edge of target.edges){
+        const dx=edge.b.x-edge.a.x,dy=edge.b.y-edge.a.y,L=Math.hypot(dx,dy),u=[dx/L,dy/L],out=[u[1],-u[0]],points=outline;
         const project=p=>p[0]*out[0]+p[1]*out[1],support=Math.min(...points.map(project)),ends=points.filter(p=>Math.abs(project(p)-support)<1e-7);
         if(!ends.some(p=>{const t=(p[0]-edge.a.x)*u[0]+(p[1]-edge.a.y)*u[1];return t>=-1e-7&&t<=L+1e-7;}))continue;
         const delta=edge.a.x*out[0]+edge.a.y*out[1]-support,factor=axis?out[axis==='x'?0:1]:1,error=Math.abs(delta/factor);
         if(error<=tolerance(f,scale)+1e-7)slopedContacts.push({normal:out,delta,error,edge});
       }
-      for(const source of entities({furniture:[placed]}))for(const a of source.edges)for(const target of scene)for(const b of target.edges){
+      if(source)for(const a of source.edges)for(const target of nearby)for(const b of target.edges){
         const n=Math.abs(a.a.x-a.b.x)<1e-7?0:Math.abs(a.a.y-a.b.y)<1e-7?1:null;
         if(n===null){
           const dx=a.b.x-a.a.x,dy=a.b.y-a.a.y,L=Math.hypot(dx,dy),ex=b.b.x-b.a.x,ey=b.b.y-b.a.y;
@@ -101,9 +120,8 @@
     let feature=null;
     // Every moving member contributes actual outline points; all share one delta.
     // Smooth tessellation vertices are not physical corner/midpoint magnets.
-    for(const member of moving||[f]){
-      const placed={...member,cx:member.cx+cx-f.cx,cy:member.cy+cy-f.cy};
-      for(const entity of entities({furniture:[placed]}).filter(e=>!e.smooth))for(const e of entity.edges)for(const source of [{point:e.a,kind:'corner'},{point:{x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2},kind:'midpoint'}]){
+    for(const {entity,scene} of sources){
+      for(const e of entity.edges)for(const source of [{point:e.a,kind:'corner'},{point:{x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2},kind:'midpoint'}]){
         const hit=featureSnap(source.point,{scene,rects:targetRects,tol:capture,anchor:axis?source.point:null,horizontal:axis==='x'});
         if(hit){const delta=[hit.point.x-source.point.x,hit.point.y-source.point.y];
           if(boundaryContact.some((contact,n)=>contact&&Math.abs(contact.delta-delta[n])>1e-7))continue;

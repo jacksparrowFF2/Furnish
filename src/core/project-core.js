@@ -667,7 +667,7 @@
   }
   for(const f of furniture){yield;if(!targets||targets.has(f.id))broken.push(...(root.FurnishCabinet||require('./cabinet-core.js')).pegboardAutoChecks(f,furniture,plan));}
   for(const f of furniture){yield;if((!targets||targets.has(f.id))&&f.kitchen)broken.push(...(root.FurnishCabinetAssembly||require('./cabinet-assembly-core.js')).spatialIssues(f));}
-  broken.push(...floors().checks(plan,furniture).filter(i=>!targets||targets.has(i.id)));yield;
+  broken.push(...floors().checks(plan,furniture,{focusIds:targets}).filter(i=>!targets||targets.has(i.id)));yield;
   const ignored=new Set(['rug','pendant','acwall','wallart','curtain','mirror','tv','stove','ksink','plant']);
   const bodies=furniture.filter(f=>!ignored.has(f.type)&&!design().products().definition(f)?.covering?.soft&&!(root.FurnishProducts||(typeof require==='function'?require('./product-rules.js'):null))?.definition(f)?.embedded).map(f=>{const shapes=(root.FurnishGeometry||require('./layout-geometry.js')).footprints(f,{plan,furniture});return shapes.map(p=>({f,p,box:[Math.min(...p.map(v=>v[0])),Math.min(...p.map(v=>v[1])),Math.max(...p.map(v=>v[0])),Math.max(...p.map(v=>v[1]))]}));}).flat(),walls=plan.walls.map(rect),issues=broken;
   // Beam bodies and opening obstacles share the same rigid-object height envelopes.
@@ -685,11 +685,12 @@
   for(const drain of openingObstacles.filter(p=>p.sinkDrainPart)){
    yield;
    for(const body of openingObstacles){
+    if(targets&&!targets.has(drain.f.id)&&!targets.has(body.f.id))continue;
+    if(body.box[0]>=drain.box[2]||drain.box[0]>=body.box[2]||body.box[1]>=drain.box[3]||drain.box[1]>=body.box[3])continue;
     const sameHost=body.f.id===drain.f.id;
     if(sameHost&&!body.actualBoard||!sameHost&&!body.sinkDrainPart&&!G.solidForCollision(body.f))continue;
-    if(targets&&!targets.has(drain.f.id)&&!targets.has(body.f.id))continue;
     const key=JSON.stringify([drain.f.id,body.f.id].sort());
-    if(drainHits.has(key)||body.box[0]>=drain.box[2]||drain.box[0]>=body.box[2]||body.box[1]>=drain.box[3]||drain.box[1]>=body.box[3]||!G.partsOverlap(drain,body))continue;
+    if(drainHits.has(key)||!G.partsOverlap(drain,body))continue;
     drainHits.add(key);
     const pending=!drain.vertical||!body.vertical,obstacle=sameHost?'本柜板件':body.f.name||body.f.id;
     issues.push({kind:'overlap',id:drain.f.id,...(!sameHost?{otherId:body.f.id}:{}),name:drain.f.name,pending,message:`下水器与${obstacle}${pending?'投影重叠，高度待核对':'相交，请核对盆下净空'}`});
@@ -716,7 +717,16 @@
     issues.push({kind:'pipe',id:f.id,markerId:pipe.id,name:f.name,pending:!vertical,cut:cabinet,at:pipe.at,message:cabinet?`柜体与 ${pipe.name} 竖管相交：板件已自动生成管道孔／缺口，开启范围另行检查`:`${vertical?'家具实体与竖管相交':'家具与管道投影重叠，家具高度待核对'}：${pipe.name}（管径 ${pipe.radius*2} mm）`});
    }
   }
-  (plan.doors||[]).forEach((d,index)=>{const zones=geometry().doorSwingPolygons(d);swings.push(zones);for(const {f,p} of bodies)if(zones.some(points=>intersects(points,p)))issues.push({kind:'door',doorIndex:index,id:f.id,name:f.name,message:'开门范围与家具冲突'});if(zones.some(points=>walls.some((w,i)=>intersects(points,w)&&(!plan.walls[i][5]||finishes().vertical(plan.walls[i],plan).bottom<2100))))issues.push({kind:'swingwall',doorIndex:index,name:d.name||'门 '+(index+1),message:'开门范围与墙体冲突'});});
+  (plan.doors||[]).forEach((d,index)=>{
+   const zones=geometry().doorSwingPolygons(d);
+   for(const {f,p} of bodies){
+    if(targets&&!targets.has(f.id))continue;
+    if(zones.some(points=>intersects(points,p)))issues.push({kind:'door',doorIndex:index,id:f.id,name:f.name,message:'开门范围与家具冲突'});
+   }
+   if(targets)return;
+   swings.push(zones);
+   if(zones.some(points=>walls.some((w,i)=>intersects(points,w)&&(!plan.walls[i][5]||finishes().vertical(plan.walls[i],plan).bottom<2100))))issues.push({kind:'swingwall',doorIndex:index,name:d.name||'门 '+(index+1),message:'开门范围与墙体冲突'});
+  });
   for(let i=0;i<swings.length;i++)for(let j=i+1;j<swings.length;j++)if(swings[i].some(a=>swings[j].some(b=>intersects(a,b))))issues.push({kind:'swings',doorIndex:i,name:(plan.doors[i].name||'门 '+(i+1))+' / '+(plan.doors[j].name||'门 '+(j+1)),message:'两扇门的开启范围重叠，请核对同时开门情况'});
   for(const {f,p} of bodies){yield;
    if(targets&&!targets.has(f.id))continue;

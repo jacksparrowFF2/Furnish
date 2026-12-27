@@ -1300,7 +1300,7 @@ function init(){
     if (d.moved){
       invalidate(true);
       if (ui.layers.sceneDragCollision && d.ids.length === 1){ const f = getF(d.id); if (f) pushOut(f); }
-      try{commit(d.before,true,{sceneFirst:true,furnitureEdit:true});}catch(error){toast(error.message);return;}
+      try{commit(d.before,true,{sceneFirst:true,furnitureEdit:true,furnitureId:d.ids.length===1?d.id:undefined});}catch(error){toast(error.message);return;}
       renderAll({sceneFirst:true});
     }
   };
@@ -3261,8 +3261,18 @@ function placeElectricalPanelLabel(marker,corners,height){
 }
 function annotationLine(group,points,color){const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.85}));line.renderOrder=30;group.add(line);}
 function fitSceneAnnotationLabels(){
+ // Reset offsets together, then measure once before applying any new offsets.
+ const labels=[];
+ for(const group of [clearanceG,elevationG,issueG])group.traverse(o=>{
+  if(!o.isCSS2DObject||!o.visible)return;
+  const el=o.element;
+  el.style.marginLeft=el.style.marginTop='0px';
+  labels.push(el);
+ });
+ if(!labels.length)return;
  const bounds=host.getBoundingClientRect(),occupied=Array.from(stage.querySelectorAll('.wall-view-gaps button'),b=>b.getBoundingClientRect());
- for(const group of [clearanceG,elevationG,issueG])group.traverse(o=>{if(!o.isCSS2DObject||!o.visible)return;const el=o.element;el.style.marginLeft=el.style.marginTop='0px';const rect=el.getBoundingClientRect(),shift=Math.max(bounds.left+8-rect.left,Math.min(0,bounds.right-8-rect.right));let dy=0;
+ const rects=labels.map(el=>el.getBoundingClientRect());
+ labels.forEach((el,i)=>{const rect=rects[i],shift=Math.max(bounds.left+8-rect.left,Math.min(0,bounds.right-8-rect.right));let dy=0;
   const step=Math.max(34,rect.height+8),offsets=[0,...Array.from({length:8},(_,i)=>(i%2?-1:1)*Math.ceil((i+1)/2)*step)];
   for(const offset of offsets){const box={left:rect.left+shift,right:rect.right+shift,top:rect.top+offset,bottom:rect.bottom+offset};if(box.top<bounds.top+8||box.bottom>bounds.bottom-8||occupied.some(b=>box.left<b.right+5&&box.right>b.left-5&&box.top<b.bottom+5&&box.bottom>b.top-5))continue;dy=offset;occupied.push(box);break;}
   el.style.marginLeft=shift+'px';el.style.marginTop=dy+'px';});
@@ -3275,7 +3285,8 @@ function getSelectionTransform(){
   locked:furnitureLocked,invalid:furnitureError,visible:f=>FurnishObservationLayers.visible(f),
   orbitEnabled:()=>orbit.enabled,setOrbit:value=>{orbit.enabled=value;if(!value)fly=null;},
   rect:()=>renderer.domElement.getBoundingClientRect(),invalidate:()=>invalidate(true),error:toast,
-  commit:items=>{const replacements=new Map(items.map(f=>[f.id,f]));mutate(()=>state.furniture=state.furniture.map(f=>replacements.get(f.id)||f));}
+  commit:items=>{const replacements=new Map(items.map(f=>[f.id,f]));mutate(()=>state.furniture=state.furniture.map(f=>replacements.get(f.id)||f),
+    {sceneFirst:true,furnitureId:items.length===1?items[0].id:undefined});}
  });
 }
 function buildSelectionElevation(ids){
@@ -3792,7 +3803,7 @@ function drawRasterScene(onlySun,interactive,view=camera,target=orbit.target,mem
   if(!onlySun)prepareRasterScene(view);
   const draw=()=>drawPreparedScene(onlySun,interactive,view,target);
   const navigate=interactive&&!onlySun&&!materialLook&&!anim&&!opt.sunPreview&&
-    opt.mode==='orbit'&&(daylightGesture()||fly||wheelSettle);
+    opt.mode==='orbit'&&(daylightGesture()||fly||wheelSettle||selectionTransform?.dragging());
   const paint=navigate?()=>withNavigationGlass(draw):draw;
   return members?withGroupFocus(members,paint):paint();
 }
@@ -3819,7 +3830,12 @@ function drawPreparedScene(onlySun,interactive,view,target){
   const cutawayWeight=cutaway?THREE.MathUtils.smoothstep(view.position.y-H,0,.6)*
     THREE.MathUtils.smoothstep((view.position.y-target.y)/view.position.distanceTo(target),.15,.5):0;
   indoorDaylight?.setCutawayView(cutawayWeight,H);
-  if(sunScrubbing&&(qualityChanged||!onlySun))collectSunPreviewDetails();
+  // Reuse the sun scrubber's two-device-pixel radius only for camera motion.
+  // A shadow refresh must always see the complete set of casters.
+  const navDetails=interactive&&!sunScrubbing&&!materialLook&&!anim&&view===camera&&
+    opt.mode==='orbit'&&!furnitureBodyDragging&&
+    (daylightGesture()||wheelSettle)&&!renderer.shadowMap.needsUpdate;
+  if(navDetails||sunScrubbing&&(qualityChanged||!onlySun))collectSunPreviewDetails();
   for(const mesh of sunPreviewDetails)mesh.visible=false;
   try{
     if(linear||ao||bloom||smaa){
@@ -3832,7 +3848,10 @@ function drawPreparedScene(onlySun,interactive,view,target){
     releaseViewportIfIdle();
     renderer.render(scene,view);
   }
-  finally{for(const mesh of sunPreviewDetails)mesh.visible=true;}
+  finally{
+    for(const mesh of sunPreviewDetails)mesh.visible=true;
+    if(navDetails)sunPreviewDetails.length=0;
+  }
 }
 const clock = new THREE.Clock();
 function startLoop(){ invalidate(); if (!raf){ clock.getDelta(); raf = requestAnimationFrame(loop); } }
@@ -3881,14 +3900,18 @@ function loop(){
   dirty = false;
   selHelper?.children.forEach(h => {if(h.userData.layerMeshes){h.box.makeEmpty();for(const o of h.userData.layerMeshes)if(sceneObjectShown(o))h.box.union(new THREE.Box3().setFromObject(o));}else h.update?.();});
   clearanceG.visible=opt.clearances&&opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting();
-  applyObservationLayers();
-  renderScene(false,true);
+  // Set label flags before the layer filter. CSS2D does not inherit hidden
+  // parents. Both renderers can then use the same visibility and world pose.
   clearanceG.traverse(o=>{if(o.isCSS2DObject)o.visible=clearanceG.visible&&!anim;});
-  for(const group of [elevationG,issueG]){const visible=opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim;group.visible=visible;group.traverse(o=>{if(o.isCSS2DObject)o.visible=visible;});}
   for(const o of wallLabelG.children)if(o.userData.wallTileLabel){const f=o.userData.wallTileLabel;o.visible=active&&opt.wallNumbers&&opt.mode==='orbit'&&!anim&&!stage.classList.contains('animating')&&(f.normal===0?camera.position.x-o.position.x:camera.position.z-o.position.z)*f.side>0;}
   applyObservationLayers();
+  renderScene(false,true);
+  for(const group of [elevationG,issueG]){const visible=opt.furn&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim;group.visible=visible;group.traverse(o=>{if(o.isCSS2DObject)o.visible=visible;});}
   if(wallView?.face)elevationG.visible=false;
-  labelRenderer.render(scene, displayCamera());
+  const autoUpdate=scene.matrixWorldAutoUpdate;
+  scene.matrixWorldAutoUpdate=false;
+  try{labelRenderer.render(scene,displayCamera());}
+  finally{scene.matrixWorldAutoUpdate=autoUpdate;}
   if(!demo)updateElectricalSwitch();
   selectionTransform?.update(!wallView?.face&&!!ui.sceneMove&&!panelBodyDragging&&active&&opt.furn&&!globalThis.FurnishMaterialUI?.active()&&!sceneMeasure?.active()&&!globalThis.FurnishTilePresetUI?.inspecting()&&opt.mode==='orbit'&&!anim);
   sceneMeasure?.update();
@@ -4115,7 +4138,7 @@ function cabinetPreview(host,f,actions){
 function ceilingPreview(host,data,options){return FurnishCeilingModel.preview({THREE,OrbitControls,host,data,...options});}
 function tileLayoutPreview(host,options){return FurnishTileLayoutPreview.create({THREE,OrbitControls,host,...options});}
 function refreshSwitchLights(){bloomRevision++;invalidate(true);}
-return {beginOccupancy,openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureSlide,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly), replan, retheme};
+return {beginOccupancy,openWallDistances:()=>wallView?.openDistances(),openShowcase,captureViewportImage,automationCamera,captureSlide,captureInspectionView,restoreInspectionView,materialCatalog,locateMaterial,resetPreviewObservation:clearObservation,automationReady,furnitureScreenPoint,blenderScene,blenderSyncSignature,highQualityScene,highQualitySignature,progressiveState,progressiveScene,indoorDaylightStatus,refreshSwitchLights,refreshObservationLayers,tileLayoutPreview,tileRoomAt,refreshTileInspection,refreshFloorStepLabels,ceilingPreview,cabinetPreview, enter, exit, relang, sync:() => sync(), shot, image, focusSelection, highlightIssue, groundAt, flyToRoom:id => active && !anim && flyToRoom(id), walking:() => active && opt.mode === 'walk', interacting:() => active && !!(viewportPointer || anim || fly || wheelSettle || selectionTransform?.dragging()), replan, retheme};
 }
 </script>
 </body>

@@ -14,7 +14,7 @@ async function loopbackPort(){
  await new Promise(resolve=>socket.close(resolve));
  return port;
 }
-async function main(exercise){
+async function main(exercise,{nativeWindow=false}={}){
  // Direct picking and editing exercise a populated electrical and wiring plan.
  const source=process.env.FURNISH_TEST_PROJECT||(exercise?require('../scripts/workspace-files.cjs').create(root).info().file:
   require('../scripts/lib/verification-inputs.cjs').input('projects/1601/archives/legacy-root-workspace.furnish.json',root));
@@ -34,7 +34,7 @@ async function main(exercise){
   await page.waitForURL(`http://127.0.0.1:${port}/`);
   console.log(job.dir);
   await page.locator('#repository-loading').waitFor({state:'hidden'});
-  await page.setViewportSize({width:1500,height:960});
+  if(!nativeWindow)await page.setViewportSize({width:1500,height:960});
   page.setDefaultTimeout(10000);
   const click=async s=>page.locator(s).first().click();
   const tool=require('./helpers/workspace-menu.cjs')(page);

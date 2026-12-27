@@ -66,6 +66,9 @@ for(const [host,drop] of [[arrow,340],[kitchen,465]]){
 const hit={...bed,cx:(overlap.p[0][0]+overlap.p[2][0])/2,cy:(overlap.p[0][1]+overlap.p[2][1])/2,mountHeight:overlap.vertical.bottom};
 assert(G.collisions([arrow,hit]).some(pair=>pair.includes(arrow.id)));
 assert(Project.spaceCheck(plan,[arrow,hit],{scanPassages:false}).some(i=>i.kind==='overlap'&&i.message.startsWith('下水器')));
+for(const focusId of [arrow.id,hit.id]){
+ assert(Project.spaceCheck(plan,[arrow,hit],{focusId,scanPassages:false}).some(i=>i.kind==='overlap'&&i.message.startsWith('下水器')));
+}
 assert(!G.collisions([arrow,{...hit,mountHeight:0}]).length);
 const reversed={...arrow,rot:31,flip:true},out=P.sinkDrainPlacement(reversed);
 const bounds=G.sinkDrainParts(reversed).filter(p=>p.sinkDrainPart==='top-flange');

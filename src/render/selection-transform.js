@@ -55,7 +55,7 @@
   minus.onclick=()=>apply(axis,axis==='z'?Math.max(0,lowest(items())-10):isRotation(axis)?-15:-10);plus.onclick=()=>apply(axis,axis==='z'?Math.min(P.fields.mountHeight.max,lowest(items())+10):isRotation(axis)?15:10);
   more.onclick=()=>{details.hidden=!details.hidden;more.setAttribute('aria-expanded',String(!details.hidden));A.invalidate();};
   for(const event of ['pointerdown','click','dblclick','wheel','keydown'])dock.addEventListener(event,e=>e.stopPropagation());
-  const project=p=>{const v=p.clone().project(camera),r=A.rect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,z:v.z};};
+  const project=(p,r=A.rect())=>{const v=p.clone().project(camera);return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,z:v.z};};
   function start(key,e){
    if(e.button!==0||gesture||!shown)return;e.preventDefault();e.stopPropagation();if(document.activeElement===input){input.value=axis==='z'?lowest(items()):0;input.blur();}setAxis(key);
    const list=items();if(!ready(list)||!origin)return;if(isRotation(key)&&key!=='rotate'&&list.some(f=>!P.supports(f,'pose3D'))){A.error(t('此家具须保持原安装姿态，暂不支持 X/Y 倾斜','This item must retain its installation orientation'));return;}
@@ -74,8 +74,10 @@
    const move=ev=>{if(ev.pointerId!==e.pointerId)return;if(!moved&&Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<3)return;moved=true;
     let hit=null;if(isRotation(key)){const a=pointerAngle(ev);if(a===null||lastAngle===null)return;let step=a-lastAngle;while(step>Math.PI)step-=Math.PI*2;while(step<-Math.PI)step+=Math.PI*2;turn+=step;lastAngle=a;const raw=turn*180/Math.PI;delta=ev.shiftKey?Math.round(raw*10)/10:Math.round(raw/15)*15;}
     else{delta=Math.round(((ev.clientX-e.clientX)*vx+(ev.clientY-e.clientY)*vy)/norm*1000);if(key==='z'){delta=Math.max(minDelta,Math.min(maxDelta,delta));if(!ev.shiftKey){const result=S.elevation(startBottom+delta,targets,Math.min(50,12000/Math.max(1,len)));delta=result.bottom-startBottom;hit=result.hit;}}else if(!ev.shiftKey)delta=Math.round(delta/10)*10;}
-    try{D.transformFurniture(list,key==='z'?{dz:delta}:isRotation(key)?{angle:delta,pivot,rotationAxis:rotationAxis(key),plan:A.plan(),furniture:A.furniture()}:{[key==='x'?'dx':'dy']:delta});}catch{return;}
-    const options=key==='z'?{dz:delta}:isRotation(key)?{angle:delta,pivot,rotationAxis:rotationAxis(key),plan:A.plan(),furniture:A.furniture()}:{[key==='x'?'dx':'dy']:delta},next=D.transformFurniture(list,options),byId=new Map(next.map(f=>[f.id,f]));
+    const options=key==='z'?{dz:delta}:isRotation(key)?{angle:delta,pivot,rotationAxis:rotationAxis(key),plan:A.plan(),furniture:A.furniture()}:{[key==='x'?'dx':'dy']:delta};
+    let next;
+    try{next=D.transformFurniture(list,options);}catch{return;}
+    const byId=new Map(next.map(f=>[f.id,f]));
     for(const row of models){const after=byId.get(row.model.userData.fid),before=list.find(f=>f.id===after.id);row.model.position.copy(row.position);row.model.quaternion.copy(row.quaternion);row.model.scale.copy(row.scale);if(before.pose3D||after.pose3D||isRotation(key)&&key!=='rotate'){row.model.updateMatrix();row.model.applyMatrix4(R.previewMatrix(T,before,after,A.plan(),A.furniture(),A.wx,A.wz));}else{row.model.position.add(new T.Vector3((after.cx-before.cx)/1000,key==='z'?delta/1000:0,(after.cy-before.cy)/1000));if(isRotation(key))row.model.rotateY(-delta*Math.PI/180);}}
 
     origin.copy(startOrigin);if(!isRotation(key))origin.addScaledVector(direction,delta/1000);input.value=key==='z'?Number((startBottom+delta).toFixed(2)):delta;status.textContent=hit?t('底部贴合 ','Bottom aligned: ')+hit.name:(delta>0?'+':'')+Number(delta.toFixed(2))+(isRotation(key)?'°':' mm')+' · '+t('松手应用','Release to apply');A.invalidate();
@@ -92,12 +94,13 @@
    const list=items(),models=A.models(ids);shown=visible&&stage.classList.contains('is3d')&&!stage.classList.contains('animating')&&ready(list)&&models.length===list.length&&list.every(A.visible);overlay.hidden=!shown;if(!shown){cancel();return;}
    const box=new T.Box3();models.forEach(model=>box.union(new T.Box3().setFromObject(model)));if(box.isEmpty()){overlay.hidden=true;return;}
    if(!gesture){const pivot=groupPivot(list);origin=new T.Vector3(A.wx(pivot[0]),(box.min.y+box.max.y)/2,A.wz(pivot[1]));}
-   screen=project(origin);if(screen.z< -1||screen.z>1){overlay.hidden=true;cancel();return;}
+   const viewport=A.rect();
+   screen=project(origin,viewport);if(screen.z< -1||screen.z>1){overlay.hidden=true;cancel();return;}
    const r=host.getBoundingClientRect();svg.style.left=screen.x-r.left+'px';svg.style.top=screen.y-r.top+'px';
    const depth=-origin.clone().applyMatrix4(camera.matrixWorldInverse).z;
-   const worldPerPixel=2*depth/(camera.projectionMatrix.elements[5]*A.rect().height);
+   const worldPerPixel=2*depth/(camera.projectionMatrix.elements[5]*viewport.height);
    const scale=Math.min(worldPerPixel,(depth-camera.near)/176);
-   const local=p=>{const v=project(p);return [v.x-screen.x,v.y-screen.y];},n=v=>Number(v.toFixed(2));
+   const local=p=>{const v=project(p,viewport);return [v.x-screen.x,v.y-screen.y];},n=v=>Number(v.toFixed(2));
    if(!gesture){
     const towardCamera=camera.position.clone().sub(origin).normalize();
     const alignments=Object.entries(axes).map(([key,direction])=>[key,towardCamera.dot(direction)]);
@@ -155,7 +158,7 @@
     if(h.arcCenter){h.label.setAttribute('x',n(h.arcCenter[0]));h.label.setAttribute('y',n(h.arcCenter[1]));}
     h.group.dataset.arcDegrees='90';h.group.dataset.projection=h.arcCenter?'screen':'world';
    }
-   const corners=[];for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z])corners.push(project(new T.Vector3(x,y,z)));const object={left:Math.min(...corners.map(p=>p.x)),right:Math.max(...corners.map(p=>p.x)),top:Math.min(...corners.map(p=>p.y)),bottom:Math.max(...corners.map(p=>p.y))};overlay.dataset.selectionBounds=JSON.stringify(object);
+   const corners=[];for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z])corners.push(project(new T.Vector3(x,y,z),viewport));const object={left:Math.min(...corners.map(p=>p.x)),right:Math.max(...corners.map(p=>p.x)),top:Math.min(...corners.map(p=>p.y)),bottom:Math.max(...corners.map(p=>p.y))};overlay.dataset.selectionBounds=JSON.stringify(object);
    // Pin a clear side of the whole tripod, including arrow labels and hit
    // margins. Keep that side until it cannot fit; changing axes never flips it.
    if(!editing)return;const box2=svg.getBBox(),bounds={left:screen.x+box2.x-10,right:screen.x+box2.x+box2.width+10,top:screen.y+box2.y-10,bottom:screen.y+box2.y+box2.height+10},size=dock.getBoundingClientRect(),position=toolbarPosition(r,bounds,size,dockSide);dockSide=position.side;dock.dataset.side=dockSide;dock.style.left=(position.left-r.left)+'px';dock.style.top=(position.top-r.top)+'px';

@@ -24,6 +24,16 @@ const concave={poly:[[0,0],[1000,0],[1000,500],[500,500],[500,1000],[0,1000]]};n
 assert.throws(()=>F.cells({poly:[[0,0],[100000,0],[100000,100000],[0,100000]]},{...layout,width:20,height:20}),/上限/);
 const wf=WF.edit(next,WF.faces(plan)[0],{tileThickness:10,bondThickness:15}),sp=P.effectivePlan(plan,wf);near(Z.area(F.cells(sp.floorFinish.areas[id].room,zeroGap).flatMap(c=>c.polys)),P.area(sp.floorFinish.areas[id].room.poly)*1e6);
 for(const height of [50,49.999,51]){const appliance={...work.furniture[0],type:'washer',mountHeight:height};assert.equal(P.spaceCheck(ep,[appliance],{scanPassages:false}).some(i=>i.kind==='floorheight'),height<50);}
+for(const height of [49.999,50,51]){
+ const items=[height,40,30].map((mountHeight,i)=>({...work.furniture[0],type:'washer',id:'washer'+i,mountHeight,rot:37,flip:!!i}));
+ const floorIssues=options=>P.spaceCheck(ep,items,{scanPassages:false,...options}).filter(i=>['floorheight','floorlevel'].includes(i.kind));
+ const all=floorIssues({});
+ assert(all.some(i=>i.id===items[2].id));
+ for(const count of [1,2]){
+  const focusIds=items.slice(0,count).map(f=>f.id);
+  assert.deepEqual(floorIssues(count===1?{focusId:focusIds[0]}:{focusIds}),all.filter(i=>focusIds.includes(i.id)));
+ }
+}
 for(const rot of [0,37,90,180])for(const flip of [false,true])assert(P.spaceCheck(ep,[{...work.furniture[0],cx:1500,cy:1500,rot,flip}],{scanPassages:false}).some(i=>i.kind==='floorheight'));
 assert(P.spaceCheck(ep,[{...work.furniture[0],type:'counter',kitchen:{version:109}}],{scanPassages:false}).some(i=>i.kind==='model'&&i.pending),'broken models remain reviewable with floor settings');
 const issue={kind:'floorheight',id:'item'},finger=P.checkFingerprint(issue,ep,next.furniture,800),gridChange=copy(next);gridChange.floorFinishes.areas[id].layout.angle=37;
