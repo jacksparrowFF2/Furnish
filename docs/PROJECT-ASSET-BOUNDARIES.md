@@ -33,6 +33,8 @@
 
 `main` 上影响公开应用的提交通过 [Pages 工作流](../.github/workflows/github-pages.yml) 部署。网站发布物仅含静态运行资源和虚构样例，从新目录生成。
 
+`index.html` 新增或删除本地脚本、样式时，同步更新 `scripts/share/manifest.json` 的 `include`（随包文件）或 `omitted`（公开版去掉的文件）；构建会拒绝未登记的引用。
+
 ## 打开外部项目
 
 通过「导入／导出 → 打开项目目录」登记已有外部项目，选择后直接打开原正式工作区。项目的 `project.json` 登记 `planId`，可用 `modelManifest` 指向 `assets/runtime/manifest.json`。HTTP 根据当前户型绑定清单，构造器首次使用时才读模型。用 `node scripts/project-models.cjs` 生成直接打开所用的本机索引，登记或更新模型后重新生成。未安装项目时，继续使用公有家具库及通用模型。1601 的开口、房间、灯具及表面效果配置由项目的 `assets/lighting.json` 提供。灯具光晕及实时日光可在普通户型使用。
