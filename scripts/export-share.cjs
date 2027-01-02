@@ -23,6 +23,11 @@ function replace(source, pattern, replacement) {
 function html(source) {
   source = source.replace(/<script src="([^"\n]+)"><\/script>\r?\n/g, (tag, name) =>
     omitted.has(name) || privateReference.test(name) ? '' : tag);
+  // Every local script and stylesheet index.html still references must ship with the share build.
+  for (const [, name] of source.matchAll(/<(?:script[^>]+src|link[^>]+href)="([^"#]+)"/g)) {
+    if (/^(?:data:|https?:)/.test(name) || name === 'src/data/plans.js') continue;
+    assert.ok(manifest.include.includes(name), 'Share projection needs review: '+name);
+  }
   // The packaged scene uses ordinary daylight. The dedicated room presets
   // from the development workspace have their own project identifiers.
   source = replace(source, /interiorDaylight=FurnishInteriorDaylight\.create\([^\n]+\);/, 'interiorDaylight=undefined;');
